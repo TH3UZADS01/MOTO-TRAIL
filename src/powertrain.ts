@@ -10,6 +10,7 @@ export const ENGINE_TUNING = {
   cutDuty: 0.32,
   cutGain: 0.16,
   rpmResponse: 20, // Free or slipping engine reaches 90% of a throttle step in 115 ms.
+  rpmFallResponse: 2.5, // Motor livre perde 90% do excesso de giro em cerca de 0,92 s.
   clutchSlipRpm: 700,
   revMatchDuration: 0.3,
   blipThrottle: 0.65,
@@ -210,9 +211,12 @@ export class Powertrain {
     brake: number,
     push: boolean,
   ) {
+    // Na última marcha da GSX, deixa atingir 299 indicados antes do primeiro corte.
+    // A margem geral de 25 rpm cortava a 298,48 km/h e prendia o painel em 298.
+    const entryRpm=spec.id==='gsx750'&&this.gear===spec.gears?5:LIMITER_TUNING.entryRpm;
     const threshold =
       spec.redlineRpm -
-      (this.limiting ? LIMITER_TUNING.releaseRpm : LIMITER_TUNING.entryRpm);
+      (this.limiting ? LIMITER_TUNING.releaseRpm : entryRpm);
     this.limiting =
       !push &&
       !this.stalled &&
@@ -484,7 +488,7 @@ export class Powertrain {
     if(lever>0){
       this.clutch*=1-lever;
       const target=spec.idleRpm+clamp(throttle,0,1)*(spec.redlineRpm-spec.idleRpm);
-      const freeRpm=previousRpm+(target-previousRpm)*(1-Math.exp(-ENGINE_TUNING.rpmResponse*dt));
+      const freeRpm=previousRpm+(target-previousRpm)*(1-Math.exp(-(target<previousRpm?ENGINE_TUNING.rpmFallResponse:ENGINE_TUNING.rpmResponse)*dt));
       this.rpm+=(freeRpm-this.rpm)*lever;
       this.ratio=clamp((this.rpm-spec.idleRpm)/(spec.redlineRpm-spec.idleRpm),0,1);
       this.updateLimiter(dt,this.rpm,spec,throttle,brake,push);
@@ -511,7 +515,7 @@ export class Powertrain {
           spec.idleRpm +
           clamp(throttle, 0, 1) * (spec.redlineRpm - spec.idleRpm);
         this.rpm +=
-          (target - this.rpm) * (1 - Math.exp(-ENGINE_TUNING.rpmResponse * dt));
+          (target - this.rpm) * (1 - Math.exp(-(target<this.rpm?ENGINE_TUNING.rpmFallResponse:ENGINE_TUNING.rpmResponse) * dt));
         this.ratio = clamp(
           (this.rpm - spec.idleRpm) / (spec.redlineRpm - spec.idleRpm),
           0,
@@ -693,7 +697,7 @@ export class Powertrain {
       : target;
     if (fullyCoupled) this.rpm = clamp(rpmTarget, idle, redline);
     else
-      this.rpm += (rpmTarget - this.rpm) * (1 - Math.exp(-dt * t.rpmResponse));
+      this.rpm += (rpmTarget - this.rpm) * (1 - Math.exp(-dt * (rpmTarget<this.rpm?t.rpmFallResponse:t.rpmResponse)));
     this.rpm = clamp(this.rpm, rpmFloor, redline);
     if (this.revMatchTime > 0)
       this.rpm = clamp(

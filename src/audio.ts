@@ -74,43 +74,35 @@ export const GSX_AUDIO_TUNING = {
   idleFadeEnd: 0.18, // Fim da transi��o para os sons de movimento.
 };
 
-// Centros da desaceleração entre marcha lenta (0) e corte (1).
-// A aceleração mistura low/mid/high nas duas metades dessa faixa.
-// gain e pitch permitem equilibrar cada gravação individualmente.
+// Faixas em RPM compartilhadas pela aceleração e desaceleração.
+// As sobreposições fazem a transição gradual; gain e pitch são independentes.
 export const GSX_RPM_BANDS = {
-  low: { center: 0.10, gain: 1, pitch: 1 },
-  mid: { center: 0.5, gain: 1, pitch: 1 },
-  high: { center: 0.92, gain: 1, pitch: 1 },
+  low: { start: 0, end: 8000, gain: 1, pitch: 1, brightnessDb: 2.5 },
+  mid: { start: 4500, end: 14500, gain: 1, pitch: 1, brightnessDb: 0 },
+  high: { start: 8000, end: Infinity, gain: 1, pitch: 1, brightnessDb: -2.5 },
 };
 export type GsxBand = keyof typeof GSX_RPM_BANDS;
 const gsxBandOrder: GsxBand[] = ["low", "mid", "high"];
 
-export function gsxBandGain(rev: number, band: GsxBand, available: readonly GsxBand[], accelerating=false) {
-  if(accelerating){
-    if(!available.includes(band))return 0;
-    const position=Math.max(0,Math.min(1,rev));
-    if(position===0)return band==="low"?1:0;
-    if(position===.5)return band==="mid"?1:0;
-    if(position===1)return band==="high"?1:0;
-    const firstHalf=position<.5;
-    const t=firstHalf?position*2:(position-.5)*2;
-    const smooth=t*t*t*(t*(t*6-15)+10);
-    const rising=Math.sin(smooth*Math.PI/2),falling=Math.cos(smooth*Math.PI/2);
-    if(band==="mid")return firstHalf?rising:falling;
-    if(band==="low")return firstHalf?falling:0;
-    return firstHalf?0:rising;
-  }
-  const bands=gsxBandOrder.filter(b=>available.includes(b))
-    .sort((a,b)=>GSX_RPM_BANDS[a].center-GSX_RPM_BANDS[b].center);
-  if(!bands.length)return 0;
-  if(rev<=GSX_RPM_BANDS[bands[0]].center)return band===bands[0]?1:0;
+export function gsxBandGain(rpm: number, band: GsxBand, available: readonly GsxBand[]) {
+  const bands=gsxBandOrder.filter(b=>available.includes(b));
+  if(!bands.includes(band))return 0;
+  // Se uma gravação opcional faltar, as restantes cobrem sua faixa.
   for(let i=1;i<bands.length;i++){
     const left=bands[i-1],right=bands[i];
-    const start=GSX_RPM_BANDS[left].center,end=GSX_RPM_BANDS[right].center;
-    if(rev<=end){
-      const t=Math.max(0,Math.min(1,(rev-start)/Math.max(.001,end-start)));
+    const start=Math.min(GSX_RPM_BANDS[right].start,GSX_RPM_BANDS[left].end);
+    const end=Math.max(GSX_RPM_BANDS[right].start,GSX_RPM_BANDS[left].end);
+    if(rpm<=start)return band===left?1:0;
+    const sustainMid=left==="mid"&&right==="high";
+    if(rpm<end||sustainMid){
+      const t=Math.min(1,(rpm-start)/(end-start));
       const smooth=t*t*t*(t*(t*6-15)+10);
-      return band===left?Math.cos(smooth*Math.PI/2):band===right?Math.sin(smooth*Math.PI/2):0;
+      // Reforço leve no meio da mistura para compensar a queda percebida de volume.
+      // Some nas extremidades, preservando o volume de cada gravação isolada.
+      const blendGain=1+0.08*Math.sin(smooth*Math.PI)**2;
+      // Mantém 45% do mid no corte, com high predominante e potência equilibrada.
+      const angle=smooth*(sustainMid?Math.acos(0.45):Math.PI/2);
+      return (band===left?Math.cos(angle):band===right?Math.sin(angle):0)*blendGain;
     }
   }
   return band===bands[bands.length-1]?1:0;
@@ -527,7 +519,18 @@ export class Sound {
       if (asset.bank === "engine") {
         source.connect(gain);
       } else {
-        source.connect(filter);
+        if (asset.bank === "gsx750") {
+          // Compensa o low abafado e o high brilhante sem alterar o pitch.
+          const brightness = c.createBiquadFilter();
+          brightness.type = "highshelf";
+          brightness.frequency.value = 1800;
+          brightness.gain.value = GSX_RPM_BANDS[asset.band].brightnessDb;
+          source.connect(brightness);
+          brightness.connect(filter);
+          filter.Q.value = 0.5;
+        } else {
+          source.connect(filter);
+        }
         filter.connect(gain);
       }
 
@@ -884,12 +887,21 @@ export class Sound {
               Math.sqrt(1 - gas) *
               coastGain) *
           runningFactor;
-        // Ajuste independente do pitch do gsx-on-mid.
+        // Rates = RPM da moto / RPM da gravação (lenta: 1300; corte: 14500).
+        // Low: 5000 RPM; mid: 8000 RPM; high: 13000 RPM.
         const rateTuning =
           layer.bank === "gsx750" &&
           layer.load &&
           (layer.band ?? "mid") === "mid"
-            ? { minRate: 0.1, maxRate: 1.95 }
+            ? { minRate: 1300 / 8000, maxRate: 14500 / 8000 }
+            : layer.bank === "gsx750" && !layer.load && (layer.band ?? "mid") === "mid"
+              ? { minRate: 1300 / 8000, maxRate: 14500 / 8000 } // Somente gsx-off-mid.
+            : layer.bank === "gsx750" && layer.load && layer.band === "high"
+              ? { minRate: 1300 / 13000, maxRate: 14500 / 13000 } // Somente gsx-on-high.
+            : layer.bank === "gsx750" && !layer.load && layer.band === "high"
+              ? { minRate: 1300 / 13000, maxRate: 14500 / 13000 } // Somente gsx-off-high.
+            : layer.bank === "gsx750" && layer.band === "low"
+              ? { minRate: 1300 / 5000, maxRate: 14500 / 5000 } // gsx-on-low e gsx-off-low.
             : vehicleTuning;
         rate =
           rateTuning.minRate +
@@ -940,11 +952,11 @@ export class Sound {
       }
       if (layer.bank === "gsx750" && !layer.idle) {
         const band=layer.band??"mid",bandTuning=GSX_RPM_BANDS[band];
-        gain *= gsxBandGain(rev,band,layer.load?gsxOn:gsxOff,layer.load)*bandTuning.gain;
+        gain *= gsxBandGain(spec.idleRpm+rev*(spec.redlineRpm-spec.idleRpm),band,layer.load?gsxOn:gsxOff)*bandTuning.gain;
         rate *= bandTuning.pitch*(layer.load ? GSX_AUDIO_TUNING.accelerationPitch : GSX_AUDIO_TUNING.coastPitch);
       }
       if (engine?.running === false && layer.bank !== "wind") gain = 0;
-      const response = layer.bank === "wind" ? 0.16 : tuning.response;
+      const response = layer.bank === "wind" ? 0.16 : layer.bank === "gsx750" ? 0.18 : tuning.response;
       layer.gain.gain.setTargetAtTime(
         gain,
         t,

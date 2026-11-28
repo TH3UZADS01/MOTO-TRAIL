@@ -36,6 +36,15 @@ export interface VehicleSpec {
   // Frequência das interrupções do limitador (ciclos por segundo), independente do RPM máximo.
   cutFrequencyHz: number;
   accelerationScale?: { realistic: number; arcade: number };
+  accelerationProfile?: {
+    low: { realistic: number; arcade: number };
+    high: { realistic: number; arcade: number };
+    simcade?: {
+      low: { realistic: number; arcade: number };
+      high: { realistic: number; arcade: number };
+    };
+    transitionKmh: [number, number];
+  };
   torqueCurve: TorquePoint[];
   gearMinSpeedKmh: number[];
   centerOfMassHeight: number;
@@ -312,8 +321,18 @@ vehicles.push(
     maxSpeed: 299 / 3.6,
     mass: 190,
     power: 5.4,
-    // 0–299 km/h em aproximadamente 27–28 s, em asfalto plano e sem carga.
+    // 0–100 em ~3,5 s; 0–299 preservado em ~26,5–28,1 s, asfalto plano sem carga.
     accelerationScale: { realistic: 0.53, arcade: 0.57 },
+    // Saída mais forte; compensação progressiva mantém o tempo até 299 km/h.
+    accelerationProfile: {
+      low: { realistic: 1.05, arcade: 1.28 },
+      high: { realistic: 0.84, arcade: 0.724 },
+      simcade: {
+        low: { realistic: 1.4, arcade: 1.5 },
+        high: { realistic: 0.812, arcade: 0.715 },
+      },
+      transitionKmh: [100, 160],
+    },
     braking: 1.9,
     wheelbase: 1.4,
     // Corte a 14.500 rpm: 135, 175, 210, 240, 265 e 299 km/h.

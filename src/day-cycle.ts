@@ -1,5 +1,5 @@
 import * as T from 'three';
-export const DAY_TUNING={cycleSeconds:24*60,startHour:17,sunIntensity:2.5,moonIntensity:.35,nightAmbient:.34,dayAmbient:.85};
+export const DAY_TUNING={cycleSeconds:60*60,startHour:17,sunIntensity:2.5,moonIntensity:.35,nightAmbient:.34,dayAmbient:.85};
 export function sampleDay(timeMs:number){const period=DAY_TUNING.cycleSeconds*1000,hour=(((timeMs%period)/period*24+DAY_TUNING.startHour)%24+24)%24,angle=(hour-6)/24*Math.PI*2,elevation=Math.sin(angle),daylight=T.MathUtils.smoothstep(elevation,-.12,.22),night=1-T.MathUtils.smoothstep(elevation,-.08,.12);return {hour,angle,elevation,daylight,night}}
 const colors={dayFog:new T.Color(0xd2ded3),seaFog:new T.Color(0xd4e6e8),nightFog:new T.Color(0x111e32),dusk:new T.Color(0xc5987f),daySky:new T.Color(0x87b3c7),nightSky:new T.Color(0x071327),sun:new T.Color(0xffe0b5),duskSun:new T.Color(0xffa367),moon:new T.Color(0x91b6ed)};
 export class DayCycle {

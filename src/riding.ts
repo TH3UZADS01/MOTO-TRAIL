@@ -174,8 +174,13 @@ export class Ride {
           ?this.engine.wheelForce(this.spec,this.speed,gearThrottle)*driveGrip/mass
           :acceleration(this.speed,gearThrottle*(1-lever)*(1-.2*damage)*this.engine.torqueScale*this.engine.finalRatioScale*baseMass/mass*(.85+.15*arcadeTorque)*this.engine.driveFactor*this.spec.power*100/(this.spec.mass??100),effectiveBrake*grip*(this.spec.braking??1),this.pitch,rollingGrip,this.spec.aerodynamicDrag*bodyDragMultiplier(this.bodyLean),this.topSpeed);
         const netAcceleration=!this.engine.running?baseAcceleration:stalled?Math.min(0,baseAcceleration):gearedDrive?baseAcceleration+driveAcceleration:driveAcceleration*this.engine.clutchKickGain;
+        const profile=this.spec.accelerationProfile;
+        const profileMode=realistic?'realistic':'arcade';
+        const profileGains=simcade&&profile?.simcade?profile.simcade:profile;
+        const profileScale=profile?T.MathUtils.lerp(profileGains!.low[profileMode]*(1+2*(1-T.MathUtils.smoothstep(this.speed*3.6,0,100))),profileGains!.high[profileMode],
+          T.MathUtils.smoothstep(this.speed*3.6,...profile.transitionKmh)):1;
         const scale=gearThrottle>0&&netAcceleration>0&&brake===0
-          ?this.spec.accelerationScale?.[realistic?'realistic':'arcade']??1:1;
+          ?(this.spec.accelerationScale?.[profileMode]??1)*profileScale:1;
         let accelerationApplied=netAcceleration*scale-coastForce/(baseMass+this.cargoLoad);
         // At highway speeds the arcade drive curve runs out at 48 m/s regardless of engine size.
         // Blend into geared tractive force so acceleration tapers against actual drag.

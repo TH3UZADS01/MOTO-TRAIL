@@ -1,0 +1,2 @@
+import {Ride} from '../src/riding';import {vehicles} from '../src/vehicles';const r=new Ride();r.spec=vehicles.find(v=>v.id==='gsx750')!;r.setHandlingMode('simcade');r.contact=()=>{r.pitch=0};r.sampleContact=()=> 'asfalto';
+for(let i=0;i<1900;i++){r.x=-310;r.z=0;r.step(1/60,1,0,0,[],false,1,true,false);if(i>1500&&i%15===0)console.log((i/60).toFixed(2),(r.speed*3.6).toFixed(4),r.engine.rpm.toFixed(2),r.rearContact.slipRatio.toFixed(5),r.engine.limiting,r.engine.cutting,r.gear)}
