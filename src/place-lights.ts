@@ -24,9 +24,13 @@ export function makePlaceLights(scene:T.Scene,obstacles:Block[]){
  const glow=new T.MeshStandardMaterial({color:0xffedd2,emissive:0xffc77e,emissiveIntensity:0});
  const iron=new T.MeshStandardMaterial({color:0x41473f,roughness:.85});
  function batch(points:T.Vector3[],geo:T.BufferGeometry,mat:T.Material,dy=0){
-  const mesh=new T.InstancedMesh(geo,mat,points.length),matrix=new T.Matrix4();
-  points.forEach((p,i)=>mesh.setMatrixAt(i,matrix.makeTranslation(p.x,p.y+dy,p.z)));
-  mesh.computeBoundingSphere();scene.add(mesh);
+  const cells=new Map<string,T.Vector3[]>();
+  for(const p of points){const key=Math.round(p.x/256)+','+Math.round(p.z/256);const list=cells.get(key)??[];list.push(p);cells.set(key,list)}
+  for(const list of cells.values()){
+   const mesh=new T.InstancedMesh(geo,mat,list.length),matrix=new T.Matrix4();
+   list.forEach((p,i)=>mesh.setMatrixAt(i,matrix.makeTranslation(p.x,p.y+dy,p.z)));
+   mesh.computeBoundingSphere();mesh.matrixAutoUpdate=false;scene.add(mesh);
+  }
  }
  batch(poles,new T.CylinderGeometry(.10,.16,5,8),iron);
  batch(bulbs,new T.CylinderGeometry(.44,.32,.19,12),glow);
@@ -43,8 +47,9 @@ export function makePlaceLights(scene:T.Scene,obstacles:Block[]){
   }
   pool.forEach((l,i)=>{
    const p=nearest[i],distance=p?Math.hypot(p.x-x,p.z-z):Infinity;
-   l.visible=night>.002&&distance<100;
-   if(l.visible){l.position.copy(p);l.position.y-=.16;l.intensity=night*115*(1-T.MathUtils.smoothstep(distance,65,100))}
+   // Stable light count avoids new shader variants on every approach/day transition.
+   l.visible=true;l.intensity=0;
+   if(p&&night>.002&&distance<100){l.position.copy(p);l.position.y-=.16;l.intensity=night*115*(1-T.MathUtils.smoothstep(distance,65,100))}
   });
  };
 }

@@ -6,15 +6,25 @@ import gs from './assets/r1200gs-model.json';
 
 // The packed Twister has a 748 mm saddle and vertically compressed chassis.
 const twisterSeatLift=.041;
+// Immutable decoded source data; each rig gets writable copies for model corrections.
+// Bounded by the three bundled imports, not by spawn count.
+const decodedBuffers=new Map<string,ArrayBuffer>();
+const decodedBudget=32*1024*1024;let decodedBytes=0;
+const importedTextures=new Map<string,T.Texture>();
 function buffer(encoded:string){
+ const cached=decodedBuffers.get(encoded);if(cached){decodedBuffers.delete(encoded);decodedBuffers.set(encoded,cached);return cached.slice(0)}
  const raw=atob(encoded),bytes=new Uint8Array(raw.length);
  for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
+ if(bytes.byteLength<=decodedBudget){
+  while(decodedBytes+bytes.byteLength>decodedBudget){const key=decodedBuffers.keys().next().value!;decodedBytes-=decodedBuffers.get(key)!.byteLength;decodedBuffers.delete(key)}
+  decodedBuffers.set(encoded,bytes.buffer);decodedBytes+=bytes.byteLength;return bytes.buffer.slice(0);
+ }
  return bytes.buffer;
 }
 export function createImportedBike(id:'gsx750'|'twister'|'r1200gs'){
  const model=id==='gsx750'?gsx:id==='twister'?twister:gs,root=new T.Group();
  root.name=id+'-Blender';
- const textures=new Map<string,T.Texture>();
+ const textures=importedTextures;
  const materials=new Map(Object.entries(model.materials).map(([name,p])=>{
   const material=new T.MeshStandardMaterial({color:new T.Color().fromArray(p.color),roughness:p.roughness,metalness:p.metalness,side:T.DoubleSide});
   material.name=name;
@@ -26,7 +36,7 @@ export function createImportedBike(id:'gsx750'|'twister'|'r1200gs'){
   const url=(model.textures as Record<string,string>)[name];
   if(url&&typeof document!=='undefined'){
    let texture=textures.get(url);
-   if(!texture){texture=new T.TextureLoader().load(url);texture.colorSpace=T.SRGBColorSpace;texture.flipY=id!=='gsx750';texture.wrapS=texture.wrapT=T.RepeatWrapping;textures.set(url,texture)}
+   if(!texture){texture=new T.TextureLoader().load(url);texture.colorSpace=T.SRGBColorSpace;texture.flipY=id!=='gsx750';texture.wrapS=texture.wrapT=T.RepeatWrapping;texture.userData.sharedAsset=true;textures.set(url,texture)}
    material.map=texture;
   }
   if(id==='gsx750'&&name.includes('trans')){

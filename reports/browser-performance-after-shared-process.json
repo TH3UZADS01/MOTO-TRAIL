@@ -1,0 +1,111 @@
+{
+  "result": {
+    "results": [
+      {
+        "name": "posto",
+        "visit": 0,
+        "prepareMs": 0.09999999403953552,
+        "frameP95": 19,
+        "frameMax": 65.09999999403954,
+        "over50": 2,
+        "cpuMax": 3.5999999940395355,
+        "missing": 0,
+        "drawCalls": 166,
+        "triangles": 188485,
+        "chunks": 70,
+        "geometries": 257,
+        "textures": 35
+      },
+      {
+        "name": "posto",
+        "visit": 1,
+        "prepareMs": 0,
+        "frameP95": 18.599999994039536,
+        "frameMax": 20,
+        "over50": 0,
+        "cpuMax": 2.300000011920929,
+        "missing": 0,
+        "drawCalls": 166,
+        "triangles": 188485,
+        "chunks": 70,
+        "geometries": 257,
+        "textures": 35
+      },
+      {
+        "name": "vila",
+        "visit": 0,
+        "prepareMs": 0,
+        "frameP95": 19.099999994039536,
+        "frameMax": 21.900000005960464,
+        "over50": 0,
+        "cpuMax": 4.200000017881393,
+        "missing": 0,
+        "drawCalls": 150,
+        "triangles": 185333,
+        "chunks": 76,
+        "geometries": 257,
+        "textures": 35
+      },
+      {
+        "name": "vila",
+        "visit": 1,
+        "prepareMs": 0,
+        "frameP95": 19.80000001192093,
+        "frameMax": 227.19999998807907,
+        "over50": 3,
+        "cpuMax": 6.0999999940395355,
+        "missing": 0,
+        "drawCalls": 150,
+        "triangles": 185333,
+        "chunks": 77,
+        "geometries": 257,
+        "textures": 35
+      },
+      {
+        "name": "serra",
+        "visit": 0,
+        "prepareMs": 929.5,
+        "frameP95": 19.099999994039536,
+        "frameMax": 23,
+        "over50": 0,
+        "cpuMax": 8.400000005960464,
+        "missing": 0,
+        "drawCalls": 140,
+        "triangles": 193389,
+        "chunks": 100,
+        "geometries": 314,
+        "textures": 40
+      },
+      {
+        "name": "serra",
+        "visit": 1,
+        "prepareMs": 0,
+        "frameP95": 18.69999998807907,
+        "frameMax": 33.400000005960464,
+        "over50": 0,
+        "cpuMax": 4.199999988079071,
+        "missing": 0,
+        "drawCalls": 140,
+        "triangles": 193389,
+        "chunks": 100,
+        "geometries": 314,
+        "textures": 40
+      }
+    ],
+    "spawn": [
+      0.9000000059604645,
+      1,
+      0.5999999940395355,
+      0.9000000059604645,
+      0.5999999940395355,
+      0.4000000059604645,
+      0.5,
+      0.9000000059604645,
+      1.199999988079071,
+      1.100000023841858
+    ],
+    "renderer": "WebKit WebGL",
+    "memory": 474257474
+  },
+  "errors": []
+}

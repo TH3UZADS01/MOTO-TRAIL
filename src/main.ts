@@ -1,3 +1,4 @@
+import {PerformancePanel} from './performance-panel';
 import {routeRibbon} from './route-ribbon';
 import {accumulateWear,type WearDelta} from './mechanical-wear';
 import {Navigation} from './navigation';
@@ -20,7 +21,7 @@ import {loadColors,applyBikeColor} from './paint';
 import {makeSky,configureShadows,enableShadows} from './graphics';
 import './style.css';
 import * as T from 'three';
-import {makeWorld,obstacles} from './world';
+import {makeWorldProgressively,obstacles} from './world';
 import {createBike,disposeBike} from './vehicle-models';
 import {vehicles,getVehicle,type VehicleId} from './vehicles';
 import {safeToStart} from './starter';
@@ -39,7 +40,10 @@ import {RemoteRiders} from './remote-riders';
 import {horizons,river} from './map-layout';
 import {mountInterface} from './interface';
 import {CarameloMission,CARAMELOS_POSITIONS,CARAMELO_PET_TUNING,createCarameloPet} from './caramelos-mission';
+async function boot(){
 mountInterface();
+const performancePanel=new PerformancePanel(),assetStart=performance.now();
+(document.getElementById('start') as HTMLButtonElement).disabled=true;
 const el=(id:string)=>document.getElementById(id)!;
 const touchInputs={starter:false,drift:false,push:false,horn:false,forward:false,back:false,throttle:false,brake:false,left:false,right:false,refuel:false};
 const touchControls=document.createElement('div');touchControls.id='touch-controls';touchControls.innerHTML='<div class="touch-steering"><button type="button" data-touch="left" aria-label="Virar à esquerda">◀</button><button type="button" data-touch="right" aria-label="Virar à direita">▶</button></div><div class="touch-body"><button type="button" data-touch="forward" aria-label="Inclinar corpo para frente">&#8597;</button><button type="button" data-touch="back" aria-label="Puxar corpo e embreagem para empinar">&#8595;</button></div><div class="touch-utilities"><button type="button" data-touch="starter" aria-label="Ligar ou desligar motor">Motor</button><button type="button" data-touch="push" aria-label="Empurrar para trás">Ré</button><button type="button" data-touch="drift" aria-label="Segurar freio traseiro">Derrapar</button><button type="button" data-touch="horn" aria-label="Buzinar">H</button><button type="button" data-touch="refuel" aria-label="Abastecer" class="hidden">⛽</button><button type="button" data-touch-action="camera" aria-label="Alternar câmera">◉</button><button type="button" data-touch-action="collect" aria-label="Encontrar caramelo" class="hidden">🐕</button></div><div class="touch-pedals"><button type="button" data-touch="brake" aria-label="Frear">FREIO</button><button type="button" data-touch="throttle" aria-label="Acelerar">ACELERAR</button></div><div id="touch-shifts" class="touch-shifts hidden"><button type="button" data-touch-action="shift-down" aria-label="Reduzir marcha">−</button><button type="button" data-touch-action="shift-up" aria-label="Subir marcha">+</button></div>';
@@ -59,7 +63,7 @@ function createRenderer(){
  }
 }
 const scene=new T.Scene();scene.background=new T.Color(0xd2ded3);scene.fog=new T.Fog(0xd2ded3,150,780);const renderer=createRenderer();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.25));renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.95;el('scene').appendChild(renderer.domElement);
-const ambientLight=new T.HemisphereLight(0xd5e7f2,0x73835c,.85);scene.add(ambientLight);const sun=new T.DirectionalLight(0xffe0b5,2.5);sun.position.set(-70,140,80);sun.shadow.mapSize.set(1024,1024);sun.shadow.camera.left=-45;sun.shadow.camera.right=45;sun.shadow.camera.top=45;sun.shadow.camera.bottom=-45;sun.shadow.camera.near=.1;sun.shadow.camera.far=300;sun.shadow.bias=-.001;scene.add(sun,sun.target);const world=makeWorld(scene),sky=makeSky(scene),dayCycle=new DayCycle(scene,sun,ambientLight,sky);
+const ambientLight=new T.HemisphereLight(0xd5e7f2,0x73835c,.85);scene.add(ambientLight);const sun=new T.DirectionalLight(0xffe0b5,2.5);sun.position.set(-70,140,80);sun.shadow.mapSize.set(1024,1024);sun.shadow.camera.left=-45;sun.shadow.camera.right=45;sun.shadow.camera.top=45;sun.shadow.camera.bottom=-45;sun.shadow.camera.near=.1;sun.shadow.camera.far=300;sun.shadow.bias=-.001;scene.add(sun,sun.target);const world=await makeWorldProgressively(scene,()=>{el('vehicle-note').textContent='Preparando estradas e localidades…'}),sky=makeSky(scene),dayCycle=new DayCycle(scene,sun,ambientLight,sky);
 const career=openCareer();
 const settings=load(),bikeColors=loadColors(),dirtLevels=loadDirt();if(!career.state.owned.includes(settings.vehicle))settings.vehicle=career.state.owned[0];let bike=createBike(settings.vehicle);bike.dirt.value=dirtLevels[settings.vehicle];bike.riderRig.setFullFace(settings.fullFace);assignLocalBikeLayer(bike.root);applyBikeColor(bike,bikeColors[settings.vehicle]);enableShadows(bike.root);scene.add(bike.root);const ride=new Ride(),camera=new FollowCamera(),sound=new Sound(),controller=new Controller();enableLocalBikeLayer(camera.camera);ride.spec=getVehicle(settings.vehicle);ride.engine.stop();sound.vehicle=settings.vehicle;let playing=false,started=false,last=performance.now(),accumulator=0,throttle=0;const keys=new Set<string>();let notifyUntil=0,wheelieDebugTimer=0,fallEventHandled=false;const wheelieDebugEnabled=import.meta.env.DEV&&new URLSearchParams(location.search).get('debug-wheelie')==='1';
 const foot=new OnFoot();const crashView=new CrashView();
@@ -401,9 +405,11 @@ function drawMap(){const c=routeContext,w=routeCanvas.width,h=routeCanvas.height
  const [x,z]=point(person().x,person().z);c.fillStyle='#ffffff';c.beginPath();c.arc(x,z,4,0,Math.PI*2);c.fill();}
 
 function frame(now:number){
+ performancePanel.begin();if(performancePanel.enabled){renderer.info.autoReset=false;renderer.info.reset()}
  requestAnimationFrame(frame);const elapsed=Math.max(0,(now-last)/1000),dt=Math.min(elapsed,.1);last=now;
  if(chart.dialog.open)return;
- const avatar=person();const far=avatar.x<-1800?5200:settings.quality==='baixo'?550:900;if(camera.camera.far!==far){camera.camera.far=far;camera.camera.updateProjectionMatrix()}world.update(avatar.x,avatar.z,now,foot.riding?ride.speed:0,ride.heading);const coast=coastalBlend(avatar.x,avatar.z),day=dayCycle.update(inspectHour===undefined?network.clock:(inspectHour-DAY_TUNING.startHour+24)%24/24*DAY_TUNING.cycleSeconds*1000,avatar.x,avatar.y,avatar.z,coast,avatar.x<-1800?(settings.quality==='baixo'?2100:4200):settings.quality==='baixo'?500:700);renderer.toneMappingExposure=.95+coast*.05*day.daylight;bike.headlight.update(day.night);world.updatePlaceLights(ride.x,ride.z,day.night);
+ const worldStart=performancePanel.enabled?performance.now():0;const avatar=person();const far=avatar.x<-1800?5200:settings.quality==='baixo'?550:900;if(camera.camera.far!==far){camera.camera.far=far;camera.camera.updateProjectionMatrix()}world.update(avatar.x,avatar.z,now,foot.riding?ride.speed:0,ride.heading);const coast=coastalBlend(avatar.x,avatar.z),day=dayCycle.update(inspectHour===undefined?network.clock:(inspectHour-DAY_TUNING.startHour+24)%24/24*DAY_TUNING.cycleSeconds*1000,avatar.x,avatar.y,avatar.z,coast,avatar.x<-1800?(settings.quality==='baixo'?2100:4200):settings.quality==='baixo'?500:700);renderer.toneMappingExposure=.95+coast*.05*day.daylight;bike.headlight.update(day.night);world.updatePlaceLights(ride.x,ride.z,day.night);
+ if(performancePanel.enabled)performancePanel.worldMs=performance.now()-worldStart;
  const pad=controller.poll(settings.deadzone,settings.sensitivity,undefined,settings.postureButton);
  if(fuelDialog.open){
   if(pad.pause||pad.push)fuelDialog.close();
@@ -461,7 +467,9 @@ function frame(now:number){
     const message=ride.engine.starter(ride.engine.ignition==='starting'?elapsed:0,held,ride.spec,ride.equipment.motor,ride.fuel.get(ride.spec.id),safe);
     if(message)notify(message);
    }else ride.engine.cancelStarter(held);
-  while(accumulator>=1/60){
+  const physicsStart=performancePanel.enabled?performance.now():0;
+  if(!world.ready)accumulator=0;
+  while(accumulator>=1/60&&world.ready){
    if(washing)washSeconds+=1/60;
    const previousMetres=ride.distance;
    if(!foot.riding)foot.step(1/60,ride,stopped?0:walkingForward,stopped?0:turn,footHits,camera.orbit,camera.firstPerson);
@@ -476,6 +484,7 @@ function frame(now:number){
    }
    accumulator-=1/60;
   }
+  if(performancePanel.enabled)performancePanel.physicsMs=performance.now()-physicsStart;
   if(ride.distance>before||washSeconds){
    bike.dirt.value=dirtLevels[settings.vehicle]=nextDirt(bike.dirt.value,ride.sampleContact(ride.x,ride.z),ride.distance-before,washSeconds);
    if(washing&&bike.dirt.value===0)notify('Lavagem concluída · moto limpa!');
@@ -531,7 +540,8 @@ function frame(now:number){
  if(hudTimer>.15){hudTimer=0;
   const task=career.state.job;
   updateDeliveryMarker(playing?destination(career.state)??null:null,now);
-  if(playing)npc.update({x:ride.x,z:ride.z,name:''},camera.camera,obstacles,task?.returning?task.from:null,!!task,career.state.cooldowns);
+  const npcStart=performancePanel.enabled?performance.now():0;if(playing)npc.update({x:ride.x,z:ride.z,name:''},camera.camera,obstacles,task?.returning?task.from:null,!!task,career.state.cooldowns);
+  if(performancePanel.enabled)performancePanel.npcMs=performance.now()-npcStart;
   roadLife.update(playing);petToggle.disabled=!caramelosMission.petUnlocked;petToggle.checked=caramelosMission.petUnlocked&&career.state.pet;
 el('world-time').textContent=`${day.night>.5?'☾':'☀'} ${String(Math.floor(day.hour)).padStart(2,'0')}:${String(Math.floor(day.hour%1*60)).padStart(2,'0')}`;el('speed').textContent=String(Math.round(Math.abs(ride.speed)*3.6));el('gear').textContent=ride.speed<-.02?'EMPURRANDO':`${ride.spec.gears===1?'SEM CÂMBIO':`${ride.gear||'N'} · ${settings.transmission==='automatic'?'AUTO':'MANUAL'}`} · ${Math.round(ride.engine.rpm/100)*100} RPM${settings.ridingMode==='realistic'?' · REALISTA':''}${ride.engine.limiting?' · CORTE':''}${ride.engine.lugging?' · ENGASGANDO':''}${ride.drift.active&&ride.speed>.5?' · DERRAPADA':''}`;
  const near=pois.reduce((a,b)=>Math.hypot(a.x-person().x,a.z-person().z)<Math.hypot(b.x-person().x,b.z-person().z)?a:b);el('place').textContent=near.name;el('trip').textContent=`${(ride.distance/1000).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})} km · ${contact}`;  const ratio=ride.fuel.ratio(settings.vehicle),fuel=ride.fuel.get(settings.vehicle),station=stations.find(s=>Math.hypot(ride.x-s.x,ride.z-s.z)<12),route=nearestRoute(ride.x,ride.z),progress=route.index/(road.length-1)*roadLength/1000;
@@ -550,12 +560,24 @@ el('world-time').textContent=`${day.night>.5?'☾':'☀'} ${String(Math.floor(da
   el('route-progress').textContent=route.track.id==='main'?`Horizonte · km ${progress.toFixed(1)} / ${(roadLength/1000).toFixed(1)}`:`${route.track.name} · ${route.track.surface}`;syncGps();if(gps.goal){el('route-progress').textContent=gps.path?gps.goal.name+' · '+(gps.remaining/1000).toFixed(1)+' km':gps.goal.name+' · sem acesso rodoviário'}drawMap();
   el('gamepad-status').textContent=pad.connected?'Controle conectado · mapeamento padrão':'Conecte um controle padrão e pressione um botão.';
  }
- renderer.render(scene,camera.camera);
+ const renderStart=performancePanel.enabled?performance.now():0;renderer.render(scene,camera.camera);
  if(playing&&foot.riding){rearMirror.capture(scene,ride,now,sun);rearMirror.renderOverlay();}
+ if(performancePanel.enabled){performancePanel.renderMs=performance.now()-renderStart;performancePanel.end(renderer,elapsed*1000,world,npc)}
 }
 if(!location.search.includes('inspect')&&!new URLSearchParams(location.search).has('room'))try{
  const saved=JSON.parse(localStorage.getItem('moto-trail-travel-v1')||'null');
  if(saved?.id===settings.vehicle&&Math.abs(saved.bx)<SIZE/2-30&&Math.abs(saved.bz)<SIZE/2-30){world.update(saved.bx,saved.bz,0);foot.restore(ride,saved,obstacles)}
 }catch{}
+// Prepare the initial neighbourhood before handing control to the rider.
+world.update(ride.x,ride.z,performance.now());
+while(world.queue.pending){world.update(ride.x,ride.z,performance.now());await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()))}
+await npc.prepare(renderer,camera.camera);
+await renderer.compileAsync(scene,camera.camera);
+performancePanel.assetMs=performance.now()-assetStart;
+if(import.meta.env.DEV)(window as any).__motoTrail={world,ride,scene,camera,renderer,npc,performancePanel,stations,villages:pois.filter(p=>p.kind==='village'),resume,pause};
+(el('start') as HTMLButtonElement).disabled=false;
 network.restore();
 requestAnimationFrame(frame);renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();playing=false;updateHorn();el('error').classList.remove('hidden');el('error').textContent='A conexão com a placa gráfica foi interrompida. Recarregue a página para continuar.'});
+
+}
+void boot().catch(error=>{console.error(error);const label=document.getElementById('error');if(label){label.classList.remove('hidden');label.textContent='Não foi possível preparar o mundo. Recarregue para tentar novamente.'}});

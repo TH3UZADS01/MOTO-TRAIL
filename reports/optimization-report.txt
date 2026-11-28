@@ -1,0 +1,153 @@
+MOTO TRAIL — OTIMIZAÇÃO DO MUNDO ABERTO
+Data: 28/11/2026
+Referência do código anterior: ca96938780426e6acccba979f04637aacefe2227
+
+CAUSAS CONFIRMADAS NO CÓDIGO E NAS MEDIÇÕES
+
+1. A troca de célula construía vários chunks completos de uma vez. Terreno,
+   estradas, vegetação, instâncias e colisores competiam pelo mesmo frame.
+2. A atualização da malha do horizonte executava todas as amostras e normais
+   de uma vez em cada troca de célula da serra.
+3. O encontro com motociclista construía e descartava uma moto/piloto completos.
+4. Luzes de postos mudavam de visibilidade conforme a proximidade. O NPC
+   adicionava também luzes de intensidade zero. No Three.js, isso muda o número
+   de luzes dos programas de materiais e pode recompilar o cenário inteiro.
+5. Vilas e postos já eram construídos na inicialização, não na aproximação.
+   Seu custo inicial também foi dividido; não foi atribuída toda pausa a polígonos.
+
+IMPLEMENTAÇÃO
+
+- Fila cooperativa: orçamento padrão de 2 ms e no máximo 24 etapas por frame.
+  Em frames acima de 25 ms, reduz o orçamento. Etapas individuais são medidas;
+  JavaScript não permite interromper uma etapa em execução.
+- Terreno em blocos de 64 vértices; vegetação em lotes de 15 amostras; trechos
+  de estrada em grupos de oito segmentos; horizonte em lotes de amostras.
+- Chunks de 256 m, raio ativo configurável, preparação de até 512 m à frente
+  conforme velocidade/direção, deduplicação, cancelamento e limpeza parcial.
+- Estados loading/active/ready/unloading; entradas ausentes estão unloaded.
+  Cache LRU de aproximadamente 100 chunks, com histerese. Descarte limitado
+  por frame; uma pequena ultrapassagem transitória é possível durante a troca.
+- Os nove chunks imediatamente próximos precisam estar prontos para a física
+  avançar. Isso protege início/teleporte; o teste contínuo a 299 km/h não precisou
+  parar por falta de colisores. Altura e traçado lógico das vias continuam globais.
+- Colisores fixos permanecem indexados espacialmente. A lista próxima é atualizada
+  também quando uma tarefa de chunk termina, não só quando o jogador muda de célula.
+- Vilas e postos são construídos progressivamente antes de liberar a pilotagem.
+  Geometrias de caixas e materiais se repetem por cache; a arquitetura das vilas
+  continua agrupada por material. Serviços, bombas e registros lógicos são mantidos.
+- Matrizes de objetos estáticos não são recalculadas a cada frame. Vegetação e
+  luminárias instanciadas ficam em grupos espaciais; o frustum culling nativo continua.
+- Mantidos o LOD de terreno, a distância dos pequenos detalhes e o horizonte.
+  Cada terreno atualiza seu próprio índice, sem descartar um buffer LOD compartilhado.
+- Pool de um motociclista: corresponde ao único encontro de beira de estrada que
+  o jogo permite simultaneamente. Posição, orientação, rodas, suspensão, piloto,
+  aparência, sujeira, carga e pet são reinicializados ao ativar. O marcador é reutilizado.
+  O encontro é estacionário e já não utilizava física completa ou rotas de IA contínuas.
+- Pré-compilação de shaders com compileAsync antes do controle do jogador.
+  Luzes de locais mantêm contagem estável. As duas luzes apagadas do NPC são
+  excluídas da renderização; a iluminação visual existente do encontro não é removida.
+- Modelos importados: cache LRU de até 32 MiB de buffers decodificados, com cópias
+  graváveis para preservar as correções individuais. Texturas são compartilhadas
+  pelos três modelos importados; disposeBike não libera texturas ainda compartilhadas.
+- Áudio, volumes, pitches e protocolo multiplayer não foram alterados.
+
+PAINEL
+
+Em desenvolvimento, acrescentar ?debug-performance=1 ao endereço do jogo.
+Exibe FPS, frame, pico recente, CPU do mundo/física/NPC/renderização, preparação,
+colisores, draw calls, triângulos, geometria/texturas, chunks carregados/ativos,
+fila, maior etapa e heap quando exposto pelo navegador. Sem o parâmetro, não cria
+painel nem coleta o histórico de frames. Tempo de renderização medido é CPU do
+renderer, não uma medição direta do tempo da GPU.
+
+MEDIÇÕES
+
+CPU em Node, sem renderização: reports/streaming-before.json e streaming-after.json.
+A medição inicial anterior encontrou 467 ms na preparação do primeiro percurso
+do posto, 79 ms no da vila e 296 ms no da serra. Essas medidas incluem geração
+de chunks e NÃO são tempos de frame do navegador.
+Na versão final, os maiores custos de CPU por chamada nas primeiras passagens
+foram 4,8 ms (posto), 1,7 ms (vila) e 6,4 ms (serra). O trabalho foi distribuído
+entre chamadas; isso não significa que toda a região seja construída em 4,8 ms.
+
+Chrome headless, viewport 1280x720, duas passagens por região, 360 frames por
+passagem, deslocamento de 83,06 m/s e câmera girando. O deslocamento do benchmark
+é comandado pelo script, não uma pilotagem manual; física/colisões têm testes próprios.
+Compara os sistemas anteriores de mundo/estradas/luzes/NPC com os novos, usando
+o mesmo restante do aplicativo. Os arquivos temporários da referência foram removidos.
+
+Maior intervalo entre frames nas duas passagens (ms):
+                        ANTES       DEPOIS
+Posto                    55,7         51,9
+Vila                     30,9         21,5
+Serra                   133,4         24,4
+
+Frames acima de 50 ms nas seis passagens: 6 antes, 1 depois.
+Ativação de NPC, CPU: 11,1–21,9 ms antes; 0,5–1,2 ms depois.
+P95 depois: 18,4–19,1 ms. Nenhuma região próxima faltou durante as passagens.
+O teleporte do benchmark até a serra aguardou cerca de 664 ms de preparação
+assíncrona antes de começar a passagem; esse período não está escondido na média.
+
+Registros completos:
+- browser-performance-before.json
+- browser-performance-after.json (rodada final, uma instância de teste ativa)
+- browser-performance-after-shared-process.json (rodada exploratória)
+- browser-performance-after-two-browsers.json (rodada com competição de GPU;
+  NÃO usada para a comparação final; preservada para auditoria)
+- performance-village.png (verificação visual da vila à noite)
+
+Não há afirmação de ausência absoluta de travamentos: restou um frame de cerca
+de 52 ms na aproximação do posto. O observador do navegador identificou a callback
+de renderização, mas não separou conclusivamente GPU, driver e coleta de lixo.
+Heap em um único instante não comprova ausência de vazamento. O cache foi testado
+quanto ao limite e à reutilização; isso não substitui uma sessão manual de horas.
+
+TESTES EXECUTADOS
+
+- Fila: prioridade, deduplicação, cancelamento, cleanup e limite de etapas.
+- Streaming: percurso de aproximadamente 3,3 km a 299 km/h, cache limitado,
+  colisores prontos e retorno à região com os mesmos obstáculos/serviços.
+- NPC: vinte ativações sem aumento de nós ou marcadores.
+- Mundo: rochas e paredes; circuito expandido completo; acesso a todos os postos.
+- Missões/expedições: progresso, cargas, oficinas, persistência e eventos.
+- Combustível: consumo, abastecimento, tanque vazio e ré.
+- GSX: mistura de áudio e transições de bandas.
+- R1200: guidão, componentes fixos e iluminação.
+
+A bateria de iluminação revelou uma expectativa antiga: o teste procurava os
+faróis fixos da GSX/R1200 no guidão. A falha tentava imprimir o objeto 3D inteiro,
+esgotando a memória do processo. A expectativa foi corrigida para refletir a
+montagem já existente das motos, sem alterar os faróis em produção.
+
+Validação final: 39 testes passaram (22 de mundo/streaming/missões/combustível/
+áudio/R1200, 9 de transmissão/iluminação, 6 de multiplayer e 2 de GPS/pagamentos).
+npm run build concluiu com sucesso. Permanece o aviso de bundle grande:
+56,1 MB de JavaScript, aproximadamente 20,6 MB comprimidos com gzip.
+Não foi executada novamente a suíte inteira do repositório.
+Logs locais: build.log, lighting-tests.log, online-tests.log, navigation-tests.log.
+
+ARQUIVOS PRINCIPAIS
+
+src/streaming.ts, src/world.ts, src/terrain.ts, src/horizon-roads.ts:
+fila, geração progressiva, cache, horizonte, LOD e colisores.
+src/roadside.ts, src/place-lights.ts:
+pool de encontro e estabilidade de luzes/shaders.
+src/imported-bike.ts, src/vehicle-models.ts:
+cache de dados/texturas e propriedade de recursos.
+src/main.ts, src/performance-panel.ts:
+inicialização progressiva, proteção de física, pré-compilação e diagnóstico.
+tests/streaming.test.ts, tests/world.test.ts, tests/powertrain-lighting.test.ts:
+regressões de streaming e adaptação das verificações à conclusão assíncrona.
+O último arquivo corrige a identificação dos faróis fixos da GSX/R1200.
+scripts/benchmark-streaming.ts, scripts/browser-performance.mjs:
+reprodução das medições de CPU e navegador da versão atual.
+
+LIMITES DE ESCOPO
+
+Não foram criados novos NPCs nem reduzida a densidade das localidades. O pool
+reflete o encontro único existente; jogadores remotos continuam independentes.
+O primeiro carregamento de outros modelos grandes no multiplayer ainda pode
+ter custo próprio. O bundle de modelos importados continua grande. Não foram
+introduzidos Workers sem evidência de necessidade após dividir as tarefas.
+O teste visual não substitui a validação manual de todos os serviços e da sessão
+multiplayer com vários jogadores em máquinas diferentes.

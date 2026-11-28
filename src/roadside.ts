@@ -6,8 +6,28 @@ import type {Obstacle} from './world';
 
 export class Roadside{
  site:Site|null=null;kind=0;private bike?:ReturnType<typeof createBike>;private marker?:T.Mesh<T.OctahedronGeometry,T.MeshBasicMaterial>;private next=0;
- constructor(private scene:T.Scene){}
- clear(){if(this.bike){this.scene.remove(this.bike.root);disposeBike(this.bike);this.bike=undefined}this.site=null;this.next=performance.now()+12000}
+ readonly preparationMs:number;
+ get activeCount(){return this.site?1:0}
+ get preparingCount(){return 0}
+ constructor(private scene:T.Scene){
+  const start=performance.now();
+  // There is only one roadside encounter at a time; retain one fully prepared rig.
+  this.bike=createBike('urban');
+  // Zero-intensity lights still participate in shader light counts.
+  // This parked encounter never runs its engine/brakes, so exclude both lights.
+  this.bike.root.traverse(o=>{if(o instanceof T.Light)o.visible=false});
+  this.marker=new T.Mesh(new T.OctahedronGeometry(.18),new T.MeshBasicMaterial({color:0xffc767}));
+  this.marker.position.y=2.25;this.bike.root.add(this.marker);
+  this.bike.root.visible=false;scene.add(this.bike.root);
+  this.preparationMs=performance.now()-start;
+ }
+ async prepare(renderer:T.WebGLRenderer,camera:T.Camera){
+  if(!this.bike)return;
+  // compileAsync traverses the supplied model even when its root is hidden.
+  await renderer.compileAsync(this.bike.root,camera,this.scene);
+ }
+ clear(){if(this.bike)this.bike.root.visible=false;this.site=null;this.next=performance.now()+12000}
+ dispose(){if(this.bike){this.bike.root.removeFromParent();disposeBike(this.bike);this.bike=undefined}this.site=null}
  update(player:Site,camera:T.Camera,blocks:Obstacle[],accepted:Site|null,busy:boolean,cooldowns:RegionCooldown[]){
   const cooling=(p:Site)=>cooldowns.some(c=>c.until>Date.now()&&distance(c,p)<300);
   if(this.site&&!accepted&&cooling(this.site)){this.clear();return}
@@ -26,10 +46,16 @@ export class Roadside{
    if(distance(player,site)<55||distance(player,site)>260||deepWater(x,z)||bridgeAt(x,z)||Math.abs(ground(x+1,z)-ground(x-1,z))>1||Math.abs(ground(x,z+1)-ground(x,z-1))>1||blocks.some(b=>distance(b,site!)<b.r+2)||cooling(site)||Math.abs(screen.x)<1.15&&Math.abs(screen.y)<1.15&&Math.abs(screen.z)<1)return;
    this.kind=Math.floor(Math.random()*3);
   }
-  this.site=site;this.bike=createBike('urban');const root=this.bike.root;
+  if(!this.bike)return;
+  this.site=site;const root=this.bike.root;
+  root.visible=true;root.rotation.set(0,0,0);root.scale.setScalar(1);
+  this.bike.body.position.set(0,0,0);this.bike.body.rotation.set(0,0,0);
+  this.bike.setSteering(0);this.bike.setSuspension(0,0);
+  this.bike.wheels.forEach(w=>w.rotation.x=0);
+  this.bike.riderRig.update(0,0,10);this.bike.riderRig.root.visible=true;
+  this.bike.dirt.value=0;this.bike.cargo.visible=false;this.bike.pet.setUnlocked(false);
   const variant=Math.abs(Math.round(site.x+site.z))%3;this.bike.riderRig.setFullFace(variant===1);
   const jacket=this.bike.riderRig.torso.material as T.MeshStandardMaterial;jacket.color.setHex([0xffffff,0xb0ceec,0xe2ba9e][variant]);
   root.position.set(site.x,ground(site.x,site.z),site.z);const n=nearestRoute(site.x,site.z),a=n.track.points[n.index],b=n.track.points[n.index+1];root.rotation.y=Math.atan2(b.x-a.x,b.z-a.z);
-  this.marker=new T.Mesh(new T.OctahedronGeometry(.18),new T.MeshBasicMaterial({color:0xffc767}));this.marker.position.y=2.25;root.add(this.marker);this.scene.add(root);
  }
 }

@@ -122,7 +122,7 @@ test('day cycle wraps continuously, sunrise/sunset fade, night lights preserve v
  const scene=new T.Scene();scene.background=new T.Color();scene.fog=new T.Fog(0,150,700);const sun=new T.DirectionalLight(),ambient=new T.HemisphereLight(),cycle=new DayCycle(scene,sun,ambient,makeSky(scene));cycle.update(timeAt(0),0,20,0,0,700);assert.ok(sun.intensity>0&&ambient.intensity>0);assert.ok((scene.fog as T.Fog).far>400);
  for(const v of vehicles){
   const bike=createBike(v.id),{light,lens,update}=bike.headlight;
-  const fixed=v.id==='sahara'||v.id==='pop',mount=fixed?bike.body:bike.steering;
+  const fixed=['sahara','pop','r1200gs','gsx750'].includes(v.id),mount=fixed?bike.body:bike.steering;
   assert.equal(lens,mount.getObjectByName(fixed?'Body_Headlamp':v.id==='cg150'?'Steering_HeadlampGlass':'Steering_Headlamp'));
   assert.equal(light.parent,mount);assert.equal(light.castShadow,false);
   for(const level of [1,.5,0]){

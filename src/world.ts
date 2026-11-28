@@ -1,4 +1,6 @@
 import {horizonRoads} from './horizon-roads';
+import {WorkQueue,STREAMING_TUNING,type ChunkState} from './streaming';
+import {terrainSteps} from './terrain';
 import {horizons} from './map-layout';
 import {scars} from './pavement';
 import {makePlaceLights} from './place-lights';
@@ -14,11 +16,12 @@ import type {Obstacle} from './obstacle';
 export type {Obstacle} from './obstacle';
 export const obstacles:Obstacle[]=[];
 const fixed:Obstacle[]=[];
-export function makeWorld(scene:T.Scene){
+export function* makeWorldSteps(scene:T.Scene){
  obstacles.length=0;fixed.length=0;const sea=makeSea(scene);const existing=new Set(scene.children);
  const materials=new Map<number,T.MeshStandardMaterial>();
+ const boxes=new Map<string,T.BoxGeometry>();
  const material=(color:number)=>{if(!materials.has(color))materials.set(color,new T.MeshStandardMaterial({color,roughness:.9}));return materials.get(color)!};
- const box=(x:number,y:number,z:number,w:number,h:number,d:number,color:number)=>{const m=new T.Mesh(new T.BoxGeometry(w,h,d),material(color));m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;scene.add(m);return m};
+ const box=(x:number,y:number,z:number,w:number,h:number,d:number,color:number)=>{const key=w+','+h+','+d;let g=boxes.get(key);if(!g){g=new T.BoxGeometry(w,h,d);boxes.set(key,g)}const m=new T.Mesh(g,material(color));m.userData.sharedGeometry=true;m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;scene.add(m);return m};
  const block=(x:number,z:number,r:number)=>fixed.push({x,z,r});
  const wall=(x:number,z:number,w:number,d:number,angle=0)=>fixed.push({x,z,r:Math.hypot(w,d)/2,halfX:w/2,halfZ:d/2,angle});
  const rock=new T.DodecahedronGeometry(1,0);
@@ -32,15 +35,15 @@ export function makeWorld(scene:T.Scene){
  // Paved and dirt routes share the exact geometry used by physics.
  const buildRoads=horizonRoads();
  const streamedIds=new Set([...horizons.roads,horizons.bypass].map(t=>t.id));
- for(const route of routes.filter(t=>!streamedIds.has(t.id))){for(let i=0;i<route.points.length-1;i+=100){const section=route.points.slice(i,Math.min(i+101,route.points.length)),mesh=ribbon(section,route.width,route.surface==='terra'?0xb48a58:0x555d59,route.surface==='terra'?.065:.075);scene.add(mesh);
+ for(const route of routes.filter(t=>!streamedIds.has(t.id))){for(let i=0;i<route.points.length-1;i+=100){yield;const section=route.points.slice(i,Math.min(i+101,route.points.length)),mesh=ribbon(section,route.width,route.surface==='terra'?0xb48a58:0x555d59,route.surface==='terra'?.065:.075);scene.add(mesh);
    if(route.surface==='terra'){const p=mesh.geometry.attributes.position,colors:number[]=[];for(let j=0;j<p.count;j++){const shade=.91+.06*Math.sin(p.getX(j)*.8+p.getZ(j)*.3)+.03*Math.cos(p.getZ(j)*1.7);const kind=trailMaterial(p.getX(j),p.getZ(j));const tint=kind==='lama'?[.43,.41,.38]:kind==='areia'?[1.32,1.27,1.10]:kind==='cascalho'?[.85,.94,1.08]:[1,1,1];colors.push(shade*tint[0],shade*tint[1],shade*tint[2])}mesh.geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));(mesh.material as T.MeshStandardMaterial).vertexColors=true;
     for(const side of [-1,1]){const tread=section.map((p,j)=>{const a=section[Math.max(0,j-1)],b=section[Math.min(section.length-1,j+1)],dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz);return new T.Vector3(p.x+dz/l*side*1.1,0,p.z-dx/l*side*1.1)});scene.add(ribbon(tread,.35,0xa47d51,.08))}
    }
   }
-  if(route.surface==='asfalto')for(let start=0;start<route.points.length-2;start+=100){const parts:T.BufferGeometry[]=[];for(let i=start;i<Math.min(start+100,route.points.length-2);i+=5){const dash=ribbon(route.points.slice(i,i+2),.15,0xf0d9a0,.105);parts.push(dash.geometry);(dash.material as T.Material).dispose()}if(parts.length){scene.add(new T.Mesh(mergeGeometries(parts),material(0xf0d9a0)));parts.forEach(g=>g.dispose())}}
+  if(route.surface==='asfalto')for(let start=0;start<route.points.length-2;start+=100){yield;const parts:T.BufferGeometry[]=[];for(let i=start;i<Math.min(start+100,route.points.length-2);i+=5){const dash=ribbon(route.points.slice(i,i+2),.15,0xf0d9a0,.105);parts.push(dash.geometry);(dash.material as T.Material).dispose()}if(parts.length){scene.add(new T.Mesh(mergeGeometries(parts),material(0xf0d9a0)));parts.forEach(g=>g.dispose())}}
  }
  // River geometry follows its water level, never the road/bridge collision surface.
- for(let start=0;start<river.length-1;start+=80){const pts=river.slice(start,start+81),positions:number[]=[],indices:number[]=[];pts.forEach((p,i)=>{positions.push(p.x-riverWidth/2,p.y,p.z,p.x+riverWidth/2,p.y,p.z);if(i)indices.push((i-1)*2,(i-1)*2+1,i*2,i*2,(i-1)*2+1,i*2+1)});const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(positions,3));g.setIndex(indices);g.computeVertexNormals();worldUV(g,7);scene.add(new T.Mesh(g,surfaceMaterial('water',0x73aaa5)))}
+ for(let start=0;start<river.length-1;start+=80){yield;const pts=river.slice(start,start+81),positions:number[]=[],indices:number[]=[];pts.forEach((p,i)=>{positions.push(p.x-riverWidth/2,p.y,p.z,p.x+riverWidth/2,p.y,p.z);if(i)indices.push((i-1)*2,(i-1)*2+1,i*2,i*2,(i-1)*2+1,i*2+1)});const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(positions,3));g.setIndex(indices);g.computeVertexNormals();worldUV(g,7);scene.add(new T.Mesh(g,surfaceMaterial('water',0x73aaa5)))}
  const beam=(a:T.Vector3,b:T.Vector3,w:number,h:number,color:number)=>{const m=box(0,0,0,w,h,a.distanceTo(b),color);m.position.copy(a).add(b).multiplyScalar(.5);m.quaternion.setFromUnitVectors(new T.Vector3(0,0,1),b.clone().sub(a).normalize());return m};
  for(const b of bridges){const pos=(along:number,side:number,dy:number)=>{const x=b.x+b.dx*along+b.dz*side,z=b.z+b.dz*along-b.dx*side;return new T.Vector3(x,waterY(z)+7+dy,z)};
   beam(pos(-b.halfLength,0,-.3),pos(b.halfLength,0,-.3),b.width,.6,0x999787);
@@ -57,14 +60,14 @@ export function makeWorld(scene:T.Scene){
  const cobble=surfaceMaterial('cobble',0x9a9790);
  const vegetation=vegetationFactory();
  const dealers:{x:number;z:number;name:string}[]=[];
- for(const [vIndex,v] of villages.entries()){const villageStart=scene.children.length;access(v,60);
+ for(const [vIndex,v] of villages.entries()){yield;const villageStart=scene.children.length;access(v,60);
   for(const cross of [false,true]){
    const path=Array.from({length:25},(_,i)=>new T.Vector3(v.x+(cross?(i-12)*3.25:10),0,v.z+(cross?0:(i-12)*4)));
    const street=ribbon(path,cross?6.4:8,0x99938a,cross?.10:.09);street.material.dispose();street.material=cobble;scene.add(street);
   }
   const palette=[[0xe8c7a0,0xbecfc3,0xd7b88f],[0xb5d2dc,0xf1cd90,0xc1aa93],[0xf1dbb1,0xc6bbaa,0xd2c4a8],[0xd8a187,0x97c3bc,0xe4cea0]][vIndex%4];
   const rows=[4,3,5,4][vIndex%4],roofTile=material(0xac6550);
-  for(let i=0;i<rows*2;i++){
+  for(let i=0;i<rows*2;i++){yield;
    const side=i%2?1:-1,x=v.x+side*(24+(i%3)*2),z=v.z+(Math.floor(i/2)-(rows-1)/2)*22;
    if(nearRoute(x,z,15)||Math.abs(z-v.z)<5)continue;
    const shop=i===1||i===4,modern=(i+vIndex)%4===0,w=shop?12:8+i%3,d=8+(i%2)*2,h=modern?5:3.4;
@@ -120,23 +123,24 @@ export function makeWorld(scene:T.Scene){
    const list=batches.get(object.material)??[];list.push(object);batches.set(object.material,list);
   }
   for(const [mat,list] of batches){if(list.length<2)continue;
-   const geometries=list.map(m=>{m.updateMatrix();return m.geometry.applyMatrix4(m.matrix)});
+   const geometries=list.map(m=>{m.updateMatrix();return m.geometry.clone().applyMatrix4(m.matrix)});
    const merged=mergeGeometries(geometries);if(!merged)continue;
    const batch=new T.Mesh(merged,mat);batch.castShadow=batch.receiveShadow=true;scene.add(batch);
-   for(const mesh of list){scene.remove(mesh);mesh.geometry.dispose()}
+   geometries.forEach(g=>g.dispose());
+   for(const mesh of list){scene.remove(mesh);if(!mesh.userData.sharedGeometry)mesh.geometry.dispose()}
   }
  }
  const shops:{x:number;z:number;name:string}[]=[],depots:typeof shops=[];
  const pumps:{x:number;z:number;station:typeof stations[number]}[]=[];
  const washBays:{x:number;z:number;angle:number}[]=[];
- for(const s of stations){access(s,22);const y=height(s.x,s.z),n=nearestRoute(s.x,s.z),angle=Math.atan2(s.x-n.x,s.z-n.z),at=(x:number,z:number)=>({x:s.x+Math.cos(angle)*x+Math.sin(angle)*z,z:s.z-Math.sin(angle)*x+Math.cos(angle)*z});
+ for(const s of stations){yield;access(s,22);const y=height(s.x,s.z),n=nearestRoute(s.x,s.z),angle=Math.atan2(s.x-n.x,s.z-n.z),at=(x:number,z:number)=>({x:s.x+Math.cos(angle)*x+Math.sin(angle)*z,z:s.z-Math.sin(angle)*x+Math.cos(angle)*z});
   const part=(x:number,h:number,z:number,w:number,t:number,d:number,color:number)=>{const p=at(x,z),m=box(p.x,h,p.z,w,t,d,color);m.rotation.y=angle;return m};
   part(0,y+4.6,0,20,.45,14,0xe9d8b3);part(0,y+4.85,0,20,.2,14,0x426d62);
   for(const dx of [-8,8])for(const dz of [-5,5]){const p=at(dx,dz),h=height(p.x,p.z);part(dx,(h+y+4.4)/2,dz,.3,y+4.4-h,.3,0xc6bd9d);block(p.x,p.z,.35)}
   for(const dx of [-4,4]){const p=at(dx,0),h=height(p.x,p.z);pumps.push({...p,station:s});part(dx,h+.8,0,.85,1.6,.7,0xe2dcc5);part(dx,h+1.1,.36,.6,.4,.025,0x1e3936);block(p.x,p.z,.65)}const signPos=at(10,-10);sign(s.name+' · gasolina',signPos.x,signPos.z,angle);
   const shop=at(16,2),depot=at(0,16);
   shops.push({...shop,name:'Oficina · '+s.name});depots.push({...depot,name:'Fretes · '+s.name});
-  for(const [point,label,color] of [[shop,'OFICINA',0x416b65],[depot,'FRETES',0xb78248]] as const){
+  yield;for(const [point,label,color] of [[shop,'OFICINA',0x416b65],[depot,'FRETES',0xb78248]] as const){
    const x=point.x+3.8*Math.cos(angle),z=point.z-3.8*Math.sin(angle),h=height(x,z);
    const kiosk=box(x,h+1,z,2.4,2,2,color);kiosk.rotation.y=angle;wall(x,z,2.4,2,angle);
    sign(label,x,z,angle);
@@ -235,13 +239,14 @@ export function makeWorld(scene:T.Scene){
  box(cx,cy+8.9,cz-6.5,.18,1.9,.18,0x685247);box(cx,cy+9.2,cz-6.5,1.1,.16,.16,0x685247);
  // Cull permanent landmarks by cell, retaining their logical service records.
  const landmarks=new Map<string,T.Group>();
- for(const object of [...scene.children]){
+ for(const object of [...scene.children]){yield;
   if(existing.has(object))continue;
   const bounds=new T.Box3().setFromObject(object),mid=bounds.getCenter(new T.Vector3());
   if(bounds.isEmpty()||bounds.max.x-bounds.min.x>1400||bounds.max.z-bounds.min.z>1400)continue;
-  const key=Math.round(mid.x/512)+','+Math.round(mid.z/512);
-  let group=landmarks.get(key);if(!group){group=new T.Group();landmarks.set(key,group);group.userData.center=mid;scene.add(group)}group.add(object);
+  const key=Math.round(mid.x/256)+','+Math.round(mid.z/256);
+  let group=landmarks.get(key);if(!group){group=new T.Group();landmarks.set(key,group);group.userData.center=new T.Vector3(Math.round(mid.x/256)*256,0,Math.round(mid.z/256)*256);scene.add(group)}group.add(object);
  }
+ for(const group of landmarks.values()){group.updateMatrixWorld(true);group.traverse(o=>{o.matrixAutoUpdate=false;o.matrixWorldAutoUpdate=false})}
  // A coarse ring samples the physical plateau beyond the detailed terrain tiles.
  // Each concentric square shares an edge with its neighbour. The inner one
  // includes all 8 m vertices on the boundary of the 7 x 7 detailed tiles.
@@ -259,15 +264,27 @@ export function makeWorld(scene:T.Scene){
  const ridgeMat=new T.MeshStandardMaterial({color:0x889a77,roughness:1,side:T.DoubleSide,flatShading:true});
  const ridgeMesh=new T.Mesh(distant,ridgeMat);scene.add(ridgeMesh);
  // Local chunks: terrain, groves and rocks have bounded cost even on a 20 km trip.
- const chunks=new Map<string,ReturnType<typeof chunk>>();const dummy=new T.Object3D();
+ type Chunk=ReturnType<typeof chunk> extends Generator<void,infer R,void>?R:never;
+ const chunks=new Map<string,Chunk>();const dummy=new T.Object3D();
+ const queue=new WorkQueue(),states=new Map<string,ChunkState>();
+ let activeChunks=0,lastUpdateTime=0,colliderMs=0;
+ const landMaterial=surfaceMaterial('grass',0xffffff,true);
+ function release(group:T.Group){group.traverse(o=>{if(o instanceof T.InstancedMesh)o.dispose();else if(o instanceof T.Mesh){o.geometry.dispose();if(!o.userData.sharedMaterial)(o.material as T.Material).dispose()}});group.removeFromParent()}
 
- function chunk(gx:number,gz:number){const group=new T.Group(),hits:Obstacle[]=[],cx=gx*256,cz=gz*256;const land=terrain(cx,cz);group.add(land);buildRoads(gx,gz,group,hits);let seed=((gx*73856093)^(gz*19349663)^73129)>>>0;const rand=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296};const samples=[];
+ function* chunk(gx:number,gz:number){const group=new T.Group(),hits:Obstacle[]=[],cx=gx*256,cz=gz*256;let complete=false;
+  try{
+  const land=yield* terrainSteps(cx,cz);land.material.dispose();land.material=landMaterial;land.userData.sharedMaterial=true;group.add(land);yield;
+  yield* buildRoads(gx,gz,group,hits);yield;let seed=((gx*73856093)^(gz*19349663)^73129)>>>0;const rand=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296};const samples=[];
   const rocks=new T.InstancedMesh(rock,material(0x929788),15);let rc=0;
-  for(let i=0;i<150;i++){const x=cx+(rand()-.5)*256,z=cz+(rand()-.5)*256;if(x<-1700&&Math.abs(height(x+4,z)-height(x-4,z))>3.5)continue;if(nearRoute(x,z,15)||deepWater(x,z)||(z>=riverStart&&z<=riverEnd&&Math.abs(x-riverX(z))<48)||pois.some(p=>Math.hypot(x-p.x,z-p.z)<(p.kind==='village'?85:45))||lakes.some(p=>Math.hypot(x-p.x,z-p.z)<p.r+20))continue;const y=height(x,z),s=.7+rand()*1.1;
+  group.add(rocks);
+  for(let i=0;i<150;i++){if(i%15===0)yield;const x=cx+(rand()-.5)*256,z=cz+(rand()-.5)*256;if(x<-1700&&Math.abs(height(x+4,z)-height(x-4,z))>3.5)continue;if(nearRoute(x,z,15)||deepWater(x,z)||(z>=riverStart&&z<=riverEnd&&Math.abs(x-riverX(z))<48)||pois.some(p=>Math.hypot(x-p.x,z-p.z)<(p.kind==='village'?85:45))||lakes.some(p=>Math.hypot(x-p.x,z-p.z)<p.r+20))continue;const y=height(x,z),s=.7+rand()*1.1;
    if(i<135)samples.push({x,y,z,s,r:rand(),rotation:rand()*Math.PI*2,tint:rand()});
    else{dummy.position.set(x,y+.5*s,z);dummy.scale.set(s*1.5,s,s);dummy.rotation.set(0,rand()*6,0);dummy.updateMatrix();rocks.setMatrixAt(rc++,dummy.matrix);hits.push(rockObstacle(dummy))}
   }
-  const plants=vegetation(samples);group.add(plants.group);hits.push(...plants.hits);rocks.count=rc;rocks.castShadow=true;rocks.computeBoundingSphere();group.add(rocks);enableShadows(group);scene.add(group);return {group,land,fullIndex:land.geometry.index!,canSimplify:!nearRoute(cx,cz,195)&&!pois.some(p=>Math.hypot(p.x-cx,p.z-cz)<245),details:plants.details,hits,cx,cz};
+  const plants=vegetation(samples);group.add(plants.group);hits.push(...plants.hits);rocks.count=rc;rocks.castShadow=true;rocks.computeBoundingSphere();enableShadows(group);
+  group.updateMatrixWorld(true);group.traverse(o=>{o.matrixAutoUpdate=false;o.matrixWorldAutoUpdate=false});
+  complete=true;return {group,land,fullIndex:land.geometry.index!.array.slice(),simplified:false,canSimplify:!nearRoute(cx,cz,195)&&!pois.some(p=>Math.hypot(p.x-cx,p.z-cz)<245),details:plants.details,hits,cx,cz,lastUsed:0};
+  }finally{if(!complete)release(group)}
  }
  enableShadows(scene);
  // Simplify the interior of distant tiles; retain every perimeter vertex
@@ -281,7 +298,7 @@ export function makeWorld(scene:T.Scene){
   for(let i=0;i<rim.length;i++)coarse.push(idx(x+1,z+1),rim[i],rim[(i+1)%rim.length]);
  }
  const coarseIndex=new T.Uint16BufferAttribute(coarse,1);
- let physicsCell='';
+ let physicsCell='',lastPlan='';let ready=false;
  let cell='';const birds=new T.Group();for(let i=0;i<12;i++){const bird=new T.Mesh(new T.ConeGeometry(.5,2,3),material(0x55645c));bird.rotation.z=Math.PI/2;birds.add(bird)}scene.add(birds);
  const updatePlaceLights=makePlaceLights(scene,fixed);
  const fixedCells=new Map<string,Obstacle[]>();
@@ -289,33 +306,73 @@ export function makeWorld(scene:T.Scene){
   const key=Math.round(obstacle.x/256)+','+Math.round(obstacle.z/256);
   if(!fixedCells.has(key))fixedCells.set(key,[]);fixedCells.get(key)!.push(obstacle);
  }
- return {get chunkCount(){return chunks.size},dealers,shops,depots,pumps,washBays,updatePlaceLights,update(x:number,z:number,time:number,speed=0,heading=0){sea.update(time);if(lakeWater.map)lakeWater.map.offset.x=(time*.000018)%1;const gx=Math.round((x+Math.sin(heading)*Math.min(95,speed*2))/256),gz=Math.round((z+Math.cos(heading)*Math.min(95,speed*2))/256),key=gx+','+gz;if(key!==cell){cell=key;
+ return {get ready(){return ready},queue,get activeChunks(){return activeChunks},get colliderMs(){return colliderMs},get chunkCount(){return chunks.size},dealers,shops,depots,pumps,washBays,updatePlaceLights,update(x:number,z:number,time:number,speed=0,heading=0){sea.update(time);if(lakeWater.map)lakeWater.map.offset.x=(time*.000018)%1;const gx=Math.round((x+Math.sin(heading)*Math.min(95,speed*2))/256),gz=Math.round((z+Math.cos(heading)*Math.min(95,speed*2))/256),key=gx+','+gz;if(key!==cell){cell=key;
   for(const g of landmarks.values())g.visible=Math.hypot(g.userData.center.x-x,g.userData.center.z-z)<1800;
   ridgeMesh.visible=x<-1800;
-  if(ridgeMesh.visible){const px=gx*256,pz=gz*256;ridgeMesh.position.set(px,0,pz);const v=distant.attributes.position;
-   for(let row=0;row<radii.length;row++){
-    const stride=row===0?1:row===1?4:14,length=rimSteps*4,base=row*length;
-    for(let i=0;i<length;i+=stride){const j=base+i;v.setY(j,height(px+v.getX(j),pz+v.getZ(j)))}
-    for(let i=0;i<length;i+=stride)for(let j=1;j<stride;j++)v.setY(base+i+j,T.MathUtils.lerp(v.getY(base+i),v.getY(base+(i+stride)%length),j/stride));
-   }
-   v.needsUpdate=true;distant.computeVertexNormals();distant.computeBoundingSphere()}
-  const wanted=new Set<string>();for(let a=gx-3;a<=gx+3;a++)for(let b=gz-3;b<=gz+3;b++){const k=a+','+b;wanted.add(k);if(!chunks.has(k))chunks.set(k,chunk(a,b))}for(const [k,c] of chunks)if(!wanted.has(k)){scene.remove(c.group);c.group.traverse(o=>{if(o instanceof T.InstancedMesh)o.dispose();else if(o instanceof T.Mesh){o.geometry.dispose();if(!o.userData.sharedMaterial)(o.material as T.Material).dispose()}});chunks.delete(k)}physicsCell=''}
-  // Build the leading fringe one tile at a time before the next cell crossing.
-  if(speed>2){
-   const nextX=Math.round((x+Math.sin(heading)*Math.min(290,speed*8))/256);
-   const nextZ=Math.round((z+Math.cos(heading)*Math.min(290,speed*8))/256);
-   if((nextX!==gx||nextZ!==gz)&&chunks.size<59){
-    ahead:for(let i=nextX-3;i<=nextX+3;i++)for(let j=nextZ-3;j<=nextZ+3;j++){
-     const k=i+','+j;if(!chunks.has(k)){chunks.set(k,chunk(i,j));break ahead}
+  queue.cancel('ridge');
+  if(ridgeMesh.visible){const px=gx*256,pz=gz*256;
+   queue.add('ridge',(function*(){
+    const v=distant.attributes.position.clone();
+    for(let row=0;row<radii.length;row++){
+     const stride=row===0?1:row===1?4:14,length=rimSteps*4,base=row*length;
+     for(let i=0;i<length;i+=stride){if(i%(stride*16)===0)yield;const j=base+i;v.setY(j,height(px+v.getX(j),pz+v.getZ(j)))}
+     for(let i=0;i<length;i+=stride)for(let j=1;j<stride;j++)v.setY(base+i+j,T.MathUtils.lerp(v.getY(base+i),v.getY(base+(i+stride)%length),j/stride));
     }
+    distant.attributes.position.array.set(v.array);distant.attributes.position.needsUpdate=true;
+    distant.computeVertexNormals();distant.computeBoundingSphere();ridgeMesh.position.set(px,0,pz);
+   })(),1500);
+  }
+  }
+  const nextX=Math.round((x+Math.sin(heading)*Math.min(512,Math.abs(speed)*8))/256);
+  const nextZ=Math.round((z+Math.cos(heading)*Math.min(512,Math.abs(speed)*8))/256);
+  const planKey=key+':'+nextX+','+nextZ;
+  if(planKey!==lastPlan){lastPlan=planKey;
+   const wanted=new Map<string,{a:number;b:number;priority:number}>();
+   for(const [px,pz] of [[gx,gz],[nextX,nextZ]])for(let a=px-STREAMING_TUNING.radius;a<=px+STREAMING_TUNING.radius;a++)for(let b=pz-STREAMING_TUNING.radius;b<=pz+STREAMING_TUNING.radius;b++){
+    const k=a+','+b,priority=Math.hypot(a*256-x,b*256-z);
+    wanted.set(k,{a,b,priority});
+   }
+   for(const [k,state] of states)if(state==='loading'&&!wanted.has(k)){queue.cancel(k);states.delete(k)}
+   for(const [k,{a,b,priority}] of wanted){
+    const cached=chunks.get(k);
+    if(cached){cached.lastUsed=time;cached.group.visible=true;if(!cached.group.parent)scene.add(cached.group);states.set(k,'active');continue}
+    if(queue.has(k)){queue.prioritize(k,priority);continue}
+    states.set(k,'loading');
+    queue.add(k,(function*(){const c=yield* chunk(a,b);c.lastUsed=time;chunks.set(k,c);states.set(k,'active');scene.add(c.group);physicsCell=''})(),priority);
+   }
+   for(const [k,c] of chunks)if(!wanted.has(k)&&Math.max(Math.abs(c.cx/256-gx),Math.abs(c.cz/256-gz))>STREAMING_TUNING.retainRadius){
+    c.group.visible=false;c.group.removeFromParent();states.set(k,'ready');
    }
   }
+  queue.run(lastUpdateTime?time-lastUpdateTime:16.7);lastUpdateTime=time;
+  // Retain a bounded LRU cache, disposing at most one old tile per frame.
+  if(chunks.size>STREAMING_TUNING.maxCached){
+   let oldestKey='',oldest:Chunk|undefined;
+   for(const [k,c] of chunks)if(states.get(k)==='ready'&&(!oldest||c.lastUsed<oldest.lastUsed)){oldest=c;oldestKey=k}
+   if(oldest){states.set(oldestKey,'unloading');release(oldest.group);chunks.delete(oldestKey);states.delete(oldestKey)}
+  }
+  activeChunks=0;for(const c of chunks.values())if(c.group.parent)activeChunks++;
+  ready=true;
+  const playerX=Math.round(x/256),playerZ=Math.round(z/256);
+  for(let a=playerX-1;a<=playerX+1;a++)for(let b=playerZ-1;b<=playerZ+1;b++)if(!chunks.has(a+','+b))ready=false;
   const ox=Math.round(x/256),oz=Math.round(z/256),physicsKey=ox+','+oz;
-  if(physicsCell!==physicsKey){physicsCell=physicsKey;obstacles.length=0;
-   for(let i=ox-1;i<=ox+1;i++)for(let j=oz-1;j<=oz+1;j++){const key=i+','+j;obstacles.push(...(fixedCells.get(key)??[]),...(chunks.get(key)?.hits??[]))}
+  if(physicsCell!==physicsKey){const colliderStart=performance.now();physicsCell=physicsKey;obstacles.length=0;
+   for(let i=ox-1;i<=ox+1;i++)for(let j=oz-1;j<=oz+1;j++){const key=i+','+j;obstacles.push(...(fixedCells.get(key)??[]),...(chunks.get(key)?.hits??[]))}colliderMs=performance.now()-colliderStart;
   }
   for(const c of chunks.values()){const d=Math.hypot(c.cx-x,c.cz-z);c.details.visible=d<BIOME_TUNING.detailDistance+(c.details.visible?24:-24);
-   if(c.canSimplify)c.land.geometry.setIndex(d>(c.land.geometry.index===coarseIndex?380:450)?coarseIndex:c.fullIndex);
+   if(c.canSimplify){const simplify=d>(c.simplified?380:450);if(simplify!==c.simplified){const index=c.land.geometry.index!,source=simplify?coarseIndex.array:c.fullIndex;index.array.set(source);index.needsUpdate=true;c.land.geometry.setDrawRange(0,source.length);c.simplified=simplify}}
   }
   birds.position.set(x,height(x,z)+55,z);birds.children.forEach((b,i)=>b.position.set(Math.sin(time*.00012+i*.2)*100,Math.sin(time*.002+i)*2,Math.cos(time*.00012+i*.2)*100));}};
+}
+
+export function makeWorld(scene:T.Scene){
+ const work=makeWorldSteps(scene);let next=work.next();while(!next.done)next=work.next();return next.value;
+}
+export async function makeWorldProgressively(scene:T.Scene,onProgress?:()=>void){
+ const work=makeWorldSteps(scene);let generationMs=0,maxGenerationStepMs=0;
+ for(;;){
+  const start=performance.now();
+  do{const stepStart=performance.now(),next=work.next(),stepMs=performance.now()-stepStart;generationMs+=stepMs;maxGenerationStepMs=Math.max(maxGenerationStepMs,stepMs);if(next.done)return Object.assign(next.value,{generationMs,maxGenerationStepMs})}while(performance.now()-start<3);
+  onProgress?.();await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
+ }
 }

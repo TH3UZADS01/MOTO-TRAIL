@@ -21,7 +21,7 @@ export function horizonRoads(){
  const cube=new T.BoxGeometry(),paint=surfaceMaterial('dirt',0xffffff,true);
  const timber=new T.MeshStandardMaterial({roughness:1});
  const up=new T.Vector3(0,1,0);
- return function build(gx:number,gz:number,group:T.Group,hits:Obstacle[]){
+ return function* build(gx:number,gz:number,group:T.Group,hits:Obstacle[]){
   const sections=cells.get(gx+','+gz)??[];
   const xyz:number[]=[],rgb:number[]=[],indices:number[]=[],matrix:T.Matrix4[]=[],colors:T.Color[]=[];
   function beam(a:T.Vector3,b:T.Vector3,w:number,d:number,color:number,solid=false){
@@ -45,6 +45,7 @@ export function horizonRoads(){
     indices.push(base,base+2,base+1,base+1,base+2,base+3);
    }
    for(let i=start;i<end;i++){
+    if((i-start)%8===0)yield;
     const half=width/2;
     strip(i,-half-1.3,half+1.3,dirt?0xb87d52:0xab9076,.082);
     const center=points[i],soil=dirt?trailMaterial(center.x,center.z):'asfalto';

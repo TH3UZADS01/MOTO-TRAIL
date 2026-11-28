@@ -1,0 +1,137 @@
+{
+  "result": {
+    "results": [
+      {
+        "name": "posto",
+        "visit": 0,
+        "prepareMs": 0.19999998807907104,
+        "frameP95": 18.900000005960464,
+        "frameMax": 51.900000005960464,
+        "over50": 1,
+        "cpuMax": 3.300000011920929,
+        "missing": 0,
+        "drawCalls": 166,
+        "triangles": 188485,
+        "chunks": 70,
+        "geometries": 257,
+        "textures": 35
+      },
+      {
+        "name": "posto",
+        "visit": 1,
+        "prepareMs": 0,
+        "frameP95": 18.599999994039536,
+        "frameMax": 21.400000005960464,
+        "over50": 0,
+        "cpuMax": 2,
+        "missing": 0,
+        "drawCalls": 166,
+        "triangles": 188485,
+        "chunks": 70,
+        "geometries": 257,
+        "textures": 35
+      },
+      {
+        "name": "vila",
+        "visit": 0,
+        "prepareMs": 0,
+        "frameP95": 18.400000005960464,
+        "frameMax": 21.5,
+        "over50": 0,
+        "cpuMax": 3.9000000059604645,
+        "missing": 0,
+        "drawCalls": 150,
+        "triangles": 185333,
+        "chunks": 77,
+        "geometries": 257,
+        "textures": 35
+      },
+      {
+        "name": "vila",
+        "visit": 1,
+        "prepareMs": 0,
+        "frameP95": 18.5,
+        "frameMax": 21,
+        "over50": 0,
+        "cpuMax": 0.4000000059604645,
+        "missing": 0,
+        "drawCalls": 150,
+        "triangles": 185333,
+        "chunks": 77,
+        "geometries": 257,
+        "textures": 35
+      },
+      {
+        "name": "serra",
+        "visit": 0,
+        "prepareMs": 663.7999999821186,
+        "frameP95": 19.099999994039536,
+        "frameMax": 24.399999976158142,
+        "over50": 0,
+        "cpuMax": 5.5,
+        "missing": 0,
+        "drawCalls": 140,
+        "triangles": 193389,
+        "chunks": 100,
+        "geometries": 314,
+        "textures": 40
+      },
+      {
+        "name": "serra",
+        "visit": 1,
+        "prepareMs": 0,
+        "frameP95": 18.80000001192093,
+        "frameMax": 21.900000005960464,
+        "over50": 0,
+        "cpuMax": 3.0999999940395355,
+        "missing": 0,
+        "drawCalls": 140,
+        "triangles": 193389,
+        "chunks": 100,
+        "geometries": 314,
+        "textures": 40
+      }
+    ],
+    "spawn": [
+      0.9000000059604645,
+      0.5,
+      1.199999988079071,
+      0.699999988079071,
+      1.199999988079071,
+      0.800000011920929,
+      0.5999999940395355,
+      0.699999988079071,
+      0.800000011920929,
+      0.5999999940395355
+    ],
+    "longFrames": [
+      {
+        "name": "long-animation-frame",
+        "entryType": "long-animation-frame",
+        "startTime": 5163.699999988079,
+        "duration": 58.400000005960464,
+        "navigationId": 5247,
+        "paintTime": 5222.0999999940395,
+        "presentationTime": 5264,
+        "renderStart": 5169.9000000059605,
+        "styleAndLayoutStart": 5221.9000000059605,
+        "firstUIEventTimestamp": 0,
+        "blockingDuration": 2.2,
+        "styleDuration": 0,
+        "layoutDuration": 0,
+        "scripts": [
+          {
+            "duration": 51.79999998211861,
+            "sourceURL": "http://127.0.0.1:5174/src/main.ts?t=1795879924169",
+            "sourceFunctionName": "frame",
+            "invoker": "FrameRequestCallback",
+            "executionStart": 5169.9000000059605
+          }
+        ]
+      }
+    ],
+    "renderer": "WebKit WebGL",
+    "memory": 545264285
+  },
+  "errors": []
+}

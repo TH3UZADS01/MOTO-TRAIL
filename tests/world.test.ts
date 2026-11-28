@@ -8,9 +8,10 @@ import {road,lakes,nearest,nearestRoute,stations} from '../src/terrain';
 // Canvas drawing is irrelevant to the geometry/collision test; no browser is emulated.
 const context={fillStyle:'',strokeStyle:'',lineWidth:0,font:'',textAlign:'',fillRect(){},strokeRect(){},fillText(){}};
 (globalThis as any).document={createElement:()=>({width:0,height:0,getContext:()=>context})};
+function settle(world:ReturnType<typeof makeWorld>,x:number,z:number){world.update(x,z,0);for(let i=1;i<3000&&world.queue.pending;i++)world.update(x,z,i*1000/60);assert.ok(world.ready)}
 test('fixed and streamed rocks block walkers and crossing motorcycle paths at their visible ends',()=>{
  const scene=new T.Scene(),world=makeWorld(scene);
- const site={x:lakes[1].x+lakes[1].r,z:lakes[1].z};world.update(site.x,site.z,0);
+ const site={x:lakes[1].x+lakes[1].r,z:lakes[1].z};settle(world,site.x,site.z);
  let fixed=0,streamed=0;
  scene.traverse(mesh=>{
   if(!(mesh instanceof T.Mesh)||!(mesh.geometry instanceof T.DodecahedronGeometry))return;
@@ -43,7 +44,7 @@ test('expanded circuit can be completed with actual world obstacles',()=>{
   r.step(1/60,r.speed<10?1:.1,r.speed>12?1:0,Math.max(-1,Math.min(1,error*3)),obstacles);maxDeviation=Math.max(maxDeviation,n.distance);
  }
  assert.ok(r.distance>length,`stopped after ${r.distance.toFixed(1)} m of ${length.toFixed(1)} m at ${r.x},${r.z}; nearby ${JSON.stringify(obstacles.filter(o=>Math.hypot(o.x-r.x,o.z-r.z)<10))}`);assert.ok(maxDeviation<4,`maximum road deviation ${maxDeviation}`);
- world.update(-310,0,0);const order=(a:any,b:any)=>a.x-b.x||a.z-b.z;const first=obstacles.map(o=>({...o})).sort(order);const second=makeWorld(new T.Scene());second.update(-310,0,0);assert.deepEqual([...obstacles].sort(order),first,'seeded world must be reproducible without duplicated obstacles');
+ settle(world,-310,0);const order=(a:any,b:any)=>a.x-b.x||a.z-b.z;const first=obstacles.map(o=>({...o})).sort(order);const second=makeWorld(new T.Scene());settle(second,-310,0);assert.deepEqual([...obstacles].sort(order),first,'seeded world must be reproducible without duplicated obstacles');
 });
 
 test('station approaches have a collision-free stopping point within refueling reach',()=>{
