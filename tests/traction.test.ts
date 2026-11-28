@@ -5,6 +5,24 @@ import {Ride} from '../src/riding';
 import {vehicles} from '../src/vehicles';
 import {routes,contactSurface} from '../src/terrain';
 
+test('service braking preserves steering and avoids wheel lock across the fleet',()=>{
+ for(const spec of vehicles)for(const realistic of [false,true])for(const kind of ['asfalto','terra'] as const){
+  const r=new Ride();r.spec=spec;r.setHandlingMode('simcade');
+  r.sampleContact=()=>kind;r.contact=()=>{r.pitch=0};
+  r.gear=Math.min(3,spec.gears);r.speed=16;r.heading=0;
+  const {x,z}=r;
+  for(let i=0;i<60;i++){
+   r.x=x;r.z=z;r.step(1/60,0,1,.4,[],false,0,false,realistic);
+   assert.ok(Math.abs(r.frontContact.slipRatio)<.2,`${spec.id} front ${kind}`);
+   assert.ok(Math.abs(r.rearContact.slipRatio)<.2,`${spec.id} rear ${kind}`);
+   assert.equal(r.drift.active,false);
+  }
+  assert.ok(r.speed<14,`${spec.id} braking ${kind}`);
+  assert.ok(r.heading>.015,`${spec.id} steering ${kind}`);
+  assert.equal(r.fallen,false);
+ }
+});
+
 test('six surfaces progressively share longitudinal and lateral grip; trail tyres and releasing throttle recover traction',()=>{
  for(const surface of Object.keys(surfaces) as ContactSurface[]){
   const run=(turn:number,tyre:'original'|'pista'|'trilha')=>{

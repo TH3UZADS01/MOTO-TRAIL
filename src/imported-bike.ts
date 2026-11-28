@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {createRider} from './rider';
 import twister from './assets/twister-model.json';
+import gsx from './assets/gsx750-model.json';
 import gs from './assets/r1200gs-model.json';
 
 // The packed Twister has a 748 mm saddle and vertically compressed chassis.
@@ -10,8 +11,8 @@ function buffer(encoded:string){
  for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
  return bytes.buffer;
 }
-export function createImportedBike(id:'twister'|'r1200gs'){
- const model=id==='twister'?twister:gs,root=new T.Group();
+export function createImportedBike(id:'gsx750'|'twister'|'r1200gs'){
+ const model=id==='gsx750'?gsx:id==='twister'?twister:gs,root=new T.Group();
  root.name=id+'-Blender';
  const textures=new Map<string,T.Texture>();
  const materials=new Map(Object.entries(model.materials).map(([name,p])=>{
@@ -25,8 +26,13 @@ export function createImportedBike(id:'twister'|'r1200gs'){
   const url=(model.textures as Record<string,string>)[name];
   if(url&&typeof document!=='undefined'){
    let texture=textures.get(url);
-   if(!texture){texture=new T.TextureLoader().load(url);texture.colorSpace=T.SRGBColorSpace;texture.flipY=true;texture.wrapS=texture.wrapT=T.RepeatWrapping;textures.set(url,texture)}
+   if(!texture){texture=new T.TextureLoader().load(url);texture.colorSpace=T.SRGBColorSpace;texture.flipY=id!=='gsx750';texture.wrapS=texture.wrapT=T.RepeatWrapping;textures.set(url,texture)}
    material.map=texture;
+  }
+  if(id==='gsx750'&&name.includes('trans')){
+   material.transparent=true;material.opacity=name.includes('662F2F2F')?.18:.25;
+   material.depthWrite=false;material.metalness=0;material.roughness=.12;
+   material.color.setHex(0xc6d9df);material.map=null;
   }
   return [name,material] as const;
  }));
@@ -67,6 +73,15 @@ export function createImportedBike(id:'twister'|'r1200gs'){
     geometry.setIndex(other);
    }
 
+   if(id==='gsx750'&&p.name==='Body'){
+    if(m.material==='Matte__FFFFFFFF__env_6_spec'){
+     mesh.name='Body_Headlamp';mesh.material=mesh.material.clone();
+     mesh.material.color.setHex(0xe5eef3);mesh.material.map=null;
+    }
+    if(m.material==='Matte__FFFF3C00__spec_RR'){
+     mesh.name='Body_TailLens';mesh.material=mesh.material.clone();
+    }
+   }
    if(id==='twister'&&m.material==='FarolCB')mesh.name='Steering_Headlamp';
    if(p.name==='Body'&&((id==='twister'&&m.material==='LanternaCB')))mesh.name='Body_TailLens';mesh.castShadow=mesh.receiveShadow=true;group.add(mesh);
   }
@@ -104,11 +119,11 @@ export function createImportedBike(id:'twister'|'r1200gs'){
   cover.material=cover.material.clone();
   Object.assign(cover.material,{transparent:true,opacity:.16,metalness:0,depthWrite:false});
  }
- const riderRig=createRider(steering,id==='twister'?1.48:1.6,id==='twister'?-.085:.14,0x526b72,.25,id==='twister'?twisterSeatLift:.14,id==='twister'?-.15:-.10,id==='twister'?.36:.365);
+ const riderRig=createRider(steering,id==='gsx750'?1.38:id==='twister'?1.48:1.6,id==='gsx750'?-.02:id==='twister'?-.085:.14,0x526b72,.25,id==='gsx750'?0:id==='twister'?twisterSeatLift:.14,id==='gsx750'?-.03:id==='twister'?-.15:-.10,id==='gsx750'?.31:id==='twister'?.36:.365,id==='gsx750'?.43:0);
  const rider=riderRig.root;body.add(rider);
  const lamp=body.getObjectByName('Steering_Headlamp');
  if(lamp&&lamp.parent!==steering){root.updateMatrixWorld(true);steering.attach(lamp)}
- const paint=materials.get(id==='twister'?'cor_moto.002_Vermelha':'object_8');
+ const paint=materials.get(id==='gsx750'?'Car_Paint_-_Red.001':id==='twister'?'cor_moto.002_Vermelha':'object_8');
  return {root,body,steering,wheels,rider,riderRig,paintMaterials:paint?[paint]:[]};
 }
 

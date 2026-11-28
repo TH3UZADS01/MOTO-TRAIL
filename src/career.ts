@@ -13,7 +13,7 @@ export type RegionCooldown={x:number;z:number;until:number};
 export type Career={market?:Market;expedition?:TripProgress;completedTrips?:string[];tanks?:Partial<Record<VehicleId,number>>;money:number;owned:VehicleId[];garage:Partial<Record<VehicleId,Equipment>>;pet:boolean;job:Job|null;cooldowns:RegionCooldown[]};
 const key='moto-trail-career-v2';
 export const payment=(base:number)=>base*19.5;
-export const baseBikePrices:Record<Exclude<VehicleId,'cub'>,number>={twister:18000,r1200gs:65000,pop:0,caloi:100*21,urban:350*21,cg150:650*21,sahara:1250*21};
+export const baseBikePrices:Record<Exclude<VehicleId,'cub'>,number>={gsx750:42000,twister:18000,r1200gs:65000,pop:0,caloi:100*21,urban:350*21,cg150:650*21,sahara:1250*21};
 export const bikePrices=Object.fromEntries(Object.entries(baseBikePrices).map(([id,base])=>[id,retailPrice(base)])) as typeof baseBikePrices;
 export function buyVehicle(state:Career,id:VehicleId){
  if(id==='cub')throw Error('Descubra todos os locais do mapa para ganhar a Honda Cub');

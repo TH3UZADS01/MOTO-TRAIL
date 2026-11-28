@@ -260,6 +260,7 @@ ridingMode.onchange=()=>{settings.ridingMode=ridingMode.value as typeof settings
 updateRidingModeUi();
 const autoBlip=el('auto-blip') as HTMLInputElement;autoBlip.checked=settings.autoBlip;ride.engine.autoBlip=settings.autoBlip;autoBlip.onchange=()=>{settings.autoBlip=autoBlip.checked;ride.engine.autoBlip=settings.autoBlip;save(settings)};
 const autoTuck=el('auto-tuck') as HTMLInputElement;autoTuck.checked=settings.autoTuck;autoTuck.onchange=()=>{settings.autoTuck=autoTuck.checked;save(settings)};
+const groundRoute=el('ground-route') as HTMLInputElement;groundRoute.checked=settings.groundRoute;groundRoute.onchange=()=>{settings.groundRoute=groundRoute.checked;save(settings);syncGps()};
 const carameloMapMode=el('caramelo-map-mode') as HTMLSelectElement,carameloDiscoveryRadius=el('caramelo-discovery-radius') as HTMLSelectElement;
 carameloMapMode.value=settings.carameloMapMode;carameloMapMode.onchange=()=>{settings.carameloMapMode=carameloMapMode.value as typeof settings.carameloMapMode;save(settings)};
 carameloDiscoveryRadius.value=String(settings.carameloDiscoveryRadius);carameloDiscoveryRadius.onchange=()=>{settings.carameloDiscoveryRadius=Number(carameloDiscoveryRadius.value) as typeof settings.carameloDiscoveryRadius;save(settings)};
@@ -369,7 +370,7 @@ let hudTimer=.2,fuelSaveTimer=0,refueling=false,washing=false;
 const routeCanvas=el('route-map') as HTMLCanvasElement,routeContext=routeCanvas.getContext('2d')!;
 const chartRoutes=routes.map(r=>({...r,points:r.points.filter((_,i)=>i%8===0||i===r.points.length-1)}));
 const gps=new Navigation(),updateRibbon=routeRibbon(scene);
-const syncGps=()=>{gps.update(person(),destination(career.state),career.state.job?.id??career.state.expedition?.id);updateRibbon(gps)};
+const syncGps=()=>{gps.update(person(),destination(career.state),career.state.job?.id??career.state.expedition?.id);updateRibbon(gps,settings.groundRoute)};
 const chart=worldMap(chartRoutes,[...pois,...world.shops,...world.depots,...world.dealers],gps,person,()=>foot.riding?ride.heading:foot.heading,syncGps);
 let resumeAfterMap=false;
 function openMap(){
@@ -494,7 +495,7 @@ function frame(now:number){
   if(ride.fallen&&!fallEventHandled){fallEventHandled=true;sound.playCrash();notify('Você caiu. Ao levantar, aproxime-se da moto e use V para erguê-la. R recupera na estrada.')}
   else if(!ride.fallen)fallEventHandled=false;
   camera.orbit-=pad.lookX*dt*2;camera.pitch=T.MathUtils.clamp(camera.pitch-pad.lookY*dt*1.4,camera.firstPerson?CAMERA_TUNING.minLookPitch:-.65,CAMERA_TUNING.maxLookPitch);
-  if(foot.riding&&!dragging&&!pad.lookX&&!pad.lookY){camera.orbit*=Math.exp(-dt*2);camera.pitch*=Math.exp(-dt*2)}
+  camera.recenter(dt,dragging||!!pad.lookX||!!pad.lookY,foot.riding);
  }
  if(!ride.fallen){bike.root.position.set(ride.x,ride.y,ride.z);bike.root.rotation.y=ride.heading}bike.rider.visible=true;
  bike.pet.setUnlocked(career.state.pet&&caramelosMission.petUnlocked&&!ride.fallen);if(career.state.pet&&caramelosMission.petUnlocked&&!ride.fallen)bike.pet.update(ride.bodyLean, ride.brakeInput, dt);

@@ -29,7 +29,7 @@ export class OnFoot {
    for(const side of [1,-1]){
     const p=this.beside(b,side);if(!this.passage(b,p,obs)||Math.abs(ground(p.x,p.z)-b.y)>.5)continue;
     this.side=side;this.anchor=p;this.mode='DISMOUNTING';this.clock=0;this.x=b.x;this.z=b.z;this.y=b.y;this.heading=b.heading;
-    b.speed=0;b.steer=0;b.lean=0;b.brakeInput=0;b.resetBody();return true;
+    b.speed=0;b.lean=0;b.brakeInput=0;b.resetBody();return true;
    }
   }else if(this.mode==='WALKING'&&this.near(b)&&this.passage(b,this,obs)){
    this.side=(this.x-b.x)*Math.cos(b.heading)-(this.z-b.z)*Math.sin(b.heading)>=0?1:-1;
@@ -38,7 +38,7 @@ export class OnFoot {
   return false;
  }
  push(b:Ride,obs:readonly Obstacle[]){
-  if(this.mode==='PUSHING'){this.mode='WALKING';this.velocity=0;b.speed=0;b.steer=0;return true}
+  if(this.mode==='PUSHING'){this.mode='WALKING';this.velocity=0;b.speed=0;return true}
   if(this.mode!=='WALKING'||!this.near(b))return false;
   this.side=(this.x-b.x)*Math.cos(b.heading)-(this.z-b.z)*Math.sin(b.heading)>=0?1:-1;
   const p=this.beside(b,this.side,b.heading,b.x,b.z,true);if(!this.passage(b,p,obs)||Math.hypot(p.x-this.x,p.z-this.z)>1.1)return false;

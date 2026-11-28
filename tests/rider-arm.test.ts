@@ -80,7 +80,11 @@ test('smaller riders keep the neck embedded in torso and helmet, with the stoppe
 test('neutral seated riders sit back with bent elbows and connected shoulders on all six bikes',()=>{
  for(const spec of vehicles){
   const bike=createBike(spec.id),rig=bike.riderRig;
-  assert.ok(Math.abs(rig.hips.position.z+.36)<1e-8,spec.id);
+  assert.ok(Math.abs(rig.hips.position.z+(spec.id==='gsx750'?.2396:.36))<1e-8,spec.id);
+  if(spec.id==='gsx750'){
+   const waist=new T.Vector3(0,-.23*RIDER_TUNING.bodyScale,0).applyQuaternion(rig.torso.quaternion).add(rig.torso.position);
+   assert.ok(Math.abs(waist.z-rig.hips.position.z)<.06,'GSX torso meets the waist');
+  }
   for(const limb of rig.limbs){
    const shoulder=new T.Vector3(limb.side*.16,.14,.05).multiplyScalar(RIDER_TUNING.bodyScale).applyQuaternion(rig.torso.quaternion).add(rig.torso.position);
    assert.ok(end(limb.upperArm,-.5).distanceTo(shoulder)<1e-8,spec.id);

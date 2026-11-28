@@ -1,4 +1,4 @@
-import {STARTER,prepareStarter} from './starter';
+import { STARTER, prepareStarter } from "./starter";
 import { ENGINE_TUNING, type Powertrain } from "./powertrain";
 
 import { DISCOVERY_SOUND_DURATION } from "./exploration";
@@ -56,7 +56,73 @@ export const SAHARA_AUDIO_TUNING = {
   idleFadeEnd: 0.18,
 };
 
+// Ajustes exclusivos da GSX. Ganhos e pitches s�o multiplicadores.
+// minRate/maxRate acompanham o RPM. O pitch geral continua em vehicles.ts.
+export const GSX_AUDIO_TUNING = {
+  accelerationGain: 0.9, // Volume acelerando.
+  coastGain: 0.4, // Volume desacelerando em movimento.
+  coastIdleGain: 0.2, // Volume do gsx-off em baixa velocidade.
+  idleGain: 0.85, // Volume do gsx-idle.
+  accelerationPitch: 1.0, // Tom do gsx-on, al�m do pitch geral.
+  coastPitch: 1.0, // Tom do gsx-off, al�m do pitch geral.
+  idlePlaybackRate: 1.0, // Tom independente da marcha lenta.
+  minRate: 0.8, // Reprodu��o na parte baixa da faixa de RPM.
+  maxRate: 1.35, // Reprodu��o na parte alta da faixa de RPM.
+  response: 0.12, // Suaviza��o do volume em segundos.
+  filter: 15000, // Corte do filtro em Hz. Maior deixa mais agudo passar.
+  idleFadeStart: 0.02, // In�cio da transi��o, fra��o da faixa de RPM.
+  idleFadeEnd: 0.18, // Fim da transi��o para os sons de movimento.
+};
+
+// Centros da desaceleração entre marcha lenta (0) e corte (1).
+// A aceleração mistura low/mid/high nas duas metades dessa faixa.
+// gain e pitch permitem equilibrar cada gravação individualmente.
+export const GSX_RPM_BANDS = {
+  low: { center: 0.10, gain: 1, pitch: 1 },
+  mid: { center: 0.5, gain: 1, pitch: 1 },
+  high: { center: 0.92, gain: 1, pitch: 1 },
+};
+export type GsxBand = keyof typeof GSX_RPM_BANDS;
+const gsxBandOrder: GsxBand[] = ["low", "mid", "high"];
+
+export function gsxBandGain(rev: number, band: GsxBand, available: readonly GsxBand[], accelerating=false) {
+  if(accelerating){
+    if(!available.includes(band))return 0;
+    const position=Math.max(0,Math.min(1,rev));
+    if(position===0)return band==="low"?1:0;
+    if(position===.5)return band==="mid"?1:0;
+    if(position===1)return band==="high"?1:0;
+    const firstHalf=position<.5;
+    const t=firstHalf?position*2:(position-.5)*2;
+    const smooth=t*t*t*(t*(t*6-15)+10);
+    const rising=Math.sin(smooth*Math.PI/2),falling=Math.cos(smooth*Math.PI/2);
+    if(band==="mid")return firstHalf?rising:falling;
+    if(band==="low")return firstHalf?falling:0;
+    return firstHalf?0:rising;
+  }
+  const bands=gsxBandOrder.filter(b=>available.includes(b))
+    .sort((a,b)=>GSX_RPM_BANDS[a].center-GSX_RPM_BANDS[b].center);
+  if(!bands.length)return 0;
+  if(rev<=GSX_RPM_BANDS[bands[0]].center)return band===bands[0]?1:0;
+  for(let i=1;i<bands.length;i++){
+    const left=bands[i-1],right=bands[i];
+    const start=GSX_RPM_BANDS[left].center,end=GSX_RPM_BANDS[right].center;
+    if(rev<=end){
+      const t=Math.max(0,Math.min(1,(rev-start)/Math.max(.001,end-start)));
+      const smooth=t*t*t*(t*(t*6-15)+10);
+      return band===left?Math.cos(smooth*Math.PI/2):band===right?Math.sin(smooth*Math.PI/2):0;
+    }
+  }
+  return band===bands[bands.length-1]?1:0;
+}
+
 export const AUDIO_ASSETS = [
+  { name: "gsx-on-low", bank: "gsx750", load: true, band: "low", optional: true },
+  { name: "gsx-on-mid", bank: "gsx750", load: true, band: "mid" },
+  { name: "gsx-on-high", bank: "gsx750", load: true, band: "high", optional: true },
+  { name: "gsx-off-low", bank: "gsx750", load: false, band: "low", optional: true },
+  { name: "gsx-off-mid", bank: "gsx750", load: false, band: "mid" },
+  { name: "gsx-off-high", bank: "gsx750", load: false, band: "high", optional: true },
   { name: "engine-idle", bank: "engine", load: false },
   { name: "engine-load", bank: "engine", load: true },
 
@@ -76,8 +142,23 @@ export const AUDIO_ASSETS = [
   { name: "gs-off", bank: "r1200gs", load: false },
 ] as const;
 
-type AudioBank = "engine" | "moped" | "wind" | "cg150" | "sahara" | "twister" | "r1200gs";
-type IdleSoundName = "pop-idle" | "cg150-idle" | "caloi-idle" | "sahara-idle" | "twister-idle" | "gs-idle";
+type AudioBank =
+  | "engine"
+  | "moped"
+  | "wind"
+  | "cg150"
+  | "sahara"
+  | "twister"
+  | "r1200gs"
+  | "gsx750";
+type IdleSoundName =
+  | "pop-idle"
+  | "cg150-idle"
+  | "caloi-idle"
+  | "sahara-idle"
+  | "twister-idle"
+  | "gs-idle"
+  | "gsx-idle";
 type Layer = {
   source: AudioBufferSourceNode;
   gain: GainNode;
@@ -86,6 +167,7 @@ type Layer = {
   load: boolean;
   idle: boolean;
   idleSound?: IdleSoundName;
+  band?: GsxBand;
 };
 
 // Os bancos existentes continuam iguais: nenhuma moto ou arquivo de aceleracao e alterado.
@@ -97,6 +179,7 @@ const IDLE_SOUND_BY_BANK: Partial<Record<AudioBank, IdleSoundName>> = {
   sahara: "sahara-idle",
   twister: "twister-idle",
   r1200gs: "gs-idle",
+  gsx750: "gsx-idle",
 };
 
 function idleSoundForVehicle(
@@ -119,18 +202,36 @@ type RemoteVoice = {
   stopHorn?: () => void;
 };
 
-export function parkedEngineGain(distance:number){
-  const beyond=Math.max(0,distance-2);
-  return 1/(1+beyond*beyond/64);
+export function parkedEngineGain(distance: number) {
+  const beyond = Math.max(0, distance - 2);
+  return 1 / (1 + (beyond * beyond) / 64);
 }
 export class Sound {
-  private enginePan?:StereoPannerNode;
-  private engineVolume?:GainNode;
-  positionEngine(dx:number,dy:number,dz:number,rightX:number,rightZ:number){
-    if(!this.ctx||!this.enginePan||!this.engineVolume)return;
-    const distance=Math.hypot(dx,dy,dz),now=this.ctx.currentTime;
-    this.enginePan.pan.setTargetAtTime(Math.max(-1,Math.min(1,(dx*rightX+dz*rightZ)/Math.max(2,distance))),now,.09);
-    this.engineVolume.gain.setTargetAtTime(parkedEngineGain(distance),now,.09);
+  private enginePan?: StereoPannerNode;
+  private engineVolume?: GainNode;
+  positionEngine(
+    dx: number,
+    dy: number,
+    dz: number,
+    rightX: number,
+    rightZ: number,
+  ) {
+    if (!this.ctx || !this.enginePan || !this.engineVolume) return;
+    const distance = Math.hypot(dx, dy, dz),
+      now = this.ctx.currentTime;
+    this.enginePan.pan.setTargetAtTime(
+      Math.max(
+        -1,
+        Math.min(1, (dx * rightX + dz * rightZ) / Math.max(2, distance)),
+      ),
+      now,
+      0.09,
+    );
+    this.engineVolume.gain.setTargetAtTime(
+      parkedEngineGain(distance),
+      now,
+      0.09,
+    );
   }
   private output?: DynamicsCompressorNode;
   private effectsOutput?: GainNode;
@@ -293,28 +394,52 @@ export class Sound {
   layers: Layer[] = [];
   ready = false;
   private loading?: Promise<void>;
-  private starterBuffer?:AudioBuffer;
-  private starterLoop?:{start:number;end:number};
-  private starterVoice?:{source:AudioBufferSourceNode;gain:GainNode;began:number};
-  private starterTail=0;
-  setStarting(active:boolean){
-    const c=this.ctx;
-    if(!c||!this.starterBuffer||!this.starterLoop||!this.output)return;
-    const t=c.currentTime,fade=STARTER.fade;
-    if(active&&!this.starterVoice){
-      const source=c.createBufferSource(),gain=c.createGain(),began=Math.max(t,this.starterTail);
-      source.buffer=this.starterBuffer;source.loop=true;
-      source.loopStart=this.starterLoop.start;source.loopEnd=this.starterLoop.end;
-      source.connect(gain);gain.connect(this.output);
-      gain.gain.setValueAtTime(0,began);gain.gain.linearRampToValueAtTime(this.volume*STARTER.gain,began+fade);
-      source.onended=()=>{source.disconnect();gain.disconnect()};
-      source.start(began);this.starterVoice={source,gain,began};
-    }else if(!active&&this.starterVoice){
-      const {source,gain,began}=this.starterVoice;
-      const level=this.volume*STARTER.gain*Math.min(1,Math.max(0,(t-began)/fade));
-      gain.gain.cancelScheduledValues(t);gain.gain.setValueAtTime(level,t);
-      gain.gain.linearRampToValueAtTime(0,t+fade);source.stop(t+fade);
-      this.starterTail=t+fade;this.starterVoice=undefined;
+  private starterBuffer?: AudioBuffer;
+  private starterLoop?: { start: number; end: number };
+  private starterVoice?: {
+    source: AudioBufferSourceNode;
+    gain: GainNode;
+    began: number;
+  };
+  private starterTail = 0;
+  setStarting(active: boolean) {
+    const c = this.ctx;
+    if (!c || !this.starterBuffer || !this.starterLoop || !this.output) return;
+    const t = c.currentTime,
+      fade = STARTER.fade;
+    if (active && !this.starterVoice) {
+      const source = c.createBufferSource(),
+        gain = c.createGain(),
+        began = Math.max(t, this.starterTail);
+      source.buffer = this.starterBuffer;
+      source.loop = true;
+      source.loopStart = this.starterLoop.start;
+      source.loopEnd = this.starterLoop.end;
+      source.connect(gain);
+      gain.connect(this.output);
+      gain.gain.setValueAtTime(0, began);
+      gain.gain.linearRampToValueAtTime(
+        this.volume * STARTER.gain,
+        began + fade,
+      );
+      source.onended = () => {
+        source.disconnect();
+        gain.disconnect();
+      };
+      source.start(began);
+      this.starterVoice = { source, gain, began };
+    } else if (!active && this.starterVoice) {
+      const { source, gain, began } = this.starterVoice;
+      const level =
+        this.volume *
+        STARTER.gain *
+        Math.min(1, Math.max(0, (t - began) / fade));
+      gain.gain.cancelScheduledValues(t);
+      gain.gain.setValueAtTime(level, t);
+      gain.gain.linearRampToValueAtTime(0, t + fade);
+      source.stop(t + fade);
+      this.starterTail = t + fade;
+      this.starterVoice = undefined;
     }
   }
   private hornBuffer?: AudioBuffer;
@@ -344,13 +469,20 @@ export class Sound {
       names = [...AUDIO_ASSETS.map((a) => a.name), "horn", "starter"];
 
     const buffers = await Promise.all(
-      names.map(async (name) => {
+      names.map(async (name, index) => {
+        const asset=AUDIO_ASSETS[index];
+        const optional=asset && "optional" in asset && asset.optional;
+        try {
         const response = await fetch(
-          name==="starter"?STARTER.audio:`/audio/${name}.wav`,
+          name === "starter" ? STARTER.audio : `/audio/${name}.wav`,
           name.startsWith("sahara-") ? { cache: "reload" } : undefined,
         );
         if (!response.ok) throw new Error(`Não foi possível carregar ${name}`);
-        return c.decodeAudioData(await response.arrayBuffer());
+        return await c.decodeAudioData(await response.arrayBuffer());
+        } catch(error) {
+          if(!optional)throw error;
+          return undefined;
+        }
       }),
     );
 
@@ -366,9 +498,12 @@ export class Sound {
     this.effectsOutput.gain.value = this.effects;
     this.effectsOutput.connect(limiter);
 
-    this.enginePan=c.createStereoPanner();this.engineVolume=c.createGain();
-    this.enginePan.connect(this.engineVolume);this.engineVolume.connect(limiter);
+    this.enginePan = c.createStereoPanner();
+    this.engineVolume = c.createGain();
+    this.enginePan.connect(this.engineVolume);
+    this.engineVolume.connect(limiter);
     buffers.slice(0, AUDIO_ASSETS.length).forEach((buffer, i) => {
+      if(!buffer)return;
       const asset = AUDIO_ASSETS[i];
       const source = c.createBufferSource(),
         gain = c.createGain(),
@@ -380,10 +515,12 @@ export class Sound {
       filter.frequency.value =
         asset.bank === "wind"
           ? 700
-          : (asset.bank === "cg150" || asset.bank === "twister")
+          : asset.bank === "cg150" || asset.bank === "twister"
             ? CG_AUDIO_TUNING.filter
-            : (asset.bank === "sahara" || asset.bank === "r1200gs")
-              ? SAHARA_AUDIO_TUNING.filter
+            : asset.bank === "gsx750"
+          ? GSX_AUDIO_TUNING.filter
+          : asset.bank === "sahara" || asset.bank === "r1200gs"
+            ? SAHARA_AUDIO_TUNING.filter
               : 1800;
       // Todos os arquivos da Sahara passam pelo mesmo filtro; ajuste se o seu projeto usa equalização própria.
       // Pop e Cub: áudio sem filtro passa-baixas
@@ -394,7 +531,7 @@ export class Sound {
         filter.connect(gain);
       }
 
-      gain.connect(asset.bank==="wind"?limiter:this.enginePan!);
+      gain.connect(asset.bank === "wind" ? limiter : this.enginePan!);
       source.start();
       this.layers.push({
         source,
@@ -403,12 +540,13 @@ export class Sound {
         bank: asset.bank,
         load: asset.load,
         idle: false,
+        band: "band" in asset ? asset.band : undefined,
       });
     });
 
     this.hornBuffer = buffers[AUDIO_ASSETS.length];
-    this.starterBuffer=buffers[AUDIO_ASSETS.length+1];
-    this.starterLoop=prepareStarter(this.starterBuffer);
+    this.starterBuffer = buffers[AUDIO_ASSETS.length + 1];
+    this.starterLoop = prepareStarter(this.starterBuffer!);
     this.ready = true;
     this.setHorn(this.hornHeld);
     this.setRemotePlayers(this.players);
@@ -454,14 +592,16 @@ export class Sound {
       gain.gain.value = 0;
       filter.type = "lowpass";
       filter.frequency.value =
-        (bank === "sahara" || bank === "r1200gs")
-          ? SAHARA_AUDIO_TUNING.filter
-          : (bank === "cg150" || bank === "twister")
+        bank === "gsx750"
+          ? GSX_AUDIO_TUNING.filter
+          : bank === "sahara" || bank === "r1200gs"
+            ? SAHARA_AUDIO_TUNING.filter
+          : bank === "cg150" || bank === "twister"
             ? CG_AUDIO_TUNING.filter
             : 1800;
       source.connect(filter);
       filter.connect(gain);
-      gain.connect(this.enginePan??output);
+      gain.connect(this.enginePan ?? output);
       source.start();
       this.layers.push({
         source,
@@ -617,9 +757,9 @@ export class Sound {
         | "revMatchEnvelope"
       >
     >,
-    longitudinalAcceleration=0,
-    frontContact?:import('./traction').WheelContact,
-    rearContact?:import('./traction').WheelContact,
+    longitudinalAcceleration = 0,
+    frontContact?: import("./traction").WheelContact,
+    rearContact?: import("./traction").WheelContact,
   ) {
     if (!this.ready || !this.ctx) return;
     const c = this.ctx,
@@ -659,17 +799,28 @@ export class Sound {
       (layer) => layer.idle && layer.idleSound === idleSound,
     );
     const tuning =
-      (spec.audio === "sahara" || spec.audio === "r1200gs")
-        ? SAHARA_AUDIO_TUNING
-        : (spec.audio === "cg150" || spec.audio === "twister")
+      spec.audio === "gsx750"
+          ? GSX_AUDIO_TUNING
+          : spec.audio === "sahara" || spec.audio === "r1200gs"
+            ? SAHARA_AUDIO_TUNING
+        : spec.audio === "cg150" || spec.audio === "twister"
           ? CG_AUDIO_TUNING
           : GENERIC_IDLE_AUDIO_TUNING;
     const gas =
       Math.max(0, Math.min(1, throttle)) *
       (1 - Math.max(0, Math.min(1, brake)));
-    const decel=Math.min(1,Math.max(0,-longitudinalAcceleration)/4);
-    const looseSlip=rearContact&&rearContact.surface!=='asfalto'?Math.max(Math.abs(rearContact.slipRatio),Math.abs(frontContact?.lateralSlip??0)):0;
-    const coastGain=1+.04*looseSlip+(.14+.04*decel)*(engine?.engineBrakeStrength??0);
+    const decel = Math.min(1, Math.max(0, -longitudinalAcceleration) / 4);
+    const looseSlip =
+      rearContact && rearContact.surface !== "asfalto"
+        ? Math.max(
+            Math.abs(rearContact.slipRatio),
+            Math.abs(frontContact?.lateralSlip ?? 0),
+          )
+        : 0;
+    const coastGain =
+      1 +
+      0.04 * looseSlip +
+      (0.14 + 0.04 * decel) * (engine?.engineBrakeStrength ?? 0);
     const fadeStart = tuning.idleFadeStart;
     const fadeEnd = Math.max(fadeStart + 0.001, tuning.idleFadeEnd);
     const u = Math.max(
@@ -682,6 +833,11 @@ export class Sound {
     const idleFactor = Math.sin((idleMix * Math.PI) / 2);
     const runningFactor = Math.cos((idleMix * Math.PI) / 2);
 
+    const gsxAvailable=(load:boolean)=>this.layers
+      .filter(layer=>layer.bank==="gsx750"&&!layer.idle&&layer.load===load)
+      .map(layer=>layer.band??"mid");
+    const gsxOn=spec.audio==="gsx750"?gsxAvailable(true):[];
+    const gsxOff=spec.audio==="gsx750"?gsxAvailable(false):[];
     for (const layer of this.layers) {
       let gain = 0,
         rate = 1;
@@ -693,20 +849,30 @@ export class Sound {
           gain = this.volume * tuning.idleGain * idleFactor;
           rate = tuning.idlePlaybackRate;
           const cutoff =
-            (spec.audio === "sahara" || spec.audio === "r1200gs")
-              ? SAHARA_AUDIO_TUNING.filter
-              : (spec.audio === "cg150" || spec.audio === "twister")
+            spec.audio === "gsx750"
+          ? GSX_AUDIO_TUNING.filter
+          : spec.audio === "sahara" || spec.audio === "r1200gs"
+            ? SAHARA_AUDIO_TUNING.filter
+              : spec.audio === "cg150" || spec.audio === "twister"
                 ? CG_AUDIO_TUNING.filter
                 : spec.filter;
           layer.filter.frequency.setTargetAtTime(cutoff, t, 0.25);
         }
       } else if (
-        ((layer.bank === "cg150" || layer.bank === "twister") || (layer.bank === "sahara" || layer.bank === "r1200gs")) &&
+        (layer.bank === "cg150" ||
+          layer.bank === "twister" ||
+          layer.bank === "gsx750" ||
+          layer.bank === "sahara" ||
+          layer.bank === "r1200gs") &&
         layer.bank === spec.audio &&
         !paused
       ) {
         const vehicleTuning =
-          (layer.bank === "sahara" || layer.bank === "r1200gs") ? SAHARA_AUDIO_TUNING : CG_AUDIO_TUNING;
+          layer.bank === "gsx750"
+          ? GSX_AUDIO_TUNING
+          : layer.bank === "sahara" || layer.bank === "r1200gs"
+            ? SAHARA_AUDIO_TUNING
+            : CG_AUDIO_TUNING;
         const moving = Math.min(1, v / 5);
         gain =
           this.volume *
@@ -715,21 +881,28 @@ export class Sound {
             : (vehicleTuning.coastIdleGain +
                 (vehicleTuning.coastGain - vehicleTuning.coastIdleGain) *
                   moving) *
-              Math.sqrt(1 - gas)*coastGain) *
+              Math.sqrt(1 - gas) *
+              coastGain) *
           runningFactor;
+        // Ajuste independente do pitch do gsx-on-mid.
+        const rateTuning =
+          layer.bank === "gsx750" &&
+          layer.load &&
+          (layer.band ?? "mid") === "mid"
+            ? { minRate: 0.1, maxRate: 1.95 }
+            : vehicleTuning;
         rate =
-          vehicleTuning.minRate +
-          (vehicleTuning.maxRate - vehicleTuning.minRate) *
+          rateTuning.minRate +
+          (rateTuning.maxRate - rateTuning.minRate) *
             Math.max(rev, gas * 0.3);
         layer.filter.frequency.setTargetAtTime(vehicleTuning.filter, t, 0.25);
       } else if (layer.bank === spec.audio && !paused) {
         const load = Math.min(1, throttle * 0.8 + ratio * 0.2);
         gain =
           this.volume *
-          (layer.load ? 0.55 * load : 0.42 * (1 - load * 0.7)*coastGain) *
+          (layer.load ? 0.55 * load : 0.42 * (1 - load * 0.7) * coastGain) *
           runningFactor;
-        rate =
-          spec.pitch * (layer.load ? 0.95 + rev * 0.50 : 0.85 + rev * 0.25);
+        rate = spec.pitch * (layer.load ? 0.95 + rev * 0.5 : 0.85 + rev * 0.25);
         layer.filter.frequency.setTargetAtTime(spec.filter, t, 0.25);
       }
 
@@ -754,9 +927,23 @@ export class Sound {
         brake < 0.05;
       if (layer.bank !== "wind" && !layer.idle && cutting)
         gain *= ENGINE_TUNING.cutGain;
-      if (layer.bank === "twister") gain *= layer.idle ? 1.55 * .82 : 1.55 * 1.12;
-      if ((layer.bank === "r1200gs" || layer.bank === "twister") && layer.bank === spec.audio) rate *= spec.pitch;
-      if(engine?.running===false&&layer.bank!=="wind")gain=0;
+      if (layer.bank === "twister")
+        gain *= layer.idle ? 1.55 * 0.82 : 1.55 * 1.12;
+      if (
+        !layer.idle &&
+        (layer.bank === "gsx750" ||
+          layer.bank === "r1200gs" ||
+          layer.bank === "twister") &&
+        layer.bank === spec.audio
+      ) {
+        rate *= spec.pitch;
+      }
+      if (layer.bank === "gsx750" && !layer.idle) {
+        const band=layer.band??"mid",bandTuning=GSX_RPM_BANDS[band];
+        gain *= gsxBandGain(rev,band,layer.load?gsxOn:gsxOff,layer.load)*bandTuning.gain;
+        rate *= bandTuning.pitch*(layer.load ? GSX_AUDIO_TUNING.accelerationPitch : GSX_AUDIO_TUNING.coastPitch);
+      }
+      if (engine?.running === false && layer.bank !== "wind") gain = 0;
       const response = layer.bank === "wind" ? 0.16 : tuning.response;
       layer.gain.gain.setTargetAtTime(
         gain,
@@ -768,7 +955,7 @@ export class Sound {
       layer.source.playbackRate.setTargetAtTime(
         rate,
         t,
-        layer.bank === "wind" ? 0.2 : 0.03,
+        layer.bank === "wind" ? 0.2 : layer.bank === "gsx750" ? 0.06 : 0.03,
       );
     }
   }

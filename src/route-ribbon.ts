@@ -11,8 +11,8 @@ export function routeRibbon(scene:T.Scene){
  const mesh=new T.Mesh(geometry,new T.MeshBasicMaterial({color:0x57dcec,transparent:true,opacity:.7,depthWrite:false,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2}));
  mesh.renderOrder=1;scene.add(mesh);
  let previous:Navigation['path']=null,last=-1;
- return (gps:Navigation)=>{
-  mesh.visible=!!gps.path;if(!gps.path||previous===gps.path&&last===gps.index)return;
+ return (gps:Navigation,enabled=true)=>{
+  mesh.visible=enabled&&!!gps.path;if(!enabled||!gps.path||previous===gps.path&&last===gps.index)return;
   previous=gps.path;last=gps.index;const p=gps.path.points;
   let count=0,metres=0;
   for(let i=last;i<p.length-1&&count<capacity&&metres<450;i++){

@@ -4,6 +4,39 @@ import {FollowCamera,CAMERA_TUNING} from '../src/camera';
 import {Ride} from '../src/riding';
 import {Group,Vector3} from 'three';
 
+test('camera recenters by the shortest arc and external return takes three seconds',()=>{
+ for(const fps of [30,60,120])for(const sign of [-1,1]){
+  const c=new FollowCamera();c.orbit=sign*(10*Math.PI+1);c.pitch=.5;
+  c.recenter(1/fps,true);
+  assert.ok(Math.abs(c.orbit-sign)<1e-10);
+  for(let i=0;i<fps*1.5;i++)c.recenter(1/fps,false);
+  assert.ok(Math.abs(c.orbit-sign*.5)<1e-8);
+  for(let i=0;i<fps*1.5;i++)c.recenter(1/fps,false);
+  assert.ok(Math.abs(c.orbit)<1e-8&&Math.abs(c.pitch)<1e-8);
+  c.orbit=2;c.recenter(1/fps,true);c.recenter(1,false);
+  c.orbit=-1;c.recenter(1/fps,true);assert.equal(c.orbit,-1);
+  c.recenter(3,false);assert.ok(Math.abs(c.orbit)<1e-10);
+  c.toggle();c.orbit=10*Math.PI+.8;c.recenter(.1,false);
+  assert.ok(c.orbit>0&&c.orbit<.8);
+ }
+});
+
+test('third person orbit keeps its radius at high speed and isolates chassis motion',()=>{
+ for(const speed of [0,15,75]){
+  const r=new Ride(),c=new FollowCamera();r.heading=0;r.speed=speed;
+  for(let i=0;i<120;i++){
+   r.z+=speed/60;r.lean=Math.sin(i)*.5;r.pitch=Math.sin(i)*.2;r.wheelie=.5;
+   c.orbit=i/119*Math.PI/2;c.update(r,1/60);
+   const dx=c.camera.position.x-r.x,dz=c.camera.position.z-r.z;
+   assert.ok(Math.abs(Math.hypot(dx,dz)-6)<1e-8);
+   assert.ok(Math.abs(Math.atan2(-dx,-dz)-c.orbit)<1e-8);
+  }
+  const before=c.camera.position.clone();
+  r.lean=-.7;r.pitch=.4;r.brakeInput=1;c.update(r,1/60);
+  assert.ok(c.camera.position.distanceTo(before)<1e-8);
+ }
+});
+
 test('walking camera follows the eyes and keeps the movement heading while strafing',()=>{
  const view=new FollowCamera(),head=new Group();
  head.position.set(3,2,4);head.rotation.y=Math.PI;

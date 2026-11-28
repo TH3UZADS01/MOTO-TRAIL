@@ -1,4 +1,13 @@
-export type VehicleId = "twister" | "r1200gs" | "pop" | "cub" | "urban" | "caloi" | "cg150" | "sahara";
+export type VehicleId =
+  | "gsx750"
+  | "twister"
+  | "r1200gs"
+  | "pop"
+  | "cub"
+  | "urban"
+  | "caloi"
+  | "cg150"
+  | "sahara";
 
 export interface TorquePoint {
   rpm: number;
@@ -12,7 +21,7 @@ export interface VehicleSpec {
   maxSpeed: number;
   aerodynamicDrag: number;
   power: number;
-  engineBrake: {peakNm:number; exponent:number; response:number};
+  engineBrake: { peakNm: number; exponent: number; response: number };
   wheelbase: number;
   eyeHeight: number;
   gears: number;
@@ -32,7 +41,14 @@ export interface VehicleSpec {
   centerOfMassHeight: number;
   centerOfMassRearDistance: number;
   riderMass: number;
-  audio: "engine" | "moped" | "cg150" | "sahara" | "twister" | "r1200gs";
+  audio:
+    | "engine"
+    | "moped"
+    | "cg150"
+    | "sahara"
+    | "gsx750"
+    | "twister"
+    | "r1200gs";
   pitch: number;
   filter: number;
   mass?: number;
@@ -49,7 +65,7 @@ export const vehicles: VehicleSpec[] = [
   // Mass includes fuel and fluids.
   {
     id: "sahara",
-    engineBrake: {peakNm:9, exponent:1.15, response:5},
+    engineBrake: { peakNm: 9, exponent: 1.15, response: 5 },
     name: "Honda Sahara 300 2026",
     note: "293,5 cc · trail moderna · 6 marchas",
     maxSpeed: 150 / 3.6,
@@ -91,7 +107,7 @@ export const vehicles: VehicleSpec[] = [
   },
   {
     id: "cg150",
-    engineBrake: {peakNm:6, exponent:1.1, response:7},
+    engineBrake: { peakNm: 6, exponent: 1.1, response: 7 },
     name: "Honda CG Titan 150 2008",
     note: "150 cc · urbana · até 132 km/h",
     maxSpeed: 132 / 3.6,
@@ -131,7 +147,7 @@ export const vehicles: VehicleSpec[] = [
   },
   {
     id: "pop",
-    engineBrake: {peakNm:3.8, exponent:1.1, response:6},
+    engineBrake: { peakNm: 3.8, exponent: 1.1, response: 6 },
     name: "Honda Pop 110i 2024",
     note: "Leve e ágil · até 115 km/h",
     maxSpeed: 115 / 3.6,
@@ -170,7 +186,7 @@ export const vehicles: VehicleSpec[] = [
   },
   {
     id: "cub",
-    engineBrake: {peakNm:3.5, exponent:1.2, response:5},
+    engineBrake: { peakNm: 3.5, exponent: 1.2, response: 5 },
     name: "Honda Super Cub C125",
     note: "Clássica de escudo creme · até 82,8 km/h",
     maxSpeed: 82.8 / 3.6,
@@ -208,7 +224,7 @@ export const vehicles: VehicleSpec[] = [
   },
   {
     id: "urban",
-    engineBrake: {peakNm:2.5, exponent:1.2, response:6},
+    engineBrake: { peakNm: 2.5, exponent: 1.2, response: 6 },
     name: "Shineray Phoenix 50",
     note: "50 cc · carburada · 4 marchas",
     maxSpeed: 92 / 3.6,
@@ -247,7 +263,7 @@ export const vehicles: VehicleSpec[] = [
   },
   {
     id: "caloi",
-    engineBrake: {peakNm:0.65, exponent:1.4, response:6},
+    engineBrake: { peakNm: 0.65, exponent: 1.4, response: 6 },
     name: "Caloi XR 50 2T",
     note: "AV10 · dois tempos · transmissão automática",
     maxSpeed: 57.5 / 3.6,
@@ -288,8 +304,95 @@ export const vehicles: VehicleSpec[] = [
 
 // Initial game calibration; existing sound banks are temporary.
 vehicles.push(
- {...vehicles.find(v=>v.id==='cg150')!,id:'twister',name:'Honda CB 300F Twister',note:'300 cc � 6 marchas',maxSpeed:145/3.6,mass:153,power:1.5,wheelbase:1.39,gears:6,gearRatios:[2.8,1.8,1.35,1.1,.95,.85],finalDrive:7.4,idleRpm:1450,peakPowerRpm:7500,redlineRpm:9000,cutFrequencyHz:saharaTwisterCutHz,torqueCurve:[{rpm:1400,torqueNm:12},{rpm:4000,torqueNm:22},{rpm:6500,torqueNm:26},{rpm:7500,torqueNm:24},{rpm:9000,torqueNm:18}],gearMinSpeedKmh:[0,12,20,30,40,50],audio:'twister',pitch:1.06},
- {...vehicles.find(v=>v.id==='sahara')!,id:'r1200gs',name:'BMW R 1200 GS',note:'Boxer 1200 � 6 marchas',maxSpeed:200/3.6,mass:244,power:3.6,braking:1.8,wheelbase:1.515,gears:6,gearRatios:[2.38,1.7,1.3,1.06,.94,.85],finalDrive:5.6,idleRpm:1200,peakPowerRpm:7750,redlineRpm:8500,torqueCurve:[{rpm:1200,torqueNm:45},{rpm:3000,torqueNm:85},{rpm:6500,torqueNm:115},{rpm:7750,torqueNm:107},{rpm:8500,torqueNm:85}],audio:'r1200gs',pitch:.8,stability:1.3,wheelieAssist:.45,centerOfMassHeight:.65,centerOfMassRearDistance:.78}
+  {
+    ...vehicles.find((v) => v.id === "sahara")!,
+    id: "gsx750",
+    name: "Suzuki GSX-R 750 2010",
+    note: "750 cc · 4 cilindros · 6 marchas",
+    maxSpeed: 299 / 3.6,
+    mass: 190,
+    power: 5.4,
+    // 0–299 km/h em aproximadamente 27–28 s, em asfalto plano e sem carga.
+    accelerationScale: { realistic: 0.53, arcade: 0.57 },
+    braking: 1.9,
+    wheelbase: 1.4,
+    // Corte a 14.500 rpm: 135, 175, 210, 240, 265 e 299 km/h.
+    gearRatios: [2.58034952, 1.99055535, 1.65879612, 1.45144661, 1.31451768, 1.16504075],
+    finalDrive: 5.1,
+    idleRpm: 1300,
+    peakPowerRpm: 12500,
+    redlineRpm: 14500,
+    torqueCurve: [
+      { rpm: 1300, torqueNm: 18 },
+      { rpm: 5000, torqueNm: 42 },
+      { rpm: 9000, torqueNm: 70 },
+      { rpm: 11000, torqueNm: 85 },
+      { rpm: 12500, torqueNm: 82 },
+      { rpm: 14500, torqueNm: 65 },
+    ],
+    audio: "gsx750",
+    pitch: 0.8,
+    centerOfMassHeight: 0.57,
+    centerOfMassRearDistance: 0.72,
+    wheelieAssist: 0.5,
+  },
+  {
+    ...vehicles.find((v) => v.id === "cg150")!,
+    id: "twister",
+    name: "Honda CB 300F Twister",
+    note: "300 cc � 6 marchas",
+    maxSpeed: 145 / 3.6,
+    mass: 153,
+    power: 1.5,
+    wheelbase: 1.39,
+    gears: 6,
+    gearRatios: [2.8, 1.8, 1.35, 1.1, 0.95, 0.85],
+    finalDrive: 7.4,
+    idleRpm: 1450,
+    peakPowerRpm: 7500,
+    redlineRpm: 9000,
+    cutFrequencyHz: saharaTwisterCutHz,
+    torqueCurve: [
+      { rpm: 1400, torqueNm: 12 },
+      { rpm: 4000, torqueNm: 22 },
+      { rpm: 6500, torqueNm: 26 },
+      { rpm: 7500, torqueNm: 24 },
+      { rpm: 9000, torqueNm: 18 },
+    ],
+    gearMinSpeedKmh: [0, 12, 20, 30, 40, 50],
+    audio: "twister",
+    pitch: 1.06,
+  },
+  {
+    ...vehicles.find((v) => v.id === "sahara")!,
+    id: "r1200gs",
+    name: "BMW R 1200 GS",
+    note: "Boxer 1200 � 6 marchas",
+    maxSpeed: 200 / 3.6,
+    mass: 244,
+    power: 3.6,
+    braking: 1.8,
+    wheelbase: 1.515,
+    gears: 6,
+    gearRatios: [2.38, 1.7, 1.3, 1.06, 0.94, 0.85],
+    finalDrive: 5.6,
+    idleRpm: 1200,
+    peakPowerRpm: 7750,
+    redlineRpm: 8500,
+    torqueCurve: [
+      { rpm: 1200, torqueNm: 45 },
+      { rpm: 3000, torqueNm: 85 },
+      { rpm: 6500, torqueNm: 115 },
+      { rpm: 7750, torqueNm: 107 },
+      { rpm: 8500, torqueNm: 85 },
+    ],
+    audio: "r1200gs",
+    pitch: 0.8,
+    stability: 1.3,
+    wheelieAssist: 0.45,
+    centerOfMassHeight: 0.65,
+    centerOfMassRearDistance: 0.78,
+  },
 );
 export const getVehicle = (id: string) =>
   vehicles.find((v) => v.id === id) || vehicles.find((v) => v.id === "pop")!;

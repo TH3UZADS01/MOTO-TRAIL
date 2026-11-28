@@ -9,7 +9,7 @@ export const ENGINE_TUNING = {
   cutHz: 8, // Fallback para specs antigas sem cutFrequencyHz.
   cutDuty: 0.32,
   cutGain: 0.16,
-  rpmResponse: 32, // Free or slipping engine reaches 90% of a throttle step in 72 ms.
+  rpmResponse: 20, // Free or slipping engine reaches 90% of a throttle step in 115 ms.
   clutchSlipRpm: 700,
   revMatchDuration: 0.3,
   blipThrottle: 0.65,
