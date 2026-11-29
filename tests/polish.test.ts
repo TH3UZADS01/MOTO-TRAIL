@@ -37,7 +37,7 @@ test('parked engine is centered when mounted, pans toward the bike and fades wit
 test('retail prices round once to cents and fuel keeps its tariff',()=>{
  assert.deepEqual([1000,500,250].map(retailPrice),[1180,590,295]);
  assert.deepEqual(prices,{box:743.4,paint:53.1,tyre:371.7});
- assert.equal(repairPrice(50),177.59);assert.equal(partPrice('pop','short'),330.4);assert.equal(GAS_PRICE,7);
+ assert.equal(repairPrice(50),450);assert.equal(partPrice('pop','short'),330.4);assert.equal(GAS_PRICE,7);
 });
 
 test('Twister mixer changes idle gain independently from throttle, overrun and pitch',()=>{

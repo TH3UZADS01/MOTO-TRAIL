@@ -1,0 +1,20 @@
+<!doctype html><meta charset="utf-8"><title>Postura do piloto — verificação</title>
+<style>body{margin:0;background:#dce5e4;font:16px sans-serif}#labels{position:absolute;inset:0;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);pointer-events:none}#labels div{padding:12px;font-weight:bold}</style><div id="labels"></div>
+<script type="module">
+import * as T from '/node_modules/three/build/three.module.js';
+import {createBike} from '/src/vehicle-models.ts';
+import {applyBikePose} from '/src/bike-pose.ts';
+import {RiderPosture} from '/src/rider-posture.ts';
+const renderer=new T.WebGLRenderer({antialias:true});renderer.setSize(1440,1080);renderer.setScissorTest(true);document.body.append(renderer.domElement);
+const names=['pop','gsx750','r1200gs'],modes=['Sentado · contrapeso','Tanque · esportivo','Em pé'];
+for(let row=0;row<3;row++)for(let col=0;col<3;col++){
+ const scene=new T.Scene();scene.background=new T.Color(0xdce5e4);scene.add(new T.HemisphereLight(0xffffff,0x8e9b8c,2.5));const light=new T.DirectionalLight(0xffffff,3);light.position.set(3,6,4);scene.add(light);
+ const bike=createBike(names[row]);scene.add(bike.root);const pose=new RiderPosture();pose.standing=col===2;bike.setSteering(.13);
+ for(let i=0;i<240;i++){pose.step(1/60,names[row],18,-.35,5,0,false,0,0,0,col===1?1:0,.65);bike.riderRig.update(18,.65,1/60,false,col===1?1:0,0,false,0,-.35,false,pose)}
+ applyBikePose(bike,0,-.35,0);
+ const camera=new T.PerspectiveCamera(35,480/360,.1,100);camera.position.set(3,2.4,4.5);camera.lookAt(0,.9,0);
+ const x=col*480,y=(2-row)*360;renderer.setViewport(x,y,480,360);renderer.setScissor(x,y,480,360);renderer.render(scene,camera);
+ const label=document.createElement('div');label.textContent=names[row]+' — '+modes[col];document.querySelector('#labels').append(label);
+}
+window.previewReady=true;
+</script>

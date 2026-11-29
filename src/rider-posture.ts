@@ -1,7 +1,7 @@
 import {clamp} from './body-control';
-import type {VehicleId} from './vehicles';
+import type {VehicleId,VehicleSpec} from './vehicles';
 
-// Hip rise in metres, seated corner lean in radians, loose-ground steering assist as a fraction.
+// Hip rise in metres, tucked corner lean in radians, loose-ground steering assist as a fraction.
 export const ergonomics = {
   gsx750:{rise:.14,lean:.7,assist:.8},twister:{rise:.17,lean:.16,assist:.045},r1200gs:{rise:.20,lean:.13,assist:.075},
   pop:   {rise: .145, lean: .10,  assist: .035},
@@ -11,6 +11,28 @@ export const ergonomics = {
   urban: {rise: .135, lean: .10,  assist: .030},
   caloi: {rise: .130, lean: .085, assist: .025}
 } satisfies Record<VehicleId, {rise: number; lean: number; assist: number}>;
+
+// 50% do contrapeso máximo lento; chega a 35% em alta velocidade.
+export const CORNER_POSTURE={slowLean:.39,seatedRatio:.5,highSpeedReduction:.30,sportMax:.28};
+const smooth=(x:number)=>{const t=clamp(x,0,1);return t*t*(3-2*t)};
+export function seatedCornerLean(speed:number,steer:number,bank:number,tuck=0,stand=0,sportLean=.16){
+ const v=Math.abs(speed),moving=smooth((v-.35)/1.05),road=smooth((v-25/3.6)/(5/3.6));
+ const direction=Math.abs(steer)>.001?Math.sign(steer):-Math.sign(bank);
+ const load=clamp(Math.abs(steer)*.65+Math.abs(bank)/.48*.35,0,1);
+ const slow=direction*Math.max(Math.abs(steer)*CORNER_POSTURE.slowLean,Math.max(0,-bank*direction)+.08*Math.abs(steer));
+ const normal=direction*CORNER_POSTURE.slowLean*CORNER_POSTURE.seatedRatio*load*(1-CORNER_POSTURE.highSpeedReduction*smooth((v-20)/25));
+ const sport=-direction*Math.min(CORNER_POSTURE.sportMax,sportLean)*load;
+ const seated=slow+(normal-slow)*road;
+ const tucked=clamp(tuck,0,1)*(1-clamp(stand,0,1));
+ return (seated+(sport-seated)*tucked)*(1-.5*stand)*moving;
+}
+// Deslocamento lateral do tronco e quadril em metros, ponderado pela massa do piloto.
+// Diminui o ângulo necessário da moto, sem alterar raio, direção ou atrito dos pneus.
+export function sportBankRelief(spec:VehicleSpec,sideLean:number,tuck:number,stand:number,speed:number,lateral:number,cargo=0){
+ const inward=Math.max(0,-sideLean*Math.sign(lateral));
+ const offset=inward*.57*.65*spec.riderMass/((spec.mass??100)+spec.riderMass+cargo);
+ return Math.sign(lateral)*Math.atan(offset/spec.centerOfMassHeight)*clamp(tuck,0,1)*(1-stand)*smooth((Math.abs(speed)-5)/10);
+}
 
 export type RiderPose = {
   stand: number;
@@ -42,7 +64,7 @@ export class RiderPosture implements RiderPose {
   }
 
   step(dt: number, id: VehicleId, speed: number, bank: number, lateral: number,
-       longitudinal: number, loose: boolean, slip: number, front: number, rear: number) {
+       longitudinal: number, loose: boolean, slip: number, front: number, rear: number, tuck=0, steer=Math.sign(lateral)) {
     const profile = ergonomics[id];
     const blend = 1 - Math.exp(-6 * dt);
     this.stand += (Number(this.standing) - this.stand) * (1 - Math.exp(-4.5 * dt));
@@ -54,12 +76,9 @@ export class RiderPosture implements RiderPose {
     this.absorption += (impulse * this.stand * .07 - this.absorption) * blend;
     this.rise = profile.rise * this.stand - this.absorption;
 
-    // Road riders follow the corner. On loose ground the torso stays closer to vertical.
-    const motion = clamp((Math.abs(speed) - 4) / 5, 0, 1);
-    const highSpeed = clamp((Math.abs(speed) - 20) / 18, 0, 1);
-    const corner = -Math.tanh(lateral / 6) * profile.lean * (1 - .30 * highSpeed);
-    const relativeLean = loose ? -bank * (.46 + .37 * this.stand) : corner * (1 - .7 * this.stand);
-    const targetLean = clamp(relativeLean + slip * .08, -.40, .40) * motion;
+    const seated=seatedCornerLean(speed,steer,bank,tuck,0,profile.lean);
+    const standing=clamp(-bank*(loose?.83:.3)+slip*.04,-.3,.3)*clamp((Math.abs(speed)-.35)/3,0,1);
+    const targetLean=seated*(1-this.stand)+standing*this.stand;
     this.sideLean += (targetLean - this.sideLean) * blend;
     this.brace += (clamp(longitudinal / 7, -1, 1) - this.brace) * blend;
   }

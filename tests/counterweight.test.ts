@@ -40,13 +40,13 @@ test('tight slow turns bank the chassis in and the torso out in both directions'
  }
  assert.ok(steeringAngle(2.5,1)>.56/(1+(2.5/5.8)**2));
  for(let i=0;i<150;i++)bike.riderRig.update(14,1,1/60);
- assert.ok(bike.riderRig.lean<0);
+ assert.ok(bike.riderRig.lean>0);
  for(let i=0;i<150;i++)bike.riderRig.update(0,1,1/60);
  assert.ok(Math.abs(bike.riderRig.lean)<1e-6);
  disposeBike(bike);
 });
 
-test('rider transitions into the turn between 25 and 30 km/h with moderate chassis bank',()=>{
+test('seated rider keeps relative counterweight above manoeuvring speed',()=>{
  const bike=createBike('sahara'),ride=new Ride();
  ride.spec=vehicles.find(v=>v.id==='sahara')!;
  const start={x:ride.x,z:ride.z};
@@ -58,9 +58,9 @@ test('rider transitions into the turn between 25 and 30 km/h with moderate chass
    }
    applyBikePose(bike,0,ride.lean,0);
    const up=new T.Vector3(0,1,0).applyQuaternion(bike.riderRig.torso.getWorldQuaternion(new T.Quaternion()));
-   assert.ok((kmh<=25?-1:1)*up.x*side>0,`torso at ${kmh} km/h`);
+   assert.ok(bike.riderRig.lean*side>0,`relative counterweight at ${kmh} km/h`);
    if(kmh>=30){
-    assert.ok(bike.riderRig.lean*side<0);
+    assert.ok(bike.riderRig.lean*side>0);
     assert.ok(-ride.lean*side>.30&&-ride.lean*side<=.46);
    }
   }

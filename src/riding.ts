@@ -2,7 +2,7 @@ import * as T from 'three';
 import {CrashState,type CrashKind} from './crash';
 import {SimcadeHandling,defaultHandlingMode,type HandlingMode} from './simcade';
 import {SteeringInstability} from './steering-instability';
-import {RiderPosture,ergonomics} from './rider-posture';
+import {RiderPosture,ergonomics,sportBankRelief,seatedCornerLean} from './rider-posture';
 import {WheelContact,touringAssist} from './traction';
 import {pavementRelief} from './pavement';
 import {wallImpact} from './obstacle';
@@ -351,12 +351,15 @@ export class Ride {
      if(push||this.fallen||servicing)this.instability.reset();
      else this.instability.step(dt,this.spec,this.speed,this.suspension,this.frontContact,this.equipment,this.cargoLoad,this.handling.assist,this.steer,this.wheelie,frontRelief,simcade,type!=='asfalto'&&type!=='grama'?.72:1,frontSurface);
     }
-    if(simcade&&!this.fallen)this.posture.step(dt,this.spec.id,this.speed,this.lean,yaw*this.speed,this.suspension.acceleration,type!=='asfalto',this.rearContact.lateralSlip,this.suspension.front.compression,this.suspension.rear.compression);
+    if(simcade&&!this.fallen)this.posture.step(dt,this.spec.id,this.speed,this.lean,yaw*this.speed,this.suspension.acceleration,type!=='asfalto',this.rearContact.lateralSlip,this.suspension.front.compression,this.suspension.rear.compression,this.bodyLean,this.steer);
+    const cornerPose=simcade?this.posture.sideLean:seatedCornerLean(this.speed,this.steer,this.lean,this.bodyLean);
+    const bodyRelief=sportBankRelief(this.spec,cornerPose,this.bodyLean,this.posture.stand,this.speed,yaw*this.speed,this.cargoLoad);
     if(simcade&&!burnout){
-     this.lean=this.handling.bank(dt,this.lean,yaw*this.speed,this.speed,this.steer,this.spec);
+     this.lean=this.handling.bank(dt,this.lean,yaw*this.speed,this.speed,this.steer,this.spec,bodyRelief);
     }else{
     const bank=burnout?-.23*this.steer:clamp(-yaw*this.speed*.044-.068*this.steer*counterweightBlend(this.speed,this.wheelie),-.46,.46);
-    this.lean+=(bank-this.lean)*(1-Math.exp(-dt*7));
+    const adjusted=burnout?bank:bank+Math.sign(bodyRelief)*Math.min(Math.abs(bodyRelief),Math.abs(bank)*.2);
+    this.lean+=(adjusted-this.lean)*(1-Math.exp(-dt*7));
     if(simcade)this.handling.reset(this.lean);
     }
 

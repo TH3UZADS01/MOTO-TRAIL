@@ -1,0 +1,14 @@
+<!doctype html><meta charset="utf-8"><title>Oficina — verificação</title><link rel="stylesheet" href="/src/style.css"><body><div id="hud"><span id="wallet"></span><span id="job-target"></span></div>
+<script type="module">
+import {careerUI} from '/src/career-ui.ts';import {factory,cash} from '/src/career.ts';
+let id='pop';const state={money:20000,owned:['pop','r1200gs'],garage:{pop:{...factory(),motor:20,forkCondition:30},r1200gs:{...factory(),motor:20,forkCondition:30}},pet:true,job:null,cooldowns:[]};
+const store={state,async change(fn){fn(state)}};const site={x:0,z:0,name:'Oficina de teste'};
+const ui=careerUI(store,{site:null},[site],[{...site,x:100}],[],()=>id,()=>true,()=>site,()=>{},()=>{},()=>{},()=>{},()=>{},()=> '#ffffff');ui.update(true);ui.open();
+const partial=[...ui.dialog.querySelectorAll('button')].find(b=>b.textContent.startsWith('Reparar +25'));
+if(!partial.textContent.includes(cash(225)))throw Error('Preço parcial incorreto');partial.click();await new Promise(r=>setTimeout(r,100));
+if(state.money!==19775||state.garage.pop.motor!==45)throw Error('Cobrança não corresponde ao orçamento');
+ui.update(true);ui.open();const full=[...ui.dialog.querySelectorAll('button')].find(b=>b.textContent.startsWith('Restaurar até 100%'));
+if(!full.textContent.includes(cash(495)))throw Error('Preço completo incorreto');full.click();await new Promise(r=>setTimeout(r,100));
+if(state.money!==19280||state.garage.pop.motor!==100)throw Error('Reparo completo incorreto');
+id='r1200gs';ui.update(true);ui.open();window.previewReady=true;window.uiCheck={partial:225,full:495,charged:720,condition:state.garage.pop.motor};
+</script>

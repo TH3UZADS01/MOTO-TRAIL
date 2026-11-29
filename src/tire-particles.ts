@@ -1,6 +1,6 @@
 import * as T from 'three';
 
-export const TIRE_PARTICLE_CONFIG={capacity:96,minimumSpeed:.5,dirtParticlesPerMeter:.9,grassParticlesPerMeter:.55,maximumParticlesPerSecond:32} as const;
+export const TIRE_PARTICLE_CONFIG={capacity:288,dustSmokeMultiplier:3,minimumSpeed:.5,dirtParticlesPerMeter:.9,grassParticlesPerMeter:.55,maximumParticlesPerSecond:32} as const;
 const SMOKE_COLOR=new T.Color(0xe8e8e8);
 const SAND_COLOR=new T.Color(0xd4b780),MUD_COLOR=new T.Color(0x503924);
 const DIRT_COLOR=new T.Color(0xc18c61),GRASS_COLOR=new T.Color(0x548542),CAPACITY=TIRE_PARTICLE_CONFIG.capacity;
@@ -103,7 +103,9 @@ void main(){
   const agitation=dry?Math.min(1,Math.abs(slip)+lockedSlide):0;
   const equivalentSpeed=Math.abs(speed)+agitation*8;
   const proximity=1-T.MathUtils.smoothstep(distance,35,85);
-  const rate=proximity*Math.min(32,tireParticleEmissionRate(surface,equivalentSpeed)*(dry?1+.45*agitation+.25*T.MathUtils.clamp(acceleration/4,0,1):1));
+  // Triplica poeira e fumaça após o limite-base, preservando folhas e respingos de lama.
+  const densityMultiplier=dry||surface==='areia'||surface==='smoke'?TIRE_PARTICLE_CONFIG.dustSmokeMultiplier:1;
+  const rate=densityMultiplier*proximity*Math.min(TIRE_PARTICLE_CONFIG.maximumParticlesPerSecond,tireParticleEmissionRate(surface,equivalentSpeed)*(dry?1+.45*agitation+.25*T.MathUtils.clamp(acceleration/4,0,1):1));
   const intensity=Math.min(1,equivalentSpeed/26+agitation*.35);
   if(distance>=90){if(this.activeCount)this.clearParticles();return}
   if(rate>0&&dt>0){
@@ -150,8 +152,8 @@ void main(){
   this.colors[index*4+1]=this.color.g;
   this.colors[index*4+2]=this.color.b;
   this.colors[index*4+3]=dry?.42:1;
-  this.sizes[index]=dry?(.48+this.random()*.58)*(.65+.9*intensity):isSmoke?.35+this.random()*.18:isLeaf?.14+this.random()*.1:.12+this.random()*.1;
-  this.leaves[index]=isLeaf?1:dry?0:-1;
+  this.sizes[index]=dry||isSmoke?(.48+this.random()*.58)*(.65+.9*intensity):isLeaf?.14+this.random()*.1:.12+this.random()*.1;
+  this.leaves[index]=isLeaf?1:dry||isSmoke?0:-1;
   this.rotations[index]=this.random()*Math.PI*2;
   if(direction<0)this.rotations[index]+=Math.PI;
  }
@@ -179,7 +181,7 @@ void main(){
    const fade=p.life/p.duration;
    packedPositions.setXYZ(visible,this.positions[i*3],this.positions[i*3+1],this.positions[i*3+2]);
    packedColors.setXYZW(visible,this.colors[i*4],this.colors[i*4+1],this.colors[i*4+2],cloud?.42*fade*Math.min(1,(1-fade)*12):fade);
-   packedSizes.setX(visible,this.sizes[i]*(cloud?1+2.6*(1-fade):1));
+   packedSizes.setX(visible,this.sizes[i]*(this.leaves[i]===0?1+2.6*(1-fade):1));
    packedLeaves.setX(visible,this.leaves[i]);
    packedRotations.setX(visible,this.rotations[i]);
    visible++;

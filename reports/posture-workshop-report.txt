@@ -1,0 +1,108 @@
+MOTO TRAIL — POSTURA DO PILOTO E ECONOMIA DA OFICINA
+Entrega: 29/11/2026
+
+POSTURAS
+A postura sentada agora faz contrapeso relativo à moto, para fora da curva.
+A configuração normal usa 50% do contrapeso lento de referência (0,39 rad),
+com intensidade proporcional à direção e inclinação. Entre 72 e 162 km/h,
+reduz progressivamente até 35% dessa referência. A animação acompanha a
+inclinação geral da moto: não mantém o tronco vertical no mundo.
+A manobra lenta foi preservada, incluindo sua compensação mais forte.
+A passagem para a intensidade normal continua suave entre 25 e 30 km/h.
+
+O deslocamento para dentro da curva exige o comando existente de deitar no
+tanque. Os limites esportivos respeitam a ergonomia de cada modelo, com
+máximo de 0,28 rad. A posição em pé usa sua própria compensação e exclui o
+benefício esportivo. Mantidos o movimento longitudinal, a suspensão, as
+quedas, as mãos no guidão, os pés nas pedaleiras e os arquivos GLB.
+
+BENEFÍCIO FÍSICO
+O deslocamento lateral de tronco e quadril é ponderado pela massa do piloto
+(65% da massa do piloto representando a parte deslocada), massa total,
+altura do centro de massa e carga. Isso reduz o ângulo de equilíbrio da
+moto para a mesma aceleração lateral, limitado a 20% do ângulo necessário.
+A vantagem cresce gradualmente entre 18 e 54 km/h. O amortecimento de
+inclinação existente permanece ativo. Não há aumento de atrito dos pneus,
+aceleração lateral artificial nem mudança instantânea de trajetória.
+
+MANUTENÇÃO
+Fórmula: base do componente × multiplicador da moto × pontos recuperados / 100.
+A tabela completa é convertida para centavos antes do cálculo proporcional;
+o orçamento final é arredondado em centavos. A mesma função calcula o preço
+exibido e o cobrado. Se a condição mudar antes da compra, o orçamento antigo
+é recusado sem cobrança. A oficina oferece +25 pontos ou recuperação até 100%.
+O serviço preserva as melhorias instaladas e o tipo de pneu adquirido.
+
+Bases finais de serviço completo: motor R$ 900; freios R$ 450;
+pneus de reposição R$ 480; suspensão dianteira R$ 650.
+
+Multiplicadores, na ordem MOTOR / FREIOS / PNEUS / SUSPENSÃO:
+Caloi XR 50 2T:         0,45 / 0,80 / 0,75 / 0,60
+Honda Pop 110i:         1,00 / 1,00 / 1,00 / 1,00
+Honda Super Cub C125:   1,05 / 1,05 / 1,00 / 1,10
+Shineray Phoenix 50:    1,15 / 1,10 / 1,10 / 1,15
+Honda CG Titan 150:     1,25 / 1,15 / 1,15 / 1,20
+Honda CB 300F Twister:  2,10 / 1,70 / 1,65 / 1,80
+Honda Sahara 300:       2,20 / 1,65 / 1,70 / 2,10
+Suzuki GSX-R 750:       5,50 / 3,20 / 3,10 / 3,80
+BMW R 1200 GS:          7,50 / 4,50 / 3,60 / 5,50
+
+Custo completo 0% → 100%, em reais, na mesma ordem:
+Caloi XR 50 2T:          405,00 /  360,00 /  360,00 /  390,00
+Honda Pop 110i:          900,00 /  450,00 /  480,00 /  650,00
+Honda Super Cub C125:    945,00 /  472,50 /  480,00 /  715,00
+Shineray Phoenix 50:   1.035,00 /  495,00 /  528,00 /  747,50
+Honda CG Titan 150:    1.125,00 /  517,50 /  552,00 /  780,00
+Honda CB 300F Twister: 1.890,00 /  765,00 /  792,00 / 1.170,00
+Honda Sahara 300:      1.980,00 /  742,50 /  816,00 / 1.365,00
+Suzuki GSX-R 750:      4.950,00 / 1.440,00 / 1.488,00 / 2.470,00
+BMW R 1200 GS:         6.750,00 / 2.025,00 / 1.728,00 / 3.575,00
+
+Somente os nove modelos existentes foram configurados; não há YBR no projeto.
+
+COMPARAÇÃO COM ANTES
+Antes, qualquer componente de qualquer modelo custava R$ 351,05 para reparar
+0% → 100%, ou R$ 177,59 para 50% → 100%.
+Agora, motor de 50% → 100%: Pop R$ 450; GSX R$ 2.475; BMW R$ 3.375.
+Um desgaste pequeno de 5 pontos custa R$ 45 no motor da Pop e R$ 337,50 no
+motor da BMW. A proporcionalidade evita pagar por reparos desnecessários.
+
+PREÇOS PRESERVADOS
+Não foram alterados adventure-tuning.ts, a tabela de upgrades, preços das
+motos, combustível, pagamentos de entregas, fretes ou trabalhos.
+Baú: R$ 743,40; pintura: R$ 53,10; pneu de performance: R$ 371,70.
+Todos os oito upgrades foram comparados com a tabela anterior nos nove modelos.
+Os salvamentos continuam usando a mesma chave e estrutura; nenhuma migração,
+cobrança retroativa ou multiplicação ao carregar foi adicionada.
+
+VALIDAÇÃO EXECUTADA
+- 60 testes aprovados na regressão sequencial: postura, braços, apoios,
+  contrapeso, estabilidade simcade, suspensão, queda, tração, derrapada,
+  carreira, reparos parciais/completos, cobrança, preços e salvamentos.
+- 1 teste adicional aprovado: tabela de preços e tarifa de combustível.
+- Renderização visual de Pop, GSX e BMW em três posturas: reports/posture-preview.png.
+- Oficina real renderizada com estado de teste isolado: reports/workshop-preview.png.
+  Clique em reparo parcial do motor da Pop: R$ 225, condição 20% → 45%.
+  Clique em reparo completo: R$ 495, condição 45% → 100%.
+  Desconto efetivo total: R$ 720, exatamente os preços dos botões.
+- Build de produção aprovado. Aviso de bundle grande preexistente permanece.
+- Uma execução paralela excedeu a memória; a repetição sequencial passou.
+- Dois testes adicionais falharam também nas versões anteriores: áudio da
+  Twister em polish.test.ts e saída com embreagem em simcade-mechanics.test.ts.
+  Foram isolados com o teste/código anterior; não foram modificados por esta entrega.
+- A inspeção visual foi feita em cenas controladas; não foi uma sessão manual
+  prolongada de pilotagem.
+
+ARQUIVOS
+src/rider-posture.ts: regra central de contrapeso e deslocamento de massa.
+src/rider.ts: aplicação da postura na animação existente.
+src/riding.ts: integração da postura e compensação de inclinação.
+src/simcade.ts: compensação no alvo do amortecimento de inclinação.
+src/career.ts: tabela individual, orçamento e execução de reparos.
+src/career-ui.ts: modelo, condição, opções parciais e preços da oficina.
+tests/posture-workshop-update.test.ts e tests/workshop-maintenance.test.ts: novos testes.
+tests/counterweight.test.ts, rider-posture.test.ts, rider.test.ts e polish.test.ts:
+  expectativas atualizadas para o comportamento solicitado.
+reports/posture-preview.html e workshop-preview.html: cenas de verificação isoladas.
+scripts/capture-posture.mjs: captura das cenas de verificação.
+reports/posture-workshop-tests.log: resultado dos 60 testes.

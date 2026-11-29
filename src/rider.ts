@@ -1,3 +1,4 @@
+import {seatedCornerLean} from './rider-posture';
 import {BODY_TUNING} from './body-control';
 import * as T from 'three';
 import {roadHelmetGeometry} from './road-helmet';
@@ -76,18 +77,9 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   throttlePose=T.MathUtils.lerp(throttlePose,T.MathUtils.clamp(throttle,0,1),1-Math.exp(-10*Math.max(0,dt)));
   const stopTarget=1-T.MathUtils.smoothstep(Math.abs(speed),.12,.65);stopPose=T.MathUtils.lerp(stopPose,stopTarget,1-Math.exp(-5*Math.max(0,dt)));
   foreAft=T.MathUtils.lerp(foreAft,T.MathUtils.clamp(bodyInput,-1,1),1-Math.exp(-RIDER_TUNING.response*Math.max(0,dt)));
-  const motion=T.MathUtils.clamp(Math.abs(speed)/RIDER_TUNING.fullEffectSpeed,0,1);
-  const relativeSpeed=Math.abs(speed)/RIDER_TUNING.steerSpeedScale;
-  const turnLoad=steer*(1+relativeSpeed)/(1+relativeSpeed*relativeSpeed);
-  const inward=T.MathUtils.clamp(-turnLoad*motion*RIDER_TUNING.intensity,-RIDER_TUNING.maxLean,RIDER_TUNING.maxLean);
-  const curveTransition=T.MathUtils.smoothstep(speed,25/3.6,30/3.6);
   const grounded=1-T.MathUtils.smoothstep(wheelie,0,BODY_TUNING.airborneThreshold);
-  const counterweight=fallen?0:T.MathUtils.smoothstep(speed,.35,1.4)*grounded*(1-curveTransition);
-  // The torso inherits the chassis bank. Keep it outboard until the rider tips into the turn.
-  const outward=steer*RIDER_TUNING.counterweightLean;
-  const balanced=-chassisLean+.08*steer;
-  const seatedTarget=T.MathUtils.lerp(inward,steer>=0?Math.max(outward,balanced):Math.min(outward,balanced),counterweight);
-  const target=pose&&!fallen?T.MathUtils.lerp(seatedTarget,pose.sideLean,T.MathUtils.smoothstep(speed,25/3.6,30/3.6)):seatedTarget;
+  const seatedTarget=seatedCornerLean(speed,steer,chassisLean,foreAft,pose?.stand??0)*grounded;
+  const target=fallen?0:pose?pose.sideLean*grounded:seatedTarget;
   lean=T.MathUtils.lerp(lean,target,1-Math.exp(-RIDER_TUNING.response*Math.max(0,dt)));
   hips.position.y=.86;hips.position.z=-.21-RIDER_TUNING.seatSetback-foreAft*.035;hips.position.x=-lean*RIDER_TUNING.hipShift+wheelieSide*.06;hips.rotation.z=lean*.4;torso.position.x=hips.position.x-lean*.35+wheelieSide*.20;torso.rotation.z=lean-wheelieSide*RIDER_TUNING.wheelieSideLean;torso.rotation.x=.20+foreAft*.5;torso.position.z=-.17-RIDER_TUNING.seatSetback+foreAft*.12;torso.position.y=.86+(.27-Math.max(0,foreAft)*.06)*size+Math.max(0,eyeHeight-1.48)*.15;
   const stand=fallen?0:pose?.stand??0,rise=fallen?0:pose?.rise??0,brace=fallen?0:pose?.brace??0;

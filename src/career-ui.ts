@@ -1,7 +1,7 @@
 import {adventure} from './adventure-tuning';
 import {destination,renewMarket,tripById,visitStop} from './adventures';
 import {adventureMenu} from './adventure-menu';
-import {eligibleFreight,acceptJob,weightLimit,jobKg,carriedKg,buyVehicle,bikePrices,arrive,capacity,cash,DELIVERY_RADIUS,distance,equipment,offer,prices,repairPrice,purchase,target,type Job,type Site,type Career,type Condition,type openCareer} from './career';
+import {eligibleFreight,acceptJob,weightLimit,jobKg,carriedKg,buyVehicle,bikePrices,arrive,capacity,cash,DELIVERY_RADIUS,distance,equipment,offer,prices,repairPrice,repairComponent,purchase,target,type Job,type Site,type Career,type openCareer} from './career';
 import {PALETTE} from './paint';
 import {freightDistance,villages,specials,stations} from './terrain';
 import {getVehicle,type VehicleId} from './vehicles';
@@ -68,16 +68,19 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
    }
   }else if(mode==='Oficina'){
    const install=(label:string,price:number,action:(g:ReturnType<typeof gear>)=>void)=>button(label+' · '+cash(price),()=>void transaction(s=>purchase(s,price,()=>action(equipment(s,id()))),'Serviço concluído'));
-   line('h3','Manutenção');
-   for(const part of ['motor','freios','pneus'] as Condition[]){
-    const value=gear()[part],cost=repairPrice(value);
-    install(part+' · '+value.toFixed(1)+'%',cost,g=>{if(g[part]>=100)throw Error('Componente em dia');g[part]=100}).disabled=value>=100;
+   line('h3','Manutenção');line('p',getVehicle(id()).name);
+   const vehicle=id();
+   const components={motor:'Motor',freios:'Freios',pneus:'Pneus (reposição)',forkCondition:'Suspensão dianteira'} as const;
+   for(const part of Object.keys(components) as (keyof typeof components)[]){
+    const value=gear()[part]??100;
+    line('p',components[part]+' · condição '+value.toFixed(1)+'%');
+    const targets=value<75?[Math.min(100,value+25),100]:[100];
+    for(const target of targets){
+     const cost=repairPrice(value,vehicle,part,target);
+     button((target===100?'Restaurar até 100%':'Reparar +25 pontos')+' · '+cash(cost),()=>void transaction(
+      s=>repairComponent(s,vehicle,part,target,cost),'Serviço concluído')).disabled=value>=100||store.state.money<cost;
+    }
    }
-   const fork=gear().forkCondition??100;
-   install('Suspensão dianteira · '+fork.toFixed(1)+'%',repairPrice(fork),g=>{
-    if((g.forkCondition??100)>=100)throw Error('Componente em dia');
-    g.forkCondition=100;
-   }).disabled=fork>=100;
    line('h3','Personalização');
    const preview=document.createElement('input');preview.type='color';preview.value=currentColor();preview.oninput=()=>paint(preview.value);preview.setAttribute('aria-label','Prévia da pintura');dialog.append(preview);
    const palette=document.createElement('div');palette.className='paint-palette';dialog.append(palette);

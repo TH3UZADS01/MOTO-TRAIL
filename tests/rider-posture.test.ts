@@ -33,7 +33,7 @@ test('road corners, off-road counterbalance, slip and real longitudinal accelera
  const p=new RiderPosture();
  for(const side of [-1,1]){
   for(let i=0;i<120;i++)p.step(1/60,'cg150',18,-side*.4,side*6,3,false,0,0,0);
-  assert.ok(p.sideLean*side<0&&p.brace>0);
+  assert.ok(p.sideLean*side>0&&p.brace>0);
   p.standing=true;
   for(let i=0;i<120;i++)p.step(1/60,'sahara',18,-side*.4,side*6,-5,true,side*.5,.03,0);
   assert.ok(p.sideLean*side>0&&p.brace<0);

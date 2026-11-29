@@ -25,7 +25,35 @@ export function awardCub(state:Career){
  state.owned.push('cub');return true;
 }
 export const prices={box:retailPrice(180*workshopMultiplier),paint:retailPrice(45),tyre:retailPrice(90*workshopMultiplier)};
-export const repairPrice=(condition:number)=>retailPrice(Math.max(1,Math.ceil((100-condition)*.85))*workshopMultiplier);
+export type RepairComponent=Condition|'forkCondition';
+// Valores finais de serviço completo (0 a 100%), sem ligação com os upgrades.
+export const repairBase:Record<RepairComponent,number>={motor:900,freios:450,pneus:480,forkCondition:650};
+export const repairMultipliers:Record<VehicleId,Record<RepairComponent,number>>={
+ caloi:{motor:.45,freios:.8,pneus:.75,forkCondition:.6},
+ pop:{motor:1,freios:1,pneus:1,forkCondition:1},
+ cub:{motor:1.05,freios:1.05,pneus:1,forkCondition:1.1},
+ urban:{motor:1.15,freios:1.1,pneus:1.1,forkCondition:1.15},
+ cg150:{motor:1.25,freios:1.15,pneus:1.15,forkCondition:1.2},
+ twister:{motor:2.1,freios:1.7,pneus:1.65,forkCondition:1.8},
+ sahara:{motor:2.2,freios:1.65,pneus:1.7,forkCondition:2.1},
+ gsx750:{motor:5.5,freios:3.2,pneus:3.1,forkCondition:3.8},
+ r1200gs:{motor:7.5,freios:4.5,pneus:3.6,forkCondition:5.5},
+};
+export function repairPrice(condition:number,id:VehicleId='pop',component:RepairComponent='motor',target=100){
+ if(!Number.isFinite(condition)||!Number.isFinite(target))throw Error('Condição inválida');
+ const proportion=Math.max(0,Math.min(100,target)-Math.max(0,Math.min(100,condition)))/100;
+ const fullCostCents=Math.round(repairBase[component]*repairMultipliers[id][component]*100);
+ return Math.round(fullCostCents*proportion)/100;
+}
+export function repairComponent(state:Career,id:VehicleId,component:RepairComponent,target=100,quotedCost?:number){
+ const gear=equipment(state,id),condition=gear[component]??100;
+ const restored=Math.max(0,Math.min(100,target));
+ const cost=repairPrice(condition,id,component,restored);
+ if(restored<=condition)throw Error('Componente em dia');
+ if(quotedCost!==undefined&&cost!==quotedCost)throw Error('Condição alterada. Reabra a oficina para atualizar o orçamento.');
+ purchase(state,cost,()=>{gear[component]=restored});
+ return cost;
+}
 export const capacity=(gear:Equipment)=>gear.box?12:2;
 export const weightLimit=(gear:Equipment)=>gear.box?adventure.cargo.boxKg:adventure.cargo.baseKg;
 export const jobKg=(j:Job)=>j.kg??j.load*adventure.cargo.density;
