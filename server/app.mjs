@@ -1,103 +1,581 @@
-import roadConfig from '../src/road-event-config.json' with {type:'json'};
-import http from 'node:http';
-import {WebSocketServer,WebSocket} from 'ws';
-import {randomBytes,createHash} from 'node:crypto';
-import {mkdirSync,readFileSync,writeFileSync,renameSync,existsSync} from 'node:fs';
-import {resolve} from 'node:path';
-export const WORLD='vale-horizonte-v10';
-const hash=token=>createHash('sha256').update(token).digest('hex');
-const validVehicle=id=>['gsx750','pop','cub','urban','caloi','cg150','sahara','twister','r1200gs'].includes(id);
-const finite=(v,min,max)=>typeof v==='number'&&Number.isFinite(v)&&v>=min&&v<=max;
-const rpmLimit={gsx750:14500,twister:9000,r1200gs:8500,sahara:8500,cg150:9500,pop:8500,cub:8500,urban:9000,caloi:6500};
-function validWalker(w){return w===undefined||w&&finite(w.x,-39970,39970)&&finite(w.z,-39970,39970)&&finite(w.y,-100,1200)&&finite(w.heading,-1e6,1e6)&&finite(w.phase,-7,7)&&finite(w.blend,0,1)&&finite(w.stride,0,1)&&finite(w.hold,0,1)&&(w.side===1||w.side===-1)}
-function validCrash(c){return c===undefined||c&&[c.bike,c.rider].every(b=>b&&Array.isArray(b.p)&&b.p.length===3&&b.p.every(v=>finite(v,-40000,40000))&&Array.isArray(b.q)&&b.q.length===4&&b.q.every(v=>finite(v,-1,1))&&Math.abs(b.q.reduce((n,v)=>n+v*v,0)-1)<.02)}
-export function validState(s){return s&&validCrash(s.crash)&&(s.pose===undefined||(s.pose&&finite(s.pose.stand,0,1)&&finite(s.pose.rise,-.08,.21)&&finite(s.pose.sideLean,-.41,.41)&&finite(s.pose.brace,-1,1)&&finite(s.pose.absorption,0,.08)))&&validWalker(s.walker)&&(s.frontCompression===undefined||finite(s.frontCompression,-.16,.16))&&(s.rearCompression===undefined||finite(s.rearCompression,-.16,.16))&&(s.cargo===undefined||typeof s.cargo==='boolean')&&(s.dirt===undefined||finite(s.dirt,0,1))&&(s.fullFace===undefined||typeof s.fullFace==='boolean')&&validVehicle(s.vehicleId)&&(s.color===undefined||(typeof s.color==='string'&&/^#[0-9a-fA-F]{6}$/.test(s.color)))&&(s.bodyLean===undefined||finite(s.bodyLean,-1,1))&&(s.wheelie===undefined||finite(s.wheelie,0,100))&&(s.fallen===undefined||typeof s.fallen==='boolean')&&(s.burnoutSpeed===undefined||finite(s.burnoutSpeed,0,50))&&(s.drifting===undefined||typeof s.drifting==='boolean')&&(s.braking===undefined||typeof s.braking==='boolean')&&(s.petUnlocked===undefined||typeof s.petUnlocked==='boolean')&&(s.revMatchSequence===undefined||Number.isSafeInteger(s.revMatchSequence)&&s.revMatchSequence>=0)&&(s.brake===undefined||finite(s.brake,0,1))&&(s.gear===undefined||Number.isSafeInteger(s.gear)&&s.gear>=0&&s.gear<=6)&&(s.rpm===undefined||finite(s.rpm,0,rpmLimit[s.vehicleId]))&&finite(s.x,-39970,39970)&&finite(s.z,-39970,39970)&&finite(s.y,-100,1200)&&finite(s.heading,-1e6,1e6)&&finite(s.pitch,-1.6,1.6)&&finite(s.lean,-.8,.8)&&finite(s.steer,-1,1)&&finite(s.speed,-1.3,(s.vehicleId==='gsx750'?90:s.vehicleId==='r1200gs'?75:s.vehicleId==='twister'?57:s.vehicleId==='sahara'?51:s.vehicleId==='cg150'?40:38))&&Number.isSafeInteger(s.sequence)&&s.sequence>=0;}
-const publicMember=p=>({id:p.id,name:p.name,connected:!!p.socket,state:{...p.state,braking:!!(p.state.braking??(p.state.brake??0)>.05)}});
-export function createGameServer({dataDir=resolve('server-data'),origins=['http://127.0.0.1:5173','http://127.0.0.1:5174','http://localhost:5173'],graceMs=120000,maxRooms=50}={}){
- mkdirSync(dataDir,{recursive:true});const file=resolve(dataDir,'rooms.json'),rooms=new Map();let dirty=false;
- if(existsSync(file)){const saved=JSON.parse(readFileSync(file,'utf8'));if(saved.world===WORLD||saved.world==='vale-horizonte-v9')for(const room of saved.rooms){if(Date.now()-room.updated>2*60*60*1000)continue;const members=new Map(room.members.map(p=>[p.id,{...p,socket:null,offlineAt:Date.now()}]));rooms.set(room.code,{...room,members})}}
- function persist(){if(!dirty)return;const data={world:WORLD,rooms:[...rooms.values()].map(r=>({code:r.code,updated:r.updated,members:[...r.members.values()].map(({socket,...p})=>p)}))};const temp=file+'.tmp';writeFileSync(temp,JSON.stringify(data),{mode:0o600});renameSync(temp,file);dirty=false;}
- const server=http.createServer((req,res)=>{res.setHeader('Content-Type','application/json');res.setHeader('Cache-Control','no-store');res.writeHead(req.url==='/health'?200:404);res.end(JSON.stringify(req.url==='/health'?{ok:true,world:WORLD}: {error:'Not found'}))});
- const wss=new WebSocketServer({noServer:true,maxPayload:4096,perMessageDeflate:false});
- server.on('upgrade',(req,socket,head)=>{if(req.url!=='/ws'||!origins.includes(req.headers.origin)||wss.clients.size>=200){socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');socket.destroy();return}wss.handleUpgrade(req,socket,head,ws=>wss.emit('connection',ws,req))});
- const send=(ws,data)=>{if(ws?.readyState===WebSocket.OPEN&&ws.bufferedAmount<65536)ws.send(JSON.stringify(data))};
- function roomRoads(room,now){
-  room.roadEvents=(room.roadEvents??[]).filter(e=>e.until>now);
-  return room.roadEvents;
- }
- const broadcast=r=>{const message={type:'snapshot',world:WORLD,at:Date.now(),roadEvents:roomRoads(r,Date.now()),players:[...r.members.values()].map(publicMember)};for(const p of r.members.values())send(p.socket,message)};
- wss.on('connection',ws=>{
-  let room,member,count=0,windowStart=Date.now(),joined=false,lastHorn=0;ws.alive=true;
-  const fail=(message,fatal=false)=>{send(ws,{type:'error',message,fatal});if(fatal)ws.close(1008,'Invalid request')};
-  ws.on('pong',()=>{ws.alive=true});
-  const handshake=setTimeout(()=>{if(!joined)ws.close(1008,'Handshake timeout')},10000);handshake.unref();
-  ws.on('message',(bytes,binary)=>{
-   if(binary)return fail('Mensagem inválida.',true);const now=Date.now();if(now-windowStart>1000){windowStart=now;count=0}if(++count>35)return fail('Muitas mensagens. Reconecte mais tarde.',true);
-   let message;try{message=JSON.parse(bytes.toString())}catch{return fail('Mensagem inválida.',true)}
-   if(!message||typeof message!=='object')return fail('Mensagem inválida.',true);
-   if(!joined){
-    if(!['create','join','resume'].includes(message.type)||message.world!==WORLD)return fail(`Site e servidor em versões diferentes (servidor: ${WORLD}). Atualize Render e Vercel, depois recarregue o jogo.`,true);
-    const name=typeof message.name==='string'?message.name.trim().replace(/[\u0000-\u001f\u007f]/g,'').slice(0,20):'';
-    if(!name||!validVehicle(message.vehicleId))return fail('Informe seu apelido e uma moto válida.',true);
-    if(message.type==='create'){
-     if(rooms.size>=maxRooms)return fail('Servidor cheio. Tente mais tarde.',true);
-     let code;do{code=randomBytes(4).toString('hex').toUpperCase()}while(rooms.has(code));room={code,updated:now,members:new Map()};rooms.set(code,room);
-    }else{room=rooms.get(String(message.code||'').toUpperCase());if(!room)return fail('Sala não encontrada ou encerrada.',true)}
-    let token;
-    if(message.type==='resume'){
-     if(typeof message.token!=='string'||message.token.length!==64)return fail('Sessão expirada. Entre novamente.',true);
-     const digest=hash(message.token);member=[...room.members.values()].find(p=>p.tokenHash===digest);
-     if(!member)return fail('Sessão expirada. Entre novamente.',true);
-     if(member.socket)return fail('Esta sessão já está conectada.',true);token=message.token;member.state.sequence=-1;
-    }else{
-     if(room.members.size>=4)return fail('Esta sala já tem quatro viajantes.',true);
-     token=randomBytes(32).toString('hex');member={id:randomBytes(8).toString('hex'),tokenHash:hash(token),name,offlineAt:0,state:{vehicleId:message.vehicleId,x:-310,z:room.members.size*3,y:0,heading:Math.PI,speed:0,pitch:0,lean:0,steer:0,gear:1,rpm:1400,braking:false,drifting:false,fallen:false,petUnlocked:false,revMatchSequence:0,sequence:-1}};room.members.set(member.id,member);
+import roadConfig from "../src/road-event-config.json" with { type: "json" };
+import http from "node:http";
+import { WebSocketServer, WebSocket } from "ws";
+import { randomBytes, createHash } from "node:crypto";
+import {
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+  renameSync,
+  existsSync,
+} from "node:fs";
+import { resolve } from "node:path";
+export const WORLD = "vale-horizonte-v10";
+const hash = (token) => createHash("sha256").update(token).digest("hex");
+const validVehicle = (id) =>
+  [
+    "gsx750",
+    "pop",
+    "cub",
+    "urban",
+    "caloi",
+    "cg150",
+    "sahara",
+    "twister",
+    "r1200gs",
+  ].includes(id);
+const finite = (v, min, max) =>
+  typeof v === "number" && Number.isFinite(v) && v >= min && v <= max;
+const rpmLimit = {
+  gsx750: 14500,
+  twister: 9000,
+  r1200gs: 8500,
+  sahara: 8500,
+  cg150: 9500,
+  pop: 8500,
+  cub: 8500,
+  urban: 9000,
+  caloi: 6500,
+};
+function validWalker(w) {
+  return (
+    w === undefined ||
+    (w &&
+      finite(w.x, -39970, 39970) &&
+      finite(w.z, -39970, 39970) &&
+      finite(w.y, -100, 1200) &&
+      finite(w.heading, -1e6, 1e6) &&
+      finite(w.phase, -7, 7) &&
+      finite(w.blend, 0, 1) &&
+      finite(w.stride, 0, 1) &&
+      finite(w.hold, 0, 1) &&
+      (w.side === 1 || w.side === -1))
+  );
+}
+function validCrash(c) {
+  return (
+    c === undefined ||
+    (c &&
+      [c.bike, c.rider].every(
+        (b) =>
+          b &&
+          Array.isArray(b.p) &&
+          b.p.length === 3 &&
+          b.p.every((v) => finite(v, -40000, 40000)) &&
+          Array.isArray(b.q) &&
+          b.q.length === 4 &&
+          b.q.every((v) => finite(v, -1, 1)) &&
+          Math.abs(b.q.reduce((n, v) => n + v * v, 0) - 1) < 0.02,
+      ))
+  );
+}
+export function validState(s) {
+  return (
+    s &&
+    validCrash(s.crash) &&
+    (s.pose === undefined ||
+      (s.pose &&
+        finite(s.pose.stand, 0, 1) &&
+        finite(s.pose.rise, -0.08, 0.21) &&
+        finite(s.pose.sideLean,-.55,.55) &&
+        finite(s.pose.brace, -1, 1) &&
+        finite(s.pose.absorption, 0, 0.08))) &&
+    validWalker(s.walker) &&
+    (s.frontCompression === undefined ||
+      finite(s.frontCompression, -0.16, 0.16)) &&
+    (s.rearCompression === undefined ||
+      finite(s.rearCompression, -0.16, 0.16)) &&
+    (s.cargo === undefined || typeof s.cargo === "boolean") &&
+    (s.dirt === undefined || finite(s.dirt, 0, 1)) &&
+    (s.fullFace === undefined || typeof s.fullFace === "boolean") &&
+    validVehicle(s.vehicleId) &&
+    (s.color === undefined ||
+      (typeof s.color === "string" && /^#[0-9a-fA-F]{6}$/.test(s.color))) &&
+    (s.bodyLean === undefined || finite(s.bodyLean, -1, 1)) &&
+    (s.wheelie === undefined || finite(s.wheelie, 0, 100)) &&
+    (s.fallen === undefined || typeof s.fallen === "boolean") &&
+    (s.burnoutSpeed === undefined || finite(s.burnoutSpeed, 0, 50)) &&
+    (s.drifting === undefined || typeof s.drifting === "boolean") &&
+    (s.braking === undefined || typeof s.braking === "boolean") &&
+    (s.petUnlocked === undefined || typeof s.petUnlocked === "boolean") &&
+    (s.revMatchSequence === undefined ||
+      (Number.isSafeInteger(s.revMatchSequence) && s.revMatchSequence >= 0)) &&
+    (s.brake === undefined || finite(s.brake, 0, 1)) &&
+    (s.gear === undefined ||
+      (Number.isSafeInteger(s.gear) && s.gear >= 0 && s.gear <= 6)) &&
+    (s.rpm === undefined || finite(s.rpm, 0, rpmLimit[s.vehicleId])) &&
+    finite(s.x, -39970, 39970) &&
+    finite(s.z, -39970, 39970) &&
+    finite(s.y, -100, 1200) &&
+    finite(s.heading, -1e6, 1e6) &&
+    finite(s.pitch, -1.6, 1.6) &&
+    finite(s.lean, -0.8, 0.8) &&
+    finite(s.steer, -1, 1) &&
+    finite(
+      s.speed,
+      -1.3,
+      s.vehicleId === "gsx750"
+        ? 90
+        : s.vehicleId === "r1200gs"
+          ? 75
+          : s.vehicleId === "twister"
+            ? 57
+            : s.vehicleId === "sahara"
+              ? 51
+              : s.vehicleId === "cg150"
+                ? 40
+                : 38,
+    ) &&
+    Number.isSafeInteger(s.sequence) &&
+    s.sequence >= 0
+  );
+}
+const publicMember = (p) => ({
+  id: p.id,
+  name: p.name,
+  connected: !!p.socket,
+  state: {
+    ...p.state,
+    braking: !!(p.state.braking ?? (p.state.brake ?? 0) > 0.05),
+  },
+});
+export function createGameServer({
+  dataDir = resolve("server-data"),
+  origins = [
+    "http://127.0.0.1:5173",
+    "http://127.0.0.1:5174",
+    "http://localhost:5173",
+  ],
+  graceMs = 120000,
+  maxRooms = 50,
+} = {}) {
+  mkdirSync(dataDir, { recursive: true });
+  const file = resolve(dataDir, "rooms.json"),
+    rooms = new Map();
+  let dirty = false;
+  if (existsSync(file)) {
+    const saved = JSON.parse(readFileSync(file, "utf8"));
+    if (saved.world === WORLD || saved.world === "vale-horizonte-v9")
+      for (const room of saved.rooms) {
+        if (Date.now() - room.updated > 2 * 60 * 60 * 1000) continue;
+        const members = new Map(
+          room.members.map((p) => [
+            p.id,
+            { ...p, socket: null, offlineAt: Date.now() },
+          ]),
+        );
+        rooms.set(room.code, { ...room, members });
+      }
+  }
+  function persist() {
+    if (!dirty) return;
+    const data = {
+      world: WORLD,
+      rooms: [...rooms.values()].map((r) => ({
+        code: r.code,
+        updated: r.updated,
+        members: [...r.members.values()].map(({ socket, ...p }) => p),
+      })),
+    };
+    const temp = file + ".tmp";
+    writeFileSync(temp, JSON.stringify(data), { mode: 0o600 });
+    renameSync(temp, file);
+    dirty = false;
+  }
+  const server = http.createServer((req, res) => {
+    res.setHeader("Content-Type", "application/json");
+    res.setHeader("Cache-Control", "no-store");
+    res.writeHead(req.url === "/health" ? 200 : 404);
+    res.end(
+      JSON.stringify(
+        req.url === "/health"
+          ? { ok: true, world: WORLD }
+          : { error: "Not found" },
+      ),
+    );
+  });
+  const wss = new WebSocketServer({
+    noServer: true,
+    maxPayload: 4096,
+    perMessageDeflate: false,
+  });
+  server.on("upgrade", (req, socket, head) => {
+    if (
+      req.url !== "/ws" ||
+      !origins.includes(req.headers.origin) ||
+      wss.clients.size >= 200
+    ) {
+      socket.write("HTTP/1.1 403 Forbidden\r\n\r\n");
+      socket.destroy();
+      return;
     }
-    member.state.hornHeld=false;member.socket=ws;member.offlineAt=0;member.name=name;room.updated=now;joined=true;clearTimeout(handshake);dirty=true;
-    // Persist session credentials before acknowledging admission, so reconnects survive a restart.
-    try{persist()}catch{member.socket=null;room.members.delete(member.id);return fail('Não foi possível salvar a sala.',true)}
-    send(ws,{type:'welcome',code:room.code,id:member.id,token,world:WORLD,state:member.state});broadcast(room);return;
-   }
-   if(message.type==='leave'){room.members.delete(member.id);member.socket=null;if(!room.members.size)rooms.delete(room.code);dirty=true;broadcast(room);ws.close(1000,'Left room');return}
-   if(message.type==='roadEvent'){
-    const e=message.event,c=roadConfig;
-    if(!e||!['log','closure','rocks','slide','sand'].includes(e.kind)||!finite(e.x,-39970,39970)||!finite(e.z,-39970,39970)||!finite(e.angle,-Math.PI,Math.PI))return;
-    const region=Math.floor(e.x/c.regionSize)+','+Math.floor(e.z/c.regionSize);
-    const events=roomRoads(room,now),cooldowns=room.roadCooldowns??=new Map();
-    for(const [key,end] of cooldowns)if(end<=now)cooldowns.delete(key);
-    if(events.length>=c.max||now<(room.nextRoad??0)||cooldowns.has(region)||Math.hypot(e.x-member.state.x,e.z-member.state.z)>c.spawnRange+10)return;
-    if([...room.members.values()].some(p=>p.socket&&Math.hypot(e.x-p.state.x,e.z-p.state.z)<c.minDistance))return;
-    events.push({kind:e.kind,x:e.x,z:e.z,angle:e.angle,region,until:now+1000*(c.lifetime+Math.random()*c.extraLifetime)});
-    cooldowns.set(region,now+c.regionCooldown*1000);room.nextRoad=now+(c.interval+Math.random()*c.intervalJitter)*1000;broadcast(room);return;
-   }
-   if(message.type==='horn'&&typeof message.active==='boolean'){
-    if(member.state.hornHeld!==message.active){member.state.hornHeld=message.active;broadcast(room)}
-    return;
-   }
-   if(message.type==='horn'){if(now-lastHorn<400)return;lastHorn=now;for(const p of room.members.values())if(p.id!==member.id)send(p.socket,{type:'horn',id:member.id});return}
-   if (message.type !== 'state') {
-  console.warn('[MULTIPLAYER] Tipo de mensagem desconhecido:', message.type);
-  return fail('Estado inválido.', true);
-}
-
-if (!validState(message.state)) {
-  console.warn('[MULTIPLAYER] Estado rejeitado:', {
-    jogador: member?.name,
-    moto: message.state?.vehicleId,
-    campos: Object.keys(message.state ?? {}),
-    estado: message.state
+    wss.handleUpgrade(req, socket, head, (ws) =>
+      wss.emit("connection", ws, req),
+    );
   });
+  const send = (ws, data) => {
+    if (ws?.readyState === WebSocket.OPEN && ws.bufferedAmount < 65536)
+      ws.send(JSON.stringify(data));
+  };
+  function roomRoads(room, now) {
+    room.roadEvents = (room.roadEvents ?? []).filter((e) => e.until > now);
+    return room.roadEvents;
+  }
+  const broadcast = (r) => {
+    const message = {
+      type: "snapshot",
+      world: WORLD,
+      at: Date.now(),
+      roadEvents: roomRoads(r, Date.now()),
+      players: [...r.members.values()].map(publicMember),
+    };
+    for (const p of r.members.values()) send(p.socket, message);
+  };
+  wss.on("connection", (ws) => {
+    let room,
+      member,
+      count = 0,
+      windowStart = Date.now(),
+      joined = false,
+      lastHorn = 0;
+    ws.alive = true;
+    const fail = (message, fatal = false) => {
+      send(ws, { type: "error", message, fatal });
+      if (fatal) ws.close(1008, "Invalid request");
+    };
+    ws.on("pong", () => {
+      ws.alive = true;
+    });
+    const handshake = setTimeout(() => {
+      if (!joined) ws.close(1008, "Handshake timeout");
+    }, 10000);
+    handshake.unref();
+    ws.on("message", (bytes, binary) => {
+      if (binary) return fail("Mensagem inválida.", true);
+      const now = Date.now();
+      if (now - windowStart > 1000) {
+        windowStart = now;
+        count = 0;
+      }
+      if (++count > 35)
+        return fail("Muitas mensagens. Reconecte mais tarde.", true);
+      let message;
+      try {
+        message = JSON.parse(bytes.toString());
+      } catch {
+        return fail("Mensagem inválida.", true);
+      }
+      if (!message || typeof message !== "object")
+        return fail("Mensagem inválida.", true);
+      if (!joined) {
+        if (
+          !["create", "join", "resume"].includes(message.type) ||
+          message.world !== WORLD
+        )
+          return fail(
+            `Site e servidor em versões diferentes (servidor: ${WORLD}). Atualize Render e Vercel, depois recarregue o jogo.`,
+            true,
+          );
+        const name =
+          typeof message.name === "string"
+            ? message.name
+                .trim()
+                .replace(/[\u0000-\u001f\u007f]/g, "")
+                .slice(0, 20)
+            : "";
+        if (!name || !validVehicle(message.vehicleId))
+          return fail("Informe seu apelido e uma moto válida.", true);
+        if (message.type === "create") {
+          if (rooms.size >= maxRooms)
+            return fail("Servidor cheio. Tente mais tarde.", true);
+          let code;
+          do {
+            code = randomBytes(4).toString("hex").toUpperCase();
+          } while (rooms.has(code));
+          room = { code, updated: now, members: new Map() };
+          rooms.set(code, room);
+        } else {
+          room = rooms.get(String(message.code || "").toUpperCase());
+          if (!room) return fail("Sala não encontrada ou encerrada.", true);
+        }
+        let token;
+        if (message.type === "resume") {
+          if (typeof message.token !== "string" || message.token.length !== 64)
+            return fail("Sessão expirada. Entre novamente.", true);
+          const digest = hash(message.token);
+          member = [...room.members.values()].find(
+            (p) => p.tokenHash === digest,
+          );
+          if (!member) return fail("Sessão expirada. Entre novamente.", true);
+          if (member.socket)
+            return fail("Esta sessão já está conectada.", true);
+          token = message.token;
+          member.state.sequence = -1;
+        } else {
+          if (room.members.size >= 4)
+            return fail("Esta sala já tem quatro viajantes.", true);
+          token = randomBytes(32).toString("hex");
+          member = {
+            id: randomBytes(8).toString("hex"),
+            tokenHash: hash(token),
+            name,
+            offlineAt: 0,
+            state: {
+              vehicleId: message.vehicleId,
+              x: -310,
+              z: room.members.size * 3,
+              y: 0,
+              heading: Math.PI,
+              speed: 0,
+              pitch: 0,
+              lean: 0,
+              steer: 0,
+              gear: 1,
+              rpm: 1400,
+              braking: false,
+              drifting: false,
+              fallen: false,
+              petUnlocked: false,
+              revMatchSequence: 0,
+              sequence: -1,
+            },
+          };
+          room.members.set(member.id, member);
+        }
+        member.state.hornHeld = false;
+        member.socket = ws;
+        member.offlineAt = 0;
+        member.name = name;
+        room.updated = now;
+        joined = true;
+        clearTimeout(handshake);
+        dirty = true;
+        // Persist session credentials before acknowledging admission, so reconnects survive a restart.
+        try {
+          persist();
+        } catch {
+          member.socket = null;
+          room.members.delete(member.id);
+          return fail("Não foi possível salvar a sala.", true);
+        }
+        send(ws, {
+          type: "welcome",
+          code: room.code,
+          id: member.id,
+          token,
+          world: WORLD,
+          state: member.state,
+        });
+        broadcast(room);
+        return;
+      }
+      if (message.type === "leave") {
+        room.members.delete(member.id);
+        member.socket = null;
+        if (!room.members.size) rooms.delete(room.code);
+        dirty = true;
+        broadcast(room);
+        ws.close(1000, "Left room");
+        return;
+      }
+      if (message.type === "roadEvent") {
+        const e = message.event,
+          c = roadConfig;
+        if (
+          !e ||
+          !["log", "closure", "rocks", "slide", "sand"].includes(e.kind) ||
+          !finite(e.x, -39970, 39970) ||
+          !finite(e.z, -39970, 39970) ||
+          !finite(e.angle, -Math.PI, Math.PI)
+        )
+          return;
+        const region =
+          Math.floor(e.x / c.regionSize) + "," + Math.floor(e.z / c.regionSize);
+        const events = roomRoads(room, now),
+          cooldowns = (room.roadCooldowns ??= new Map());
+        for (const [key, end] of cooldowns)
+          if (end <= now) cooldowns.delete(key);
+        if (
+          events.length >= c.max ||
+          now < (room.nextRoad ?? 0) ||
+          cooldowns.has(region) ||
+          Math.hypot(e.x - member.state.x, e.z - member.state.z) >
+            c.spawnRange + 10
+        )
+          return;
+        if (
+          [...room.members.values()].some(
+            (p) =>
+              p.socket &&
+              Math.hypot(e.x - p.state.x, e.z - p.state.z) < c.minDistance,
+          )
+        )
+          return;
+        events.push({
+          kind: e.kind,
+          x: e.x,
+          z: e.z,
+          angle: e.angle,
+          region,
+          until: now + 1000 * (c.lifetime + Math.random() * c.extraLifetime),
+        });
+        cooldowns.set(region, now + c.regionCooldown * 1000);
+        room.nextRoad =
+          now + (c.interval + Math.random() * c.intervalJitter) * 1000;
+        broadcast(room);
+        return;
+      }
+      if (message.type === "horn" && typeof message.active === "boolean") {
+        if (member.state.hornHeld !== message.active) {
+          member.state.hornHeld = message.active;
+          broadcast(room);
+        }
+        return;
+      }
+      if (message.type === "horn") {
+        if (now - lastHorn < 400) return;
+        lastHorn = now;
+        for (const p of room.members.values())
+          if (p.id !== member.id)
+            send(p.socket, { type: "horn", id: member.id });
+        return;
+      }
+      if (message.type !== "state") {
+        console.warn(
+          "[MULTIPLAYER] Tipo de mensagem desconhecido:",
+          message.type,
+        );
+        return fail("Estado inválido.", true);
+      }
 
-  return fail('Estado inválido.', true);
-}
-   const state=message.state;if(state.sequence<=member.state.sequence)return;
-   member.state={crash:state.crash,pose:state.pose&&{stand:state.pose.stand,rise:state.pose.rise,sideLean:state.pose.sideLean,brace:state.pose.brace,absorption:state.pose.absorption},walker:state.walker,frontCompression:state.frontCompression??0,rearCompression:state.rearCompression??0,hornHeld:member.state.hornHeld,cargo:state.cargo===true,dirt:state.dirt??0,fullFace:state.fullFace??member.state.fullFace??false,drifting:state.drifting??false,burnoutSpeed:state.burnoutSpeed??0,vehicleId:state.vehicleId,color:state.color,bodyLean:state.bodyLean??0,wheelie:state.wheelie??0,fallen:state.fallen??member.state.fallen??false,braking:state.braking??(state.brake===undefined?member.state.braking:state.brake>.05),petUnlocked:state.petUnlocked??member.state.petUnlocked??false,revMatchSequence:state.revMatchSequence??member.state.revMatchSequence??0,gear:state.gear??member.state.gear,rpm:state.rpm??member.state.rpm,x:state.x,y:state.y,z:state.z,heading:state.heading,speed:state.speed,pitch:state.pitch,lean:state.lean,steer:state.steer,sequence:state.sequence};room.updated=now;dirty=true;
+      if (!validState(message.state)) {
+        console.warn("[MULTIPLAYER] Estado rejeitado:", {
+          jogador: member?.name,
+          moto: message.state?.vehicleId,
+          campos: Object.keys(message.state ?? {}),
+          estado: message.state,
+        });
+
+        return fail("Estado inválido.", true);
+      }
+      const state = message.state;
+      if (state.sequence <= member.state.sequence) return;
+      member.state = {
+        crash: state.crash,
+        pose: state.pose && {
+          stand: state.pose.stand,
+          rise: state.pose.rise,
+          sideLean: state.pose.sideLean,
+          brace: state.pose.brace,
+          absorption: state.pose.absorption,
+        },
+        walker: state.walker,
+        frontCompression: state.frontCompression ?? 0,
+        rearCompression: state.rearCompression ?? 0,
+        hornHeld: member.state.hornHeld,
+        cargo: state.cargo === true,
+        dirt: state.dirt ?? 0,
+        fullFace: state.fullFace ?? member.state.fullFace ?? false,
+        drifting: state.drifting ?? false,
+        burnoutSpeed: state.burnoutSpeed ?? 0,
+        vehicleId: state.vehicleId,
+        color: state.color,
+        bodyLean: state.bodyLean ?? 0,
+        wheelie: state.wheelie ?? 0,
+        fallen: state.fallen ?? member.state.fallen ?? false,
+        braking:
+          state.braking ??
+          (state.brake === undefined
+            ? member.state.braking
+            : state.brake > 0.05),
+        petUnlocked: state.petUnlocked ?? member.state.petUnlocked ?? false,
+        revMatchSequence:
+          state.revMatchSequence ?? member.state.revMatchSequence ?? 0,
+        gear: state.gear ?? member.state.gear,
+        rpm: state.rpm ?? member.state.rpm,
+        x: state.x,
+        y: state.y,
+        z: state.z,
+        heading: state.heading,
+        speed: state.speed,
+        pitch: state.pitch,
+        lean: state.lean,
+        steer: state.steer,
+        sequence: state.sequence,
+      };
+      room.updated = now;
+      dirty = true;
+    });
+    ws.on("close", () => {
+      clearTimeout(handshake);
+      if (member?.socket === ws) {
+        member.socket = null;
+        member.offlineAt = Date.now();
+        member.state.speed = 0;
+        member.state.bodyLean = 0;
+        member.state.wheelie = 0;
+        member.state.braking = false;
+        member.state.hornHeld = false;
+        member.state.drifting = false;
+        member.state.burnoutSpeed = 0;
+        dirty = true;
+        broadcast(room);
+      }
+    });
+    ws.on("error", () => {});
   });
-  ws.on('close',()=>{clearTimeout(handshake);if(member?.socket===ws){member.socket=null;member.offlineAt=Date.now();member.state.speed=0;member.state.bodyLean=0;member.state.wheelie=0;member.state.braking=false;member.state.hornHeld=false;member.state.drifting=false;member.state.burnoutSpeed=0;dirty=true;broadcast(room)}});
-  ws.on('error',()=>{});
- });
- const tick=setInterval(()=>{for(const room of rooms.values())broadcast(room)},100);tick.unref();
- const maintenance=setInterval(()=>{const now=Date.now();for(const room of rooms.values()){for(const p of room.members.values())if(!p.socket&&now-p.offlineAt>graceMs){room.members.delete(p.id);dirty=true}if(!room.members.size){rooms.delete(room.code);dirty=true}}try{persist()}catch(error){console.error('Room checkpoint failed:',error.message)}},1000);maintenance.unref();
- const heartbeat=setInterval(()=>{for(const ws of wss.clients){if(!ws.alive){ws.terminate();continue}ws.alive=false;ws.ping()}},15000);heartbeat.unref();
- return {server,wss,rooms,listen:(port=8787,host='127.0.0.1')=>new Promise(resolve=>server.listen(port,host,()=>resolve(server.address()))),close:async()=>{clearInterval(tick);clearInterval(maintenance);clearInterval(heartbeat);for(const ws of wss.clients)ws.terminate();dirty=true;persist();await new Promise(resolve=>server.close(resolve));wss.close()}};
+  const tick = setInterval(() => {
+    for (const room of rooms.values()) broadcast(room);
+  }, 100);
+  tick.unref();
+  const maintenance = setInterval(() => {
+    const now = Date.now();
+    for (const room of rooms.values()) {
+      for (const p of room.members.values())
+        if (!p.socket && now - p.offlineAt > graceMs) {
+          room.members.delete(p.id);
+          dirty = true;
+        }
+      if (!room.members.size) {
+        rooms.delete(room.code);
+        dirty = true;
+      }
+    }
+    try {
+      persist();
+    } catch (error) {
+      console.error("Room checkpoint failed:", error.message);
+    }
+  }, 1000);
+  maintenance.unref();
+  const heartbeat = setInterval(() => {
+    for (const ws of wss.clients) {
+      if (!ws.alive) {
+        ws.terminate();
+        continue;
+      }
+      ws.alive = false;
+      ws.ping();
+    }
+  }, 15000);
+  heartbeat.unref();
+  return {
+    server,
+    wss,
+    rooms,
+    listen: (port = 8787, host = "127.0.0.1") =>
+      new Promise((resolve) =>
+        server.listen(port, host, () => resolve(server.address())),
+      ),
+    close: async () => {
+      clearInterval(tick);
+      clearInterval(maintenance);
+      clearInterval(heartbeat);
+      for (const ws of wss.clients) ws.terminate();
+      dirty = true;
+      persist();
+      await new Promise((resolve) => server.close(resolve));
+      wss.close();
+    },
+  };
 }
