@@ -75,7 +75,21 @@ export function createGameServer({dataDir=resolve('server-data'),origins=['http:
     return;
    }
    if(message.type==='horn'){if(now-lastHorn<400)return;lastHorn=now;for(const p of room.members.values())if(p.id!==member.id)send(p.socket,{type:'horn',id:member.id});return}
-   if(message.type!=='state'||!validState(message.state))return fail('Estado inválido.',true);
+   if (message.type !== 'state') {
+  console.warn('[MULTIPLAYER] Tipo de mensagem desconhecido:', message.type);
+  return fail('Estado inválido.', true);
+}
+
+if (!validState(message.state)) {
+  console.warn('[MULTIPLAYER] Estado rejeitado:', {
+    jogador: member?.name,
+    moto: message.state?.vehicleId,
+    campos: Object.keys(message.state ?? {}),
+    estado: message.state
+  });
+
+  return fail('Estado inválido.', true);
+}
    const state=message.state;if(state.sequence<=member.state.sequence)return;
    member.state={crash:state.crash,pose:state.pose&&{stand:state.pose.stand,rise:state.pose.rise,sideLean:state.pose.sideLean,brace:state.pose.brace,absorption:state.pose.absorption},walker:state.walker,frontCompression:state.frontCompression??0,rearCompression:state.rearCompression??0,hornHeld:member.state.hornHeld,cargo:state.cargo===true,dirt:state.dirt??0,fullFace:state.fullFace??member.state.fullFace??false,drifting:state.drifting??false,burnoutSpeed:state.burnoutSpeed??0,vehicleId:state.vehicleId,color:state.color,bodyLean:state.bodyLean??0,wheelie:state.wheelie??0,fallen:state.fallen??member.state.fallen??false,braking:state.braking??(state.brake===undefined?member.state.braking:state.brake>.05),petUnlocked:state.petUnlocked??member.state.petUnlocked??false,revMatchSequence:state.revMatchSequence??member.state.revMatchSequence??0,gear:state.gear??member.state.gear,rpm:state.rpm??member.state.rpm,x:state.x,y:state.y,z:state.z,heading:state.heading,speed:state.speed,pitch:state.pitch,lean:state.lean,steer:state.steer,sequence:state.sequence};room.updated=now;dirty=true;
   });
