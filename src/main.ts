@@ -1,583 +1,2535 @@
-import {PerformancePanel} from './performance-panel';
-import {routeRibbon} from './route-ribbon';
-import {accumulateWear,type WearDelta} from './mechanical-wear';
-import {Navigation} from './navigation';
-import {worldMap} from './world-map';
-import {CrashView} from './crash-view';
-import {OnFoot} from './on-foot';
-import {GAS_PRICE,capacities} from './fuel';
-import {RoadEvents} from './road-events';
-import {destination} from './adventures';
-import {criticalCondition,carriedKg} from './career';
-import {makeDeliveryMarker} from './delivery-marker';
-import {openCareer,equipment,target,awardCub} from './career';
-import {careerUI} from './career-ui';
-import {Roadside} from './roadside';
-import {inWashBay,loadDirt,nextDirt,saveDirt} from './bike-dirt';
-import {DayCycle,DAY_TUNING} from './day-cycle';
-import {applyBikePose} from './bike-pose';
-import {coastalBlend} from './coast';
-import {loadColors,applyBikeColor} from './paint';
-import {makeSky,configureShadows,enableShadows} from './graphics';
-import './style.css';
-import * as T from 'three';
-import {makeWorldProgressively,obstacles} from './world';
-import {createBike,disposeBike} from './vehicle-models';
-import {vehicles,getVehicle,type VehicleId} from './vehicles';
-import {safeToStart} from './starter';
-import {Controller,touchSteering} from './input';
-import {Ride,automaticTuckInput,steeringAngle} from './riding';
-import {BODY_TUNING} from './body-control';
-import {FollowCamera,CAMERA_TUNING} from './camera';
-import {RearViewMirror,assignLocalBikeLayer,enableLocalBikeLayer} from './rear-view-mirror';
-import {TireParticles} from './tire-particles';
-import {Sound} from './audio';
-import {ExplorationProgress,mountExplorationPanel} from './exploration';
-import {load,save} from './persistence';
-import {SIZE,pois,surface,ground,LOOKOUT,stations,road,roadLength,nearestRoute,routes,bridges,specials} from './terrain';
-import {RideNetwork} from './network';
-import {RemoteRiders} from './remote-riders';
-import {horizons,river} from './map-layout';
-import {mountInterface} from './interface';
-import {CarameloMission,CARAMELOS_POSITIONS,CARAMELO_PET_TUNING,createCarameloPet} from './caramelos-mission';
-async function boot(){
-mountInterface();
-const performancePanel=new PerformancePanel(),assetStart=performance.now();
-(document.getElementById('start') as HTMLButtonElement).disabled=true;
-const el=(id:string)=>document.getElementById(id)!;
-const touchInputs={starter:false,drift:false,push:false,horn:false,forward:false,back:false,throttle:false,brake:false,left:false,right:false,refuel:false};
-const touchControls=document.createElement('div');touchControls.id='touch-controls';touchControls.innerHTML='<div class="touch-steering"><button type="button" data-touch="left" aria-label="Virar à esquerda">◀</button><button type="button" data-touch="right" aria-label="Virar à direita">▶</button></div><div class="touch-body"><button type="button" data-touch="forward" aria-label="Inclinar corpo para frente">&#8597;</button><button type="button" data-touch="back" aria-label="Puxar corpo e embreagem para empinar">&#8595;</button></div><div class="touch-utilities"><button type="button" data-touch="starter" aria-label="Ligar ou desligar motor">Motor</button><button type="button" data-touch="push" aria-label="Empurrar para trás">Ré</button><button type="button" data-touch="drift" aria-label="Segurar freio traseiro">Derrapar</button><button type="button" data-touch="horn" aria-label="Buzinar">H</button><button type="button" data-touch="refuel" aria-label="Abastecer" class="hidden">⛽</button><button type="button" data-touch-action="camera" aria-label="Alternar câmera">◉</button><button type="button" data-touch-action="collect" aria-label="Encontrar caramelo" class="hidden">🐕</button></div><div class="touch-pedals"><button type="button" data-touch="brake" aria-label="Frear">FREIO</button><button type="button" data-touch="throttle" aria-label="Acelerar">ACELERAR</button></div><div id="touch-shifts" class="touch-shifts hidden"><button type="button" data-touch-action="shift-down" aria-label="Reduzir marcha">−</button><button type="button" data-touch-action="shift-up" aria-label="Subir marcha">+</button></div>';
-document.body.appendChild(touchControls);
-const clearTouchInputs=()=>{touchInputs.starter=false;touchInputs.horn=false;touchInputs.forward=false;touchInputs.back=false;touchInputs.throttle=false;touchInputs.brake=false;touchInputs.left=false;touchInputs.right=false;touchInputs.refuel=false;touchInputs.push=false;touchInputs.drift=false;touchControls.querySelectorAll('.pressed').forEach(button=>button.classList.remove('pressed'))};
-function createRenderer(){
- try{return new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'})}
- catch{
-  try{return new T.WebGLRenderer({antialias:false,powerPreference:'default'})}
-  catch(error){
-   el('vehicle-note').textContent='O navegador não conseguiu abrir o cenário 3D. Confira se a aceleração gráfica está ativada e tente novamente.';
-   const retry=el('start');
-   retry.textContent='Tentar novamente';
-   retry.onclick=()=>location.reload();
-   throw error;
+import { PerformancePanel } from "./performance-panel";
+import { routeRibbon } from "./route-ribbon";
+import { accumulateWear, type WearDelta } from "./mechanical-wear";
+import { Navigation } from "./navigation";
+import { worldMap } from "./world-map";
+import { CrashView } from "./crash-view";
+import { OnFoot } from "./on-foot";
+import { GAS_PRICE, capacities } from "./fuel";
+import { RoadEvents } from "./road-events";
+import { destination } from "./adventures";
+import { criticalCondition, carriedKg } from "./career";
+import { makeDeliveryMarker } from "./delivery-marker";
+import { openCareer, equipment, target, awardCub } from "./career";
+import { careerUI } from "./career-ui";
+import { Roadside } from "./roadside";
+import { inWashBay, loadDirt, nextDirt, saveDirt } from "./bike-dirt";
+import { DayCycle, DAY_TUNING } from "./day-cycle";
+import { applyBikePose } from "./bike-pose";
+import { coastalBlend } from "./coast";
+import { loadColors, applyBikeColor } from "./paint";
+import { makeSky, configureShadows, enableShadows } from "./graphics";
+import "./style.css";
+import * as T from "three";
+import { makeWorldProgressively, obstacles } from "./world";
+import { createBike, disposeBike } from "./vehicle-models";
+import { vehicles, getVehicle, type VehicleId } from "./vehicles";
+import { safeToStart } from "./starter";
+import { Controller, touchSteering } from "./input";
+import { Ride, automaticTuckInput, steeringAngle } from "./riding";
+import { BODY_TUNING } from "./body-control";
+import { FollowCamera, CAMERA_TUNING } from "./camera";
+import {
+  RearViewMirror,
+  assignLocalBikeLayer,
+  enableLocalBikeLayer,
+} from "./rear-view-mirror";
+import { TireParticles } from "./tire-particles";
+import { Sound } from "./audio";
+import { ExplorationProgress, mountExplorationPanel } from "./exploration";
+import { load, save } from "./persistence";
+import {
+  SIZE,
+  pois,
+  surface,
+  ground,
+  LOOKOUT,
+  stations,
+  road,
+  roadLength,
+  nearestRoute,
+  routes,
+  bridges,
+  specials,
+} from "./terrain";
+import { RideNetwork } from "./network";
+import { RemoteRiders } from "./remote-riders";
+import { horizons, river } from "./map-layout";
+import { mountInterface } from "./interface";
+import {
+  CarameloMission,
+  CARAMELOS_POSITIONS,
+  CARAMELO_PET_TUNING,
+  createCarameloPet,
+} from "./caramelos-mission";
+async function boot() {
+  mountInterface();
+  const performancePanel = new PerformancePanel(),
+    assetStart = performance.now();
+  (document.getElementById("start") as HTMLButtonElement).disabled = true;
+  const el = (id: string) => document.getElementById(id)!;
+  const touchInputs = {
+    starter: false,
+    drift: false,
+    push: false,
+    horn: false,
+    forward: false,
+    back: false,
+    throttle: false,
+    brake: false,
+    left: false,
+    right: false,
+    refuel: false,
+  };
+  const touchControls = document.createElement("div");
+  touchControls.id = "touch-controls";
+  touchControls.innerHTML =
+    '<div class="touch-steering"><button type="button" data-touch="left" aria-label="Virar à esquerda">◀</button><button type="button" data-touch="right" aria-label="Virar à direita">▶</button></div><div class="touch-body"><button type="button" data-touch="forward" aria-label="Inclinar corpo para frente">&#8597;</button><button type="button" data-touch="back" aria-label="Puxar corpo e embreagem para empinar">&#8595;</button></div><div class="touch-utilities"><button type="button" data-touch="starter" aria-label="Ligar ou desligar motor">Motor</button><button type="button" data-touch="push" aria-label="Empurrar para trás">Ré</button><button type="button" data-touch="drift" aria-label="Segurar freio traseiro">Derrapar</button><button type="button" data-touch="horn" aria-label="Buzinar">H</button><button type="button" data-touch="refuel" aria-label="Abastecer" class="hidden">⛽</button><button type="button" data-touch-action="camera" aria-label="Alternar câmera">◉</button><button type="button" data-touch-action="collect" aria-label="Encontrar caramelo" class="hidden">🐕</button></div><div class="touch-pedals"><button type="button" data-touch="brake" aria-label="Frear">FREIO</button><button type="button" data-touch="throttle" aria-label="Acelerar">ACELERAR</button></div><div id="touch-shifts" class="touch-shifts hidden"><button type="button" data-touch-action="shift-down" aria-label="Reduzir marcha">−</button><button type="button" data-touch-action="shift-up" aria-label="Subir marcha">+</button></div>';
+  document.body.appendChild(touchControls);
+  const clearTouchInputs = () => {
+    touchInputs.starter = false;
+    touchInputs.horn = false;
+    touchInputs.forward = false;
+    touchInputs.back = false;
+    touchInputs.throttle = false;
+    touchInputs.brake = false;
+    touchInputs.left = false;
+    touchInputs.right = false;
+    touchInputs.refuel = false;
+    touchInputs.push = false;
+    touchInputs.drift = false;
+    touchControls
+      .querySelectorAll(".pressed")
+      .forEach((button) => button.classList.remove("pressed"));
+  };
+  function createRenderer() {
+    try {
+      return new T.WebGLRenderer({
+        antialias: true,
+        powerPreference: "high-performance",
+      });
+    } catch {
+      try {
+        return new T.WebGLRenderer({
+          antialias: false,
+          powerPreference: "default",
+        });
+      } catch (error) {
+        el("vehicle-note").textContent =
+          "O navegador não conseguiu abrir o cenário 3D. Confira se a aceleração gráfica está ativada e tente novamente.";
+        const retry = el("start");
+        retry.textContent = "Tentar novamente";
+        retry.onclick = () => location.reload();
+        throw error;
+      }
+    }
   }
- }
+  const scene = new T.Scene();
+  scene.background = new T.Color(0xd2ded3);
+  scene.fog = new T.Fog(0xd2ded3, 150, 780);
+  const renderer = createRenderer();
+  renderer.setSize(innerWidth, innerHeight);
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
+  renderer.outputColorSpace = T.SRGBColorSpace;
+  renderer.toneMapping = T.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 0.95;
+  el("scene").appendChild(renderer.domElement);
+  const ambientLight = new T.HemisphereLight(0xd5e7f2, 0x73835c, 0.85);
+  scene.add(ambientLight);
+  const sun = new T.DirectionalLight(0xffe0b5, 2.5);
+  sun.position.set(-70, 140, 80);
+  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.camera.left = -45;
+  sun.shadow.camera.right = 45;
+  sun.shadow.camera.top = 45;
+  sun.shadow.camera.bottom = -45;
+  sun.shadow.camera.near = 0.1;
+  sun.shadow.camera.far = 300;
+  sun.shadow.bias = -0.001;
+  scene.add(sun, sun.target);
+  const world = await makeWorldProgressively(scene, () => {
+      el("vehicle-note").textContent = "Preparando estradas e localidades…";
+    }),
+    sky = makeSky(scene),
+    dayCycle = new DayCycle(scene, sun, ambientLight, sky);
+  const career = openCareer();
+  const settings = load(),
+    bikeColors = loadColors(),
+    dirtLevels = loadDirt();
+  if (!career.state.owned.includes(settings.vehicle))
+    settings.vehicle = career.state.owned[0];
+  let bike = createBike(settings.vehicle);
+  bike.dirt.value = dirtLevels[settings.vehicle];
+  bike.riderRig.setFullFace(settings.fullFace);
+  assignLocalBikeLayer(bike.root);
+  applyBikeColor(bike, bikeColors[settings.vehicle]);
+  enableShadows(bike.root);
+  scene.add(bike.root);
+  const ride = new Ride(),
+    camera = new FollowCamera(),
+    sound = new Sound(),
+    controller = new Controller();
+  enableLocalBikeLayer(camera.camera);
+  ride.spec = getVehicle(settings.vehicle);
+  ride.engine.stop();
+  sound.vehicle = settings.vehicle;
+  let playing = false,
+    started = false,
+    last = performance.now(),
+    accumulator = 0,
+    throttle = 0;
+  const keys = new Set<string>();
+  let notifyUntil = 0,
+    wheelieDebugTimer = 0,
+    fallEventHandled = false;
+  const wheelieDebugEnabled =
+    import.meta.env.DEV &&
+    new URLSearchParams(location.search).get("debug-wheelie") === "1";
+  const foot = new OnFoot();
+  const crashView = new CrashView();
+  const person = () =>
+    crashView.active && ride.crash?.rider
+      ? ride.crash.rider.position
+      : foot.riding
+        ? ride
+        : foot;
+  const rearMirror = new RearViewMirror(renderer, el("rear-mirror"), {
+    enabled: settings.rearMirror,
+    fps: settings.rearMirrorFps,
+    width: settings.rearMirrorWidth,
+  });
+  const tireParticles = new TireParticles(scene);
+  tireParticles.points.layers.set(1);
+  let explorationWasPlaying = false;
+  const exploration = new ExplorationProgress(pois),
+    explorationPanel = mountExplorationPanel(
+      pois,
+      exploration,
+      () => {
+        explorationWasPlaying = playing;
+        if (playing) {
+          pause();
+          el("panel").classList.add("hidden");
+        }
+      },
+      () => {
+        keys.clear();
+        if (explorationWasPlaying && !document.hidden) resume();
+      },
+    );
+  const caramelosMission = new CarameloMission();
+  const missionStatus = document.createElement("div");
+  missionStatus.className = "mission-panel";
+  missionStatus.innerHTML =
+    '<span>CARAMELOS</span><strong id="caramelos-count"></strong><small id="caramelos-remaining"></small>';
+  document.querySelector("footer")?.appendChild(missionStatus);
+  const missionInteraction = document.createElement("button");
+  missionInteraction.id = "mission-interaction";
+  missionInteraction.className = "mission-interaction hidden";
+  missionInteraction.type = "button";
+  missionInteraction.textContent = "Encontrar caramelo · F";
+  document.body.appendChild(missionInteraction);
+  const worldCaramelos = new Map(
+    CARAMELOS_POSITIONS.map((spot) => {
+      const anchor = new T.Group();
+      anchor.name = `${spot.id}-anchor`;
+      anchor.position.set(spot.x, ground(spot.x, spot.z), spot.z);
+      anchor.scale.setScalar(CARAMELO_PET_TUNING.scale);
+      scene.add(anchor);
+      const pet = createCarameloPet(anchor);
+      pet.setUnlocked(!caramelosMission.hasSpot(spot.id));
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 96;
+      const context = canvas.getContext("2d")!;
+      context.fillStyle = "#edce92";
+      context.beginPath();
+      context.arc(48, 48, 42, 0, Math.PI * 2);
+      context.fill();
+      context.fillStyle = "#24453f";
+      context.font = "bold 64px sans-serif";
+      context.textAlign = "center";
+      context.textBaseline = "middle";
+      context.fillText("!", 48, 50);
+      const texture = new T.CanvasTexture(canvas),
+        marker = new T.Sprite(
+          new T.SpriteMaterial({
+            map: texture,
+            transparent: true,
+            depthTest: true,
+          }),
+        );
+      marker.name = `${spot.id}-hint`;
+      marker.position.y = 1;
+      marker.scale.set(0.46, 0.46, 1);
+      marker.visible =
+        !caramelosMission.hasSpot(spot.id) &&
+        (settings.carameloMapMode === "easy" ||
+          caramelosMission.isDiscovered(spot.id));
+      anchor.add(marker);
+      return [spot.id, { anchor, pet, marker }] as const;
+    }),
+  );
+  bike.pet.setUnlocked(career.state.pet && caramelosMission.petUnlocked);
+  let nearbyCaramelo: string | undefined;
+  function updateMissionHud() {
+    missionStatus.classList.toggle("hidden", caramelosMission.complete);
+    if (caramelosMission.complete) return;
+    const found = caramelosMission.foundCount,
+      remaining = caramelosMission.total - found;
+    el("caramelos-count").textContent =
+      `${found} encontrado${found === 1 ? "" : "s"}`;
+    el("caramelos-remaining").textContent =
+      `Falta${remaining === 1 ? "" : "m"} ${remaining}`;
+  }
+  updateMissionHud();
+  if (import.meta.env.DEV) {
+    const q = new URLSearchParams(location.search).get("quality");
+    if (q === "baixo" || q === "medio" || q === "alto") settings.quality = q;
+  }
+  ride.fuel.bind(career);
+  window.addEventListener("pagehide", () => {
+    saveTravel();
+    ride.fuel.saveNow();
+    saveDirt(dirtLevels);
+    for (const id of pendingWear.keys()) saveWear(id, true);
+  });
+  const remoteRiders = new RemoteRiders(scene);
+  const network = new RideNetwork({
+    roads: (events) => roadEvents.sync(events, ride, destination(career.state)),
+    horn: (id) => {
+      if (!document.hidden) sound.remoteHorn(id);
+    },
+    status: (text) => {
+      el("online-status").textContent = text;
+      if (network.active) el("connection-badge").textContent = text;
+    },
+    welcome: (state, code) => {
+      foot.reset();
+      roadEvents.clear();
+      network.horn(hornHeld);
+      chooseVehicle(state.vehicleId);
+      ride.x = state.x;
+      ride.z = state.z;
+      ride.heading = state.heading;
+      ride.speed = 0;
+      ride.fallen = !!state.fallen;
+      ride.wheelie = ride.fallen
+        ? (state.wheelie ?? BODY_TUNING.loopOutAngle)
+        : 0;
+      ride.contact();
+      camera.initialized = false;
+      if (state.walker) {
+        const w = state.walker;
+        foot.restore(
+          ride,
+          {
+            id: ride.spec.id,
+            bx: ride.x,
+            bz: ride.z,
+            bh: ride.heading,
+            engineRunning: !state.fallen && (state.rpm ?? 0) > 0,
+            walking: true,
+            x: w.x,
+            z: w.z,
+            side: w.side,
+          },
+          obstacles,
+        );
+      }
+      const invite = new URL(location.href);
+      invite.search = "";
+      invite.hash = "";
+      invite.searchParams.set("room", code);
+      (el("invite-link") as HTMLInputElement).value = invite.toString();
+      (el("room-code") as HTMLInputElement).value = code;
+      el("invite-area").classList.remove("hidden");
+      el("online").classList.add("hidden");
+      resume();
+      notify(`Você entrou na sala ${code}. Boa viagem!`);
+    },
+    players: (players) => {
+      remoteRiders.update(players);
+      sound.setRemotePlayers(players);
+      el("online-members").textContent = network.active
+        ? `${players.length + 1}/4 viajantes · Você${players.length ? " · " + players.map((p) => p.name + (p.connected ? "" : " (reconectando)")).join(" · ") : ""}`
+        : "";
+    },
+    ended: () => {
+      roadEvents.clear();
+      remoteRiders.clear();
+      sound.setRemotePlayers([]);
+      el("invite-area").classList.add("hidden");
+      el("connection-badge").textContent = "Solo";
+    },
+  });
+  const inviteCode = new URLSearchParams(location.search).get("room");
+  if (inviteCode) {
+    (el("room-code") as HTMLInputElement).value = inviteCode
+      .toUpperCase()
+      .slice(0, 8);
+    el("online").classList.remove("hidden");
+  }
+  try {
+    (el("nickname") as HTMLInputElement).value =
+      localStorage.getItem("ride-nickname") || "";
+  } catch {}
+  function openOnline() {
+    if (playing) pause();
+    el("online").classList.remove("hidden");
+  }
+  el("online-open").onclick = openOnline;
+  el("online-pause").onclick = openOnline;
+  el("online-close").onclick = () => el("online").classList.add("hidden");
+  for (const [id, type] of [
+    ["room-create", "create"],
+    ["room-join", "join"],
+  ] as const)
+    el(id).onclick = () => {
+      if (network.connecting) return;
+      const name = (el("nickname") as HTMLInputElement).value.trim(),
+        code = (el("room-code") as HTMLInputElement).value.trim();
+      if (!name) {
+        el("online-status").textContent = "Informe seu apelido.";
+        return;
+      }
+      if (type === "join" && !/^[A-Fa-f0-9]{8}$/.test(code)) {
+        el("online-status").textContent = "O código tem oito letras/números.";
+        return;
+      }
+      try {
+        localStorage.setItem("ride-nickname", name);
+      } catch {}
+      void sound.start().catch(() => {});
+      network.connect(type, name, settings.vehicle, code);
+    };
+  el("room-leave").onclick = () => {
+    network.leave();
+    el("online-status").textContent =
+      "Você saiu da sala. O passeio solo continua.";
+  };
+  el("copy-invite").onclick = () => {
+    const link = (el("invite-link") as HTMLInputElement).value;
+    void navigator.clipboard
+      ?.writeText(link)
+      .then(
+        () =>
+          (el("online-status").textContent =
+            "Convite copiado. Envie para seus amigos."),
+      )
+      .catch(
+        () =>
+          (el("online-status").textContent =
+            "Selecione o link acima e copie manualmente."),
+      );
+  };
+  // Local-only, reproducible visual QA viewpoints, eliminated from production builds.
+  if (import.meta.env.DEV) {
+    const inspect = new URLSearchParams(location.search).get("inspect");
+    if (inspect === "concessionaria") {
+      const site = world.dealers[0];
+      ride.x = site.x;
+      ride.z = site.z;
+      ride.contact();
+    }
+    if (inspect === "trabalho" && career.state.job) {
+      const site = target(career.state.job);
+      ride.x = site.x;
+      ride.z = site.z;
+      ride.contact();
+    }
+    if (inspect === "fretes" || inspect === "oficina") {
+      const site = (inspect === "fretes" ? world.depots : world.shops)[0];
+      ride.x = site.x;
+      ride.z = site.z;
+      ride.contact();
+    }
+    if (inspect === "lavagem") {
+      const bay = world.washBays[0];
+      ride.x = bay.x;
+      ride.z = bay.z;
+      ride.heading = bay.angle;
+      ride.contact();
+    }
+    if (inspect === "posto") {
+      ride.x = stations[0].x;
+      ride.z = stations[0].z + 8;
+      ride.heading = Math.PI;
+      ride.contact();
+    }
+    if (inspect === "mirante") {
+      ride.x = LOOKOUT.x;
+      ride.z = LOOKOUT.z + 7;
+      ride.heading = Math.PI;
+      ride.contact();
+    }
+    if (inspect === "ponte") {
+      const b = bridges[0];
+      ride.x = b.x - b.dx * 38;
+      ride.z = b.z - b.dz * 38;
+      ride.heading = Math.atan2(b.dx, b.dz);
+      ride.contact();
+    }
+    if (inspect === "terra") {
+      const t = routes.find((t) => t.id === "farm")!,
+        p = t.points[150],
+        q = t.points[151];
+      ride.x = p.x;
+      ride.z = p.z;
+      ride.heading = Math.atan2(q.x - p.x, q.z - p.z);
+      ride.contact();
+    }
+    if (inspect === "camping" || inspect === "cachoeira") {
+      const p = specials.find(
+        (p) => p.kind === (inspect === "camping" ? "camp" : "waterfall"),
+      )!;
+      ride.x = p.x;
+      ride.z = p.z + 18;
+      ride.heading = inspect === "camping" ? Math.PI : 2.45;
+      ride.contact();
+    }
+    if (inspect === "centro") {
+      const t = routes.find((t) => t.id === "north")!,
+        p = t.points.at(-12)!,
+        q = t.points.at(-11)!;
+      ride.x = p.x;
+      ride.z = p.z;
+      ride.heading = Math.atan2(q.x - p.x, q.z - p.z);
+      ride.contact();
+    }
+    if (
+      [
+        "posto",
+        "mirante",
+        "ponte",
+        "terra",
+        "centro",
+        "camping",
+        "cachoeira",
+      ].includes(inspect || "")
+    ) {
+      el("intro").classList.add("hidden");
+      el("hud").classList.remove("hidden");
+    }
+  }
+  for (const id of ["vehicle-intro", "vehicle-pause"]) {
+    const select = el(id) as HTMLSelectElement;
+    select.onchange = () => {
+      chooseVehicle(select.value as VehicleId);
+      select.value = settings.vehicle;
+    };
+  }
+  el("vehicle-note").textContent = getVehicle(settings.vehicle).note;
+  const helmetMenus = ["intro", "pause"].map(
+    (where) => el("helmet-" + where) as HTMLSelectElement,
+  );
+  for (const menu of helmetMenus) {
+    menu.value = settings.fullFace ? "full" : "open";
+    menu.onchange = () => {
+      settings.fullFace = menu.value === "full";
+      bike.riderRig.setFullFace(settings.fullFace);
+      for (const other of helmetMenus) other.value = menu.value;
+      save(settings);
+    };
+  }
+  function refreshCareer() {
+    const owned = vehicles.filter((v) => career.state.owned.includes(v.id));
+    for (const menu of ["vehicle-intro", "vehicle-pause"]) {
+      const select = el(menu) as HTMLSelectElement;
+      if (
+        select.length !== owned.length ||
+        owned.some((v, i) => select.options[i]?.value !== v.id)
+      ) {
+        select.replaceChildren(...owned.map((v) => new Option(v.name, v.id)));
+      }
+      select.value = settings.vehicle;
+    }
+    const g = equipment(career.state, settings.vehicle);
+    bike.cargo.visible = g.box;
+    ride.equipment = g;
+    if (g.color) bikeColors[settings.vehicle] = g.color;
+    applyBikeColor(bike, bikeColors[settings.vehicle]);
+  }
+  window.addEventListener("storage", refreshCareer);
+  refreshCareer();
+  async function checkExplorationReward() {
+    if (career.state.owned.includes("cub") || !exploration.allPlacesDiscovered)
+      return;
+    let awarded = false;
+    try {
+      await career.change((s) => {
+        awarded = awardCub(s);
+      });
+      refreshCareer();
+      if (awarded) notify("Mapa completo · Honda Cub na garagem!");
+    } catch {
+      notify("Falha ao salvar a recompensa de exploração");
+    }
+  }
+  void checkExplorationReward();
+  let inspectHour: number | undefined;
+  // Reproducible local-only inspection views for models, rider and new regions.
+  if (import.meta.env.DEV) {
+    const q = new URLSearchParams(location.search),
+      view = q.get("inspect"),
+      v = q.get("vehicle");
+    if (q.has("hour")) {
+      const hour = Number(q.get("hour"));
+      if (Number.isFinite(hour)) inspectHour = ((hour % 24) + 24) % 24;
+    }
+    if (vehicles.some((b) => b.id === v)) chooseVehicle(v as VehicleId);
+    const surveyViews: Record<string, [number, number]> = {
+      postoPoente: [0, 0.176],
+      trevo: [0, 0.385],
+      panorama: [0, 0.758],
+      paredao: [1, 0.205],
+      cotovelos: [1, 0.44],
+      vale: [1, 0.69],
+      milharal: [2, 0.345],
+      capela: [3, 0.314],
+      travessia: [2, -1],
+    };
+    if (view && surveyViews[view]) {
+      const [section, f] = surveyViews[view],
+        r = horizons.roads[section];
+      Object.assign(window, {
+        horizonStats: () => ({
+          calls: renderer.info.render.calls,
+          triangles: renderer.info.render.triangles,
+          geometries: renderer.info.memory.geometries,
+          chunks: world.chunkCount,
+          colliders: obstacles.length,
+        }),
+      });
+      const idx =
+        f < 0
+          ? Math.max(0, r.points.findIndex((p) => p.x >= horizons.creek.x) - 9)
+          : Math.floor(f * (r.points.length - 1));
+      let sample = idx,
+        offset = 0;
+      Object.assign(window, {
+        advanceSurvey: (meters: number, kmh: number) => {
+          offset += meters;
+          while (
+            sample + 2 < r.points.length &&
+            offset >= r.points[sample].distanceTo(r.points[sample + 1])
+          ) {
+            offset -= r.points[sample].distanceTo(r.points[sample + 1]);
+            sample++;
+          }
+          const a = r.points[sample],
+            b = r.points[sample + 1],
+            t = Math.min(1, offset / a.distanceTo(b));
+          ride.x = a.x + (b.x - a.x) * t;
+          ride.z = a.z + (b.z - a.z) * t;
+          ride.heading = Math.atan2(b.x - a.x, b.z - a.z);
+          ride.speed = kmh / 3.6;
+          ride.contact();
+        },
+      });
+      const p = r.points[idx],
+        q = r.points[idx + 1];
+      ride.x = p.x;
+      ride.z = p.z;
+      ride.heading = Math.atan2(q.x - p.x, q.z - p.z);
+      ride.contact();
+      camera.orbit =
+        view === "milharal"
+          ? 0.42
+          : view === "capela"
+            ? 0.22
+            : view === "cotovelos"
+              ? 0.85
+              : 0;
+      camera.pitch = -0.43;
+      camera.initialized = false;
+      el("intro").classList.add("hidden");
+      el("hud").classList.remove("hidden");
+    }
+    if (view === "wheelie" || view === "tuck") {
+      ride.bodyLean = view === "wheelie" ? -1 : 1;
+      ride.wheelie = view === "wheelie" ? Math.PI / 4 : 0;
+      ride.speed = 10;
+      camera.orbit = 1.1;
+    }
+    if (view === "coast") {
+      ride.x = 6090;
+      ride.z = -250;
+      ride.heading = Math.PI / 2;
+      ride.contact();
+    }
+    if (view === "dry") {
+      ride.x = 3800;
+      ride.z = -2200;
+      ride.heading = 0.5;
+      ride.contact();
+    }
+    if (
+      view === "model" ||
+      view === "first" ||
+      view === "firstdown" ||
+      view === "lean"
+    ) {
+      camera.orbit = view === "first" || view === "firstdown" ? 0 : 1.1;
+      if (view === "first" || view === "firstdown") {
+        camera.toggle();
+        camera.pitch = view === "firstdown" ? -1.0 : 0;
+      }
+      if (view === "lean") {
+        ride.speed = 12;
+        ride.steer = 0.7;
+      }
+    }
+    if (
+      [
+        "coast",
+        "dry",
+        "model",
+        "first",
+        "firstdown",
+        "lean",
+        "wheelie",
+        "tuck",
+      ].includes(view || "")
+    ) {
+      el("intro").classList.add("hidden");
+      el("hud").classList.remove("hidden");
+    }
+  }
+  function chooseVehicle(id: VehicleId) {
+    if (started && !foot.riding) {
+      notify("Monte na moto antes de trocar");
+      return;
+    }
+    if (career.state.job && career.state.job.vehicle !== id) {
+      notify("Conclua o trabalho antes de trocar de moto");
+      return;
+    }
+    if (
+      !career.state.owned.includes(id) &&
+      !(
+        import.meta.env.DEV &&
+        new URLSearchParams(location.search).has("inspect")
+      )
+    )
+      return;
+    if (started) saveWear(settings.vehicle);
+    crashView.reset();
+    scene.remove(bike.root);
+    disposeBike(bike);
+    settings.vehicle = id;
+    bike = createBike(id);
+    bike.dirt.value = dirtLevels[id];
+    bike.pet.setUnlocked(career.state.pet && caramelosMission.petUnlocked);
+    bike.riderRig.setFullFace(settings.fullFace);
+    assignLocalBikeLayer(bike.root);
+    applyBikeColor(bike, bikeColors[settings.vehicle]);
+    enableShadows(bike.root);
+    scene.add(bike.root);
+    ride.spec = getVehicle(id);
+    ride.engine.stop();
+    sound.setStarting(false);
+    ride.speed = 0;
+    ride.fallen = false;
+    ride.crash = undefined;
+    fallEventHandled = false;
+    ride.engine.reset(ride.spec.idleRpm);
+    ride.lean = 0;
+    ride.resetBody();
+    ride.contact();
+    sound.vehicle = id;
+    camera.initialized = false;
+    for (const name of ["vehicle-intro", "vehicle-pause"])
+      (el(name) as HTMLSelectElement).value = id;
+    el("vehicle-note").textContent = ride.spec.note;
+    refreshCareer();
+    save(settings);
+  }
+  let padHorn = false,
+    hornHeld = false;
+  function updateHorn() {
+    const held =
+      playing &&
+      foot.riding &&
+      (keys.has("KeyH") || touchInputs.horn || padHorn);
+    if (held === hornHeld) return;
+    hornHeld = held;
+    sound.setHorn(held);
+    network.horn(held);
+  }
+  function toggleCamera() {
+    camera.toggle();
+    (el("camera-mode") as HTMLSelectElement).value = camera.firstPerson
+      ? "first"
+      : "third";
+  }
+  el("camera-mode").onchange = () => {
+    if (
+      ((el("camera-mode") as HTMLSelectElement).value === "first") !==
+      camera.firstPerson
+    )
+      toggleCamera();
+  };
+  camera.setFov(settings.firstPersonFov, settings.thirdPersonFov);
+  for (const name of ["firstPersonFov", "thirdPersonFov"] as const) {
+    const slider = el(name) as HTMLInputElement;
+    slider.value = String(settings[name]);
+    el(name + "-value").textContent = settings[name] + "°";
+    slider.oninput = () => {
+      settings[name] = Number(slider.value);
+      el(name + "-value").textContent = settings[name] + "°";
+      camera.setFov(settings.firstPersonFov, settings.thirdPersonFov);
+      save(settings);
+    };
+  }
+  const mirrorEnabled = el("rear-mirror-enabled") as HTMLInputElement;
+  mirrorEnabled.checked = settings.rearMirror;
+  mirrorEnabled.onchange = () => {
+    settings.rearMirror = mirrorEnabled.checked;
+    rearMirror.setEnabled(settings.rearMirror);
+    save(settings);
+  };
+  const mirrorFps = el("rear-mirror-fps") as HTMLSelectElement;
+  mirrorFps.value = String(settings.rearMirrorFps);
+  mirrorFps.onchange = () => {
+    settings.rearMirrorFps = Number(
+      mirrorFps.value,
+    ) as typeof settings.rearMirrorFps;
+    rearMirror.setConfiguration({ fps: settings.rearMirrorFps });
+    save(settings);
+  };
+  const mirrorResolution = el("rear-mirror-resolution") as HTMLSelectElement;
+  mirrorResolution.value = String(settings.rearMirrorWidth);
+  mirrorResolution.onchange = () => {
+    settings.rearMirrorWidth = Number(
+      mirrorResolution.value,
+    ) as typeof settings.rearMirrorWidth;
+    rearMirror.setConfiguration({ width: settings.rearMirrorWidth });
+    save(settings);
+  };
+  for (const name of ["deadzone", "sensitivity"] as const) {
+    (el(name) as HTMLInputElement).value = String(settings[name]);
+    el(name).oninput = () => {
+      settings[name] = Number((el(name) as HTMLInputElement).value);
+      save(settings);
+    };
+  }
+  const transmission = el("transmission") as HTMLSelectElement,
+    manualShiftHelp = el("manual-shift-help"),
+    transmissionControls = el("transmission-controls");
+  transmission.value = settings.transmission;
+  function updateTransmissionUi() {
+    const manual = settings.transmission === "manual";
+    manualShiftHelp.classList.toggle("hidden", !manual);
+    el("touch-shifts").classList.toggle("hidden", !manual);
+    transmissionControls.textContent = manual
+      ? "Manual: PageUp/PageDown ou direcional ↑/↓ no controle. Parado em 1ª, reduza para N."
+      : "Automático: trocas gerenciadas pelo motor.";
+  }
+  transmission.onchange = () => {
+    settings.transmission = transmission.value as typeof settings.transmission;
+    updateTransmissionUi();
+    save(settings);
+  };
+  updateTransmissionUi();
+  ride.sandAt = (x, z) => roadEvents.sandAt(x, z);
+  const postureKey = el("posture-key") as HTMLSelectElement,
+    postureButton = el("posture-button") as HTMLSelectElement;
+  const ignitionHelp = document.createElement("small");
+  ignitionHelp.textContent =
+    "Motor · segure B ou View/Select para ligar. Pressione novamente para desligar. Se View/Select controla a postura, use L3 para a partida.";
+  postureKey.parentElement!.after(ignitionHelp);
+  postureKey.value = settings.postureKey;
+  postureButton.value = String(settings.postureButton);
+  postureKey.onchange = () => {
+    settings.postureKey = postureKey.value;
+    save(settings);
+  };
+  postureButton.onchange = () => {
+    settings.postureButton = Number(postureButton.value);
+    save(settings);
+  };
+  function togglePosture() {
+    if (
+      playing &&
+      foot.riding &&
+      !ride.fallen &&
+      ride.handlingMode === "simcade"
+    )
+      ride.posture.standing = !ride.posture.standing;
+  }
+  const handlingMode = el("handling-mode") as HTMLSelectElement;
+  handlingMode.value = settings.handlingMode;
+  ride.setHandlingMode(settings.handlingMode);
+  handlingMode.onchange = () => {
+    settings.handlingMode =
+      handlingMode.value === "simcade" ? "simcade" : "arcade";
+    ride.setHandlingMode(settings.handlingMode);
+    save(settings);
+  };
+  // Optional rig anchors for checking grip, peg, seat and pelvis alignment in development.
+  const rigMarkers =
+    import.meta.env.DEV &&
+    new URLSearchParams(location.search).has("debug-rider")
+      ? Array.from({ length: 6 }, (_, i) => {
+          const marker = new T.Mesh(
+            new T.SphereGeometry(0.025, 8, 6),
+            new T.MeshBasicMaterial({
+              color:
+                i < 2
+                  ? 0xffca32
+                  : i < 4
+                    ? 0x33d3ff
+                    : i === 4
+                      ? 0xff5588
+                      : 0x74f590,
+              depthTest: false,
+            }),
+          );
+          marker.renderOrder = 10;
+          scene.add(marker);
+          return marker;
+        })
+      : undefined;
+  const handlingDebug =
+    import.meta.env.DEV &&
+    new URLSearchParams(location.search).get("debug-handling") === "1";
+  const ridingMode = el("riding-mode") as HTMLSelectElement,
+    ridingModeHelp = el("riding-mode-help");
+  ridingMode.value = settings.ridingMode;
+  function updateRidingModeUi() {
+    ridingModeHelp.textContent =
+      settings.ridingMode === "realistic"
+        ? "Realista: torque, RPM ligado à roda e embreagem centrífuga. Marchas altas podem engasgar em baixa velocidade."
+        : "Arcade: pilotagem simplificada com aceleração e empinada facilitadas.";
+  }
+  ridingMode.onchange = () => {
+    settings.ridingMode = ridingMode.value as typeof settings.ridingMode;
+    updateRidingModeUi();
+    save(settings);
+  };
+  updateRidingModeUi();
+  const autoBlip = el("auto-blip") as HTMLInputElement;
+  autoBlip.checked = settings.autoBlip;
+  ride.engine.autoBlip = settings.autoBlip;
+  autoBlip.onchange = () => {
+    settings.autoBlip = autoBlip.checked;
+    ride.engine.autoBlip = settings.autoBlip;
+    save(settings);
+  };
+  const autoTuck = el("auto-tuck") as HTMLInputElement;
+  autoTuck.checked = settings.autoTuck;
+  autoTuck.onchange = () => {
+    settings.autoTuck = autoTuck.checked;
+    save(settings);
+  };
+  const groundRoute = el("ground-route") as HTMLInputElement;
+  groundRoute.checked = settings.groundRoute;
+  groundRoute.onchange = () => {
+    settings.groundRoute = groundRoute.checked;
+    save(settings);
+    syncGps();
+  };
+  const carameloMapMode = el("caramelo-map-mode") as HTMLSelectElement,
+    carameloDiscoveryRadius = el(
+      "caramelo-discovery-radius",
+    ) as HTMLSelectElement;
+  carameloMapMode.value = settings.carameloMapMode;
+  carameloMapMode.onchange = () => {
+    settings.carameloMapMode =
+      carameloMapMode.value as typeof settings.carameloMapMode;
+    save(settings);
+  };
+  carameloDiscoveryRadius.value = String(settings.carameloDiscoveryRadius);
+  carameloDiscoveryRadius.onchange = () => {
+    settings.carameloDiscoveryRadius = Number(
+      carameloDiscoveryRadius.value,
+    ) as typeof settings.carameloDiscoveryRadius;
+    save(settings);
+  };
+  function collectNearbyCaramelo() {
+    if (!playing || !nearbyCaramelo) return;
+    const found = caramelosMission.collect(nearbyCaramelo);
+    if (!found) return;
+    const dog = worldCaramelos.get(found.id);
+    dog?.pet.react();
+    if (dog) setTimeout(() => dog.pet.setUnlocked(false), 800);
+    nearbyCaramelo = undefined;
+    missionInteraction.classList.add("hidden");
+    const touchCollect = touchControls.querySelector<HTMLButtonElement>(
+      '[data-touch-action="collect"]',
+    );
+    touchCollect?.classList.add("hidden");
+    updateMissionHud();
+    if (caramelosMission.petUnlocked) {
+      bike.pet.setUnlocked(true);
+      sound.playDiscovery();
+      notify(
+        `Missão concluída · ${caramelosMission.foundCount}/${caramelosMission.total}. Seu pet agora vai com você!`,
+      );
+    } else {
+      sound.playDiscovery();
+      notify(
+        `Caramelo encontrado · ${caramelosMission.foundCount}/${caramelosMission.total}`,
+      );
+    }
+  }
+  missionInteraction.onclick = collectNearbyCaramelo;
+  for (const button of Array.from(
+    touchControls.querySelectorAll<HTMLButtonElement>("[data-touch]"),
+  )) {
+    const control = button.dataset.touch as keyof typeof touchInputs;
+    const release = () => {
+      touchInputs[control] = false;
+      if (control === "horn") updateHorn();
+      button.classList.remove("pressed");
+    };
+    button.addEventListener("pointerdown", (event: PointerEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+      touchInputs[control] = true;
+      if (control === "horn") updateHorn();
+      button.classList.add("pressed");
+      button.setPointerCapture(event.pointerId);
+    });
+    for (const name of [
+      "pointerup",
+      "pointercancel",
+      "lostpointercapture",
+    ] as const)
+      button.addEventListener(name, release);
+  }
+  for (const button of Array.from(
+    touchControls.querySelectorAll<HTMLButtonElement>("[data-touch-action]"),
+  ))
+    button.addEventListener("pointerdown", (event: PointerEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+      switch (button.dataset.touchAction) {
+        case "camera":
+          if (playing) toggleCamera();
+          break;
+        case "shift-up":
+          if (playing && foot.riding && settings.transmission === "manual")
+            ride.engine.requestShift(
+              1,
+              ride.speed,
+              ride.spec,
+              ride.topSpeed,
+              settings.ridingMode === "realistic",
+            );
+          break;
+        case "shift-down":
+          if (playing && foot.riding && settings.transmission === "manual")
+            ride.engine.requestShift(
+              -1,
+              ride.speed,
+              ride.spec,
+              ride.topSpeed,
+              settings.ridingMode === "realistic",
+            );
+          break;
+        case "collect":
+          collectNearbyCaramelo();
+          break;
+      }
+    });
+  function quality() {
+    const q = settings.quality;
+    renderer.setPixelRatio(
+      Math.min(
+        devicePixelRatio,
+        q === "baixo" ? 0.8 : q === "medio" ? 1.25 : 1.7,
+      ),
+    );
+    configureShadows(renderer, sun, q);
+    camera.camera.far = q === "baixo" ? 550 : 900;
+    camera.camera.updateProjectionMatrix();
+    (scene.fog as T.Fog).far = q === "baixo" ? 500 : 700;
+    sound.volume = settings.motor;
+    sound.effects = settings.effects;
+    sound.ambience = settings.ambient;
+    save(settings);
+  }
+  quality();
+  (el("quality") as HTMLSelectElement).value = settings.quality;
+  (el("motor") as HTMLInputElement).value = String(settings.motor);
+  (el("ambient") as HTMLInputElement).value = String(settings.ambient);
+  el("quality").onchange = (e) => {
+    settings.quality = (e.target as HTMLSelectElement)
+      .value as typeof settings.quality;
+    quality();
+  };
+  (el("effects") as HTMLInputElement).value = String(settings.effects);
+  for (const name of ["motor", "ambient", "effects"] as const)
+    el(name).oninput = (e) => {
+      settings[name] = Number((e.target as HTMLInputElement).value);
+      quality();
+    };
+  function pause() {
+    ride.engine.cancelStarter();
+    sound.setStarting(false);
+    saveTravel();
+    if (!ride.fallen) {
+      const standing = ride.posture.standing;
+      ride.resetBody();
+      ride.posture.standing = standing;
+    }
+    ride.brakeInput = 0;
+    void ride.fuel.save().catch(() => notify("Falha ao salvar combustível"));
+    saveDirt(dirtLevels);
+    saveWear(settings.vehicle);
+    washing = false;
+    playing = false;
+    padHorn = false;
+    updateHorn();
+    rearMirror.setActive(false);
+    ride.speed = 0;
+    keys.clear();
+    clearTouchInputs();
+    touchControls.classList.remove("active");
+    network.send(
+      {
+        crash: crashPose(),
+        walker: walkerPose(),
+        pose: networkPose(),
+        frontCompression: ride.suspension.front.compression,
+        rearCompression: ride.suspension.rear.compression,
+        dirt: bike.dirt.value,
+        fullFace: settings.fullFace,
+        vehicleId: settings.vehicle,
+        color: bikeColors[settings.vehicle],
+        bodyLean: ride.bodyLean,
+        wheelie: ride.wheelie,
+        fallen: ride.fallen,
+        braking: false,
+        drifting: false,
+        cargo: bike.cargo.visible,
+        petUnlocked: career.state.pet && caramelosMission.petUnlocked,
+        revMatchSequence: ride.engine.revMatchSequence,
+        x: ride.x,
+        y: ride.y,
+        z: ride.z,
+        heading: ride.heading,
+        speed: 0,
+        pitch: ride.pitch,
+        lean: ride.lean,
+        steer: ride.steer,
+      },
+      performance.now(),
+      true,
+    );
+    el("panel").classList.remove("hidden");
+  }
+  function resume() {
+    if (fuelDialog.open) return;
+    started = true;
+    playing = true;
+    rearMirror.setActive(true);
+    el("intro").classList.add("hidden");
+    el("panel").classList.add("hidden");
+    el("hud").classList.remove("hidden");
+    touchControls.classList.add("active");
+    void sound
+      .start()
+      .then(() => {
+        el("audio-status").textContent = "Áudio pronto";
+      })
+      .catch(() => {
+        el("audio-status").textContent =
+          "Falha ao carregar áudio. Tente continuar novamente.";
+        notify("Não foi possível carregar o áudio.");
+      });
+    last = performance.now();
+    accumulator = 0;
+  }
+  function notify(text: string) {
+    el("notification").textContent = text;
+    el("notification").classList.add("visible");
+    notifyUntil = performance.now() + 4500;
+  }
+
+  el("start").onclick = () => {
+    resume();
+    if (!ride.engine.running)
+      notify("Segure B ou o botão de partida do controle para ligar");
+  };
+  el("resume").onclick = resume;
+  el("pause").onclick = pause;
+  el("settings-open").onclick = pause;
+  el("recover").onclick = () => {
+    crashView.reset();
+    foot.reset();
+    ride.recover();
+    camera.initialized = false;
+    resume();
+  };
+  el("home").onclick = () => {
+    playing = false;
+    updateHorn();
+    rearMirror.setActive(false);
+    ride.speed = 0;
+    touchControls.classList.remove("active");
+    clearTouchInputs();
+    el("panel").classList.add("hidden");
+    el("intro").classList.remove("hidden");
+    el("hud").classList.add("hidden");
+  };
+  el("credits-open").onclick = () => el("credits").classList.remove("hidden");
+  el("credits-close").onclick = () => el("credits").classList.add("hidden");
+  window.addEventListener("keydown", (e) => {
+    if (roadLife.dialog.open || fuelDialog.open || chart.dialog.open) return;
+    if (
+      [
+        "ArrowUp",
+        "ArrowDown",
+        "ArrowLeft",
+        "ArrowRight",
+        "Space",
+        "PageUp",
+        "PageDown",
+      ].includes(e.code)
+    )
+      e.preventDefault();
+    if (
+      e.target instanceof HTMLInputElement ||
+      e.target instanceof HTMLSelectElement
+    )
+      return;
+    keys.add(e.code);
+    if (e.repeat) return;
+    if (e.code === settings.postureKey) {
+      togglePosture();
+      return;
+    }
+    if (playing && e.code === "KeyV") {
+      changeMount();
+      return;
+    }
+    if (playing && e.code === "KeyP") {
+      changePush();
+      return;
+    }
+    if (explorationPanel.isOpen) {
+      if (e.code === "Escape") explorationPanel.close();
+      return;
+    }
+    if (e.code === "Escape") {
+      if (playing) pause();
+      else if (started) resume();
+    }
+    if (playing && foot.riding && settings.transmission === "manual") {
+      if (e.code === "PageUp")
+        ride.engine.requestShift(
+          1,
+          ride.speed,
+          ride.spec,
+          ride.topSpeed,
+          settings.ridingMode === "realistic",
+        );
+      if (e.code === "PageDown")
+        ride.engine.requestShift(
+          -1,
+          ride.speed,
+          ride.spec,
+          ride.topSpeed,
+          settings.ridingMode === "realistic",
+        );
+    }
+    if (e.code === "KeyF" && playing) collectNearbyCaramelo();
+    if (e.code === "KeyR" && playing) {
+      crashView.reset();
+      foot.reset();
+      ride.recover();
+      camera.initialized = false;
+      notify("De volta à estrada. Boa viagem!");
+    }
+    if (e.code === "KeyH") updateHorn();
+    if (e.code === "KeyC" && playing) toggleCamera();
+  });
+  window.addEventListener("keyup", (e) => {
+    keys.delete(e.code);
+    if (e.code === "KeyH") updateHorn();
+  });
+  window.addEventListener("blur", () => {
+    keys.clear();
+    clearTouchInputs();
+    if (playing) pause();
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && playing) pause();
+  });
+  let dragging = false,
+    oldX = 0,
+    oldY = 0;
+  renderer.domElement.addEventListener("pointerdown", (e) => {
+    dragging = true;
+    oldX = e.clientX;
+    oldY = e.clientY;
+    renderer.domElement.setPointerCapture(e.pointerId);
+  });
+  renderer.domElement.addEventListener("pointermove", (e) => {
+    if (dragging) {
+      camera.orbit -= (e.clientX - oldX) * 0.006;
+      camera.pitch = T.MathUtils.clamp(
+        camera.pitch - (e.clientY - oldY) * 0.004,
+        camera.firstPerson ? CAMERA_TUNING.minLookPitch : -0.65,
+        CAMERA_TUNING.maxLookPitch,
+      );
+      oldX = e.clientX;
+      oldY = e.clientY;
+    }
+  });
+  renderer.domElement.addEventListener("pointerup", () => {
+    dragging = false;
+  });
+  window.addEventListener("resize", () => {
+    renderer.setSize(innerWidth, innerHeight);
+    camera.camera.aspect = innerWidth / innerHeight;
+    camera.camera.updateProjectionMatrix();
+  });
+
+  const npc = new Roadside(scene);
+  const roadEvents = new RoadEvents(scene);
+  ride.eventObstacles = roadEvents.hits;
+  const updateDeliveryMarker = makeDeliveryMarker(scene);
+  const roadLife = careerUI(
+    career,
+    npc,
+    world.shops,
+    world.depots,
+    world.dealers,
+    () => settings.vehicle,
+    () =>
+      playing &&
+      (foot.riding || (foot.mode === "WALKING" && foot.near(ride))) &&
+      !ride.burnoutSpeed &&
+      Math.abs(ride.speed) < 0.5 &&
+      !ride.fallen,
+    () => ({ x: person().x, z: person().z, name: "Você" }),
+    () => {
+      pause();
+      el("panel").classList.add("hidden");
+    },
+    resume,
+    notify,
+    refreshCareer,
+    (color) => applyBikeColor(bike, color),
+    () => bikeColors[settings.vehicle],
+  );
+  const petToggle = el("pet-active") as HTMLInputElement;
+  petToggle.onchange = () => {
+    if (caramelosMission.petUnlocked)
+      void career.change((s) => {
+        s.pet = petToggle.checked;
+      });
+  };
+  el("journeys").onclick = () => roadLife.manage();
+
+  const pendingWear = new Map<VehicleId, WearDelta>();
+  function saveWear(id: VehicleId, immediate = false) {
+    if (!pendingWear.has(id)) return;
+    const edit: Parameters<typeof career.change>[0] = (s) => {
+      const wear = pendingWear.get(id);
+      if (!wear) return;
+      const g = equipment(s, id);
+      g.km = (g.km ?? 0) + wear.km;
+      g.forkCondition = Math.max(0, (g.forkCondition ?? 100) - wear.fork);
+      for (const k of ["motor", "pneus", "freios"] as const) {
+        const previous = g[k];
+        g[k] = Math.max(0, g[k] - wear[k]);
+        if (previous > criticalCondition && g[k] <= criticalCondition)
+          notify("Condição crítica · " + k);
+      }
+    };
+    const done = () => {
+      pendingWear.delete(id);
+      refreshCareer();
+    };
+    if (immediate) career.changeNow(edit, done);
+    else
+      void career
+        .change(edit, done)
+        .catch(() => notify("Falha ao salvar quilometragem e desgaste"));
+  }
+  const serviceButton = touchControls.querySelector<HTMLButtonElement>(
+    "[data-touch=refuel]",
+  )!;
+  const footButton = document.createElement("button"),
+    pushButton = document.createElement("button");
+  for (const btn of [footButton, pushButton]) {
+    btn.hidden = true;
+    btn.type = "button";
+    el("hud").append(btn);
+    btn.className = "travel-action";
+  }
+  footButton.onclick = changeMount;
+  pushButton.onclick = changePush;
+  function nearbyObstacles() {
+    const hits = obstacles.concat(ride.eventObstacles);
+    if (npc.site) hits.push({ ...npc.site, r: 0.65 });
+    for (const p of remoteRiders.peers.values()) {
+      hits.push({
+        x: p.bike.root.position.x,
+        z: p.bike.root.position.z,
+        r: 0.6,
+      });
+      const w = p.frames.at(-1)?.state.walker;
+      if (w) hits.push({ x: w.x, z: w.z, r: 0.23 });
+    }
+    return hits;
+  }
+  function changeMount() {
+    if (!playing || crashView.active) return;
+    if (ride.fallen) {
+      if (foot.riding || !foot.near(ride) || !ride.crash?.bike.sleeping) return;
+      crashView.reset();
+      ride.liftHere();
+      notify("Moto levantada. Você pode montar e continuar.");
+      return;
+    }
+    if (!foot.mount(ride, nearbyObstacles())) return;
+    ride.engine.cancelStarter();
+    sound.setStarting(false);
+
+    ride.drift.reset();
+    updateHorn();
+    keys.clear();
+    clearTouchInputs();
+  }
+  function changePush() {
+    if (playing && !ride.fallen) foot.push(ride, nearbyObstacles());
+  }
+  function crashPose() {
+    if (!ride.fallen || !ride.crash) return;
+    bike.body.updateWorldMatrix(true, false);
+    bike.rider.updateWorldMatrix(true, false);
+    const transform = (o: T.Object3D) => ({
+      p: o.getWorldPosition(new T.Vector3()).toArray(),
+      q: o.getWorldQuaternion(new T.Quaternion()).toArray(),
+    });
+    return { bike: transform(bike.body), rider: transform(bike.rider) };
+  }
+  function networkPose() {
+    if (!network.connected || ride.handlingMode !== "simcade" || !foot.riding)
+      return;
+    const { stand, rise, sideLean, brace, absorption } = ride.posture;
+    return { stand, rise, sideLean, brace, absorption };
+  }
+  function walkerPose() {
+    if (!foot.riding)
+      return {
+        x: foot.x,
+        y: foot.y,
+        z: foot.z,
+        heading: foot.heading,
+        blend: foot.blend,
+        phase: foot.phase % (Math.PI * 2),
+        side: foot.side,
+        stride: foot.stride,
+        hold: foot.hold,
+      };
+  }
+  function saveTravel() {
+    if (started && !network.active)
+      localStorage.setItem(
+        "moto-trail-travel-v1",
+        JSON.stringify(foot.snapshot(ride)),
+      );
+  }
+  const pumpInReach = () =>
+    foot.mode === "WALKING" &&
+    world.pumps.some(
+      (p) =>
+        Math.hypot(p.x - foot.x, p.z - foot.z) <= 3 &&
+        Math.hypot(p.x - ride.x, p.z - ride.z) <= 9,
+    );
+  const washInReach = () =>
+    foot.mode === "WALKING" &&
+    world.washBays.some(
+      (b) =>
+        inWashBay(b, ride.x, ride.z) &&
+        Math.hypot(
+          foot.x - (b.x - 3.6 * Math.cos(b.angle)),
+          foot.z - (b.z + 3.6 * Math.sin(b.angle)),
+        ) < 3,
+    );
+  const fuelDialog = document.createElement("dialog");
+  fuelDialog.className = "career-dialog";
+  fuelDialog.innerHTML =
+    '<form method="dialog"><h2>Abastecer</h2><label>Litros <input type="number" min="0.01" step="any" required></label><p></p><button type="submit">Confirmar pagamento</button><button type="button">Cancelar</button></form>';
+  document.body.append(fuelDialog);
+  const litres = fuelDialog.querySelector("input")!,
+    quote = fuelDialog.querySelector("p")!;
+  const displayPrice = () => {
+    quote.textContent =
+      "R$ " +
+      (Math.ceil((Number(litres.value) || 0) * GAS_PRICE * 100) / 100)
+        .toFixed(2)
+        .replace(".", ",") +
+      " · R$ 7,00/L";
+  };
+  litres.oninput = displayPrice;
+  fuelDialog.querySelector<HTMLButtonElement>("button[type=button]")!.onclick =
+    () => fuelDialog.close();
+  let serviceHeld = false,
+    pumpBusy = false;
+  function openPump() {
+    const max = Math.min(
+      capacities[settings.vehicle] - ride.fuel.get(settings.vehicle),
+      career.state.money / GAS_PRICE,
+    );
+    if (max <= 0.00001) {
+      notify("Tanque cheio ou saldo insuficiente");
+      return;
+    }
+    litres.max = String(max);
+    litres.min = String(Math.min(0.01, max));
+    litres.value = String(max);
+    displayPrice();
+    fuelDialog.showModal();
+    keys.clear();
+    clearTouchInputs();
+  }
+  fuelDialog.querySelector("form")!.onsubmit = async (e) => {
+    e.preventDefault();
+    if (pumpBusy || !pumpInReach() || !litres.checkValidity()) return;
+    pumpBusy = true;
+    try {
+      const bought = await ride.fuel.buy(
+        settings.vehicle,
+        Number(litres.value),
+      );
+      notify(bought.toFixed(2) + " L abastecidos");
+      fuelDialog.close();
+    } catch {
+      notify("Falha ao salvar o abastecimento");
+    } finally {
+      pumpBusy = false;
+    }
+  };
+  let hudTimer = 0.2,
+    fuelSaveTimer = 0,
+    refueling = false,
+    washing = false;
+  const routeCanvas = el("route-map") as HTMLCanvasElement,
+    routeContext = routeCanvas.getContext("2d")!;
+  const chartRoutes = routes.map((r) => ({
+    ...r,
+    points: r.points.filter((_, i) => i % 8 === 0 || i === r.points.length - 1),
+  }));
+  const gps = new Navigation(),
+    updateRibbon = routeRibbon(scene);
+  const syncGps = () => {
+    gps.update(
+      person(),
+      destination(career.state),
+      career.state.job?.id ?? career.state.expedition?.id,
+    );
+    updateRibbon(gps, settings.groundRoute);
+  };
+  const chart = worldMap(
+    chartRoutes,
+    [...pois, ...world.shops, ...world.depots, ...world.dealers],
+    gps,
+    person,
+    () => (foot.riding ? ride.heading : foot.heading),
+    syncGps,
+  );
+  let resumeAfterMap = false;
+  function openMap() {
+    if (
+      !started ||
+      chart.dialog.open ||
+      document.querySelector("dialog[open]") ||
+      explorationPanel.isOpen
+    )
+      return;
+    resumeAfterMap = playing;
+    if (playing) {
+      pause();
+      sound.update(0, ride.gear, 0, true);
+      el("panel").classList.add("hidden");
+    }
+    chart.open();
+  }
+  chart.dialog.onclose = () => {
+    keys.clear();
+    if (resumeAfterMap && !document.hidden) resume();
+    else el("panel").classList.remove("hidden");
+    resumeAfterMap = false;
+  };
+  const mapButton = document.createElement("button");
+  mapButton.textContent = "Mapa (M)";
+  mapButton.onclick = openMap;
+  el("resume").after(mapButton);
+  routeCanvas.tabIndex = 0;
+  routeCanvas.setAttribute("role", "button");
+  routeCanvas.title = "Abrir mapa (M)";
+  routeCanvas.onclick = openMap;
+  routeCanvas.onkeydown = (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      e.stopPropagation();
+      openMap();
+    }
+  };
+  window.addEventListener(
+    "keydown",
+    (e) => {
+      if (chart.dialog.open && e.code === "Escape") {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        chart.dialog.close();
+        return;
+      }
+      if (
+        e.code !== "KeyM" ||
+        e.repeat ||
+        e.ctrlKey ||
+        e.altKey ||
+        e.metaKey ||
+        (e.target instanceof HTMLElement &&
+          e.target.closest('input,textarea,[contenteditable="true"]'))
+      )
+        return;
+      if (
+        !chart.dialog.open &&
+        (!started ||
+          explorationPanel.isOpen ||
+          document.querySelector("dialog[open]"))
+      )
+        return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (chart.dialog.open) chart.dialog.close();
+      else openMap();
+    },
+    true,
+  );
+  function drawMap() {
+    const c = routeContext,
+      w = routeCanvas.width,
+      h = routeCanvas.height;
+    c.clearRect(0, 0, w, h);
+    const here = person(),
+      scale = w / 6000,
+      point = (x: number, z: number) => [
+        w / 2 + (x - here.x) * scale,
+        h / 2 + (z - here.z) * scale,
+      ];
+    const line = (
+      points: readonly { x: number; z: number }[],
+      color: string,
+      width: number,
+      dashed = false,
+    ) => {
+      c.strokeStyle = color;
+      c.lineWidth = width;
+      c.setLineDash(dashed ? [3, 2] : []);
+      c.beginPath();
+      points.forEach((p, i) => {
+        const [x, z] = point(p.x, p.z);
+        if (i === 0) c.moveTo(x, z);
+        else c.lineTo(x, z);
+      });
+      c.stroke();
+    };
+    line(river, "#78b8c7", 2);
+    for (const route of chartRoutes)
+      line(
+        route.points,
+        route.surface === "terra" ? "#e0ac66" : "#d7dfc5",
+        route.id === "main" ? 1.8 : 1.2,
+        route.surface === "terra",
+      );
+    c.setLineDash([]);
+    for (const spot of caramelosMission.visibleSpots(
+      settings.carameloMapMode === "easy",
+    )) {
+      if (!spot.discovered) continue;
+      const [x, z] = point(spot.x, spot.z);
+      c.fillStyle = spot.found ? "#a9d887" : "#d9a555";
+      c.beginPath();
+      c.arc(x, z, spot.found ? 4 : 3.5, 0, Math.PI * 2);
+      c.fill();
+      if (!spot.found) {
+        c.strokeStyle = "#fff0c8";
+        c.lineWidth = 1;
+        c.stroke();
+      }
+    }
+    for (const dealer of world.dealers) {
+      const [x, z] = point(dealer.x, dealer.z);
+      c.fillStyle = "#7fe4ea";
+      c.beginPath();
+      c.moveTo(x, z - 4);
+      c.lineTo(x + 4, z);
+      c.lineTo(x, z + 4);
+      c.lineTo(x - 4, z);
+      c.closePath();
+      c.fill();
+    }
+    for (const s of stations) {
+      const [x, z] = point(s.x, s.z);
+      c.fillStyle = "#f1cc82";
+      c.fillRect(x - 3, z - 3, 6, 6);
+    }
+    if (gps.path) {
+      const points = gps.path.points
+        .slice(gps.index, gps.index + 1400)
+        .filter((_, i) => i % 4 === 0);
+      line(points, "#55dfff", 2.5);
+    }
+    const dest = gps.goal;
+    if (dest) {
+      const [mx, mz] = point(dest.x, dest.z);
+      c.fillStyle = "#ffcb49";
+      c.beginPath();
+      c.arc(mx, mz, 5, 0, Math.PI * 2);
+      c.fill();
+    }
+    if (!foot.riding) {
+      const [bx, bz] = point(ride.x, ride.z);
+      c.fillStyle = "#dfb85e";
+      c.fillRect(bx - 2, bz - 2, 4, 4);
+    }
+    const [x, z] = point(person().x, person().z);
+    c.fillStyle = "#ffffff";
+    c.beginPath();
+    c.arc(x, z, 4, 0, Math.PI * 2);
+    c.fill();
+  }
+
+  function frame(now: number) {
+    performancePanel.begin();
+    if (performancePanel.enabled) {
+      renderer.info.autoReset = false;
+      renderer.info.reset();
+    }
+    requestAnimationFrame(frame);
+    const elapsed = Math.max(0, (now - last) / 1000),
+      dt = Math.min(elapsed, 0.1);
+    last = now;
+    if (chart.dialog.open) return;
+    const worldStart = performancePanel.enabled ? performance.now() : 0;
+    const avatar = person();
+    const far =
+      avatar.x < -1800 ? 5200 : settings.quality === "baixo" ? 550 : 900;
+    if (camera.camera.far !== far) {
+      camera.camera.far = far;
+      camera.camera.updateProjectionMatrix();
+    }
+    world.update(
+      avatar.x,
+      avatar.z,
+      now,
+      foot.riding ? ride.speed : 0,
+      ride.heading,
+    );
+    const coast = coastalBlend(avatar.x, avatar.z),
+      day = dayCycle.update(
+        inspectHour === undefined
+          ? network.clock
+          : (((inspectHour - DAY_TUNING.startHour + 24) % 24) / 24) *
+              DAY_TUNING.cycleSeconds *
+              1000,
+        avatar.x,
+        avatar.y,
+        avatar.z,
+        coast,
+        avatar.x < -1800
+          ? settings.quality === "baixo"
+            ? 2100
+            : 4200
+          : settings.quality === "baixo"
+            ? 500
+            : 700,
+      );
+    renderer.toneMappingExposure = 0.95 + coast * 0.05 * day.daylight;
+    bike.headlight.update(day.night);
+    world.updatePlaceLights(ride.x, ride.z, day.night);
+    if (performancePanel.enabled)
+      performancePanel.worldMs = performance.now() - worldStart;
+    const pad = controller.poll(
+      settings.deadzone,
+      settings.sensitivity,
+      undefined,
+      settings.postureButton,
+    );
+    if (fuelDialog.open) {
+      if (pad.pause || pad.push) fuelDialog.close();
+      else if (pad.start) fuelDialog.querySelector("form")!.requestSubmit();
+      else if (pad.previous || pad.next) {
+        litres.value = String(
+          Math.max(
+            Number(litres.min),
+            Math.min(
+              Number(litres.max),
+              Number(litres.value) + (pad.next ? 0.1 : -0.1),
+            ),
+          ),
+        );
+        displayPrice();
+      }
+      renderer.render(scene, camera.camera);
+      return;
+    }
+    if (roadLife.dialog.open) {
+      ride.engine.cancelStarter();
+      sound.setStarting(false);
+      const actions = Array.from(
+        roadLife.dialog.querySelectorAll<HTMLButtonElement>(
+          "button:not(:disabled)",
+        ),
+      );
+      const focus = actions.indexOf(
+        document.activeElement as HTMLButtonElement,
+      );
+      if (pad.pause) roadLife.dialog.close();
+      else if (pad.next || pad.shiftDown)
+        actions[(focus + 1) % actions.length]?.focus();
+      else if (pad.previous || pad.shiftUp)
+        actions[(focus - 1 + actions.length) % actions.length]?.focus();
+      else if (pad.start) actions[focus]?.click();
+      renderer.render(scene, camera.camera);
+      return;
+    }
+    if (
+      pad.start &&
+      playing &&
+      !(document.querySelector(".career-action") as HTMLButtonElement).hidden
+    ) {
+      roadLife.open();
+      return;
+    }
+    if (pad.disconnected && playing) {
+      pause();
+      notify("Controle desconectado. Passeio pausado.");
+    }
+    if (playing && pad.previous) changeMount();
+    if (playing && pad.next) changePush();
+    const explorationBlocking = explorationPanel.isOpen;
+    if (explorationBlocking && (pad.pause || pad.start))
+      explorationPanel.close();
+    else if (pad.pause) {
+      if (playing) pause();
+      else resume();
+    }
+    if (pad.start && !playing && !explorationBlocking) resume();
+    if (!playing && !explorationBlocking && (pad.previous || pad.next)) {
+      chooseVehicle(
+        career.state.owned[
+          (career.state.owned.indexOf(settings.vehicle) +
+            (pad.next ? 1 : career.state.owned.length - 1)) %
+            career.state.owned.length
+        ],
+      );
+    }
+    if (playing && foot.riding && settings.transmission === "manual") {
+      if (pad.shiftUp)
+        ride.engine.requestShift(
+          1,
+          ride.speed,
+          ride.spec,
+          ride.topSpeed,
+          settings.ridingMode === "realistic",
+        );
+      if (pad.shiftDown)
+        ride.engine.requestShift(
+          -1,
+          ride.speed,
+          ride.spec,
+          ride.topSpeed,
+          settings.ridingMode === "realistic",
+        );
+    }
+    if (pad.posture) togglePosture();
+    if (pad.camera && playing) toggleCamera();
+    padHorn = pad.horn;
+    updateHorn();
+    if (playing) {
+      accumulator += dt;
+      throttle = Math.max(
+        keys.has("KeyW") || keys.has("ArrowUp") ? 1 : 0,
+        pad.throttle,
+        touchInputs.throttle ? 1 : 0,
+      );
+      const brakeRequest = Math.max(
+          keys.has("KeyS") || keys.has("ArrowDown") ? 1 : 0,
+          pad.brake,
+          touchInputs.brake ? 1 : 0,
+        ),
+        keyboardTurn =
+          (keys.has("KeyA") || keys.has("ArrowLeft") ? 1 : 0) -
+          (keys.has("KeyD") || keys.has("ArrowRight") ? 1 : 0),
+        touchTurn = touchSteering(touchInputs.left, touchInputs.right),
+        turn = keyboardTurn || pad.turn || touchTurn,
+        push =
+          foot.riding &&
+          ride.fuel.get(settings.vehicle) > 0 &&
+          (keys.has("KeyQ") || pad.push || touchInputs.push),
+        brake = push ? 0 : brakeRequest,
+        manualBodyInput =
+          (keys.has("KeyI") || touchInputs.forward ? 1 : 0) -
+            (keys.has("KeyK") || touchInputs.back ? 1 : 0) || pad.body,
+        bodyInput = settings.autoTuck
+          ? automaticTuckInput(manualBodyInput, ride.speed, ride.topSpeed)
+          : manualBodyInput;
+      const station = stations.find(
+        (s) => Math.hypot(ride.x - s.x, ride.z - s.z) < 12,
+      );
+      const atWash = world.washBays.some((b) => inWashBay(b, ride.x, ride.z));
+      const pump = pumpInReach();
+      serviceButton.classList.toggle("hidden", !pump && !atWash);
+      if (serviceButton.textContent !== (atWash ? "Lavar" : "⛽")) {
+        serviceButton.textContent = atWash ? "Lavar" : "⛽";
+        serviceButton.setAttribute(
+          "aria-label",
+          atWash ? "Lavar moto" : "Abastecer",
+        );
+      }
+      if (!pump && !atWash) touchInputs.refuel = false;
+      const pressing = keys.has("KeyE") || pad.refuel || touchInputs.refuel;
+      if (pump && pressing && !serviceHeld) openPump();
+      serviceHeld = pressing;
+      const service =
+        foot.mode === "WALKING" &&
+        Math.abs(ride.speed) < 0.5 &&
+        !ride.fallen &&
+        throttle === 0 &&
+        !push &&
+        (keys.has("KeyE") || pad.refuel || touchInputs.refuel);
+      refueling = fuelDialog.open;
+      washing = washInReach() && service && bike.dirt.value > 0;
+      const footHits = foot.riding ? [] : nearbyObstacles();
+      const walkingForward =
+        Math.max(throttle, Math.max(0, pad.body)) -
+        Math.max(brakeRequest, Math.max(0, -pad.body));
+      ride.cargoLoad = carriedKg(career.state.job, settings.vehicle);
+      const goal = destination(career.state);
+      const protectedSites = goal ? [goal] : [];
+      if (npc.site) protectedSites.push(npc.site);
+      roadEvents.update(
+        dt,
+        ride,
+        ride.heading,
+        obstacles,
+        protectedSites,
+        remoteRiders.peers.values(),
+        network.connected ? (e) => network.proposeRoad(e) : undefined,
+      );
+      ride.softGround = roadEvents.onSand(ride);
+      const stopped = refueling || washing,
+        before = ride.distance;
+      let washSeconds = 0;
+      const rearBrakeHeld =
+        foot.riding &&
+        !explorationBlocking &&
+        (keys.has("Space") || pad.drift || touchInputs.drift);
+      const held = keys.has("KeyB") || pad.starter || touchInputs.starter;
+      const clutch =
+        keys.has("ShiftLeft") || keys.has("ShiftRight") ? 1 : pad.clutch;
+      if (foot.riding && !ride.fallen && !stopped && !explorationBlocking) {
+        const safe = safeToStart(
+          ride.spec.id,
+          ride.gear,
+          settings.transmission === "automatic",
+          clutch,
+        );
+        const message = ride.engine.starter(
+          ride.engine.ignition === "starting" ? elapsed : 0,
+          held,
+          ride.spec,
+          ride.equipment.motor,
+          ride.fuel.get(ride.spec.id),
+          safe,
+        );
+        if (message) notify(message);
+      } else ride.engine.cancelStarter(held);
+      const physicsStart = performancePanel.enabled ? performance.now() : 0;
+      if (!world.ready) accumulator = 0;
+      while (accumulator >= 1 / 60 && world.ready) {
+        if (washing) washSeconds += 1 / 60;
+        const previousMetres = ride.distance;
+        if (!foot.riding)
+          foot.step(
+            1 / 60,
+            ride,
+            stopped ? 0 : walkingForward,
+            stopped ? 0 : turn,
+            footHits,
+            camera.orbit,
+            camera.firstPerson,
+          );
+        if (foot.riding || ride.fallen)
+          ride.step(
+            1 / 60,
+            stopped ? 0 : throttle,
+            stopped ? 1 : brake,
+            turn,
+            obstacles,
+            push,
+            stopped ? 0 : bodyInput,
+            settings.transmission === "automatic",
+            settings.ridingMode === "realistic",
+            stopped,
+            keys.has("ShiftLeft") || keys.has("ShiftRight") ? 1 : pad.clutch,
+            rearBrakeHeld,
+          );
+        else ride.parkedIdle(1 / 60);
+        const metres = ride.distance - previousMetres;
+        if (
+          metres > 0 ||
+          (foot.riding &&
+            !ride.fallen &&
+            ride.engine.running &&
+            ride.engineThrottle > 0.5 &&
+            ride.engine.rpm > ride.spec.redlineRpm * 0.78)
+        ) {
+          let worn = pendingWear.get(settings.vehicle);
+          if (!worn) {
+            worn = { fork: 0, motor: 0, pneus: 0, freios: 0, km: 0 };
+            pendingWear.set(settings.vehicle, worn);
+          }
+          const soil =
+            ride.handlingMode === "simcade"
+              ? ride.rearContact.surface
+              : ride.sampleContact(ride.x, ride.z);
+          accumulateWear(worn, ride, metres, soil, ride.engineThrottle, 1 / 60);
+        }
+        accumulator -= 1 / 60;
+      }
+      if (performancePanel.enabled)
+        performancePanel.physicsMs = performance.now() - physicsStart;
+      if (ride.distance > before || washSeconds) {
+        bike.dirt.value = dirtLevels[settings.vehicle] = nextDirt(
+          bike.dirt.value,
+          ride.sampleContact(ride.x, ride.z),
+          ride.distance - before,
+          washSeconds,
+        );
+        if (washing && bike.dirt.value === 0)
+          notify("Lavagem concluída · moto limpa!");
+      }
+      wheelieDebugTimer += dt;
+      if (wheelieDebugTimer >= 0.25) {
+        wheelieDebugTimer = 0;
+        if (wheelieDebugEnabled)
+          console.debug("Wheelie diagnostics", ride.wheelieDebug);
+        if (handlingDebug)
+          console.debug("Dinâmica", {
+            oscilacao: {
+              angulo: ride.instability.angle,
+              velocidadeAngular: ride.instability.velocity,
+              hz: ride.instability.frequency,
+              amortecimento: ride.instability.damping,
+              impulso: ride.instability.disturbance,
+              carga: ride.instability.frontLoad,
+              contato: ride.instability.grounded,
+              efeitoFisico: ride.instability.physicalAngle,
+              estado: ride.instability.state,
+              amortecedor: ride.equipment.prep?.damper ?? "original",
+            },
+            modo: ride.handlingMode,
+            kmh: ride.speed * 3.6,
+            entrada: turn,
+            direcao: ride.steer,
+            inclinacao: ride.lean,
+            alvo: ride.handling.target,
+            velocidadeAngular: ride.handling.rate,
+            assistencia: ride.handling.assist,
+            frontContact: {
+              ...ride.frontContact,
+              state: ride.frontContact.state,
+            },
+            rearContact: { ...ride.rearContact, state: ride.rearContact.state },
+            stabilityAssist: ride.slideAssist,
+            riderPosture: ride.posture.standing ? "STANDING" : "SEATED",
+            standingBlend: ride.posture.stand,
+            riderLean: bike.riderRig.lean,
+            bikeLean: ride.lean,
+            lateralAcceleration: ride.posture.lateralAcceleration,
+            brakingPose: Math.max(0, -ride.posture.brace),
+            accelerationPose: Math.max(0, ride.posture.brace),
+            terrainAbsorption: ride.posture.absorption,
+            footTargets: bike.riderRig.limbs.map((l) =>
+              l.foot.position.toArray(),
+            ),
+            rpm: ride.engine.rpm,
+            gear: ride.gear,
+            throttle: ride.engineThrottle,
+            brake: ride.brakeInput,
+            clutch: ride.engine.clutch,
+            longitudinalAcceleration: ride.suspension.acceleration,
+            frontLoad: ride.suspension.front.normalLoad,
+            rearLoad: ride.suspension.rear.normalLoad,
+            weightTransfer: ride.suspension.transfer,
+            frontCompression: ride.suspension.front.compression,
+            rearCompression: ride.suspension.rear.compression,
+            engineBrakeTorque: ride.engine.engineBrakeTorque,
+            engineBrakeStrength: ride.engine.engineBrakeStrength,
+          });
+      }
+      for (const p of pois)
+        if (
+          Math.hypot(person().x - p.x, person().z - p.z) < 24 &&
+          exploration.discover(p.name)
+        ) {
+          explorationPanel.update();
+          void checkExplorationReward();
+          notify(`Novo lugar descoberto · ${p.name}`);
+          sound.playDiscovery();
+        }
+      for (const spot of caramelosMission.discoverNear(
+        person().x,
+        person().z,
+        settings.carameloDiscoveryRadius,
+      )) {
+        notify(`Perto de ${spot.hint}. Aproxime-se para encontrar o caramelo.`);
+        const marker = worldCaramelos.get(spot.id)?.marker;
+        if (marker) marker.visible = true;
+      }
+      const nearby = caramelosMission.nearbySpot(person().x, person().z, 5);
+      nearbyCaramelo = nearby?.id;
+      missionInteraction.classList.toggle("hidden", !nearby);
+      if (nearby)
+        missionInteraction.textContent = `Encontrar ${nearby.label} · F`;
+      const touchCollect = touchControls.querySelector<HTMLButtonElement>(
+        '[data-touch-action="collect"]',
+      );
+      touchCollect?.classList.toggle("hidden", !nearby);
+      if (ride.fallen && !fallEventHandled) {
+        fallEventHandled = true;
+        sound.playCrash();
+        notify(
+          "Você caiu. Ao levantar, aproxime-se da moto e use V para erguê-la. R recupera na estrada.",
+        );
+      } else if (!ride.fallen) fallEventHandled = false;
+      camera.orbit -= pad.lookX * dt * 2;
+      camera.pitch = T.MathUtils.clamp(
+        camera.pitch - pad.lookY * dt * 1.4,
+        camera.firstPerson ? CAMERA_TUNING.minLookPitch : -0.65,
+        CAMERA_TUNING.maxLookPitch,
+      );
+      camera.recenter(dt, dragging || !!pad.lookX || !!pad.lookY, foot.riding);
+    }
+    if (!ride.fallen) {
+      bike.root.position.set(ride.x, ride.y, ride.z);
+      bike.root.rotation.y = ride.heading;
+    }
+    bike.rider.visible = true;
+    bike.pet.setUnlocked(
+      career.state.pet && caramelosMission.petUnlocked && !ride.fallen,
+    );
+    if (career.state.pet && caramelosMission.petUnlocked && !ride.fallen)
+      bike.pet.update(ride.bodyLean, ride.brakeInput, dt);
+    for (const [id, dog] of worldCaramelos) {
+      dog.pet.update(0, 0, dt);
+      dog.marker.visible =
+        !caramelosMission.hasSpot(id) &&
+        (settings.carameloMapMode === "easy" ||
+          caramelosMission.isDiscovered(id));
+      dog.marker.position.y = 1 + Math.sin(now * 0.003 + id.length) * 0.07;
+    }
+    bike.setSteering(
+      steeringAngle(ride.speed, ride.steer, ride.wheelie) +
+        ride.instability.visualAngle,
+    );
+    if (!ride.fallen || (!crashView.active && !foot.riding))
+      bike.riderRig.update(
+        ride.speed,
+        ride.steer,
+        dt,
+        camera.firstPerson,
+        ride.bodyLean,
+        playing &&
+          !refueling &&
+          !ride.pushing &&
+          ride.fuel.get(settings.vehicle) > 0 &&
+          !ride.fallen
+          ? ride.engineThrottle
+          : 0,
+        false,
+        ride.wheelie,
+        ride.lean,
+        ride.burnoutSpeed > 0,
+        ride.handlingMode === "simcade" && foot.riding
+          ? ride.posture
+          : undefined,
+      );
+    bike.brakeLight.update(playing && !refueling ? ride.brakeInput : 0, dt);
+    if (!ride.fallen)
+      applyBikePose(
+        bike,
+        ride.pitch,
+        ride.lean,
+        ride.wheelie,
+        ride.burnoutSpeed ? 0 : bike.riderRig.stopPose,
+        ride.suspension.front.compression,
+        ride.suspension.rear.compression,
+        ride.spec.wheelbase,
+        ride.fallen,
+        foot.riding ? 0 : foot.side * foot.hold,
+      );
+    if (playing)
+      bike.roll(
+        ride.speed * dt,
+        ride.drift.active,
+        (ride.burnoutSpeed || ride.speed * (1 + ride.rearContact.slipRatio)) *
+          dt,
+      );
+    crashView.update(bike, ride, scene, foot, playing ? dt : 0);
+    const contact =
+      ride.handlingMode === "simcade"
+        ? ride.rearContact.surface
+        : ride.sampleContact(ride.x, ride.z);
+    tireParticles.update(
+      contact,
+      playing && foot.riding && !ride.fallen
+        ? ride.burnoutSpeed || ride.speed
+        : 0,
+      bike.wheels[0],
+      ride.heading,
+      dt,
+      playing && foot.riding && (ride.drift.active || ride.burnoutSpeed > 0),
+      playing && foot.riding ? ride.rearContact.slipRatio : 0,
+      ride.suspension.acceleration,
+      Math.hypot(
+        camera.camera.position.x - ride.x,
+        camera.camera.position.z - ride.z,
+      ),
+    );
+    if (crashView.active) {
+      const p = ride.crash!.rider!.position;
+      camera.followWalker(
+        p.x,
+        p.y - 0.8,
+        p.z,
+        ride.heading,
+        dt,
+        bike.riderRig.head,
+      );
+    } else if (foot.riding)
+      camera.update(
+        ride,
+        dt,
+        ride.spec.eyeHeight,
+        bike.body,
+        bike.riderRig.eye,
+      );
+    else {
+      bike.riderRig.onFoot(
+        foot.x,
+        foot.y,
+        foot.z,
+        foot.heading,
+        foot.blend,
+        foot.side,
+        foot.phase,
+        foot.stride,
+        foot.hold,
+      );
+      camera.followWalker(
+        foot.x,
+        foot.y,
+        foot.z,
+        ride.heading,
+        dt,
+        bike.riderRig.head,
+      );
+    }
+
+    if (rigMarkers) {
+      const rig = bike.riderRig;
+      for (let i = 0; i < rigMarkers.length; i++) {
+        const marker = rigMarkers[i];
+        marker.visible = foot.riding;
+        if (i === 5) {
+          marker.position.set(0, 0.86, -0.21 - 0.15);
+          rig.root.localToWorld(marker.position);
+        } else
+          (i < 2
+            ? rig.limbs[i].hand
+            : i < 4
+              ? rig.limbs[i - 2].foot
+              : rig.hips
+          ).getWorldPosition(marker.position);
+      }
+    }
+    sound.setStarting(
+      playing &&
+        foot.riding &&
+        !ride.fallen &&
+        ride.engine.ignition === "starting",
+    );
+    camera.camera.updateMatrixWorld();
+    const right = camera.camera.matrixWorld.elements;
+    sound.positionEngine(
+      foot.riding ? 0 : ride.x - foot.x,
+      foot.riding ? 0 : ride.y - foot.y,
+      foot.riding ? 0 : ride.z - foot.z,
+      right[0],
+      right[2],
+    );
+    sound.update(
+      ride.speed,
+      ride.gear,
+      ride.pushing || ride.fallen ? 0 : ride.engineThrottle,
+      !playing || ride.fuel.get(settings.vehicle) <= 0,
+      ride.brakeInput,
+      ride.engine,
+      ride.suspension.acceleration,
+      ride.frontContact,
+      ride.rearContact,
+    );
+    network.send(
+      {
+        crash: crashPose(),
+        walker: walkerPose(),
+        pose: networkPose(),
+        frontCompression: ride.suspension.front.compression,
+        rearCompression: ride.suspension.rear.compression,
+        dirt: bike.dirt.value,
+        fullFace: settings.fullFace,
+        vehicleId: settings.vehicle,
+        color: bikeColors[settings.vehicle],
+        bodyLean: ride.bodyLean,
+        wheelie: ride.wheelie,
+        fallen: ride.fallen,
+        braking: playing && ride.brakeInput > 0.05,
+        drifting: playing && ride.drift.active,
+        burnoutSpeed: playing ? ride.burnoutSpeed : 0,
+        cargo: bike.cargo.visible,
+        petUnlocked: career.state.pet && caramelosMission.petUnlocked,
+        revMatchSequence: ride.engine.revMatchSequence,
+        gear: ride.gear,
+        rpm: ride.engine.rpm,
+        x: ride.x,
+        y: ride.y,
+        z: ride.z,
+        heading: ride.heading,
+        speed: playing ? ride.speed : 0,
+        pitch: ride.pitch,
+        lean: ride.lean,
+        steer: ride.steer,
+      },
+      now,
+    );
+    remoteRiders.render(now, dt, day.night, camera.camera.position);
+    camera.camera.updateMatrixWorld();
+    sound.updateRemotes(
+      camera.camera.position,
+      camera.camera.matrixWorld.elements,
+      network.connected && !document.hidden,
+      remoteRiders.peers,
+    );
+    if (now > notifyUntil) el("notification").classList.remove("visible");
+    hudTimer += dt;
+    fuelSaveTimer += dt;
+    if (fuelSaveTimer > 5) {
+      fuelSaveTimer = 0;
+      saveTravel();
+      void ride.fuel.save().catch(() => notify("Falha ao salvar combustível"));
+      saveDirt(dirtLevels);
+      saveWear(settings.vehicle);
+    }
+    if (hudTimer > 0.15) {
+      hudTimer = 0;
+      const task = career.state.job;
+      updateDeliveryMarker(
+        playing ? (destination(career.state) ?? null) : null,
+        now,
+      );
+      const npcStart = performancePanel.enabled ? performance.now() : 0;
+      if (playing)
+        npc.update(
+          { x: ride.x, z: ride.z, name: "" },
+          camera.camera,
+          obstacles,
+          task?.returning ? task.from : null,
+          !!task,
+          career.state.cooldowns,
+        );
+      if (performancePanel.enabled)
+        performancePanel.npcMs = performance.now() - npcStart;
+      roadLife.update(playing);
+      petToggle.disabled = !caramelosMission.petUnlocked;
+      petToggle.checked = caramelosMission.petUnlocked && career.state.pet;
+      el("world-time").textContent =
+        `${day.night > 0.5 ? "☾" : "☀"} ${String(Math.floor(day.hour)).padStart(2, "0")}:${String(Math.floor((day.hour % 1) * 60)).padStart(2, "0")}`;
+      el("speed").textContent = String(Math.round(Math.abs(ride.speed) * 3.6));
+      el("gear").textContent =
+        ride.speed < -0.02
+          ? "EMPURRANDO"
+          : `${ride.spec.gears === 1 ? "SEM CÂMBIO" : `${ride.gear || "N"} · ${settings.transmission === "automatic" ? "AUTO" : "MANUAL"}`} · ${Math.round(ride.engine.rpm / 100) * 100} RPM${settings.ridingMode === "realistic" ? " · REALISTA" : ""}${ride.engine.limiting ? " · CORTE" : ""}${ride.engine.lugging ? " · ENGASGANDO" : ""}${ride.drift.active && ride.speed > 0.5 ? " · DERRAPADA" : ""}`;
+      const near = pois.reduce((a, b) =>
+        Math.hypot(a.x - person().x, a.z - person().z) <
+        Math.hypot(b.x - person().x, b.z - person().z)
+          ? a
+          : b,
+      );
+      el("place").textContent = near.name;
+      el("trip").textContent =
+        `${(ride.distance / 1000).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} km · ${contact}`;
+      const ratio = ride.fuel.ratio(settings.vehicle),
+        fuel = ride.fuel.get(settings.vehicle),
+        station = stations.find(
+          (s) => Math.hypot(ride.x - s.x, ride.z - s.z) < 12,
+        ),
+        route = nearestRoute(ride.x, ride.z),
+        progress = ((route.index / (road.length - 1)) * roadLength) / 1000;
+      el("fuel-level").textContent =
+        `${fuel.toFixed(1)} L · ${Math.round(ratio * 100)}%${ratio < 0.2 ? " · RESERVA" : ""}`;
+      (el("fuel-meter") as HTMLMeterElement).value = ratio;
+      const next = stations
+        .map((s) => ({ s, d: Math.hypot(s.x - ride.x, s.z - ride.z) }))
+        .sort((a, b) => a.d - b.d)[0];
+      const atWash = world.washBays.some((b) => inWashBay(b, ride.x, ride.z));
+      el("dirt-level").textContent =
+        `Sujeira · ${Math.round(bike.dirt.value * 100)}%`;
+      el("fuel-hint").textContent = atWash
+        ? bike.dirt.value === 0
+          ? "Moto limpa"
+          : washing
+            ? "Lavando… mantenha pressionado"
+            : "Pare e segure E / X ou Lavar"
+        : station
+          ? ratio >= 1 - 1e-9
+            ? "Tanque cheio"
+            : career.state.money < 0.01
+              ? "Saldo insuficiente · R$ 7,00/L"
+              : refueling
+                ? "Abastecendo · R$ 7,00/L · solte para parar"
+                : "R$ 7,00/L · pare e segure E / X ou Abastecer"
+          : fuel <= 0
+            ? "Tanque vazio · desça com V e empurre com P"
+            : `${next.s.name}: ${(next.d / 1000).toFixed(1)} km em linha reta`;
+      footButton.hidden =
+        !playing ||
+        crashView.active ||
+        (foot.riding
+          ? Math.abs(ride.speed) > 0.12
+          : foot.mode !== "WALKING" || !foot.near(ride));
+      footButton.textContent = ride.fallen
+        ? "Levantar moto · V"
+        : foot.riding
+          ? "Descer · V"
+          : "Montar · V";
+      pushButton.hidden =
+        !playing ||
+        !(
+          foot.mode === "PUSHING" ||
+          (foot.mode === "WALKING" && foot.near(ride))
+        );
+      pushButton.textContent =
+        foot.mode === "PUSHING" ? "Soltar moto · P" : "Empurrar moto · P";
+      if (!foot.riding)
+        el("gear").textContent =
+          foot.mode === "PUSHING" ? "EMPURRANDO" : "A PÉ";
+      if (station || atWash || pumpInReach())
+        el("fuel-hint").textContent = foot.riding
+          ? "Desça da moto · V"
+          : washInReach()
+            ? "Segure E para lavar"
+            : pumpInReach()
+              ? "E · escolher litros e abastecer"
+              : "Aproxime a moto e caminhe até a bomba";
+      el("route-progress").textContent =
+        route.track.id === "main"
+          ? `Horizonte · km ${progress.toFixed(1)} / ${(roadLength / 1000).toFixed(1)}`
+          : `${route.track.name} · ${route.track.surface}`;
+      syncGps();
+      if (gps.goal) {
+        el("route-progress").textContent = gps.path
+          ? gps.goal.name + " · " + (gps.remaining / 1000).toFixed(1) + " km"
+          : gps.goal.name + " · sem acesso rodoviário";
+      }
+      drawMap();
+      el("gamepad-status").textContent = pad.connected
+        ? "Controle conectado · mapeamento padrão"
+        : "Conecte um controle padrão e pressione um botão.";
+    }
+    const renderStart = performancePanel.enabled ? performance.now() : 0;
+    renderer.render(scene, camera.camera);
+    if (playing && foot.riding) {
+      rearMirror.capture(scene, ride, now, sun);
+      rearMirror.renderOverlay();
+    }
+    if (performancePanel.enabled) {
+      performancePanel.renderMs = performance.now() - renderStart;
+      performancePanel.end(renderer, elapsed * 1000, world, npc);
+    }
+  }
+  if (
+    !location.search.includes("inspect") &&
+    !new URLSearchParams(location.search).has("room")
+  )
+    try {
+      const saved = JSON.parse(
+        localStorage.getItem("moto-trail-travel-v1") || "null",
+      );
+      if (
+        saved?.id === settings.vehicle &&
+        Math.abs(saved.bx) < SIZE / 2 - 30 &&
+        Math.abs(saved.bz) < SIZE / 2 - 30
+      ) {
+        world.update(saved.bx, saved.bz, 0);
+        foot.restore(ride, saved, obstacles);
+      }
+    } catch {}
+  // Prepare the initial neighbourhood before handing control to the rider.
+  world.update(ride.x, ride.z, performance.now());
+  while (world.queue.pending) {
+    world.update(ride.x, ride.z, performance.now());
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => resolve()),
+    );
+  }
+  await npc.prepare(renderer, camera.camera);
+  await renderer.compileAsync(scene, camera.camera);
+  performancePanel.assetMs = performance.now() - assetStart;
+  if (import.meta.env.DEV)
+    (window as any).__motoTrail = {
+      world,
+      ride,
+      scene,
+      camera,
+      renderer,
+      npc,
+      performancePanel,
+      stations,
+      villages: pois.filter((p) => p.kind === "village"),
+      resume,
+      pause,
+    };
+  (el("start") as HTMLButtonElement).disabled = false;
+  network.restore();
+  requestAnimationFrame(frame);
+  renderer.domElement.addEventListener("webglcontextlost", (e) => {
+    e.preventDefault();
+    playing = false;
+    updateHorn();
+    el("error").classList.remove("hidden");
+    el("error").textContent =
+      "A conexão com a placa gráfica foi interrompida. Recarregue a página para continuar.";
+  });
 }
-const scene=new T.Scene();scene.background=new T.Color(0xd2ded3);scene.fog=new T.Fog(0xd2ded3,150,780);const renderer=createRenderer();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.25));renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.95;el('scene').appendChild(renderer.domElement);
-const ambientLight=new T.HemisphereLight(0xd5e7f2,0x73835c,.85);scene.add(ambientLight);const sun=new T.DirectionalLight(0xffe0b5,2.5);sun.position.set(-70,140,80);sun.shadow.mapSize.set(1024,1024);sun.shadow.camera.left=-45;sun.shadow.camera.right=45;sun.shadow.camera.top=45;sun.shadow.camera.bottom=-45;sun.shadow.camera.near=.1;sun.shadow.camera.far=300;sun.shadow.bias=-.001;scene.add(sun,sun.target);const world=await makeWorldProgressively(scene,()=>{el('vehicle-note').textContent='Preparando estradas e localidades…'}),sky=makeSky(scene),dayCycle=new DayCycle(scene,sun,ambientLight,sky);
-const career=openCareer();
-const settings=load(),bikeColors=loadColors(),dirtLevels=loadDirt();if(!career.state.owned.includes(settings.vehicle))settings.vehicle=career.state.owned[0];let bike=createBike(settings.vehicle);bike.dirt.value=dirtLevels[settings.vehicle];bike.riderRig.setFullFace(settings.fullFace);assignLocalBikeLayer(bike.root);applyBikeColor(bike,bikeColors[settings.vehicle]);enableShadows(bike.root);scene.add(bike.root);const ride=new Ride(),camera=new FollowCamera(),sound=new Sound(),controller=new Controller();enableLocalBikeLayer(camera.camera);ride.spec=getVehicle(settings.vehicle);ride.engine.stop();sound.vehicle=settings.vehicle;let playing=false,started=false,last=performance.now(),accumulator=0,throttle=0;const keys=new Set<string>();let notifyUntil=0,wheelieDebugTimer=0,fallEventHandled=false;const wheelieDebugEnabled=import.meta.env.DEV&&new URLSearchParams(location.search).get('debug-wheelie')==='1';
-const foot=new OnFoot();const crashView=new CrashView();
-const person=()=>crashView.active&&ride.crash?.rider?ride.crash.rider.position:foot.riding?ride:foot;
-const rearMirror=new RearViewMirror(renderer,el('rear-mirror'),{enabled:settings.rearMirror,fps:settings.rearMirrorFps,width:settings.rearMirrorWidth});
-const tireParticles=new TireParticles(scene);tireParticles.points.layers.set(1);
-let explorationWasPlaying=false;
-const exploration=new ExplorationProgress(pois),explorationPanel=mountExplorationPanel(pois,exploration,()=>{explorationWasPlaying=playing;if(playing){pause();el('panel').classList.add('hidden')}},()=>{keys.clear();if(explorationWasPlaying&&!document.hidden)resume()});
-const caramelosMission=new CarameloMission();
-const missionStatus=document.createElement('div');missionStatus.className='mission-panel';missionStatus.innerHTML='<span>CARAMELOS</span><strong id="caramelos-count"></strong><small id="caramelos-remaining"></small>';
-document.querySelector('footer')?.appendChild(missionStatus);
-const missionInteraction=document.createElement('button');missionInteraction.id='mission-interaction';missionInteraction.className='mission-interaction hidden';missionInteraction.type='button';missionInteraction.textContent='Encontrar caramelo · F';document.body.appendChild(missionInteraction);
-const worldCaramelos=new Map(CARAMELOS_POSITIONS.map((spot)=>{
- const anchor=new T.Group();anchor.name=`${spot.id}-anchor`;anchor.position.set(spot.x,ground(spot.x,spot.z),spot.z);anchor.scale.setScalar(CARAMELO_PET_TUNING.scale);scene.add(anchor);
- const pet=createCarameloPet(anchor);pet.setUnlocked(!caramelosMission.hasSpot(spot.id));
- const canvas=document.createElement('canvas');canvas.width=canvas.height=96;const context=canvas.getContext('2d')!;context.fillStyle='#edce92';context.beginPath();context.arc(48,48,42,0,Math.PI*2);context.fill();context.fillStyle='#24453f';context.font='bold 64px sans-serif';context.textAlign='center';context.textBaseline='middle';context.fillText('!',48,50);
- const texture=new T.CanvasTexture(canvas),marker=new T.Sprite(new T.SpriteMaterial({map:texture,transparent:true,depthTest:true}));marker.name=`${spot.id}-hint`;marker.position.y=1;marker.scale.set(.46,.46,1);marker.visible=!caramelosMission.hasSpot(spot.id)&&(settings.carameloMapMode==='easy'||caramelosMission.isDiscovered(spot.id));anchor.add(marker);
- return [spot.id,{anchor,pet,marker}] as const;
-}));
-bike.pet.setUnlocked(career.state.pet&&caramelosMission.petUnlocked);
-let nearbyCaramelo:string|undefined;
-function updateMissionHud(){
- missionStatus.classList.toggle('hidden',caramelosMission.complete);
- if(caramelosMission.complete)return;
- const found=caramelosMission.foundCount,remaining=caramelosMission.total-found;
- el('caramelos-count').textContent=`${found} encontrado${found===1?'':'s'}`;
- el('caramelos-remaining').textContent=`Falta${remaining===1?'':'m'} ${remaining}`;
-}
-updateMissionHud();
-if(import.meta.env.DEV){const q=new URLSearchParams(location.search).get('quality');if(q==='baixo'||q==='medio'||q==='alto')settings.quality=q;}
-ride.fuel.bind(career);
-window.addEventListener('pagehide',()=>{saveTravel();ride.fuel.saveNow();saveDirt(dirtLevels);for(const id of pendingWear.keys())saveWear(id,true)});
-const remoteRiders=new RemoteRiders(scene);
-const network=new RideNetwork({
- roads:events=>roadEvents.sync(events,ride,destination(career.state)),
- horn:id=>{if(!document.hidden)sound.remoteHorn(id)},
- status:text=>{el('online-status').textContent=text;if(network.active)el('connection-badge').textContent=text;},
- welcome:(state,code)=>{
-  foot.reset();roadEvents.clear();network.horn(hornHeld);
-  chooseVehicle(state.vehicleId);ride.x=state.x;ride.z=state.z;ride.heading=state.heading;ride.speed=0;ride.fallen=!!state.fallen;ride.wheelie=ride.fallen?(state.wheelie??BODY_TUNING.loopOutAngle):0;ride.contact();camera.initialized=false;
-  if(state.walker){const w=state.walker;foot.restore(ride,{id:ride.spec.id,bx:ride.x,bz:ride.z,bh:ride.heading,engineRunning:!state.fallen&&(state.rpm??0)>0,walking:true,x:w.x,z:w.z,side:w.side},obstacles)}
-  const invite=new URL(location.href);invite.search='';invite.hash='';invite.searchParams.set('room',code);(el('invite-link') as HTMLInputElement).value=invite.toString();
-  (el('room-code') as HTMLInputElement).value=code;el('invite-area').classList.remove('hidden');el('online').classList.add('hidden');resume();notify(`Você entrou na sala ${code}. Boa viagem!`);
- },
- players:players=>{remoteRiders.update(players);sound.setRemotePlayers(players);el('online-members').textContent=network.active?`${players.length+1}/4 viajantes · Você${players.length?' · '+players.map(p=>p.name+(p.connected?'':' (reconectando)')).join(' · '):''}`:'';},
- ended:()=>{roadEvents.clear();remoteRiders.clear();sound.setRemotePlayers([]);el('invite-area').classList.add('hidden');el('connection-badge').textContent='Solo';}
+void boot().catch((error) => {
+  console.error(error);
+  const label = document.getElementById("error");
+  if (label) {
+    label.classList.remove("hidden");
+    label.textContent =
+      "Não foi possível preparar o mundo. Recarregue para tentar novamente.";
+  }
 });
-const inviteCode=new URLSearchParams(location.search).get('room');
-if(inviteCode){(el('room-code') as HTMLInputElement).value=inviteCode.toUpperCase().slice(0,8);el('online').classList.remove('hidden');}
-try{(el('nickname') as HTMLInputElement).value=localStorage.getItem('ride-nickname')||''}catch{}
-function openOnline(){if(playing)pause();el('online').classList.remove('hidden');}
-el('online-open').onclick=openOnline;el('online-pause').onclick=openOnline;
-el('online-close').onclick=()=>el('online').classList.add('hidden');
-for(const [id,type] of [['room-create','create'],['room-join','join']] as const)el(id).onclick=()=>{
- if(network.connecting)return;
- const name=(el('nickname') as HTMLInputElement).value.trim(),code=(el('room-code') as HTMLInputElement).value.trim();
- if(!name){el('online-status').textContent='Informe seu apelido.';return}
- if(type==='join'&&!/^[A-Fa-f0-9]{8}$/.test(code)){el('online-status').textContent='O código tem oito letras/números.';return}
- try{localStorage.setItem('ride-nickname',name)}catch{}
- void sound.start().catch(()=>{});network.connect(type,name,settings.vehicle,code);
-};
-el('room-leave').onclick=()=>{network.leave();el('online-status').textContent='Você saiu da sala. O passeio solo continua.';};
-el('copy-invite').onclick=()=>{const link=(el('invite-link') as HTMLInputElement).value;void navigator.clipboard?.writeText(link).then(()=>el('online-status').textContent='Convite copiado. Envie para seus amigos.').catch(()=>el('online-status').textContent='Selecione o link acima e copie manualmente.');};
-// Local-only, reproducible visual QA viewpoints, eliminated from production builds.
-if(import.meta.env.DEV){
-  const inspect=new URLSearchParams(location.search).get('inspect');
-  if(inspect==='concessionaria'){const site=world.dealers[0];ride.x=site.x;ride.z=site.z;ride.contact()}
-  if(inspect==='trabalho'&&career.state.job){const site=target(career.state.job);ride.x=site.x;ride.z=site.z;ride.contact()}
-  if(inspect==='fretes'||inspect==='oficina'){const site=(inspect==='fretes'?world.depots:world.shops)[0];ride.x=site.x;ride.z=site.z;ride.contact()}
-  if(inspect==='lavagem'){const bay=world.washBays[0];ride.x=bay.x;ride.z=bay.z;ride.heading=bay.angle;ride.contact();}
-  if(inspect==='posto'){ride.x=stations[0].x;ride.z=stations[0].z+8;ride.heading=Math.PI;ride.contact();}
-  if(inspect==='mirante'){ride.x=LOOKOUT.x;ride.z=LOOKOUT.z+7;ride.heading=Math.PI;ride.contact();}
-  if(inspect==='ponte'){const b=bridges[0];ride.x=b.x-b.dx*38;ride.z=b.z-b.dz*38;ride.heading=Math.atan2(b.dx,b.dz);ride.contact();}
-  if(inspect==='terra'){const t=routes.find(t=>t.id==='farm')!,p=t.points[150],q=t.points[151];ride.x=p.x;ride.z=p.z;ride.heading=Math.atan2(q.x-p.x,q.z-p.z);ride.contact();}
-  if(inspect==='camping'||inspect==='cachoeira'){const p=specials.find(p=>p.kind===(inspect==='camping'?'camp':'waterfall'))!;ride.x=p.x;ride.z=p.z+18;ride.heading=inspect==='camping'?Math.PI:2.45;ride.contact();}
-  if(inspect==='centro'){const t=routes.find(t=>t.id==='north')!,p=t.points.at(-12)!,q=t.points.at(-11)!;ride.x=p.x;ride.z=p.z;ride.heading=Math.atan2(q.x-p.x,q.z-p.z);ride.contact();}
-  if(['posto','mirante','ponte','terra','centro','camping','cachoeira'].includes(inspect||'')){el('intro').classList.add('hidden');el('hud').classList.remove('hidden');}
-}
-for(const id of ['vehicle-intro','vehicle-pause']){
- const select=el(id) as HTMLSelectElement;
- select.onchange=()=>{chooseVehicle(select.value as VehicleId);select.value=settings.vehicle};
-}
-el('vehicle-note').textContent=getVehicle(settings.vehicle).note;
-const helmetMenus=['intro','pause'].map(where=>el('helmet-'+where) as HTMLSelectElement);
-for(const menu of helmetMenus){
- menu.value=settings.fullFace?'full':'open';
- menu.onchange=()=>{
-  settings.fullFace=menu.value==='full';bike.riderRig.setFullFace(settings.fullFace);
-  for(const other of helmetMenus)other.value=menu.value;
-  save(settings);
- };
-}
-function refreshCareer(){
- const owned=vehicles.filter(v=>career.state.owned.includes(v.id));
- for(const menu of ['vehicle-intro','vehicle-pause']){
-  const select=el(menu) as HTMLSelectElement;
-  if(select.length!==owned.length||owned.some((v,i)=>select.options[i]?.value!==v.id)){
-   select.replaceChildren(...owned.map(v=>new Option(v.name,v.id)));
-  }
-  select.value=settings.vehicle;
- }
- const g=equipment(career.state,settings.vehicle);
- bike.cargo.visible=g.box;ride.equipment=g;
- if(g.color)bikeColors[settings.vehicle]=g.color;
- applyBikeColor(bike,bikeColors[settings.vehicle]);
-}
-window.addEventListener('storage',refreshCareer);
-refreshCareer();
-async function checkExplorationReward(){
- if(career.state.owned.includes('cub')||!exploration.allPlacesDiscovered)return;
- let awarded=false;
- try{await career.change(s=>{awarded=awardCub(s)});refreshCareer();if(awarded)notify('Mapa completo · Honda Cub na garagem!')}
- catch{notify('Falha ao salvar a recompensa de exploração')}
-}
-void checkExplorationReward();
-let inspectHour:number|undefined;
-// Reproducible local-only inspection views for models, rider and new regions.
-if(import.meta.env.DEV){const q=new URLSearchParams(location.search),view=q.get('inspect'),v=q.get('vehicle');if(q.has('hour')){const hour=Number(q.get('hour'));if(Number.isFinite(hour))inspectHour=((hour%24)+24)%24;}if(vehicles.some(b=>b.id===v))chooseVehicle(v as VehicleId);
- const surveyViews:Record<string,[number,number]>={postoPoente:[0,.176],trevo:[0,.385],panorama:[0,.758],paredao:[1,.205],cotovelos:[1,.44],vale:[1,.69],milharal:[2,.345],capela:[3,.314],travessia:[2,-1]};
- if(view&&surveyViews[view]){
-  const [section,f]=surveyViews[view],r=horizons.roads[section];
-  Object.assign(window,{horizonStats:()=>({calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,chunks:world.chunkCount,colliders:obstacles.length})});
-  const idx=f<0?Math.max(0,r.points.findIndex(p=>p.x>=horizons.creek.x)-9):Math.floor(f*(r.points.length-1));
-  let sample=idx,offset=0;
-  Object.assign(window,{advanceSurvey:(meters:number,kmh:number)=>{
-   offset+=meters;
-   while(sample+2<r.points.length&&offset>=r.points[sample].distanceTo(r.points[sample+1])){
-    offset-=r.points[sample].distanceTo(r.points[sample+1]);sample++;
-   }
-   const a=r.points[sample],b=r.points[sample+1],t=Math.min(1,offset/a.distanceTo(b));
-   ride.x=a.x+(b.x-a.x)*t;ride.z=a.z+(b.z-a.z)*t;ride.heading=Math.atan2(b.x-a.x,b.z-a.z);
-   ride.speed=kmh/3.6;ride.contact();
-  }});
-  const p=r.points[idx],q=r.points[idx+1];ride.x=p.x;ride.z=p.z;ride.heading=Math.atan2(q.x-p.x,q.z-p.z);ride.contact();
-  camera.orbit=view==='milharal'?.42:view==='capela'?.22:view==='cotovelos'?.85:0;camera.pitch=-.43;camera.initialized=false;el('intro').classList.add('hidden');el('hud').classList.remove('hidden');
- }
- if(view==='wheelie'||view==='tuck'){ride.bodyLean=view==='wheelie'?-1:1;ride.wheelie=view==='wheelie'?Math.PI/4:0;ride.speed=10;camera.orbit=1.1}
- if(view==='coast'){ride.x=6090;ride.z=-250;ride.heading=Math.PI/2;ride.contact()}
- if(view==='dry'){ride.x=3800;ride.z=-2200;ride.heading=.5;ride.contact()}
- if(view==='model'||view==='first'||view==='firstdown'||view==='lean'){camera.orbit=view==='first'||view==='firstdown'?0:1.1;if(view==='first'||view==='firstdown'){camera.toggle();camera.pitch=view==='firstdown'?-1.0:0}if(view==='lean'){ride.speed=12;ride.steer=.7}}
- if(['coast','dry','model','first','firstdown','lean','wheelie','tuck'].includes(view||'')){el('intro').classList.add('hidden');el('hud').classList.remove('hidden')}
-}
-function chooseVehicle(id:VehicleId){
- if(started&&!foot.riding){notify('Monte na moto antes de trocar');return}
- if(career.state.job&&career.state.job.vehicle!==id){notify('Conclua o trabalho antes de trocar de moto');return}
- if(!career.state.owned.includes(id)&&!(import.meta.env.DEV&&new URLSearchParams(location.search).has('inspect')))return;
- if(started)saveWear(settings.vehicle);crashView.reset();scene.remove(bike.root);disposeBike(bike);settings.vehicle=id;bike=createBike(id);bike.dirt.value=dirtLevels[id];bike.pet.setUnlocked(career.state.pet&&caramelosMission.petUnlocked);bike.riderRig.setFullFace(settings.fullFace);assignLocalBikeLayer(bike.root);applyBikeColor(bike,bikeColors[settings.vehicle]);enableShadows(bike.root);scene.add(bike.root);ride.spec=getVehicle(id);ride.engine.stop();sound.setStarting(false);ride.speed=0;ride.fallen=false;ride.crash=undefined;fallEventHandled=false;ride.engine.reset(ride.spec.idleRpm);ride.lean=0;ride.resetBody();ride.contact();sound.vehicle=id;camera.initialized=false;
- for(const name of ['vehicle-intro','vehicle-pause'])(el(name) as HTMLSelectElement).value=id;
- el('vehicle-note').textContent=ride.spec.note;refreshCareer();save(settings);
-}
-let padHorn=false,hornHeld=false;
-function updateHorn(){
- const held=playing&&foot.riding&&(keys.has('KeyH')||touchInputs.horn||padHorn);
- if(held===hornHeld)return;
- hornHeld=held;sound.setHorn(held);network.horn(held);
-}
-function toggleCamera(){camera.toggle();(el('camera-mode') as HTMLSelectElement).value=camera.firstPerson?'first':'third'}
-el('camera-mode').onchange=()=>{if(((el('camera-mode') as HTMLSelectElement).value==='first')!==camera.firstPerson)toggleCamera()};
-camera.setFov(settings.firstPersonFov,settings.thirdPersonFov);
-for(const name of ['firstPersonFov','thirdPersonFov'] as const){const slider=el(name) as HTMLInputElement;slider.value=String(settings[name]);el(name+'-value').textContent=settings[name]+'°';slider.oninput=()=>{settings[name]=Number(slider.value);el(name+'-value').textContent=settings[name]+'°';camera.setFov(settings.firstPersonFov,settings.thirdPersonFov);save(settings)}}
-const mirrorEnabled=el('rear-mirror-enabled') as HTMLInputElement;mirrorEnabled.checked=settings.rearMirror;mirrorEnabled.onchange=()=>{settings.rearMirror=mirrorEnabled.checked;rearMirror.setEnabled(settings.rearMirror);save(settings)};
-const mirrorFps=el('rear-mirror-fps') as HTMLSelectElement;mirrorFps.value=String(settings.rearMirrorFps);mirrorFps.onchange=()=>{settings.rearMirrorFps=Number(mirrorFps.value) as typeof settings.rearMirrorFps;rearMirror.setConfiguration({fps:settings.rearMirrorFps});save(settings)};
-const mirrorResolution=el('rear-mirror-resolution') as HTMLSelectElement;mirrorResolution.value=String(settings.rearMirrorWidth);mirrorResolution.onchange=()=>{settings.rearMirrorWidth=Number(mirrorResolution.value) as typeof settings.rearMirrorWidth;rearMirror.setConfiguration({width:settings.rearMirrorWidth});save(settings)};
-for(const name of ['deadzone','sensitivity'] as const){(el(name) as HTMLInputElement).value=String(settings[name]);el(name).oninput=()=>{settings[name]=Number((el(name) as HTMLInputElement).value);save(settings)}}
-const transmission=el('transmission') as HTMLSelectElement,manualShiftHelp=el('manual-shift-help'),transmissionControls=el('transmission-controls');
-transmission.value=settings.transmission;
-function updateTransmissionUi(){const manual=settings.transmission==='manual';manualShiftHelp.classList.toggle('hidden',!manual);el('touch-shifts').classList.toggle('hidden',!manual);transmissionControls.textContent=manual?'Manual: PageUp/PageDown ou direcional ↑/↓ no controle. Parado em 1ª, reduza para N.':'Automático: trocas gerenciadas pelo motor.'}
-transmission.onchange=()=>{settings.transmission=transmission.value as typeof settings.transmission;updateTransmissionUi();save(settings)};
-updateTransmissionUi();
-ride.sandAt=(x,z)=>roadEvents.sandAt(x,z);
-const postureKey=el('posture-key') as HTMLSelectElement,postureButton=el('posture-button') as HTMLSelectElement;
-const ignitionHelp=document.createElement('small');
-ignitionHelp.textContent='Motor · segure B ou View/Select para ligar. Pressione novamente para desligar. Se View/Select controla a postura, use L3 para a partida.';
-postureKey.parentElement!.after(ignitionHelp);
-postureKey.value=settings.postureKey;postureButton.value=String(settings.postureButton);
-postureKey.onchange=()=>{settings.postureKey=postureKey.value;save(settings)};
-postureButton.onchange=()=>{settings.postureButton=Number(postureButton.value);save(settings)};
-function togglePosture(){if(playing&&foot.riding&&!ride.fallen&&ride.handlingMode==='simcade')ride.posture.standing=!ride.posture.standing}
-const handlingMode=el('handling-mode') as HTMLSelectElement;
-handlingMode.value=settings.handlingMode;
-ride.setHandlingMode(settings.handlingMode);
-handlingMode.onchange=()=>{
- settings.handlingMode=handlingMode.value==='simcade'?'simcade':'arcade';
- ride.setHandlingMode(settings.handlingMode);
- save(settings);
-};
-// Optional rig anchors for checking grip, peg, seat and pelvis alignment in development.
-const rigMarkers=import.meta.env.DEV&&new URLSearchParams(location.search).has('debug-rider')?
- Array.from({length:6},(_,i)=>{
-  const marker=new T.Mesh(new T.SphereGeometry(.025,8,6),new T.MeshBasicMaterial({color:i<2?0xffca32:i<4?0x33d3ff:i===4?0xff5588:0x74f590,depthTest:false}));
-  marker.renderOrder=10;scene.add(marker);return marker;
- }):undefined;
-const handlingDebug=import.meta.env.DEV&&new URLSearchParams(location.search).get('debug-handling')==='1';
-const ridingMode=el('riding-mode') as HTMLSelectElement,ridingModeHelp=el('riding-mode-help');
-ridingMode.value=settings.ridingMode;
-function updateRidingModeUi(){ridingModeHelp.textContent=settings.ridingMode==='realistic'?'Realista: torque, RPM ligado à roda e embreagem centrífuga. Marchas altas podem engasgar em baixa velocidade.':'Arcade: pilotagem simplificada com aceleração e empinada facilitadas.'}
-ridingMode.onchange=()=>{settings.ridingMode=ridingMode.value as typeof settings.ridingMode;updateRidingModeUi();save(settings)};
-updateRidingModeUi();
-const autoBlip=el('auto-blip') as HTMLInputElement;autoBlip.checked=settings.autoBlip;ride.engine.autoBlip=settings.autoBlip;autoBlip.onchange=()=>{settings.autoBlip=autoBlip.checked;ride.engine.autoBlip=settings.autoBlip;save(settings)};
-const autoTuck=el('auto-tuck') as HTMLInputElement;autoTuck.checked=settings.autoTuck;autoTuck.onchange=()=>{settings.autoTuck=autoTuck.checked;save(settings)};
-const groundRoute=el('ground-route') as HTMLInputElement;groundRoute.checked=settings.groundRoute;groundRoute.onchange=()=>{settings.groundRoute=groundRoute.checked;save(settings);syncGps()};
-const carameloMapMode=el('caramelo-map-mode') as HTMLSelectElement,carameloDiscoveryRadius=el('caramelo-discovery-radius') as HTMLSelectElement;
-carameloMapMode.value=settings.carameloMapMode;carameloMapMode.onchange=()=>{settings.carameloMapMode=carameloMapMode.value as typeof settings.carameloMapMode;save(settings)};
-carameloDiscoveryRadius.value=String(settings.carameloDiscoveryRadius);carameloDiscoveryRadius.onchange=()=>{settings.carameloDiscoveryRadius=Number(carameloDiscoveryRadius.value) as typeof settings.carameloDiscoveryRadius;save(settings)};
-function collectNearbyCaramelo(){
- if(!playing||!nearbyCaramelo)return;
- const found=caramelosMission.collect(nearbyCaramelo);if(!found)return;
- const dog=worldCaramelos.get(found.id);dog?.pet.react();if(dog)setTimeout(()=>dog.pet.setUnlocked(false),800);nearbyCaramelo=undefined;missionInteraction.classList.add('hidden');
- const touchCollect=touchControls.querySelector<HTMLButtonElement>('[data-touch-action="collect"]');touchCollect?.classList.add('hidden');
- updateMissionHud();
- if(caramelosMission.petUnlocked){bike.pet.setUnlocked(true);sound.playDiscovery();notify(`Missão concluída · ${caramelosMission.foundCount}/${caramelosMission.total}. Seu pet agora vai com você!`)}
- else{sound.playDiscovery();notify(`Caramelo encontrado · ${caramelosMission.foundCount}/${caramelosMission.total}`)}
-}
-missionInteraction.onclick=collectNearbyCaramelo;
-for(const button of Array.from(touchControls.querySelectorAll<HTMLButtonElement>('[data-touch]'))){
- const control=button.dataset.touch as keyof typeof touchInputs;
- const release=()=>{touchInputs[control]=false;if(control==='horn')updateHorn();button.classList.remove('pressed')};
- button.addEventListener('pointerdown',(event:PointerEvent)=>{event.preventDefault();event.stopPropagation();touchInputs[control]=true;if(control==='horn')updateHorn();button.classList.add('pressed');button.setPointerCapture(event.pointerId)});
- for(const name of ['pointerup','pointercancel','lostpointercapture'] as const)button.addEventListener(name,release);
-}
-for(const button of Array.from(touchControls.querySelectorAll<HTMLButtonElement>('[data-touch-action]')))button.addEventListener('pointerdown',(event:PointerEvent)=>{
- event.preventDefault();event.stopPropagation();
- switch(button.dataset.touchAction){
-  case 'camera':if(playing)toggleCamera();break;
-  case 'shift-up':if(playing&&foot.riding&&settings.transmission==='manual')ride.engine.requestShift(1,ride.speed,ride.spec,ride.topSpeed,settings.ridingMode==='realistic');break;
-  case 'shift-down':if(playing&&foot.riding&&settings.transmission==='manual')ride.engine.requestShift(-1,ride.speed,ride.spec,ride.topSpeed,settings.ridingMode==='realistic');break;
-   case 'collect':collectNearbyCaramelo();break;
-  }
+
+// Bloquear o menu de contexto durante o jogo
+document.addEventListener("contextmenu", (event) => {
+  event.preventDefault();
 });
-function quality(){const q=settings.quality;renderer.setPixelRatio(Math.min(devicePixelRatio,q==='baixo'?.8:q==='medio'?1.25:1.7));configureShadows(renderer,sun,q);camera.camera.far=q==='baixo'?550:900;camera.camera.updateProjectionMatrix();(scene.fog as T.Fog).far=q==='baixo'?500:700;sound.volume=settings.motor;sound.effects=settings.effects;sound.ambience=settings.ambient;save(settings)}quality();
-(el('quality') as HTMLSelectElement).value=settings.quality;(el('motor') as HTMLInputElement).value=String(settings.motor);(el('ambient') as HTMLInputElement).value=String(settings.ambient);
-el('quality').onchange=e=>{settings.quality=(e.target as HTMLSelectElement).value as typeof settings.quality;quality()};(el('effects') as HTMLInputElement).value=String(settings.effects);for(const name of ['motor','ambient','effects'] as const)el(name).oninput=e=>{settings[name]=Number((e.target as HTMLInputElement).value);quality()};
-function pause(){ride.engine.cancelStarter();sound.setStarting(false);saveTravel();if(!ride.fallen){const standing=ride.posture.standing;ride.resetBody();ride.posture.standing=standing}ride.brakeInput=0;void ride.fuel.save().catch(()=>notify('Falha ao salvar combustível'));saveDirt(dirtLevels);saveWear(settings.vehicle);washing=false;playing=false;padHorn=false;updateHorn();rearMirror.setActive(false);ride.speed=0;keys.clear();clearTouchInputs();touchControls.classList.remove('active');network.send({crash:crashPose(),walker:walkerPose(),pose:networkPose(),frontCompression:ride.suspension.front.compression,rearCompression:ride.suspension.rear.compression,dirt:bike.dirt.value,fullFace:settings.fullFace,vehicleId:settings.vehicle,color:bikeColors[settings.vehicle],bodyLean:ride.bodyLean,wheelie:ride.wheelie,fallen:ride.fallen,braking:false,drifting:false,cargo:bike.cargo.visible,petUnlocked:career.state.pet&&caramelosMission.petUnlocked,revMatchSequence:ride.engine.revMatchSequence,x:ride.x,y:ride.y,z:ride.z,heading:ride.heading,speed:0,pitch:ride.pitch,lean:ride.lean,steer:ride.steer},performance.now(),true);el('panel').classList.remove('hidden')}
-function resume(){if(fuelDialog.open)return;started=true;playing=true;rearMirror.setActive(true);el('intro').classList.add('hidden');el('panel').classList.add('hidden');el('hud').classList.remove('hidden');touchControls.classList.add('active');void sound.start().then(()=>{el('audio-status').textContent='Áudio pronto'}).catch(()=>{el('audio-status').textContent='Falha ao carregar áudio. Tente continuar novamente.';notify('Não foi possível carregar o áudio.')});last=performance.now();accumulator=0}
-function notify(text:string){el('notification').textContent=text;el('notification').classList.add('visible');notifyUntil=performance.now()+4500}
 
-el('start').onclick=()=>{resume();if(!ride.engine.running)notify('Segure B ou o botão de partida do controle para ligar')};el('resume').onclick=resume;el('pause').onclick=pause;el('settings-open').onclick=pause;el('recover').onclick=()=>{crashView.reset();foot.reset();ride.recover();camera.initialized=false;resume()};el('home').onclick=()=>{playing=false;updateHorn();rearMirror.setActive(false);ride.speed=0;touchControls.classList.remove('active');clearTouchInputs();el('panel').classList.add('hidden');el('intro').classList.remove('hidden');el('hud').classList.add('hidden')};el('credits-open').onclick=()=>el('credits').classList.remove('hidden');el('credits-close').onclick=()=>el('credits').classList.add('hidden');
-window.addEventListener('keydown',e=>{if(roadLife.dialog.open||fuelDialog.open||chart.dialog.open)return;if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','PageUp','PageDown'].includes(e.code))e.preventDefault();if(e.target instanceof HTMLInputElement||e.target instanceof HTMLSelectElement)return;keys.add(e.code);if(e.repeat)return;if(e.code===settings.postureKey){togglePosture();return}if(playing&&e.code==='KeyV'){changeMount();return}if(playing&&e.code==='KeyP'){changePush();return}if(explorationPanel.isOpen){if(e.code==='Escape')explorationPanel.close();return}if(e.code==='Escape'){if(playing)pause();else if(started)resume()}if(playing&&foot.riding&&settings.transmission==='manual'){if(e.code==='PageUp')ride.engine.requestShift(1,ride.speed,ride.spec,ride.topSpeed,settings.ridingMode==='realistic');if(e.code==='PageDown')ride.engine.requestShift(-1,ride.speed,ride.spec,ride.topSpeed,settings.ridingMode==='realistic')}if(e.code==='KeyF'&&playing)collectNearbyCaramelo();if(e.code==='KeyR'&&playing){crashView.reset();foot.reset();ride.recover();camera.initialized=false;notify('De volta à estrada. Boa viagem!')}if(e.code==='KeyH')updateHorn();if(e.code==='KeyC'&&playing)toggleCamera()});window.addEventListener('keyup',e=>{keys.delete(e.code);if(e.code==='KeyH')updateHorn()});window.addEventListener('blur',()=>{keys.clear();clearTouchInputs();if(playing)pause()});document.addEventListener('visibilitychange',()=>{if(document.hidden&&playing)pause()});
-let dragging=false,oldX=0,oldY=0;renderer.domElement.addEventListener('pointerdown',e=>{dragging=true;oldX=e.clientX;oldY=e.clientY;renderer.domElement.setPointerCapture(e.pointerId)});renderer.domElement.addEventListener('pointermove',e=>{if(dragging){camera.orbit-=(e.clientX-oldX)*.006;camera.pitch=T.MathUtils.clamp(camera.pitch-(e.clientY-oldY)*.004,camera.firstPerson?CAMERA_TUNING.minLookPitch:-.65,CAMERA_TUNING.maxLookPitch);oldX=e.clientX;oldY=e.clientY}});renderer.domElement.addEventListener('pointerup',()=>{dragging=false});
-window.addEventListener('resize',()=>{renderer.setSize(innerWidth,innerHeight);camera.camera.aspect=innerWidth/innerHeight;camera.camera.updateProjectionMatrix()});
-
-const npc=new Roadside(scene);
-const roadEvents=new RoadEvents(scene);ride.eventObstacles=roadEvents.hits;
-const updateDeliveryMarker=makeDeliveryMarker(scene);
-const roadLife=careerUI(career,npc,world.shops,world.depots,world.dealers,()=>settings.vehicle,()=>playing&&(foot.riding||foot.mode==='WALKING'&&foot.near(ride))&&!ride.burnoutSpeed&&Math.abs(ride.speed)<.5&&!ride.fallen,()=>({x:person().x,z:person().z,name:'Você'}),()=>{pause();el('panel').classList.add('hidden')},resume,notify,refreshCareer,color=>applyBikeColor(bike,color),()=>bikeColors[settings.vehicle]);
-const petToggle=el('pet-active') as HTMLInputElement;
-petToggle.onchange=()=>{if(caramelosMission.petUnlocked)void career.change(s=>{s.pet=petToggle.checked})};
-el('journeys').onclick=()=>roadLife.manage();
-
-const pendingWear=new Map<VehicleId,WearDelta>();
-function saveWear(id:VehicleId,immediate=false){
- if(!pendingWear.has(id))return;
- const edit:Parameters<typeof career.change>[0]=s=>{const wear=pendingWear.get(id);if(!wear)return;const g=equipment(s,id);g.km=(g.km??0)+wear.km;g.forkCondition=Math.max(0,(g.forkCondition??100)-wear.fork);for(const k of ['motor','pneus','freios'] as const){
-  const previous=g[k];g[k]=Math.max(0,g[k]-wear[k]);if(previous>criticalCondition&&g[k]<=criticalCondition)notify('Condição crítica · '+k);
- }};
- const done=()=>{pendingWear.delete(id);refreshCareer()};
- if(immediate)career.changeNow(edit,done);else void career.change(edit,done).catch(()=>notify('Falha ao salvar quilometragem e desgaste'));
-
-}
-const serviceButton=touchControls.querySelector<HTMLButtonElement>('[data-touch=refuel]')!;
-const footButton=document.createElement('button'),pushButton=document.createElement('button');
- for(const btn of [footButton,pushButton]){btn.hidden=true;btn.type='button';el('hud').append(btn);btn.className='travel-action'}
- footButton.onclick=changeMount;pushButton.onclick=changePush;
- function nearbyObstacles(){
-  const hits=obstacles.concat(ride.eventObstacles);
-  if(npc.site)hits.push({...npc.site,r:.65});
-  for(const p of remoteRiders.peers.values()){
-   hits.push({x:p.bike.root.position.x,z:p.bike.root.position.z,r:.6});
-   const w=p.frames.at(-1)?.state.walker;if(w)hits.push({x:w.x,z:w.z,r:.23});
-  }
-  return hits;
- }
- function changeMount(){if(!playing||crashView.active)return;if(ride.fallen){if(foot.riding||!foot.near(ride)||!ride.crash?.bike.sleeping)return;crashView.reset();ride.liftHere();notify('Moto levantada. Você pode montar e continuar.');return}if(!foot.mount(ride,nearbyObstacles()))return;ride.engine.cancelStarter();sound.setStarting(false);
-
-  ride.drift.reset();updateHorn();keys.clear();clearTouchInputs()}
- function changePush(){if(playing&&!ride.fallen)foot.push(ride,nearbyObstacles())}
- function crashPose(){if(!ride.fallen||!ride.crash)return;
-  bike.body.updateWorldMatrix(true,false);bike.rider.updateWorldMatrix(true,false);
-  const transform=(o:T.Object3D)=>({p:o.getWorldPosition(new T.Vector3()).toArray(),q:o.getWorldQuaternion(new T.Quaternion()).toArray()});
-  return {bike:transform(bike.body),rider:transform(bike.rider)};
- }
- function networkPose(){
-  if(!network.connected||ride.handlingMode!=='simcade'||!foot.riding)return;
-  const {stand,rise,sideLean,brace,absorption}=ride.posture;
-  return {stand,rise,sideLean,brace,absorption};
- }
- function walkerPose(){if(!foot.riding)return {x:foot.x,y:foot.y,z:foot.z,heading:foot.heading,blend:foot.blend,phase:foot.phase%(Math.PI*2),side:foot.side,stride:foot.stride,hold:foot.hold}}
- function saveTravel(){if(started&&!network.active)localStorage.setItem('moto-trail-travel-v1',JSON.stringify(foot.snapshot(ride)))}
- const pumpInReach=()=>foot.mode==='WALKING'&&world.pumps.some(p=>Math.hypot(p.x-foot.x,p.z-foot.z)<=3&&Math.hypot(p.x-ride.x,p.z-ride.z)<=9);
- const washInReach=()=>foot.mode==='WALKING'&&world.washBays.some(b=>inWashBay(b,ride.x,ride.z)&&Math.hypot(foot.x-(b.x-3.6*Math.cos(b.angle)),foot.z-(b.z+3.6*Math.sin(b.angle)))<3);
- const fuelDialog=document.createElement('dialog');fuelDialog.className='career-dialog';
- fuelDialog.innerHTML='<form method="dialog"><h2>Abastecer</h2><label>Litros <input type="number" min="0.01" step="any" required></label><p></p><button type="submit">Confirmar pagamento</button><button type="button">Cancelar</button></form>';
- document.body.append(fuelDialog);
- const litres=fuelDialog.querySelector('input')!,quote=fuelDialog.querySelector('p')!;
- const displayPrice=()=>{quote.textContent='R$ '+(Math.ceil((Number(litres.value)||0)*GAS_PRICE*100)/100).toFixed(2).replace('.',',')+' · R$ 7,00/L'};
- litres.oninput=displayPrice;fuelDialog.querySelector<HTMLButtonElement>('button[type=button]')!.onclick=()=>fuelDialog.close();
- let serviceHeld=false,pumpBusy=false;
- function openPump(){
-  const max=Math.min(capacities[settings.vehicle]-ride.fuel.get(settings.vehicle),career.state.money/GAS_PRICE);
-  if(max<=.00001){notify('Tanque cheio ou saldo insuficiente');return}
-  litres.max=String(max);litres.min=String(Math.min(.01,max));litres.value=String(max);displayPrice();fuelDialog.showModal();keys.clear();clearTouchInputs()
- }
- fuelDialog.querySelector('form')!.onsubmit=async e=>{
-  e.preventDefault();if(pumpBusy||!pumpInReach()||!litres.checkValidity())return;
-  pumpBusy=true;try{const bought=await ride.fuel.buy(settings.vehicle,Number(litres.value));notify(bought.toFixed(2)+' L abastecidos');fuelDialog.close()}catch{notify('Falha ao salvar o abastecimento')}finally{pumpBusy=false}
- };
-let hudTimer=.2,fuelSaveTimer=0,refueling=false,washing=false;
-const routeCanvas=el('route-map') as HTMLCanvasElement,routeContext=routeCanvas.getContext('2d')!;
-const chartRoutes=routes.map(r=>({...r,points:r.points.filter((_,i)=>i%8===0||i===r.points.length-1)}));
-const gps=new Navigation(),updateRibbon=routeRibbon(scene);
-const syncGps=()=>{gps.update(person(),destination(career.state),career.state.job?.id??career.state.expedition?.id);updateRibbon(gps,settings.groundRoute)};
-const chart=worldMap(chartRoutes,[...pois,...world.shops,...world.depots,...world.dealers],gps,person,()=>foot.riding?ride.heading:foot.heading,syncGps);
-let resumeAfterMap=false;
-function openMap(){
- if(!started||chart.dialog.open||document.querySelector('dialog[open]')||explorationPanel.isOpen)return;
- resumeAfterMap=playing;
- if(playing){pause();sound.update(0,ride.gear,0,true);el('panel').classList.add('hidden')}
- chart.open();
-}
-chart.dialog.onclose=()=>{keys.clear();if(resumeAfterMap&&!document.hidden)resume();else el('panel').classList.remove('hidden');resumeAfterMap=false};
-const mapButton=document.createElement('button');mapButton.textContent='Mapa (M)';mapButton.onclick=openMap;el('resume').after(mapButton);
-routeCanvas.tabIndex=0;routeCanvas.setAttribute('role','button');routeCanvas.title='Abrir mapa (M)';
-routeCanvas.onclick=openMap;routeCanvas.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();openMap()}};
-window.addEventListener('keydown',e=>{
- if(chart.dialog.open&&e.code==='Escape'){e.preventDefault();e.stopImmediatePropagation();chart.dialog.close();return}
- if(e.code!=='KeyM'||e.repeat||e.ctrlKey||e.altKey||e.metaKey||e.target instanceof HTMLElement&&e.target.closest('input,textarea,[contenteditable="true"]'))return;
- if(!chart.dialog.open&&(!started||explorationPanel.isOpen||document.querySelector('dialog[open]')))return;
- e.preventDefault();e.stopImmediatePropagation();if(chart.dialog.open)chart.dialog.close();else openMap();
-},true);
-function drawMap(){const c=routeContext,w=routeCanvas.width,h=routeCanvas.height;c.clearRect(0,0,w,h);const here=person(),scale=w/6000,point=(x:number,z:number)=>[w/2+(x-here.x)*scale,h/2+(z-here.z)*scale];
- const line=(points:readonly {x:number;z:number}[],color:string,width:number,dashed=false)=>{c.strokeStyle=color;c.lineWidth=width;c.setLineDash(dashed?[3,2]:[]);c.beginPath();points.forEach((p,i)=>{const [x,z]=point(p.x,p.z);if(i===0)c.moveTo(x,z);else c.lineTo(x,z)});c.stroke()};
- line(river,'#78b8c7',2);for(const route of chartRoutes)line(route.points,route.surface==='terra'?'#e0ac66':'#d7dfc5',route.id==='main'?1.8:1.2,route.surface==='terra');c.setLineDash([]);
- for(const spot of caramelosMission.visibleSpots(settings.carameloMapMode==='easy')){if(!spot.discovered)continue;const [x,z]=point(spot.x,spot.z);c.fillStyle=spot.found?'#a9d887':'#d9a555';c.beginPath();c.arc(x,z,spot.found?4:3.5,0,Math.PI*2);c.fill();if(!spot.found){c.strokeStyle='#fff0c8';c.lineWidth=1;c.stroke()}}
- for(const dealer of world.dealers){const [x,z]=point(dealer.x,dealer.z);c.fillStyle='#7fe4ea';c.beginPath();c.moveTo(x,z-4);c.lineTo(x+4,z);c.lineTo(x,z+4);c.lineTo(x-4,z);c.closePath();c.fill()}
- for(const s of stations){const [x,z]=point(s.x,s.z);c.fillStyle='#f1cc82';c.fillRect(x-3,z-3,6,6)}
- if(gps.path){const points=gps.path.points.slice(gps.index,gps.index+1400).filter((_,i)=>i%4===0);line(points,'#55dfff',2.5)}
- const dest=gps.goal;if(dest){const [mx,mz]=point(dest.x,dest.z);c.fillStyle='#ffcb49';c.beginPath();c.arc(mx,mz,5,0,Math.PI*2);c.fill()}
- if(!foot.riding){const [bx,bz]=point(ride.x,ride.z);c.fillStyle='#dfb85e';c.fillRect(bx-2,bz-2,4,4)}
- const [x,z]=point(person().x,person().z);c.fillStyle='#ffffff';c.beginPath();c.arc(x,z,4,0,Math.PI*2);c.fill();}
-
-function frame(now:number){
- performancePanel.begin();if(performancePanel.enabled){renderer.info.autoReset=false;renderer.info.reset()}
- requestAnimationFrame(frame);const elapsed=Math.max(0,(now-last)/1000),dt=Math.min(elapsed,.1);last=now;
- if(chart.dialog.open)return;
- const worldStart=performancePanel.enabled?performance.now():0;const avatar=person();const far=avatar.x<-1800?5200:settings.quality==='baixo'?550:900;if(camera.camera.far!==far){camera.camera.far=far;camera.camera.updateProjectionMatrix()}world.update(avatar.x,avatar.z,now,foot.riding?ride.speed:0,ride.heading);const coast=coastalBlend(avatar.x,avatar.z),day=dayCycle.update(inspectHour===undefined?network.clock:(inspectHour-DAY_TUNING.startHour+24)%24/24*DAY_TUNING.cycleSeconds*1000,avatar.x,avatar.y,avatar.z,coast,avatar.x<-1800?(settings.quality==='baixo'?2100:4200):settings.quality==='baixo'?500:700);renderer.toneMappingExposure=.95+coast*.05*day.daylight;bike.headlight.update(day.night);world.updatePlaceLights(ride.x,ride.z,day.night);
- if(performancePanel.enabled)performancePanel.worldMs=performance.now()-worldStart;
- const pad=controller.poll(settings.deadzone,settings.sensitivity,undefined,settings.postureButton);
- if(fuelDialog.open){
-  if(pad.pause||pad.push)fuelDialog.close();
-  else if(pad.start)fuelDialog.querySelector('form')!.requestSubmit();
-  else if(pad.previous||pad.next){litres.value=String(Math.max(Number(litres.min),Math.min(Number(litres.max),Number(litres.value)+(pad.next ? .1 : -.1))));displayPrice()}
-  renderer.render(scene,camera.camera);return;
- }
- if(roadLife.dialog.open){
-  ride.engine.cancelStarter();sound.setStarting(false);
-  const actions=Array.from(roadLife.dialog.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'));
-  const focus=actions.indexOf(document.activeElement as HTMLButtonElement);
-  if(pad.pause)roadLife.dialog.close();
-  else if(pad.next||pad.shiftDown)actions[(focus+1)%actions.length]?.focus();
-  else if(pad.previous||pad.shiftUp)actions[(focus-1+actions.length)%actions.length]?.focus();
-  else if(pad.start)actions[focus]?.click();
-  renderer.render(scene,camera.camera);return;
- }
- if(pad.start&&playing&&!(document.querySelector('.career-action') as HTMLButtonElement).hidden){roadLife.open();return}
- if(pad.disconnected&&playing){pause();notify('Controle desconectado. Passeio pausado.')}
- if(playing&&pad.previous)changeMount();if(playing&&pad.next)changePush();
- const explorationBlocking=explorationPanel.isOpen;
- if(explorationBlocking&&(pad.pause||pad.start))explorationPanel.close();
- else if(pad.pause){if(playing)pause();else resume()}
- if(pad.start&&!playing&&!explorationBlocking)resume();
- if(!playing&&!explorationBlocking&&(pad.previous||pad.next)){chooseVehicle(career.state.owned[(career.state.owned.indexOf(settings.vehicle)+(pad.next?1:career.state.owned.length-1))%career.state.owned.length])}
- if(playing&&foot.riding&&settings.transmission==='manual'){if(pad.shiftUp)ride.engine.requestShift(1,ride.speed,ride.spec,ride.topSpeed,settings.ridingMode==='realistic');if(pad.shiftDown)ride.engine.requestShift(-1,ride.speed,ride.spec,ride.topSpeed,settings.ridingMode==='realistic')}
- if(pad.posture)togglePosture();
- if(pad.camera&&playing)toggleCamera();padHorn=pad.horn;updateHorn();
- if(playing){
-  accumulator+=dt;throttle=Math.max(keys.has('KeyW')||keys.has('ArrowUp')?1:0,pad.throttle,touchInputs.throttle?1:0);
-  const brakeRequest=Math.max(keys.has('KeyS')||keys.has('ArrowDown')?1:0,pad.brake,touchInputs.brake?1:0),keyboardTurn=(keys.has('KeyA')||keys.has('ArrowLeft')?1:0)-(keys.has('KeyD')||keys.has('ArrowRight')?1:0),touchTurn=touchSteering(touchInputs.left,touchInputs.right),turn=keyboardTurn||pad.turn||touchTurn,push=foot.riding&&ride.fuel.get(settings.vehicle)>0&&(keys.has('KeyQ')||pad.push||touchInputs.push),brake=push?0:brakeRequest,manualBodyInput=(keys.has('KeyI')||touchInputs.forward?1:0)-(keys.has('KeyK')||touchInputs.back?1:0)||pad.body,bodyInput=settings.autoTuck?automaticTuckInput(manualBodyInput,ride.speed,ride.topSpeed):manualBodyInput;
-  const station=stations.find(s=>Math.hypot(ride.x-s.x,ride.z-s.z)<12);
-  const atWash=world.washBays.some(b=>inWashBay(b,ride.x,ride.z));
-  const pump=pumpInReach();
-  serviceButton.classList.toggle('hidden',!pump&&!atWash);
-  if(serviceButton.textContent!==(atWash?'Lavar':'⛽')){serviceButton.textContent=atWash?'Lavar':'⛽';serviceButton.setAttribute('aria-label',atWash?'Lavar moto':'Abastecer');}
-  if(!pump&&!atWash)touchInputs.refuel=false;
-  const pressing=keys.has('KeyE')||pad.refuel||touchInputs.refuel;
-  if(pump&&pressing&&!serviceHeld)openPump();serviceHeld=pressing;
-  const service=foot.mode==='WALKING'&&Math.abs(ride.speed)<.5&&!ride.fallen&&throttle===0&&!push&&(keys.has('KeyE')||pad.refuel||touchInputs.refuel);
-  refueling=fuelDialog.open;washing=washInReach()&&service&&bike.dirt.value>0;
-  const footHits=foot.riding?[]:nearbyObstacles();
-  const walkingForward=Math.max(throttle,Math.max(0,pad.body))-Math.max(brakeRequest,Math.max(0,-pad.body));
-  ride.cargoLoad=carriedKg(career.state.job,settings.vehicle);
-  const goal=destination(career.state);
-  const protectedSites=goal?[goal]:[];if(npc.site)protectedSites.push(npc.site);
-  roadEvents.update(dt,ride,ride.heading,obstacles,protectedSites,remoteRiders.peers.values(),network.connected?e=>network.proposeRoad(e):undefined);ride.softGround=roadEvents.onSand(ride);
-  const stopped=refueling||washing,before=ride.distance;
-  let washSeconds=0;
-  const rearBrakeHeld=foot.riding&&!explorationBlocking&&(keys.has('Space')||pad.drift||touchInputs.drift);
-   const held=keys.has('KeyB')||pad.starter||touchInputs.starter;
-   const clutch=keys.has('ShiftLeft')||keys.has('ShiftRight')?1:pad.clutch;
-   if(foot.riding&&!ride.fallen&&!stopped&&!explorationBlocking){
-    const safe=safeToStart(ride.spec.id,ride.gear,settings.transmission==='automatic',clutch);
-    const message=ride.engine.starter(ride.engine.ignition==='starting'?elapsed:0,held,ride.spec,ride.equipment.motor,ride.fuel.get(ride.spec.id),safe);
-    if(message)notify(message);
-   }else ride.engine.cancelStarter(held);
-  const physicsStart=performancePanel.enabled?performance.now():0;
-  if(!world.ready)accumulator=0;
-  while(accumulator>=1/60&&world.ready){
-   if(washing)washSeconds+=1/60;
-   const previousMetres=ride.distance;
-   if(!foot.riding)foot.step(1/60,ride,stopped?0:walkingForward,stopped?0:turn,footHits,camera.orbit,camera.firstPerson);
-   if(foot.riding||ride.fallen)ride.step(1/60,stopped?0:throttle,stopped?1:brake,turn,obstacles,push,stopped?0:bodyInput,settings.transmission==='automatic',settings.ridingMode==='realistic',stopped,keys.has('ShiftLeft')||keys.has('ShiftRight')?1:pad.clutch,rearBrakeHeld);
-   else ride.parkedIdle(1/60);
-   const metres=ride.distance-previousMetres;
-   if(metres>0||foot.riding&&!ride.fallen&&ride.engine.running&&ride.engineThrottle>.5&&ride.engine.rpm>ride.spec.redlineRpm*.78){
-    let worn=pendingWear.get(settings.vehicle);
-    if(!worn){worn={fork:0,motor:0,pneus:0,freios:0,km:0};pendingWear.set(settings.vehicle,worn)}
-    const soil=ride.handlingMode==='simcade'?ride.rearContact.surface:ride.sampleContact(ride.x,ride.z);
-    accumulateWear(worn,ride,metres,soil,ride.engineThrottle,1/60);
-   }
-   accumulator-=1/60;
-  }
-  if(performancePanel.enabled)performancePanel.physicsMs=performance.now()-physicsStart;
-  if(ride.distance>before||washSeconds){
-   bike.dirt.value=dirtLevels[settings.vehicle]=nextDirt(bike.dirt.value,ride.sampleContact(ride.x,ride.z),ride.distance-before,washSeconds);
-   if(washing&&bike.dirt.value===0)notify('Lavagem concluída · moto limpa!');
-  }
-   wheelieDebugTimer+=dt;if(wheelieDebugTimer>=.25){
-    wheelieDebugTimer=0;
-    if(wheelieDebugEnabled)console.debug('Wheelie diagnostics',ride.wheelieDebug);
-    if(handlingDebug)console.debug('Dinâmica',{oscilacao:{angulo:ride.instability.angle,velocidadeAngular:ride.instability.velocity,hz:ride.instability.frequency,amortecimento:ride.instability.damping,impulso:ride.instability.disturbance,carga:ride.instability.frontLoad,contato:ride.instability.grounded,efeitoFisico:ride.instability.physicalAngle,estado:ride.instability.state,amortecedor:ride.equipment.prep?.damper??'original'},modo:ride.handlingMode,kmh:ride.speed*3.6,entrada:turn,direcao:ride.steer,inclinacao:ride.lean,alvo:ride.handling.target,velocidadeAngular:ride.handling.rate,assistencia:ride.handling.assist,frontContact:{...ride.frontContact,state:ride.frontContact.state},rearContact:{...ride.rearContact,state:ride.rearContact.state},stabilityAssist:ride.slideAssist,riderPosture:ride.posture.standing?'STANDING':'SEATED',standingBlend:ride.posture.stand,riderLean:bike.riderRig.lean,bikeLean:ride.lean,lateralAcceleration:ride.posture.lateralAcceleration,brakingPose:Math.max(0,-ride.posture.brace),accelerationPose:Math.max(0,ride.posture.brace),terrainAbsorption:ride.posture.absorption,footTargets:bike.riderRig.limbs.map(l=>l.foot.position.toArray()),rpm:ride.engine.rpm,gear:ride.gear,throttle:ride.engineThrottle,brake:ride.brakeInput,clutch:ride.engine.clutch,longitudinalAcceleration:ride.suspension.acceleration,frontLoad:ride.suspension.front.normalLoad,rearLoad:ride.suspension.rear.normalLoad,weightTransfer:ride.suspension.transfer,frontCompression:ride.suspension.front.compression,rearCompression:ride.suspension.rear.compression,engineBrakeTorque:ride.engine.engineBrakeTorque,engineBrakeStrength:ride.engine.engineBrakeStrength});
-   }
-  for(const p of pois)if(Math.hypot(person().x-p.x,person().z-p.z)<24&&exploration.discover(p.name)){explorationPanel.update();void checkExplorationReward();notify(`Novo lugar descoberto · ${p.name}`);sound.playDiscovery()}
-  for(const spot of caramelosMission.discoverNear(person().x,person().z,settings.carameloDiscoveryRadius)){notify(`Perto de ${spot.hint}. Aproxime-se para encontrar o caramelo.`);const marker=worldCaramelos.get(spot.id)?.marker;if(marker)marker.visible=true}
-  const nearby=caramelosMission.nearbySpot(person().x,person().z,5);
-  nearbyCaramelo=nearby?.id;
-  missionInteraction.classList.toggle('hidden',!nearby);
-  if(nearby)missionInteraction.textContent=`Encontrar ${nearby.label} · F`;
-  const touchCollect=touchControls.querySelector<HTMLButtonElement>('[data-touch-action="collect"]');touchCollect?.classList.toggle('hidden',!nearby);
-  if(ride.fallen&&!fallEventHandled){fallEventHandled=true;sound.playCrash();notify('Você caiu. Ao levantar, aproxime-se da moto e use V para erguê-la. R recupera na estrada.')}
-  else if(!ride.fallen)fallEventHandled=false;
-  camera.orbit-=pad.lookX*dt*2;camera.pitch=T.MathUtils.clamp(camera.pitch-pad.lookY*dt*1.4,camera.firstPerson?CAMERA_TUNING.minLookPitch:-.65,CAMERA_TUNING.maxLookPitch);
-  camera.recenter(dt,dragging||!!pad.lookX||!!pad.lookY,foot.riding);
- }
- if(!ride.fallen){bike.root.position.set(ride.x,ride.y,ride.z);bike.root.rotation.y=ride.heading}bike.rider.visible=true;
- bike.pet.setUnlocked(career.state.pet&&caramelosMission.petUnlocked&&!ride.fallen);if(career.state.pet&&caramelosMission.petUnlocked&&!ride.fallen)bike.pet.update(ride.bodyLean, ride.brakeInput, dt);
- for(const [id,dog] of worldCaramelos){dog.pet.update(0,0,dt);dog.marker.visible=!caramelosMission.hasSpot(id)&&(settings.carameloMapMode==='easy'||caramelosMission.isDiscovered(id));dog.marker.position.y=1+Math.sin(now*.003+id.length)*.07}
- bike.setSteering(steeringAngle(ride.speed,ride.steer,ride.wheelie)+ride.instability.visualAngle);if(!ride.fallen||!crashView.active&&!foot.riding)bike.riderRig.update(ride.speed,ride.steer,dt,camera.firstPerson,ride.bodyLean,playing&&!refueling&&!ride.pushing&&ride.fuel.get(settings.vehicle)>0&&!ride.fallen?ride.engineThrottle:0,false,ride.wheelie,ride.lean,ride.burnoutSpeed>0,ride.handlingMode==='simcade'&&foot.riding?ride.posture:undefined);bike.brakeLight.update(playing&&!refueling?ride.brakeInput:0,dt);if(!ride.fallen)applyBikePose(bike,ride.pitch,ride.lean,ride.wheelie,ride.burnoutSpeed?0:bike.riderRig.stopPose,ride.suspension.front.compression,ride.suspension.rear.compression,ride.spec.wheelbase,ride.fallen,foot.riding?0:foot.side*foot.hold);if(playing)bike.roll(ride.speed*dt,ride.drift.active,(ride.burnoutSpeed||ride.speed*(1+ride.rearContact.slipRatio))*dt);
- crashView.update(bike,ride,scene,foot,playing?dt:0);
- const contact=ride.handlingMode==='simcade'?ride.rearContact.surface:ride.sampleContact(ride.x,ride.z);
- tireParticles.update(contact,playing&&foot.riding&&!ride.fallen?(ride.burnoutSpeed||ride.speed):0,bike.wheels[0],ride.heading,dt,playing&&foot.riding&&(ride.drift.active||ride.burnoutSpeed>0),playing&&foot.riding?ride.rearContact.slipRatio:0,ride.suspension.acceleration,Math.hypot(camera.camera.position.x-ride.x,camera.camera.position.z-ride.z));
- if(crashView.active){const p=ride.crash!.rider!.position;camera.followWalker(p.x,p.y-.8,p.z,ride.heading,dt,bike.riderRig.head)}
- else if(foot.riding)camera.update(ride,dt,ride.spec.eyeHeight,bike.body,bike.riderRig.eye);
- else{bike.riderRig.onFoot(foot.x,foot.y,foot.z,foot.heading,foot.blend,foot.side,foot.phase,foot.stride,foot.hold);
-  camera.followWalker(foot.x,foot.y,foot.z,ride.heading,dt,bike.riderRig.head)}
-
- if(rigMarkers){
-  const rig=bike.riderRig;
-  for(let i=0;i<rigMarkers.length;i++){
-   const marker=rigMarkers[i];marker.visible=foot.riding;
-   if(i===5){marker.position.set(0,.86,-.21-.15);rig.root.localToWorld(marker.position)}
-   else (i<2?rig.limbs[i].hand:i<4?rig.limbs[i-2].foot:rig.hips).getWorldPosition(marker.position);
-  }
- }
- sound.setStarting(playing&&foot.riding&&!ride.fallen&&ride.engine.ignition==='starting');
- camera.camera.updateMatrixWorld();
- const right=camera.camera.matrixWorld.elements;
- sound.positionEngine(foot.riding?0:ride.x-foot.x,foot.riding?0:ride.y-foot.y,foot.riding?0:ride.z-foot.z,right[0],right[2]);
- sound.update(ride.speed,ride.gear,ride.pushing||ride.fallen?0:ride.engineThrottle,!playing||ride.fuel.get(settings.vehicle)<=0,ride.brakeInput,ride.engine,ride.suspension.acceleration,ride.frontContact,ride.rearContact);
- network.send({crash:crashPose(),walker:walkerPose(),pose:networkPose(),frontCompression:ride.suspension.front.compression,rearCompression:ride.suspension.rear.compression,dirt:bike.dirt.value,fullFace:settings.fullFace,vehicleId:settings.vehicle,color:bikeColors[settings.vehicle],bodyLean:ride.bodyLean,wheelie:ride.wheelie,fallen:ride.fallen,braking:playing&&ride.brakeInput>.05,drifting:playing&&ride.drift.active,burnoutSpeed:playing?ride.burnoutSpeed:0,cargo:bike.cargo.visible,petUnlocked:career.state.pet&&caramelosMission.petUnlocked,revMatchSequence:ride.engine.revMatchSequence,gear:ride.gear,rpm:ride.engine.rpm,x:ride.x,y:ride.y,z:ride.z,heading:ride.heading,speed:playing?ride.speed:0,pitch:ride.pitch,lean:ride.lean,steer:ride.steer},now);
- remoteRiders.render(now,dt,day.night,camera.camera.position);
- camera.camera.updateMatrixWorld();
- sound.updateRemotes(camera.camera.position,camera.camera.matrixWorld.elements,network.connected&&!document.hidden,remoteRiders.peers);
- if(now>notifyUntil)el('notification').classList.remove('visible');hudTimer+=dt;
- fuelSaveTimer+=dt;if(fuelSaveTimer>5){fuelSaveTimer=0;saveTravel();void ride.fuel.save().catch(()=>notify('Falha ao salvar combustível'));saveDirt(dirtLevels);saveWear(settings.vehicle)}
- if(hudTimer>.15){hudTimer=0;
-  const task=career.state.job;
-  updateDeliveryMarker(playing?destination(career.state)??null:null,now);
-  const npcStart=performancePanel.enabled?performance.now():0;if(playing)npc.update({x:ride.x,z:ride.z,name:''},camera.camera,obstacles,task?.returning?task.from:null,!!task,career.state.cooldowns);
-  if(performancePanel.enabled)performancePanel.npcMs=performance.now()-npcStart;
-  roadLife.update(playing);petToggle.disabled=!caramelosMission.petUnlocked;petToggle.checked=caramelosMission.petUnlocked&&career.state.pet;
-el('world-time').textContent=`${day.night>.5?'☾':'☀'} ${String(Math.floor(day.hour)).padStart(2,'0')}:${String(Math.floor(day.hour%1*60)).padStart(2,'0')}`;el('speed').textContent=String(Math.round(Math.abs(ride.speed)*3.6));el('gear').textContent=ride.speed<-.02?'EMPURRANDO':`${ride.spec.gears===1?'SEM CÂMBIO':`${ride.gear||'N'} · ${settings.transmission==='automatic'?'AUTO':'MANUAL'}`} · ${Math.round(ride.engine.rpm/100)*100} RPM${settings.ridingMode==='realistic'?' · REALISTA':''}${ride.engine.limiting?' · CORTE':''}${ride.engine.lugging?' · ENGASGANDO':''}${ride.drift.active&&ride.speed>.5?' · DERRAPADA':''}`;
- const near=pois.reduce((a,b)=>Math.hypot(a.x-person().x,a.z-person().z)<Math.hypot(b.x-person().x,b.z-person().z)?a:b);el('place').textContent=near.name;el('trip').textContent=`${(ride.distance/1000).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})} km · ${contact}`;  const ratio=ride.fuel.ratio(settings.vehicle),fuel=ride.fuel.get(settings.vehicle),station=stations.find(s=>Math.hypot(ride.x-s.x,ride.z-s.z)<12),route=nearestRoute(ride.x,ride.z),progress=route.index/(road.length-1)*roadLength/1000;
-  el('fuel-level').textContent=`${fuel.toFixed(1)} L · ${Math.round(ratio*100)}%${ratio<.2?' · RESERVA':''}`;
-  (el('fuel-meter') as HTMLMeterElement).value=ratio;
-  const next=stations.map(s=>({s,d:Math.hypot(s.x-ride.x,s.z-ride.z)})).sort((a,b)=>a.d-b.d)[0];
-  const atWash=world.washBays.some(b=>inWashBay(b,ride.x,ride.z));
-  el('dirt-level').textContent=`Sujeira · ${Math.round(bike.dirt.value*100)}%`;
-  el('fuel-hint').textContent=atWash?(bike.dirt.value===0?'Moto limpa':washing?'Lavando… mantenha pressionado':'Pare e segure E / X ou Lavar'):station?(ratio>=1-1e-9?'Tanque cheio':career.state.money<.01?'Saldo insuficiente · R$ 7,00/L':refueling?'Abastecendo · R$ 7,00/L · solte para parar':'R$ 7,00/L · pare e segure E / X ou Abastecer'):fuel<=0?'Tanque vazio · desça com V e empurre com P':`${next.s.name}: ${(next.d/1000).toFixed(1)} km em linha reta`;
-  footButton.hidden=!playing||crashView.active||(foot.riding?Math.abs(ride.speed)>.12:foot.mode!=='WALKING'||!foot.near(ride));
-  footButton.textContent=ride.fallen?'Levantar moto · V':foot.riding?'Descer · V':'Montar · V';
-  pushButton.hidden=!playing||!(foot.mode==='PUSHING'||foot.mode==='WALKING'&&foot.near(ride));
-  pushButton.textContent=foot.mode==='PUSHING'?'Soltar moto · P':'Empurrar moto · P';
-  if(!foot.riding)el('gear').textContent=foot.mode==='PUSHING'?'EMPURRANDO':'A PÉ';
-  if(station||atWash||pumpInReach())el('fuel-hint').textContent=foot.riding?'Desça da moto · V':washInReach()?'Segure E para lavar':pumpInReach()?'E · escolher litros e abastecer':'Aproxime a moto e caminhe até a bomba';
-  el('route-progress').textContent=route.track.id==='main'?`Horizonte · km ${progress.toFixed(1)} / ${(roadLength/1000).toFixed(1)}`:`${route.track.name} · ${route.track.surface}`;syncGps();if(gps.goal){el('route-progress').textContent=gps.path?gps.goal.name+' · '+(gps.remaining/1000).toFixed(1)+' km':gps.goal.name+' · sem acesso rodoviário'}drawMap();
-  el('gamepad-status').textContent=pad.connected?'Controle conectado · mapeamento padrão':'Conecte um controle padrão e pressione um botão.';
- }
- const renderStart=performancePanel.enabled?performance.now():0;renderer.render(scene,camera.camera);
- if(playing&&foot.riding){rearMirror.capture(scene,ride,now,sun);rearMirror.renderOverlay();}
- if(performancePanel.enabled){performancePanel.renderMs=performance.now()-renderStart;performancePanel.end(renderer,elapsed*1000,world,npc)}
-}
-if(!location.search.includes('inspect')&&!new URLSearchParams(location.search).has('room'))try{
- const saved=JSON.parse(localStorage.getItem('moto-trail-travel-v1')||'null');
- if(saved?.id===settings.vehicle&&Math.abs(saved.bx)<SIZE/2-30&&Math.abs(saved.bz)<SIZE/2-30){world.update(saved.bx,saved.bz,0);foot.restore(ride,saved,obstacles)}
-}catch{}
-// Prepare the initial neighbourhood before handing control to the rider.
-world.update(ride.x,ride.z,performance.now());
-while(world.queue.pending){world.update(ride.x,ride.z,performance.now());await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()))}
-await npc.prepare(renderer,camera.camera);
-await renderer.compileAsync(scene,camera.camera);
-performancePanel.assetMs=performance.now()-assetStart;
-if(import.meta.env.DEV)(window as any).__motoTrail={world,ride,scene,camera,renderer,npc,performancePanel,stations,villages:pois.filter(p=>p.kind==='village'),resume,pause};
-(el('start') as HTMLButtonElement).disabled=false;
-network.restore();
-requestAnimationFrame(frame);renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();playing=false;updateHorn();el('error').classList.remove('hidden');el('error').textContent='A conexão com a placa gráfica foi interrompida. Recarregue a página para continuar.'});
-
-}
-void boot().catch(error=>{console.error(error);const label=document.getElementById('error');if(label){label.classList.remove('hidden');label.textContent='Não foi possível preparar o mundo. Recarregue para tentar novamente.'}});
+// Impedir o arraste de imagens
+document.addEventListener("dragstart", (event) => {
+  event.preventDefault();
+});
