@@ -1815,7 +1815,7 @@ async function boot() {
             : 700,
       );
     renderer.toneMappingExposure = 0.95 + coast * 0.05 * day.daylight;
-    bike.headlight.update(day.night);
+    bike.headlight.update(day.night, ride.engine.running);
     world.updatePlaceLights(ride.x, ride.z, day.night);
     if (performancePanel.enabled)
       performancePanel.worldMs = performance.now() - worldStart;

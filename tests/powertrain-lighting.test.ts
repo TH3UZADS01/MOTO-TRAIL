@@ -129,6 +129,12 @@ test('day cycle wraps continuously, sunrise/sunset fade, night lights preserve v
    update(level);assert.equal(light.intensity,70*level);
    assert.equal(lens.material.emissiveIntensity,2*level);assert.equal(lens.visible,true);
   }
+  update(1,false);
+  assert.equal(light.intensity,0);
+  assert.equal(lens.material.emissiveIntensity,0);
+  update(1,true);
+  assert.equal(light.intensity,70);
+  assert.equal(lens.material.emissiveIntensity,2);
   if(v.id==='sahara'||v.id==='cg150'){
    const other=mount.getObjectByName(v.id==='sahara'?'Body_Windshield':'Steering_Steering_Material13') as T.Mesh;
    assert.notEqual(other.material,lens.material);

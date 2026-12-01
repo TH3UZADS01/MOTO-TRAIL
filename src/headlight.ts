@@ -27,8 +27,8 @@ export function makeHeadlight(mount:T.Group,lensName:string){
  light.target.position.set(0,-.2,28);
  mount.add(light,light.target);
 
- return {light,lens,update(night:number){
-  const level=T.MathUtils.clamp(night,0,1);
+ return {light,lens,update(night:number,engineRunning=true){
+  const level=engineRunning?T.MathUtils.clamp(night,0,1):0;
   material.emissiveIntensity=2*level;
   if(material.transparent)material.opacity=T.MathUtils.lerp(unlitOpacity,1,level);
   light.intensity=t.intensity*level;

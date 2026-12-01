@@ -51,6 +51,20 @@ test('general menus and old D-pad vehicle swap paths are removed',()=>{
  assert.equal(mainSource.includes('el("vehicle-intro").closest("label")?.remove()'),true);
  assert.equal(mainSource.includes('chooseVehicle(id, true)'),true);
 });
+test('pause menu sheet is viewport-bounded and internally scrollable',()=>{
+ const styleSource=readFileSync(new URL('../src/style.css',import.meta.url),'utf8');
+ assert.equal(styleSource.includes('#panel .sheet'),true);
+ assert.equal(styleSource.includes('max-height: calc(100dvh - 32px)'),true);
+ assert.equal(styleSource.includes('overflow-y: auto'),true);
+ assert.equal(styleSource.includes('#panel {\n  overflow: hidden'),true);
+});
+test('PC HUD removes minimap captions and rear-mirror decoration',()=>{
+ const styleSource=readFileSync(new URL('../src/style.css',import.meta.url),'utf8');
+ assert.equal(styleSource.includes('.route-panel small {\n  display: none;'),true);
+ assert.equal(styleSource.includes('#rear-mirror::after {\n  display: none;'),true);
+ assert.equal(styleSource.includes('#rear-mirror {\n  position: fixed;'),true);
+ assert.equal(styleSource.includes('  border: none;\n  border-radius: 0;\n  box-shadow: none;'),true);
+});
 test('dealer swap removes native confirmation and remains valid while paused',()=>{
  const mainSource=readFileSync(new URL('../src/main.ts',import.meta.url),'utf8');
  const careerSource=readFileSync(new URL('../src/career-ui.ts',import.meta.url),'utf8');
