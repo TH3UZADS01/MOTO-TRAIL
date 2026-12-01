@@ -10,7 +10,7 @@ import { RoadEvents } from "./road-events";
 import { destination } from "./adventures";
 import { criticalCondition, carriedKg } from "./career";
 import { makeDeliveryMarker } from "./delivery-marker";
-import { openCareer, equipment, target, awardCub } from "./career";
+import { openCareer, equipment, target, awardCub, canUseOwnedVehicle } from "./career";
 import { careerUI } from "./career-ui";
 import { Roadside } from "./roadside";
 import { inWashBay, loadDirt, nextDirt, saveDirt } from "./bike-dirt";
@@ -511,14 +511,14 @@ async function boot() {
       el("hud").classList.remove("hidden");
     }
   }
-  for (const id of ["vehicle-intro", "vehicle-pause"]) {
-    const select = el(id) as HTMLSelectElement;
-    select.onchange = () => {
-      chooseVehicle(select.value as VehicleId);
-      select.value = settings.vehicle;
-    };
-  }
-  el("vehicle-note").textContent = getVehicle(settings.vehicle).note;
+  el("vehicle-intro").closest("label")?.remove();
+  el("vehicle-pause").closest("label")?.remove();
+  const currentVehicle=document.createElement("small");
+  currentVehicle.id="vehicle-current";
+  el("panel").querySelector(".sheet")?.prepend(currentVehicle);
+  document.querySelectorAll<HTMLElement>("details p").forEach((p) => {
+    p.textContent = p.textContent?.replace(" · direcional ←/→ escolhe moto na pausa", "") ?? "";
+  });
   const helmetMenus = ["intro", "pause"].map(
     (where) => el("helmet-" + where) as HTMLSelectElement,
   );
@@ -532,17 +532,8 @@ async function boot() {
     };
   }
   function refreshCareer() {
-    const owned = vehicles.filter((v) => career.state.owned.includes(v.id));
-    for (const menu of ["vehicle-intro", "vehicle-pause"]) {
-      const select = el(menu) as HTMLSelectElement;
-      if (
-        select.length !== owned.length ||
-        owned.some((v, i) => select.options[i]?.value !== v.id)
-      ) {
-        select.replaceChildren(...owned.map((v) => new Option(v.name, v.id)));
-      }
-      select.value = settings.vehicle;
-    }
+    const current = getVehicle(settings.vehicle);
+    el("vehicle-current").textContent = "Moto atual · " + current.name;
     const g = equipment(career.state, settings.vehicle);
     bike.cargo.visible = g.box;
     ride.equipment = g;
@@ -695,14 +686,29 @@ async function boot() {
       el("hud").classList.remove("hidden");
     }
   }
-  function chooseVehicle(id: VehicleId) {
-    if (started && !foot.riding) {
-      notify("Monte na moto antes de trocar");
-      return;
+  function chooseVehicle(id: VehicleId, voluntary = false): boolean {
+    if (voluntary) {
+      if (!roadLife.isDealerInteractionActive()) {
+        notify("Troca disponível apenas na concessionária");
+        return false;
+      }
+      if (!canUseOwnedVehicle(career.state, id)) {
+        notify("Adquira esta moto antes de utilizá-la");
+        return false;
+      }
+      if (
+        crashView.active ||
+        ride.fallen ||
+        ride.burnoutSpeed > 0 ||
+        Math.abs(ride.speed) > 0.5
+      ) {
+        notify("Pare a moto em segurança para trocar");
+        return false;
+      }
     }
     if (career.state.job && career.state.job.vehicle !== id) {
       notify("Conclua o trabalho antes de trocar de moto");
-      return;
+      return false;
     }
     if (
       !career.state.owned.includes(id) &&
@@ -710,8 +716,9 @@ async function boot() {
         import.meta.env.DEV &&
         new URLSearchParams(location.search).has("inspect")
       )
-    )
-      return;
+    ) {
+      return false;
+    }
     if (started) saveWear(settings.vehicle);
     crashView.reset();
     scene.remove(bike.root);
@@ -738,11 +745,11 @@ async function boot() {
     ride.contact();
     sound.vehicle = id;
     camera.initialized = false;
-    for (const name of ["vehicle-intro", "vehicle-pause"])
-      (el(name) as HTMLSelectElement).value = id;
-    el("vehicle-note").textContent = ride.spec.note;
+    el("vehicle-current").textContent =
+      "Moto atual · " + ride.spec.name;
     refreshCareer();
     save(settings);
+    return true;
   }
   let padHorn = false,
     hornHeld = false;
@@ -1315,6 +1322,7 @@ async function boot() {
     refreshCareer,
     (color) => applyBikeColor(bike, color),
     () => bikeColors[settings.vehicle],
+    (id) => chooseVehicle(id, true),
   );
   const petToggle = el("pet-active") as HTMLInputElement;
   petToggle.onchange = () => {
@@ -1816,15 +1824,6 @@ async function boot() {
       else resume();
     }
     if (pad.start && !playing && !explorationBlocking) resume();
-    if (!playing && !explorationBlocking && (pad.previous || pad.next)) {
-      chooseVehicle(
-        career.state.owned[
-          (career.state.owned.indexOf(settings.vehicle) +
-            (pad.next ? 1 : career.state.owned.length - 1)) %
-            career.state.owned.length
-        ],
-      );
-    }
     if (playing && foot.riding && settings.transmission === "manual") {
       if (pad.shiftUp)
         ride.engine.requestShift(

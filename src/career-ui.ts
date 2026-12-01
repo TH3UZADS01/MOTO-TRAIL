@@ -7,16 +7,16 @@ import {freightDistance,villages,specials,stations} from './terrain';
 import {getVehicle,type VehicleId} from './vehicles';
 import type {Roadside} from './roadside';
 
-export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:Site[],depots:Site[],dealers:Site[],id:()=>VehicleId,parked:()=>boolean,position:()=>Site,pause:()=>void,resume:()=>void,notify:(s:string)=>void,refresh:()=>void,paint:(color:string)=>void,currentColor:()=>string){
+export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:Site[],depots:Site[],dealers:Site[],id:()=>VehicleId,parked:()=>boolean,position:()=>Site,pause:()=>void,resume:()=>void,notify:(s:string)=>void,refresh:()=>void,paint:(color:string)=>void,currentColor:()=>string,useVehicle:(id:VehicleId)=>boolean){
  const dialog=document.createElement('dialog');dialog.className='career-dialog';document.body.append(dialog);
  const prompt=document.createElement('button');prompt.className='career-action';prompt.hidden=true;document.querySelector('#hud')!.append(prompt);
  const wallet=document.getElementById('wallet')!,mission=document.getElementById('job-target')!;
  const guidance=document.createElement('div');guidance.className='delivery-guide';guidance.hidden=true;document.querySelector('#hud')!.append(guidance);
- let busy=false,mode='',site:Site|null=null;
+ let busy=false,mode='',site:Site|null=null,dealerInteractionActive=false,switchBusy=false;
  const gear=()=>equipment(store.state,id());
- function close(){dialog.close()}
+ function close(){dealerInteractionActive=false;dialog.close()}
  let marketTimer:ReturnType<typeof setTimeout>|undefined;
- dialog.onclose=()=>{clearTimeout(marketTimer);refresh();resume()};
+ dialog.onclose=()=>{dealerInteractionActive=false;clearTimeout(marketTimer);refresh();resume()};
  function button(text:string,fn:()=>void,parent:HTMLElement=dialog){
   const b=document.createElement('button');b.textContent=text;b.onclick=fn;parent.append(b);return b;
  }
@@ -36,6 +36,7 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
  }
  function open(){
   if(!site||!mode||!parked()||dialog.open)return;
+  dealerInteractionActive=mode==='Concessionária';
   pause();dialog.showModal();render();
  }
  function manage(){
@@ -60,11 +61,29 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
   if(mode==='Fretes')button('Expedições',()=>render('trips'));
   if(tab)adventureMenu(tab,store,id(),line,button,(fn,msg)=>void transaction(fn,msg));
   else if(mode==='Concessionária'){
-   line('p','A compra adiciona a moto à sua garagem. Selecione a moto pelo menu de pausa.');
-   for(const id of (Object.keys(bikePrices) as (keyof typeof bikePrices)[]).sort((a,b)=>bikePrices[a]-bikePrices[b])){
-    const v=getVehicle(id),owned=store.state.owned.includes(id),price=bikePrices[id];
-    const label=owned?'Na garagem':cash(price);
-    button(v.name+' · '+label,()=>void transaction(s=>buyVehicle(s,v.id),v.name+' na garagem')).disabled=owned||store.state.money<price;
+   line('p','A compra adiciona a moto à sua garagem. Use as motos já adquiridas nesta concessionária.');
+   for(const vehicleId of (Object.keys(bikePrices) as (keyof typeof bikePrices)[]).sort((a,b)=>bikePrices[a]-bikePrices[b])){
+    const v=getVehicle(vehicleId),owned=store.state.owned.includes(vehicleId),price=bikePrices[vehicleId];
+    if(!owned){
+     button(v.name+' · Comprar · '+cash(price),()=>void transaction(s=>buyVehicle(s,v.id),v.name+' na garagem')).disabled=store.state.money<price;
+    }else if(vehicleId===id()){
+     button(v.name+' · Em uso',()=>{}).disabled=true;
+    }else if(vehicleId===store.state.job?.vehicle){
+     button(v.name+' · Em uso no trabalho',()=>{}).disabled=true;
+    }else{
+     button(v.name+' · Utilizar moto',()=>{
+      if(switchBusy)return;
+      switchBusy=true;
+      try{
+       if(useVehicle(v.id)){
+        notify('Moto ativada · '+v.name);
+        render();
+        close();
+       }else notify('Troca não permitida neste estado');
+      }
+      finally{switchBusy=false}
+     });
+    }
    }
   }else if(mode==='Oficina'){
    const install=(label:string,price:number,action:(g:ReturnType<typeof gear>)=>void)=>button(label+' · '+cash(price),()=>void transaction(s=>purchase(s,price,()=>action(equipment(s,id()))),'Serviço concluído'));
@@ -107,7 +126,7 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
  }
  prompt.onclick=open;
  window.addEventListener('keydown',e=>{if(e.code==='KeyG'&&!e.repeat&&!prompt.hidden&&document.querySelector('#hud')?.classList.contains('hidden')===false)open()});
- return {dialog,open,manage,update(active:boolean){
+ return {dialog,open,manage,isDealerInteractionActive:()=>dealerInteractionActive&&dialog.open&&mode==='Concessionária',update(active:boolean){
   if(dialog.open)return;
   const s=store.state,j=s.job,p=position();
   wallet.textContent='👛 '+cash(s.money);

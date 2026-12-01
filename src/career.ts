@@ -20,6 +20,9 @@ export function buyVehicle(state:Career,id:VehicleId){
  if(state.owned.includes(id))throw Error('Esta moto já está na garagem');
  purchase(state,bikePrices[id],()=>{state.owned.push(id)});
 }
+export function canUseOwnedVehicle(state:Career,id:VehicleId){
+ return state.owned.includes(id);
+}
 export function awardCub(state:Career){
  if(state.owned.includes('cub'))return false;
  state.owned.push('cub');return true;

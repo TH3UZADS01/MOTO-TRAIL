@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {axis,Controller,touchSteering} from '../src/input';
 import {createBike,disposeBike} from '../src/vehicle-models';
 import {vehicles} from '../src/vehicles';
@@ -12,6 +13,23 @@ test('gamepad deadzone, analog triggers, edge buttons and disconnect',()=>{
  const input=c.poll(.14,1,[pad]);assert.equal(input.throttle,.4);assert.ok(input.turn<0);assert.equal(input.camera,true);assert.equal(c.poll(.14,1,[pad]).camera,false);assert.equal(c.poll(.14,1,[]).disconnected,true);assert.equal(c.poll(.14,1,[]).throttle,0);
 });
 test('touch direction buttons match keyboard steering direction',()=>{assert.equal(touchSteering(true,false),1);assert.equal(touchSteering(false,true),-1);assert.equal(touchSteering(false,false),0)});
+test('general menus and old D-pad vehicle swap paths are removed',()=>{
+ const mainSource=readFileSync(new URL('../src/main.ts',import.meta.url),'utf8');
+ assert.equal(mainSource.includes('replace(" · direcional ←/→ escolhe moto na pausa", "")'),true);
+ assert.equal(mainSource.includes('!playing && !explorationBlocking && (pad.previous || pad.next)'),false);
+ assert.equal(mainSource.includes('el("vehicle-pause").closest("label")?.remove()'),true);
+ assert.equal(mainSource.includes('el("vehicle-intro").closest("label")?.remove()'),true);
+ assert.equal(mainSource.includes('chooseVehicle(id, true)'),true);
+});
+test('dealer swap removes native confirmation and remains valid while paused',()=>{
+ const mainSource=readFileSync(new URL('../src/main.ts',import.meta.url),'utf8');
+ const careerSource=readFileSync(new URL('../src/career-ui.ts',import.meta.url),'utf8');
+ assert.equal(careerSource.includes('window.confirm'),false);
+ assert.equal(careerSource.includes("isDealerInteractionActive:()=>dealerInteractionActive&&dialog.open&&mode==='Concessionária'"),true);
+ assert.equal(mainSource.includes('ride.fallen'),true);
+ assert.equal(mainSource.includes('Math.abs(ride.speed) > 0.5'),true);
+ assert.equal(mainSource.includes('chooseVehicle(id, true)'),true);
+});
 test('push backwards escapes an overlapping obstacle without teleporting',()=>{const r=new Ride(),x=r.x,z=r.z,dx=Math.sin(r.heading),dz=Math.cos(r.heading),o=[{x:x+dx*.65,z:z+dz*.65,r:.5}];for(let i=0;i<120;i++)r.step(1/60,0,0,0,o,true);assert.ok(r.speed<0);assert.ok((r.x-x)*dx+(r.z-z)*dz< -1);assert.ok(r.distance>1);const d=r.distance;for(let i=0;i<60;i++)r.step(1/60,0,0,0,o);assert.equal(r.speed,0);assert.ok(r.distance>=d);});
 test('pushing at speed first brakes before moving backwards',()=>{const r=new Ride();r.speed=15;r.step(1/60,0,0,0,[],true);assert.ok(r.speed>14);});
 // Different bikes may legitimately use the same number of batched meshes.

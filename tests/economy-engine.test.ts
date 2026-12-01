@@ -1,7 +1,7 @@
 import {places} from '../src/map-layout';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {awardCub,buyVehicle,openCareer} from '../src/career';
+import {awardCub,buyVehicle,canUseOwnedVehicle,openCareer} from '../src/career';
 import {ExplorationProgress} from '../src/exploration';
 import {Fuel} from '../src/fuel';
 import {Powertrain} from '../src/powertrain';
@@ -28,6 +28,13 @@ test('each calibrated power curve peaks at the requested RPM before its own cuto
   const peak=v.peakPowerRpm*engine.torqueAtRpm(v.peakPowerRpm,v);
   for(let rpm=v.idleRpm;rpm<=v.redlineRpm;rpm+=5)assert.ok(rpm*engine.torqueAtRpm(rpm,v)<=peak+1e-8,v.id);
  }
+});
+test('owned-vehicle validation does not change ownership or wallet',()=>{
+ const state={money:1234,owned:['pop','cg150'] as ('pop'|'cg150')[],garage:{},pet:true,job:null,cooldowns:[]};
+ assert.equal(canUseOwnedVehicle(state,'cg150'),true);
+ assert.equal(canUseOwnedVehicle(state,'twister'),false);
+ assert.equal(state.money,1234);
+ assert.deepEqual(state.owned,['pop','cg150']);
 });
 test('RPM and cargo each increase consumption at equal road speed and throttle',()=>{
  for(const v of vehicles){
