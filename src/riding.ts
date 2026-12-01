@@ -20,13 +20,13 @@ const flatTyreKmh={gsx750:48,twister:48,r1200gs:50,caloi:30,urban:35,cub:38,pop:
 const CRASH_SPEED=35/3.6; // Closing speed perpendicular to the obstacle, in m/s.
 export const TOP_SPEED=100/3.6;
 export const ACCELERATION_SCALE=.8; // 20% slower acceleration for every motorcycle.
-export const BRAKING_TUNING={arcadeDeceleration:9,simcadeDeceleration:7.8,inputResponse:20,arcadeCorneringAssist:1.25,arcadeSteeringAssist:.78,gripReserve:.96,frontBrakeBias:.68,transferBrakeBias:.35};
+export const BRAKING_TUNING={arcadeDeceleration:7.5,simcadeDeceleration:6.5,inputResponse:20,gripReserve:.96};
 export interface WheelieDebugState {gear:number;rpm:number;wheelTorque:number;pitchTorque:number;stabilizingTorque:number;angle:number}
 export interface BrakingDebugState {
  speedBefore:number;speedAfterIntegration:number;speedAfterPipeline:number;brakeInput:number;throttleInput:number;turnInput:number;steering:number;lean:number;pitch:number;
  requestedLongitudinalForce:number;appliedLongitudinalForce:number;requestedLateralForce:number;appliedLateralForce:number;
  frontLongitudinalLimit:number;rearLongitudinalLimit:number;frontLateralLimit:number;rearLateralLimit:number;
- frontForceScale:number;rearForceScale:number;arcadeLateralScale:number;effectiveDeceleration:number;postIntegrationSpeedDelta:number;
+ frontForceScale:number;rearForceScale:number;lateralForceScale:number;effectiveDeceleration:number;postIntegrationSpeedDelta:number;
 }
 export function steeringAngle(speed:number,input:number,wheelie=0){return input*(.56+.14*counterweightBlend(speed,wheelie))/(1+(Math.abs(speed)/6.5)**2);}
 export function automaticTuckInput(input:number,speed:number,topSpeed:number){return clamp(input+Math.min(1,Math.max(0,speed)/(topSpeed*.8)),-1,1);}
@@ -67,6 +67,9 @@ export function acceleration(speed:number,throttle:number,brake:number,pitch:num
   const net=drive-brake*BRAKING_TUNING.arcadeDeceleration-.22-speed*speed*(aerodynamicDrag*windScale+(1-grip)*.012)-9.81*Math.sin(pitch)-(1-grip)*1.7;
   // Scale positive acceleration under power, preserving terminal speed, coasting and braking.
   return throttle>0&&brake===0&&net>0?net*ACCELERATION_SCALE:net;
+}
+function applyServiceBrake(speed:number,deceleration:number,dt:number){
+  return speed-Math.sign(speed)*Math.min(Math.abs(speed),deceleration*dt);
 }
 export class Ride {
   handlingMode:HandlingMode=defaultHandlingMode;
@@ -143,7 +146,7 @@ export class Ride {
     let debugRequestedLongitudinalForce=0,debugAppliedLongitudinalForce=0;
     let debugRequestedLateralForce=0,debugAppliedLateralForce=0;
     let debugFrontLongitudinalLimit=0,debugRearLongitudinalLimit=0,debugFrontLateralLimit=0,debugRearLateralLimit=0;
-    let debugFrontForceScale=1,debugRearForceScale=1,arcadeLateralScale=1;
+    let debugFrontForceScale=1,debugRearForceScale=1,lateralForceScale=1;
     dt=clamp(dt,0,.1);
     this.brakePressure+=(clamp(brake,0,1)-this.brakePressure)*(1-Math.exp(-BRAKING_TUNING.inputResponse*dt));
     this.brakeInput=this.brakePressure;this.engineThrottle=0;
@@ -165,6 +168,11 @@ export class Ride {
     const frontSurface=this.sampleContact(this.x+ax,this.z+az);
     const rearSurface=this.sampleContact(this.x-ax,this.z-az);
     const type=simcade?rearSurface:this.softGround?'terra':surface(this.x,this.z);
+    const brakeSurface=simcade?rearSurface:this.sampleContact(this.x,this.z);
+    const effectiveBrake=brake*(prep?.brakes==='improved'?adventure.brakeGain:1)/(1+adventure.cargo.braking*loadRatio);
+    const specBrake=this.spec.braking??1;
+    const serviceBrakeDeceleration=effectiveBrake*specBrake*
+      BRAKING_TUNING[simcade?'simcadeDeceleration':'arcadeDeceleration']*surfaces[brakeSurface].brake;
     const paved=type==='asfalto'||type==='paralelepipedo';
     const tyre=tyreResponse(this.equipment,paved,this.speed,this.steer,throttle);
     const surfaceGrip=simcade||paved?1:type==='terra'?.7:.5;
@@ -207,38 +215,28 @@ export class Ride {
     }else if(push){
       if(this.speed>.2)this.speed=Math.max(0,this.speed-6*dt);
       else this.speed+=(-1.15-this.speed)*(1-Math.exp(-dt*5));
-    }else if(this.speed<0){this.speed=Math.min(0,this.speed+3*dt);}
+    }else if(this.speed<0){
+      const integratedSpeed=Math.min(0,this.speed+3*dt);
+      this.speed=applyServiceBrake(integratedSpeed,serviceBrakeDeceleration,dt);
+      const appliedBrake=Math.abs(integratedSpeed-this.speed);
+      debugRequestedLongitudinalForce=serviceBrakeDeceleration*(baseMass+adventure.cargo.inertia*this.cargoLoad);
+      debugAppliedLongitudinalForce=dt>0?appliedBrake/dt*(baseMass+adventure.cargo.inertia*this.cargoLoad):0;
+    }
     else if(this.speed<.15&&(throttle===0||locked)){this.speed=0;}
     else {
       const stalled=realistic&&this.engine.stalled;
       const gearThrottle=locked||this.gear===0||stalled||(!automatic&&this.speed>speedLimit)?0:this.engineThrottle*motor;
-      const effectiveBrake=brake*(prep?.brakes==='improved'?adventure.brakeGain:1)/(1+adventure.cargo.braking*loadRatio);
       const mass=baseMass+adventure.cargo.inertia*this.cargoLoad;
-      const specBrake=this.spec.braking??1;
       const sideAcceleration=this.speed*this.speed*Math.tan(steeringAngle(this.speed,this.steer,this.wheelie)+disturbance)/this.spec.wheelbase;
-      const brakeSurface=simcade?rearSurface:this.sampleContact(this.x,this.z);
-      const brakeTyre=tyreResponse(this.equipment,brakeSurface==='asfalto'||brakeSurface==='paralelepipedo',this.speed,this.steer,throttle);
-      const lateralLimit=9.81*Math.cos(this.pitch)*surfaces[brakeSurface].lat*brakeTyre.grip*(simcade?1:BRAKING_TUNING.arcadeCorneringAssist);
-      arcadeLateralScale=simcade?1:clamp(1-BRAKING_TUNING.arcadeSteeringAssist*effectiveBrake,.15,1);
-      const lateralUse=clamp(Math.abs(sideAcceleration*arcadeLateralScale)/Math.max(.01,lateralLimit),0,1);
-      const arcadeBrakeCapacity=9.81*Math.cos(this.pitch)*surfaces[brakeSurface].long*brakeTyre.grip*Math.sqrt(1-lateralUse*lateralUse);
-      const arcadeBrakeRequest=BRAKING_TUNING.arcadeDeceleration*effectiveBrake*specBrake;
-      const arcadeBrakeInput=Math.min(arcadeBrakeRequest,arcadeBrakeCapacity)/BRAKING_TUNING.arcadeDeceleration;
-      debugRequestedLongitudinalForce=arcadeBrakeRequest*mass;
-      debugAppliedLongitudinalForce=arcadeBrakeInput*BRAKING_TUNING.arcadeDeceleration*mass;
       debugRequestedLateralForce=sideAcceleration*mass;
-      debugAppliedLateralForce=debugRequestedLateralForce*arcadeLateralScale;
+      debugAppliedLateralForce=debugRequestedLateralForce;
       const frontLoadShare=clamp(this.spec.centerOfMassRearDistance/this.spec.wheelbase,0,1);
-      debugFrontLongitudinalLimit=mass*9.81*Math.cos(this.pitch)*surfaces[brakeSurface].long*brakeTyre.grip*frontLoadShare;
-      debugRearLongitudinalLimit=mass*9.81*Math.cos(this.pitch)*surfaces[brakeSurface].long*brakeTyre.grip*(1-frontLoadShare);
-      debugFrontLateralLimit=mass*lateralLimit*frontLoadShare;debugRearLateralLimit=mass*lateralLimit*(1-frontLoadShare);
-      const serviceBrakeInput=simcade?0:arcadeBrakeInput;
-      const baseAcceleration=acceleration(this.speed,0,serviceBrakeInput,this.pitch,rollingGrip,this.spec.aerodynamicDrag*bodyDragMultiplier(this.bodyLean),this.topSpeed);
+      const baseAcceleration=acceleration(this.speed,0,0,this.pitch,rollingGrip,this.spec.aerodynamicDrag*bodyDragMultiplier(this.bodyLean),this.topSpeed);
       const arcadeTorque=realistic?1:this.engine.torqueAtRpm(this.engine.torqueRpm,this.spec)/this.engine.torqueAtRpm(this.spec.peakPowerRpm,this.spec);
       const gearedDrive=realistic||this.spec.id==='gsx750';
       const driveAcceleration=stalled?0:gearedDrive
         ?this.engine.wheelForce(this.spec,this.speed,gearThrottle)*driveGrip/mass
-        :acceleration(this.speed,gearThrottle*(1-lever)*(1-.2*damage)*this.engine.torqueScale*this.engine.finalRatioScale*baseMass/mass*(.85+.15*arcadeTorque)*this.engine.driveFactor*this.spec.power*100/(this.spec.mass??100),serviceBrakeInput,this.pitch,rollingGrip,this.spec.aerodynamicDrag*bodyDragMultiplier(this.bodyLean),this.topSpeed);
+        :acceleration(this.speed,gearThrottle*(1-lever)*(1-.2*damage)*this.engine.torqueScale*this.engine.finalRatioScale*baseMass/mass*(.85+.15*arcadeTorque)*this.engine.driveFactor*this.spec.power*100/(this.spec.mass??100),0,this.pitch,rollingGrip,this.spec.aerodynamicDrag*bodyDragMultiplier(this.bodyLean),this.topSpeed);
         const netAcceleration=!this.engine.running?baseAcceleration:stalled?Math.min(0,baseAcceleration):gearedDrive?baseAcceleration+driveAcceleration:driveAcceleration*this.engine.clutchKickGain;
         const profile=this.spec.accelerationProfile;
         const profileMode=realistic?'realistic':'arcade';
@@ -266,7 +264,6 @@ export class Ride {
           const frontShare=frontLoad/weight;
           const frontSideForce=totalMass*frontShare*sideAcceleration;
           const rearSideForce=totalMass*(1-frontShare)*sideAcceleration;
-          const braking=BRAKING_TUNING.simcadeDeceleration*effectiveBrake*specBrake*totalMass;
           const rearOtherForce=accelerationApplied*totalMass;
             const gripLimits=(contact:WheelContact,load:number)=>{
               const longitudinalLimit=BRAKING_TUNING.gripReserve*load*contact.longitudinalGrip;
@@ -275,16 +272,13 @@ export class Ride {
             };
             const frontCapacity=gripLimits(this.frontContact,frontLoad);
             const rearCapacity=gripLimits(this.rearContact,rearLoad);
-          const dynamicBias=clamp(frontShare-bias,0,.4);
-          const requestedFront=braking*clamp(BRAKING_TUNING.frontBrakeBias+dynamicBias*BRAKING_TUNING.transferBrakeBias,.68,.82);
-            const requestedRear=braking-requestedFront;
             const ellipseScale=(longitudinal:number,lateral:number,longLimit:number,latLimit:number)=>{
               const longUse=Math.abs(longitudinal)/Math.max(.01,longLimit);
               const sideUse=Math.abs(lateral)/Math.max(.01,latLimit);
               return 1/Math.max(1,Math.hypot(longUse,sideUse));
             };
-            const frontLongitudinal=-requestedFront;
-            const rearLongitudinal=rearOtherForce-requestedRear;
+            const frontLongitudinal=0;
+            const rearLongitudinal=rearOtherForce;
             const frontScale=ellipseScale(frontLongitudinal,frontSideForce,frontCapacity.longitudinalLimit,frontCapacity.lateralLimit);
             const rearScale=ellipseScale(rearLongitudinal,rearSideForce,rearCapacity.longitudinalLimit,rearCapacity.lateralLimit);
             const frontForce=frontLongitudinal*frontScale;
@@ -292,15 +286,13 @@ export class Ride {
             const frontLateral=frontSideForce*frontScale;
             const rearLateral=rearSideForce*rearScale;
             accelerationApplied=(frontForce+rearForce)/totalMass;
-            debugRequestedLongitudinalForce=braking;
-            debugAppliedLongitudinalForce=requestedFront*frontScale+requestedRear*rearScale;
             debugRequestedLateralForce=frontSideForce+rearSideForce;
             debugAppliedLateralForce=frontLateral+rearLateral;
             debugFrontLongitudinalLimit=frontCapacity.longitudinalLimit;debugRearLongitudinalLimit=rearCapacity.longitudinalLimit;
             debugFrontLateralLimit=frontCapacity.lateralLimit;debugRearLateralLimit=rearCapacity.lateralLimit;
             debugFrontForceScale=frontScale;debugRearForceScale=rearScale;
             const requestedSide=frontSideForce+rearSideForce;
-            if(Math.abs(requestedSide)>.01)arcadeLateralScale=clamp((frontLateral+rearLateral)/requestedSide,0,1);
+            if(Math.abs(requestedSide)>.01)lateralForceScale=clamp((frontLateral+rearLateral)/requestedSide,0,1);
             this.frontContact.update(dt,frontSurface,this.equipment.tyre,health,frontLoad,frontForce,frontLateral,this.speed,true);
             this.rearContact.update(dt,rearSurface,this.equipment.tyre,health,rearLoad,rearForce,rearLateral,this.speed,true);
             const rolling=(frontLoad*this.frontContact.rollingResistance+rearLoad*this.rearContact.rollingResistance)/weight;
@@ -317,7 +309,11 @@ export class Ride {
         }
         const nextSpeed=this.speed+accelerationApplied*dt;
         const tyreCeiling=damage>0?Math.max(tyreLimit,this.speed-2*dt):Infinity;
-        this.speed=Math.max(0,Math.min(tyreCeiling,Math.max(this.speed,speedLimit),nextSpeed));
+        const integratedSpeed=Math.max(0,Math.min(tyreCeiling,Math.max(this.speed,speedLimit),nextSpeed));
+        this.speed=applyServiceBrake(integratedSpeed,serviceBrakeDeceleration,dt);
+        const appliedBrake=Math.abs(integratedSpeed-this.speed);
+        debugRequestedLongitudinalForce=serviceBrakeDeceleration*mass;
+        debugAppliedLongitudinalForce=dt>0?appliedBrake/dt*mass:0;
     }
     speedAfterIntegration=this.speed;
     if(simcade&&(burnout||push||this.speed<=0)){
@@ -333,7 +329,7 @@ export class Ride {
     // A locked rear lets the front wheel pull the bike around a tighter arc.
     // The gain rises as the bike slows; translation still determines all turning.
     const skidSteering=locked?1+1.65/(1+(this.speed/9)**2):1;
-    const yaw=skidSteering*contactSteering*this.speed*Math.tan(steeringAngle(this.speed,this.steer,this.wheelie)+disturbance)/this.spec.wheelbase*grip*steeringGrip*arcadeLateralScale;
+    const yaw=skidSteering*contactSteering*this.speed*Math.tan(steeringAngle(this.speed,this.steer,this.wheelie)+disturbance)/this.spec.wheelbase*grip*steeringGrip;
     const previousHeading=this.heading;
     this.heading+=(burnout?1.9*this.steer*throttle:yaw)*dt;
     const slideTarget=simcade&&!burnout&&!push?this.rearContact.lateralSlip*.16:0;
@@ -462,7 +458,7 @@ export class Ride {
      speedBefore:initialSpeed,speedAfterIntegration,speedAfterPipeline:this.speed,brakeInput:this.brakeInput,throttleInput:throttle,turnInput:turn,steering:this.steer,lean:this.lean,pitch:this.pitch,
      requestedLongitudinalForce:debugRequestedLongitudinalForce,appliedLongitudinalForce:debugAppliedLongitudinalForce,requestedLateralForce:debugRequestedLateralForce,appliedLateralForce:debugAppliedLateralForce,
      frontLongitudinalLimit:debugFrontLongitudinalLimit,rearLongitudinalLimit:debugRearLongitudinalLimit,frontLateralLimit:debugFrontLateralLimit,rearLateralLimit:debugRearLateralLimit,
-     frontForceScale:debugFrontForceScale,rearForceScale:debugRearForceScale,arcadeLateralScale,effectiveDeceleration:(initialSpeed-this.speed)/Math.max(dt,.001),postIntegrationSpeedDelta:this.speed-speedAfterIntegration
+     frontForceScale:debugFrontForceScale,rearForceScale:debugRearForceScale,lateralForceScale,effectiveDeceleration:(initialSpeed-this.speed)/Math.max(dt,.001),postIntegrationSpeedDelta:this.speed-speedAfterIntegration
     };
 
   }

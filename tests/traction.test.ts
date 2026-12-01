@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {WheelContact,surfaces,type ContactSurface} from '../src/traction';
-import {Ride} from '../src/riding';
+import {BRAKING_TUNING,Ride} from '../src/riding';
 import {vehicles} from '../src/vehicles';
 import {routes,contactSurface} from '../src/terrain';
 import {villages} from '../src/map-layout';
@@ -72,7 +72,7 @@ test('simcade braking gains strength and simcade lateral grip recovers faster',(
 });
 
 test('Arcade and Simcade stopping distances remain within the asphalt calibration bands',()=>{
- const bands={arcade:[[6,9],[13,19],[23,34],[36,53]],simcade:[[7,12],[16,25],[28,45],[44,70]]} as const;
+ const bands={arcade:[[8,12],[16,23],[29,41],[45,62]],simcade:[[9,14],[18,27],[34,48],[52,75]]} as const;
  for(const mode of ['arcade','simcade'] as const){
   [40,60,80,100].forEach((speed,index)=>{
    const result=travelWithBrake(brakeRide(mode,'pop','asfalto',0,speed),10);
@@ -82,30 +82,38 @@ test('Arcade and Simcade stopping distances remain within the asphalt calibratio
  }
 });
 
-test('Simcade trail braking decreases continuously as lateral demand rises and transfers load forward',()=>{
- const run=(turn:number)=>{const ride=brakeRide('simcade','sahara','asfalto',0,64.8);return {ride,result:travelWithBrake(ride,1,60,1,turn)}};
- const straight=run(0),moderate=run(.7),tight=run(1);
- assert.ok(straight.result.speed<moderate.result.speed&&moderate.result.speed<tight.result.speed);
- assert.ok(tight.result.speed<18,`braking stopped responding in a tight curve: ${tight.result.speed}`);
- assert.equal(tight.ride.fallen,false);
- assert.equal(tight.ride.drift.active,false,'service braking must not start a drift');
- const loadRun=straight.ride;
- const weight=(loadRun.spec.mass!+loadRun.spec.riderMass)*9.81;
- const staticFront=weight*loadRun.spec.centerOfMassRearDistance/loadRun.spec.wheelbase;
- const staticRear=weight-staticFront;
- assert.ok(loadRun.suspension.front.normalLoad>staticFront*1.2);
- assert.ok(loadRun.suspension.rear.normalLoad<staticRear*.5);
- assert.ok(loadRun.suspension.front.normalLoad<weight&&loadRun.suspension.rear.normalLoad>0);
- assert.ok(loadRun.suspension.front.compression>0);
+test('both modes use direct configured braking without suppressing steering or lean',()=>{
+ assert.equal(BRAKING_TUNING.arcadeDeceleration,7.5);
+ assert.equal(BRAKING_TUNING.simcadeDeceleration,6.5);
+ for(const mode of ['arcade','simcade'] as const){
+  const runs=[-1,0,1].map(turn=>{
+   const ride=pipelineRide(mode,'asfalto',60);
+   ride.step(1/60,0,1,turn,[]);
+   return ride;
+  });
+  const forces=runs.map(ride=>ride.brakingDiagnostics!.appliedLongitudinalForce);
+  assert.ok(Math.max(...forces)-Math.min(...forces)<1e-8,`${mode} braking changed with steering: ${forces.join(', ')}`);
+  const noBrake=pipelineRide(mode,'asfalto',60);
+  noBrake.step(1/60,0,0,1,[]);
+  assert.equal(runs[2].steer,noBrake.steer,`${mode} brake input changed steering response`);
+  assert.ok(runs[0].steer<0&&runs[2].steer>0);
+  assert.ok(runs[0].lean>0&&runs[2].lean<0,`${mode} lean did not follow turn direction`);
+  assert.ok(runs[0].brakingDiagnostics!.appliedLongitudinalForce>0);
+  const grades=[-.15,0,.15].map(pitch=>{
+   const ride=brakeRide(mode,'sahara','asfalto',pitch,60);
+   ride.setBrakingDiagnostics(true);
+   ride.step(1/60,0,1,0,[]);
+   return ride.brakingDiagnostics!.appliedLongitudinalForce;
+  });
+  assert.ok(Math.max(...grades)-Math.min(...grades)<1e-8,`${mode} braking changed with road grade`);
+ }
 });
 
-test('Arcade assistance preserves deceleration through curves without abrupt stopping',()=>{
- const run=(turn:number)=>{const ride=brakeRide('arcade','pop','asfalto',0,64.8);return {ride,result:travelWithBrake(ride,1,60,1,turn)}};
- const straight=run(0),moderate=run(.7),tight=run(1);
- assert.ok(tight.result.speed<18&&tight.result.speed>5);
- assert.ok(Math.abs(tight.result.speed-straight.result.speed)<1);
- assert.equal(tight.ride.fallen,false);
- assert.equal(tight.ride.drift.active,false);
+test('front suspension compression follows the deceleration actually applied',()=>{
+ const ride=pipelineRide('simcade','asfalto',60);
+ for(let i=0;i<30;i++)ride.step(1/60,0,1,0,[]);
+ assert.ok(ride.suspension.front.compression>0);
+ assert.ok(ride.suspension.rear.compression<0);
 });
 
 test('brake input is progressive, analog and stable across 30, 60 and 120 FPS',()=>{
@@ -169,9 +177,10 @@ test('full Ride pipeline stops under sustained steering in both modes',()=>{
     assert.ok(diagnostic.appliedLongitudinalForce>0,`${mode} ${speed} km/h turn ${turn}: no brake force applied`);
     if(turn!==0)assert.ok(diagnostic.requestedLateralForce!==0,`${mode} ${speed} km/h turn ${turn}: no corner demand`);
     if(turn!==0)assert.ok(Math.abs(ride.heading-initialHeading)>.01,`${mode} ${speed} km/h turn ${turn}: steering stopped working`);
-    if(mode==='arcade'&&turn!==0)assert.ok(diagnostic.arcadeLateralScale<1,'Arcade stability assist did not reduce lateral demand');
-    if(mode==='simcade'&&speed>=60&&Math.abs(turn)===1)assert.ok(Math.min(diagnostic.frontForceScale,diagnostic.rearForceScale)<1,'Simcade did not scale combined tyre demand');
+    if(mode==='arcade')assert.equal(diagnostic.lateralForceScale,1,'braking must not attenuate Arcade lateral force');
+    assert.ok(Math.abs(diagnostic.appliedLongitudinalForce-diagnostic.requestedLongitudinalForce)<1e-8,`${mode} braking was limited by tyre contact forces`);
     assert.ok(Math.abs(diagnostic.postIntegrationSpeedDelta)<1e-8,'a later pipeline stage changed the integrated speed');
+    if(turn!==0)assert.equal(Math.sign(ride.lean),-Math.sign(turn),`${mode} lean reversed while braking`);
     const stopped=advancePipeline(ride,15,1,turn);
     assert.ok(stopped.speed<=.1,`${mode} ${speed} km/h turn ${turn}: did not stop, ${stopped.speed}`);
     assert.equal(stopped.fallen,false,`${mode} ${speed} km/h turn ${turn}: unexpected fall`);
@@ -213,6 +222,41 @@ test('full Ride pipeline brakes every motorcycle through sustained curves',()=>{
   const result=advancePipeline(ride,15,1,.7);
   assert.ok(result.speed<=.1,`${mode} ${spec.id} did not stop in a curve: ${result.speed}`);
   assert.equal(result.fallen,false,`${mode} ${spec.id} fell during braking`);
+ }
+});
+
+test('real acceleration to 60 km/h, cornering, braking and full stop work in both directions',()=>{
+ for(const mode of ['arcade','simcade'] as const)for(const turn of [-1,1]){
+  const ride=new Ride();ride.spec=vehicles.find(spec=>spec.id==='sahara')!;ride.setHandlingMode(mode);ride.gear=2;
+  for(let i=0;i<1200&&ride.speed<60/3.6;i++)ride.step(1/60,1,0,0,[]);
+  assert.ok(ride.speed>=60/3.6,`${mode} failed to accelerate to 60 km/h`);
+  const initialHeading=ride.heading;
+  for(let i=0;i<900&&ride.speed>.01&&!ride.fallen;i++)ride.step(1/60,0,1,turn,[]);
+  assert.ok(ride.speed<=.1,`${mode} turn ${turn} did not stop`);
+  assert.equal(ride.fallen,false,`${mode} turn ${turn} fell while braking`);
+  assert.ok((ride.heading-initialHeading)*turn>.1,`${mode} turn ${turn} lost steering while braking`);
+  assert.equal(Math.sign(ride.lean),-Math.sign(turn),`${mode} turn ${turn} lean no longer follows steering`);
+ }
+});
+
+test('service braking progressively stops reverse motion in both modes',()=>{
+ for(const mode of ['arcade','simcade'] as const){
+  const ride=pipelineRide(mode,'asfalto',60);
+  ride.speed=-5;
+  ride.step(1/60,0,1,0,[]);
+  assert.ok(ride.speed>-5&&ride.speed<0,`${mode} reverse braking was not progressive`);
+  for(let i=0;i<120&&ride.speed<0;i++)ride.step(1/60,0,1,0,[]);
+  assert.equal(ride.speed,0,`${mode} failed to stop reverse motion`);
+ }
+});
+
+test('full pipeline braking stops multiple bikes on every surface in both modes',()=>{
+ for(const mode of ['arcade','simcade'] as const)for(const bike of ['pop','sahara'])for(const surface of Object.keys(surfaces) as ContactSurface[]){
+  const ride=pipelineRide(mode,surface,60,bike),initialHeading=ride.heading;
+  const result=advancePipeline(ride,15,1,.55);
+  assert.ok(result.speed<=.1,`${mode} ${bike} ${surface} did not stop`);
+  assert.equal(result.fallen,false,`${mode} ${bike} ${surface} fell`);
+  assert.ok(ride.heading-initialHeading>.01,`${mode} ${bike} ${surface} stopped turning`);
  }
 });
 

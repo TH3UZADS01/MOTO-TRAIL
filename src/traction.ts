@@ -2,13 +2,13 @@ import type {Tyre} from './career';
 
 // Friction coefficients, additional rolling deceleration (m/s²), slip recovery (1/s).
 export const surfaces={
- asfalto:{long:1.12,lat:1.12,roll:0,recovery:10},
- paralelepipedo:{long:.88,lat:.88,roll:.025,recovery:8.2},
- terra:{long:.79,lat:.76,roll:.18,recovery:7},
- cascalho:{long:.63,lat:.53,roll:.32,recovery:5},
- areia:{long:.59,lat:.54,roll:.85,recovery:4.5},
- lama:{long:.43,lat:.35,roll:.52,recovery:3.8},
- grama:{long:.63,lat:.57,roll:.34,recovery:5.5}
+ asfalto:{long:1.12,lat:1.12,brake:1,roll:0,recovery:10},
+ paralelepipedo:{long:.88,lat:.88,brake:.9,roll:.025,recovery:8.2},
+ terra:{long:.79,lat:.76,brake:.8,roll:.18,recovery:7},
+ cascalho:{long:.63,lat:.53,brake:.7,roll:.32,recovery:5},
+ areia:{long:.59,lat:.54,brake:.65,roll:.85,recovery:4.5},
+ lama:{long:.43,lat:.35,brake:.5,roll:.52,recovery:3.8},
+ grama:{long:.63,lat:.57,brake:.7,roll:.34,recovery:5.5}
 };
 export type ContactSurface=keyof typeof surfaces;
 export const touringAssist={transition:20,slipResponse:9,maxSlide:.23,countersteer:.42};
