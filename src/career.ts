@@ -1,31 +1,34 @@
 import {freightDistance} from './navigation';
 import {adventure,retailPrice,workshopMultiplier,type Prep} from './adventure-tuning';
+import {freightEconomy,resaleEconomy} from './economy-tuning';
 import type {TripProgress,Market} from './adventures';
 import {vehicles,type VehicleId} from './vehicles';
+import {CONSUMPTION_MULTIPLIER,GAS_PRICE,kmPerLiter} from './fuel';
 
 export type Tyre='original'|'pista'|'trilha';
 export type Condition='motor'|'freios'|'pneus';
 export type Equipment={forkCondition?:number;km?:number;prep?:Prep;box:boolean;tyre:Tyre;color?:string}&Record<Condition,number>;
 export const factory=():Equipment=>({box:false,tyre:'original',motor:100,freios:100,pneus:100});
 export type Site={x:number;z:number;name:string};
-export type Job={id:string;name:string;from:Site;to:Site;returning:boolean;pickup:boolean;referenceKm?:number;kg?:number;load:number;pay:number;vehicle:VehicleId};
+export type Job={id:string;name:string;from:Site;to:Site;returning:boolean;pickup:boolean;referenceKm?:number;kg?:number;load:number;pay:number;vehicle:VehicleId;difficultyBonus?:number;falls?:number;conditionAtStart?:Partial<Record<Condition,number>>;deadline?:number};
 export type RegionCooldown={x:number;z:number;until:number};
-export type Career={market?:Market;expedition?:TripProgress;completedTrips?:string[];tanks?:Partial<Record<VehicleId,number>>;money:number;owned:VehicleId[];garage:Partial<Record<VehicleId,Equipment>>;pet:boolean;job:Job|null;cooldowns:RegionCooldown[]};
+export type Career={market?:Market;expedition?:TripProgress;completedTrips?:string[];tanks?:Partial<Record<VehicleId,number>>;cubUnlocked?:boolean;money:number;owned:VehicleId[];garage:Partial<Record<VehicleId,Equipment>>;pet:boolean;job:Job|null;cooldowns:RegionCooldown[]};
 const key='moto-trail-career-v2';
 export const payment=(base:number)=>base*19.5;
 export const baseBikePrices:Record<Exclude<VehicleId,'cub'>,number>={gsx750:42000,twister:18000,r1200gs:65000,pop:0,caloi:100*21,urban:350*21,cg150:650*21,sahara:1250*21};
-export const bikePrices=Object.fromEntries(Object.entries(baseBikePrices).map(([id,base])=>[id,retailPrice(base)])) as typeof baseBikePrices;
+export const cubBikePrice=12000;
+export const bikePrices={...Object.fromEntries(Object.entries(baseBikePrices).map(([id,base])=>[id,retailPrice(base)])),cub:cubBikePrice} as Record<VehicleId,number>;
 export function buyVehicle(state:Career,id:VehicleId){
- if(id==='cub')throw Error('Descubra todos os locais do mapa para ganhar a Honda Cub');
+ if(id==='cub'&&!state.cubUnlocked)throw Error('Descubra todos os locais do mapa para desbloquear a Honda Cub');
  if(state.owned.includes(id))throw Error('Esta moto já está na garagem');
- purchase(state,bikePrices[id],()=>{state.owned.push(id)});
+ purchase(state,bikePrices[id],()=>{state.owned.push(id);state.garage[id]={...factory(),km:0}});
 }
 export function canUseOwnedVehicle(state:Career,id:VehicleId){
  return state.owned.includes(id);
 }
 export function awardCub(state:Career){
- if(state.owned.includes('cub'))return false;
- state.owned.push('cub');return true;
+ if(state.cubUnlocked||state.owned.includes('cub')){state.cubUnlocked=true;return false}
+ state.cubUnlocked=true;state.owned.push('cub');state.garage.cub={...factory(),km:0};return true;
 }
 export const prices={box:retailPrice(180*workshopMultiplier),paint:retailPrice(45),tyre:retailPrice(90*workshopMultiplier)};
 export type RepairComponent=Condition|'forkCondition';
@@ -42,6 +45,47 @@ export const repairMultipliers:Record<VehicleId,Record<RepairComponent,number>>=
  gsx750:{motor:5.5,freios:3.2,pneus:3.1,forkCondition:3.8},
  r1200gs:{motor:7.5,freios:4.5,pneus:3.6,forkCondition:5.5},
 };
+const resaleComponents=['motor','freios','pneus','forkCondition'] as const;
+export type ResaleAssessment={vehicle:VehicleId;km?:number;newPrice:number;mileageDepreciation:number;condition:number;conservationFactor:number;totalDepreciation:number;value:number};
+export function mileageDepreciation(km:number){
+ const points=resaleEconomy.mileageDepreciation,odometer=Math.max(0,km);
+ if(odometer>=points[points.length-1].km)return points[points.length-1].depreciation;
+ for(let i=1;i<points.length;i++){
+  const upper=points[i],lower=points[i-1];
+  if(odometer<=upper.km){
+   const amount=(odometer-lower.km)/(upper.km-lower.km);
+   return lower.depreciation+(upper.depreciation-lower.depreciation)*amount;
+  }
+ }
+ return points[0].depreciation;
+}
+export function resaleAssessment(state:Career,id:VehicleId):ResaleAssessment{
+ const gear=state.garage[id]??factory(),knownKm=typeof gear.km==='number'&&Number.isFinite(gear.km);
+ const km=knownKm?Math.max(0,gear.km!):undefined;
+ let weightTotal=0,conditionTotal=0;
+ for(const part of resaleComponents){
+  const weight=repairBase[part]*repairMultipliers[id][part];
+  const condition=Math.max(0,Math.min(100,gear[part]??100));
+  weightTotal+=weight;conditionTotal+=condition*weight;
+ }
+ const condition=weightTotal?conditionTotal/weightTotal:100;
+ const mileageLoss=mileageDepreciation(km??0),mileageFactor=1-mileageLoss;
+ const conservationFactor=resaleEconomy.conservationFloor+(1-resaleEconomy.conservationFloor)*condition/100;
+ const newPrice=bikePrices[id],value=Math.round(newPrice*mileageFactor*conservationFactor);
+ return {vehicle:id,km,newPrice,mileageDepreciation:mileageLoss,condition,conservationFactor,totalDepreciation:newPrice>0?1-value/newPrice:0,value};
+}
+export function sellVehicle(state:Career,id:VehicleId,current:VehicleId,quotedValue?:number){
+ if(!state.owned.includes(id))throw Error('Esta motocicleta não está na garagem');
+ if(state.owned.length<=1)throw Error('Você precisa manter pelo menos uma motocicleta na garagem.');
+ if(id===current)throw Error('Troque de motocicleta antes de vender este veículo.');
+ if(state.job?.vehicle===id)throw Error('Conclua o trabalho antes de vender este veículo.');
+ const assessment=resaleAssessment(state,id);
+ if(quotedValue!==undefined&&quotedValue!==assessment.value)throw Error('A avaliação mudou. Reabra a aba de vendas.');
+ state.owned=state.owned.filter(vehicle=>vehicle!==id);
+ delete state.garage[id];
+ state.money+=assessment.value;
+ return assessment;
+}
 export function repairPrice(condition:number,id:VehicleId='pop',component:RepairComponent='motor',target=100){
  if(!Number.isFinite(condition)||!Number.isFinite(target))throw Error('Condição inválida');
  const proportion=Math.max(0,Math.min(100,target)-Math.max(0,Math.min(100,condition)))/100;
@@ -66,33 +110,70 @@ export const DELIVERY_RADIUS=8;
 export const distance=(a:{x:number;z:number},b:{x:number;z:number})=>Math.hypot(a.x-b.x,a.z-b.z);
 export const eligibleFreight=(from:Site,to:Site)=>distance(from,to)>600;
 export const cash=(n:number)=>n.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
-export const freightRates={base:16,perLitre:2,perKm:9,loadKm:.8,rural:1.15,maxPremium:.65,halfPremiumKm:18};
-export function freightPay(km:number,load:number,rural:boolean){
- const t=freightRates,premium=1+t.maxPremium*km/(km+t.halfPremiumKm);
- return payment(Math.round(t.base+load*t.perLitre+km*(t.perKm+load*t.loadKm)*(rural?t.rural:1)*premium));
+export const freightRates=freightEconomy;
+export function estimatedOperatingCostPerKm(id:VehicleId,load=0){
+ const t=freightEconomy,spec=vehicles.find(v=>v.id===id)!;
+ const speed=spec.maxSpeed*t.estimatedSpeedRatio;
+ const effort=.58+.30*t.estimatedThrottle+.36*t.estimatedRpmRatio
+  +.12*(speed/(spec.maxSpeed*.55))**2+Math.max(0,Math.min(12,load))*.014;
+ const fuelCost=GAS_PRICE*CONSUMPTION_MULTIPLIER*effort/kmPerLiter[id];
+ const highRpm=Math.max(0,(t.estimatedRpmRatio-.78)/.22);
+ const maintenancePoints:Record<RepairComponent,number>={
+  motor:.12*(1+5*highRpm**2+t.estimatedThrottle*load/20),
+  freios:.35*1000/1100*t.estimatedBrakeInput**2*(1+speed/18),
+  pneus:.30*1000/1500*(1+t.estimatedDirtShare*.3+t.estimatedBrakeInput**2),
+  forkCondition:.30*1000/3500
+ };
+ const maintenanceCost=Object.entries(maintenancePoints).reduce((sum,[part,points])=>
+  sum+points*repairBase[part as RepairComponent]*repairMultipliers[id][part as RepairComponent]/100,0);
+ return fuelCost+maintenanceCost;
 }
-export function offer(name:string,from:Site,to:Site,load:number,vehicle:VehicleId,returning=false,rural=false):Job{
+export function freightPay(km:number,load:number,vehicle:VehicleId='pop'){
+ const t=freightEconomy,routeKm=Math.max(0,km),cargo=Math.max(0,load);
+ const operatingCost=estimatedOperatingCostPerKm(vehicle,cargo);
+ const estimatedHours=routeKm/t.estimatedCruiseKmh;
+ const calculated=(routeKm*(t.perKm+operatingCost)+estimatedHours*t.timeAllowancePerHour+cargo*t.loadBonusPerUnit)*t.globalMultiplier;
+ return Math.round(Math.max(t.minimumPay,calculated));
+}
+export function offer(name:string,from:Site,to:Site,load:number,vehicle:VehicleId,returning=false,difficult=false):Job{
  const km=freightDistance(from,to)/1000*(returning?2:1);
  if(!Number.isFinite(km))throw Error("Destino sem acesso rodoviário");
- return {id:crypto.randomUUID(),name,from,to,load,vehicle,returning,pickup:returning,kg:load*adventure.cargo.density,referenceKm:km,pay:freightPay(km,load,rural)};
+ return {id:crypto.randomUUID(),name,from,to,load,vehicle,returning,pickup:returning,kg:load*adventure.cargo.density,referenceKm:km,pay:freightPay(km,load,vehicle),difficultyBonus:difficult?freightEconomy.difficultyBonus:0};
 }
 export function acceptJob(state:Career,job:Job){
  if(state.job||state.expedition&&!state.expedition.paused)throw Error('Pause a expedição ou conclua a viagem atual');
  const gear=equipment(state,job.vehicle);
  if(job.load>capacity(gear)||jobKg(job)>weightLimit(gear))throw Error('Instale um baú para esta carga');
+ job.falls=0;
+ job.conditionAtStart={motor:gear.motor,freios:gear.freios,pneus:gear.pneus};
  state.job=job;
+}
+export function recordJobFall(state:Career){
+ if(state.job)state.job.falls=(state.job.falls??0)+1;
 }
 export function cancelJob(state:Career,id:string){
  if(state.job?.id!==id)throw Error('Entrega indisponível');
  state.job=null;
 }
-export function arrive(state:Career,id:string,at:Site){
+export function arrive(state:Career,id:string,at:Site,conditionAtFinish?:Partial<Record<Condition,number>>){
  const j=state.job;
  if(!j||j.id!==id||distance(at,target(j))>DELIVERY_RADIUS)return '';
  if(j.pickup){j.pickup=false;return 'Item retirado. Volte ao motociclista.'}
- state.money+=j.pay;state.job=null;
+ let bonus=j.difficultyBonus??0;
+ if(j.falls===0)bonus+=freightEconomy.qualityBonuses.noFalls;
+ const initialCondition=j.conditionAtStart;
+ if(initialCondition){
+  const current=conditionAtFinish??state.garage[j.vehicle]??factory();
+  const damaged=(['motor','freios','pneus'] as const).some(part=>
+   (initialCondition[part]??100)-(current[part]??100)>=freightEconomy.significantDamageThreshold);
+  if(!damaged)bonus+=freightEconomy.qualityBonuses.noSignificantDamage;
+ }
+ if(j.deadline!==undefined&&Date.now()<=j.deadline)bonus+=freightEconomy.qualityBonuses.onTime;
+ bonus=Math.min(freightEconomy.maxQualityBonus,bonus);
+ const earned=Math.round(j.pay*(1+bonus));
+ state.money+=earned;state.job=null;
  if(j.from.name==='Motociclista')suppressRegion(state,j.from);
- return 'Serviço concluído · +'+cash(j.pay);
+ return 'Serviço concluído · +'+cash(earned);
 }
 function suppressRegion(state:Career,site:Site){
  const now=Date.now();
@@ -104,14 +185,14 @@ export function purchase(state:Career,price:number,install:()=>void){
  state.money-=price;install();
 }
 export function loadCareer():Career{
- const defaults:Career={money:0,owned:['pop'],garage:{},pet:true,job:null,cooldowns:[]};
+ const defaults:Career={money:0,owned:['pop'],garage:{pop:{...factory(),km:0}},cubUnlocked:false,pet:true,job:null,cooldowns:[]};
  const raw=localStorage.getItem(key);
  if(!raw)return defaults;
  try{
   const saved=JSON.parse(raw);
   if(!saved||typeof saved!=='object')return defaults;
   const owned=vehicles.filter(v=>Array.isArray(saved.owned)&&saved.owned.includes(v.id)).map(v=>v.id);
-  return {...defaults,...saved,owned:owned.length?owned:defaults.owned,garage:saved.garage??{},cooldowns:Array.isArray(saved.cooldowns)?saved.cooldowns:[]};
+  return {...defaults,...saved,owned:owned.length?owned:defaults.owned,cubUnlocked:saved.cubUnlocked===true||owned.includes('cub'),garage:saved.garage??{},cooldowns:Array.isArray(saved.cooldowns)?saved.cooldowns:[]};
  }catch{return defaults}
 }
 export function openCareer(){

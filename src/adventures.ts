@@ -28,7 +28,7 @@ export function renewMarket(s:Career,now=Date.now(),random=Math.random){
   }
   return;
  }
- const available=(Object.keys(bikePrices) as SaleId[]).filter(id=>bikePrices[id]>0&&!s.owned.includes(id));
+ const available=(Object.keys(baseBikePrices) as SaleId[]).filter(id=>bikePrices[id]>0&&!s.owned.includes(id));
  const list:Listing[]=[];
  const between=(a:number,b:number)=>Math.floor(a+random()*(b-a+1));
  while(list.length<market.count&&available.length){

@@ -4,6 +4,7 @@ import * as T from 'three';
 import {Navigation,roadPath} from '../src/navigation';
 import {stations,villages,viewpoints,nearestRoute,routes} from '../src/terrain';
 import {freightPay,offer,arrive,acceptJob,conditionFactor,type Career} from '../src/career';
+import {freightEconomy} from '../src/economy-tuning';
 import {nextDirt} from '../src/bike-dirt';
 import {Ride} from '../src/riding';
 import {accumulateWear} from '../src/mechanical-wear';
@@ -28,14 +29,15 @@ test('road routes cross junctions and regions, trim travelled chunks and recalcu
  gps.mark(stations[1]);gps.update(home,null);assert.equal(gps.goal,stations[1]);
 });
 
-test('distance premium grows smoothly and accepted pay survives detours and repeat arrivals',()=>{
- const samples=[2,8,25,50].map(km=>freightPay(km,2,false));
+test('road-distance pay scales steadily and accepted pay survives detours and repeat arrivals',()=>{
+ const samples=[2,8,25,50].map(km=>freightPay(km,2));
  assert.ok(samples.every((p,i)=>i===0||p>samples[i-1]));
- assert.ok((samples[3]-samples[2])/25>(samples[1]-samples[0])/6);
+ assert.ok((samples[3]-samples[2])/25<(samples[1]-samples[0])/6*1.2);
  const job=offer('Peça',villages[0],viewpoints[4],1,'pop'),pay=job.pay;
  const state:Career={money:0,garage:{},owned:['pop'],pet:true,job:null,cooldowns:[]};
  acceptJob(state,job);assert.equal(arrive(state,job.id,villages[3]),'');assert.equal(state.job?.pay,pay);
- arrive(state,job.id,job.to);arrive(state,job.id,job.to);assert.equal(state.money,pay);
+ const bonus=freightEconomy.qualityBonuses.noFalls+freightEconomy.qualityBonuses.noSignificantDamage;
+ arrive(state,job.id,job.to);arrive(state,job.id,job.to);assert.equal(state.money,Math.round(pay*(1+bonus)));
 });
 
 test('80 km of touring versus severe use and a stopped engine',()=>{

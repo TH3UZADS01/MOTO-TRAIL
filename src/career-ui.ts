@@ -1,18 +1,19 @@
 import {adventure} from './adventure-tuning';
+import {freightEconomy} from './economy-tuning';
 import {destination,renewMarket,tripById,visitStop} from './adventures';
 import {adventureMenu} from './adventure-menu';
-import {eligibleFreight,acceptJob,weightLimit,jobKg,carriedKg,buyVehicle,bikePrices,arrive,capacity,cash,DELIVERY_RADIUS,distance,equipment,offer,prices,repairPrice,repairComponent,purchase,target,type Job,type Site,type Career,type openCareer} from './career';
+import {eligibleFreight,acceptJob,weightLimit,jobKg,carriedKg,buyVehicle,bikePrices,arrive,capacity,cash,DELIVERY_RADIUS,distance,equipment,factory,offer,prices,repairPrice,repairComponent,purchase,resaleAssessment,sellVehicle,target,type Job,type Site,type Condition,type Career,type ResaleAssessment,type openCareer} from './career';
 import {PALETTE} from './paint';
 import {freightDistance,villages,specials,stations} from './terrain';
 import {getVehicle,type VehicleId} from './vehicles';
 import type {Roadside} from './roadside';
 
-export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:Site[],depots:Site[],dealers:Site[],id:()=>VehicleId,parked:()=>boolean,position:()=>Site,pause:()=>void,resume:()=>void,notify:(s:string)=>void,refresh:()=>void,paint:(color:string)=>void,currentColor:()=>string,useVehicle:(id:VehicleId)=>boolean){
+export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:Site[],depots:Site[],dealers:Site[],id:()=>VehicleId,parked:()=>boolean,position:()=>Site,pause:()=>void,resume:()=>void,notify:(s:string)=>void,refresh:()=>void,paint:(color:string)=>void,currentColor:()=>string,useVehicle:(id:VehicleId)=>boolean,deliveryCondition?:(id:VehicleId)=>Partial<Record<Condition,number>>|undefined){
  const dialog=document.createElement('dialog');dialog.className='career-dialog';document.body.append(dialog);
  const prompt=document.createElement('button');prompt.className='career-action';prompt.hidden=true;document.querySelector('#hud')!.append(prompt);
  const wallet=document.getElementById('wallet')!,mission=document.getElementById('job-target')!;
  const guidance=document.createElement('div');guidance.className='delivery-guide';guidance.hidden=true;document.querySelector('#hud')!.append(guidance);
- let busy=false,mode='',site:Site|null=null,dealerInteractionActive=false,switchBusy=false;
+ let busy=false,mode='',site:Site|null=null,dealerInteractionActive=false,switchBusy=false,pendingSale:ResaleAssessment|null=null;
  const gear=()=>equipment(store.state,id());
  function close(){dealerInteractionActive=false;dialog.close()}
  let marketTimer:ReturnType<typeof setTimeout>|undefined;
@@ -32,7 +33,7 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
  }
  function showJob(j:Job){
   line('h3',j.name);line('p',j.from.name+' → '+j.to.name+(j.returning?' → retorno':'')+' · '+(j.referenceKm??freightDistance(j.from,j.to)*(j.returning?2:1)/1000).toFixed(1)+' km aprox.');
-  const b=button('Aceitar · '+j.load+' L · '+jobKg(j)+' kg · '+cash(j.pay),()=>accept(j));b.disabled=j.load>capacity(gear())||jobKg(j)>weightLimit(gear())||!!store.state.expedition&&!store.state.expedition.paused;
+  const b=button('Aceitar · '+j.load+' L · '+jobKg(j)+' kg · '+cash(j.pay)+' base + até '+Math.round(freightEconomy.maxQualityBonus*100)+'%',()=>accept(j));b.disabled=j.load>capacity(gear())||jobKg(j)>weightLimit(gear())||!!store.state.expedition&&!store.state.expedition.paused;
  }
  function open(){
   if(!site||!mode||!parked()||dialog.open)return;
@@ -53,16 +54,49 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
   dialog.replaceChildren();line('h2',mode);line('p',site.name+' · '+cash(store.state.money));
   if(mode==='Oficina'){
    button('Serviços',()=>render());button('Preparação',()=>render('prep'));
-   line('p','Quilometragem · '+(gear().km??0).toFixed(1)+' km');
+   const km=gear().km;
+   line('p','Quilometragem · '+(km===undefined?'não registrada':km.toFixed(1)+' km'));
   }
   if(mode==='Concessionária'){
-   button('Novas',()=>render());button('Usadas',showUsed);
+   button('Comprar motocicletas',()=>{pendingSale=null;render('buy')});
+   button('Vender motocicletas',()=>{pendingSale=null;render('sell')});
   }
   if(mode==='Fretes')button('Expedições',()=>render('trips'));
-  if(tab)adventureMenu(tab,store,id(),line,button,(fn,msg)=>void transaction(fn,msg));
-  else if(mode==='Concessionária'){
+  if(tab==='trips'||tab==='prep'||tab==='used')adventureMenu(tab,store,id(),line,button,(fn,msg)=>void transaction(fn,msg));
+  else if(mode==='Concessionária'&&tab==='sell-confirm'&&pendingSale){
+   const quote=pendingSale,gear=store.state.garage[quote.vehicle]??factory();
+   const mileage=quote.km===undefined?'Quilometragem não registrada':quote.km.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+' km';
+   line('h3','Confirmar venda · '+getVehicle(quote.vehicle).name);
+   line('p',mileage);
+   line('p','Conservação geral · '+quote.condition.toFixed(1)+'%');
+   line('p','Motor '+gear.motor.toFixed(1)+'% · Freios '+gear.freios.toFixed(1)+'% · Pneus '+gear.pneus.toFixed(1)+'% · Suspensão '+(gear.forkCondition??100).toFixed(1)+'%');
+   line('p','Preço de uma unidade nova · '+cash(quote.newPrice));
+   line('p','Desvalorização total · '+(quote.totalDepreciation*100).toFixed(1)+'%');
+   line('h3','Valor final · '+cash(quote.value));
+   line('p','A motocicleta será removida da sua garagem.');
+   button('Confirmar venda',()=>void transaction(s=>sellVehicle(s,quote.vehicle,id(),quote.value),getVehicle(quote.vehicle).name+' vendida por '+cash(quote.value)));
+   button('Cancelar',()=>{pendingSale=null;render('sell')});
+  }else if(mode==='Concessionária'&&tab==='sell'){
+   const state=store.state;
+   line('p','Avaliação calculada pelo odômetro e pelas condições atuais da motocicleta.');
+   for(const vehicleId of state.owned){
+    const quote=resaleAssessment(state,vehicleId),gear=state.garage[vehicleId]??factory();
+    const current=vehicleId===id(),last=state.owned.length<=1,working=state.job?.vehicle===vehicleId;
+    line('h3',getVehicle(vehicleId).name+(current?' · EM USO':''));
+    line('p',quote.km===undefined?'Quilometragem não registrada':quote.km.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+' km');
+    line('p','Conservação geral · '+quote.condition.toFixed(1)+'% · Motor '+gear.motor.toFixed(1)+'% · Pneus '+gear.pneus.toFixed(1)+'% · Freios '+gear.freios.toFixed(1)+'% · Suspensão '+(gear.forkCondition??100).toFixed(1)+'%');
+    line('p','Preço novo · '+cash(quote.newPrice)+' · Desvalorização total · '+(quote.totalDepreciation*100).toFixed(1)+'%');
+    line('p','Oferta da concessionária · '+cash(quote.value));
+    const sell=button('Vender motocicleta',()=>{pendingSale=quote;render('sell-confirm')});
+    sell.disabled=last||current||working;
+    if(last)line('p','Você precisa manter pelo menos uma motocicleta na garagem.');
+    if(current)line('p','Troque de motocicleta antes de vender este veículo.');
+    if(working&&!current)line('p','Conclua o trabalho antes de vender este veículo.');
+   }
+  }else if(mode==='Concessionária'){
+   button('Novas',()=>render('buy'));button('Usadas',showUsed);
    line('p','A compra adiciona a moto à sua garagem. Use as motos já adquiridas nesta concessionária.');
-   for(const vehicleId of (Object.keys(bikePrices) as (keyof typeof bikePrices)[]).sort((a,b)=>bikePrices[a]-bikePrices[b])){
+   for(const vehicleId of (Object.keys(bikePrices) as VehicleId[]).filter(vehicleId=>vehicleId!=='cub'||store.state.cubUnlocked).sort((a,b)=>bikePrices[a]-bikePrices[b])){
     const v=getVehicle(vehicleId),owned=store.state.owned.includes(vehicleId),price=bikePrices[vehicleId];
     if(!owned){
      button(v.name+' · Comprar · '+cash(price),()=>void transaction(s=>buyVehicle(s,v.id),v.name+' na garagem')).disabled=store.state.money<price;
@@ -85,7 +119,8 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
      });
     }
    }
-  }else if(mode==='Oficina'){
+  }else if(tab)adventureMenu(tab,store,id(),line,button,(fn,msg)=>void transaction(fn,msg));
+  else if(mode==='Oficina'){
    const install=(label:string,price:number,action:(g:ReturnType<typeof gear>)=>void)=>button(label+' · '+cash(price),()=>void transaction(s=>purchase(s,price,()=>action(equipment(s,id()))),'Serviço concluído'));
    line('h3','Manutenção');line('p',getVehicle(id()).name);
    const vehicle=id();
@@ -112,7 +147,7 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
    const destinations=[...villages,...specials].filter(p=>eligibleFreight(site!,p)).sort(()=>0.5-Math.random());
    for(const [i,load] of [1,2,8].entries()){
     const dest=destinations[i];if(!dest||!Number.isFinite(freightDistance(site,dest)))continue;
-    showJob(offer(['Documentos','Ferramentas','Caixa de mantimentos'][i],site,dest,load,id(),false,dest.kind==='farm'));
+    showJob(offer(['Documentos','Ferramentas','Caixa de mantimentos'][i],site,dest,load,id(),false,dest.kind==='farm'||dest.kind==='camp'||dest.kind==='waterfall'));
    }
   }else{
    const kind=npc.kind;
@@ -159,7 +194,7 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
   site=dealer||shop||(nearNpc?npc.site:null)||depot||null;
   prompt.hidden=!active||!parked()||!mode||inside;prompt.textContent=mode+' · G / A';
   if(active&&parked()&&j&&id()===j.vehicle&&inside&&!busy){
-   busy=true;let message='';void store.change(state=>{message=arrive(state,j.id,p)}).then(()=>{if(message)notify(message);refresh()}).catch(()=>notify('Falha ao salvar trabalho')).finally(()=>{busy=false});
+   busy=true;let message='';const condition=deliveryCondition?.(j.vehicle);void store.change(state=>{message=arrive(state,j.id,p,condition)}).then(()=>{if(message)notify(message);refresh()}).catch(()=>notify('Falha ao salvar trabalho')).finally(()=>{busy=false});
   }
  }};
 }

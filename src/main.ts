@@ -8,7 +8,7 @@ import { OnFoot } from "./on-foot";
 import { GAS_PRICE, capacities } from "./fuel";
 import { RoadEvents } from "./road-events";
 import { destination } from "./adventures";
-import { criticalCondition, carriedKg } from "./career";
+import { criticalCondition, carriedKg, recordJobFall } from "./career";
 import { makeDeliveryMarker } from "./delivery-marker";
 import { openCareer, equipment, target, awardCub, canUseOwnedVehicle } from "./career";
 import { careerUI } from "./career-ui";
@@ -559,7 +559,7 @@ async function boot() {
   window.addEventListener("storage", refreshCareer);
   refreshCareer();
   async function checkExplorationReward() {
-    if (career.state.owned.includes("cub") || !exploration.allPlacesDiscovered)
+    if (career.state.cubUnlocked || !exploration.allPlacesDiscovered)
       return;
     let awarded = false;
     try {
@@ -1382,6 +1382,7 @@ async function boot() {
   const roadEvents = new RoadEvents(scene);
   ride.eventObstacles = roadEvents.hits;
   const updateDeliveryMarker = makeDeliveryMarker(scene);
+  const pendingWear = new Map<VehicleId, WearDelta>();
   const roadLife = careerUI(
     career,
     npc,
@@ -1406,6 +1407,15 @@ async function boot() {
     (color) => applyBikeColor(bike, color),
     () => bikeColors[settings.vehicle],
     (id) => chooseVehicle(id, true),
+    (id) => {
+      if (id !== settings.vehicle) return undefined;
+      const current = equipment(career.state, id), wear = pendingWear.get(id);
+      return {
+        motor: Math.max(0, current.motor - (wear?.motor ?? 0)),
+        freios: Math.max(0, current.freios - (wear?.freios ?? 0)),
+        pneus: Math.max(0, current.pneus - (wear?.pneus ?? 0)),
+      };
+    },
   );
   const petToggle = el("pet-active") as HTMLInputElement;
   petToggle.onchange = () => {
@@ -1416,7 +1426,6 @@ async function boot() {
   };
   el("journeys").onclick = () => roadLife.manage();
 
-  const pendingWear = new Map<VehicleId, WearDelta>();
   function saveWear(id: VehicleId, immediate = false) {
     if (!pendingWear.has(id)) return;
     const edit: Parameters<typeof career.change>[0] = (s) => {
@@ -1969,7 +1978,7 @@ async function boot() {
         settings.aeroPostureMode,
         manualBodyInput,
         requestedBodyInput,
-        brake > 0,
+        Math.abs(ride.speed) * 3.6 <= 20,
         foot.riding && !ride.fallen && !ride.posture.standing,
       );
       let bodyInput = postureControl.bodyInput;
@@ -2041,9 +2050,9 @@ async function boot() {
         (keys.has("Space") || pad.drift || touchInputs.drift);
       if (!rearBrakeHeld) rearBrakeTuckContext = false;
       else if (
-        brake > 0 &&
         postureControl.tucked &&
-        ride.handlingMode === "simcade"
+        ride.handlingMode === "simcade" &&
+        (brake > 0 || Math.abs(ride.speed) * 3.6 <= 20)
       )
         rearBrakeTuckContext = true;
       const held = keys.has("KeyB") || pad.starter || touchInputs.starter;
@@ -2226,6 +2235,8 @@ async function boot() {
       touchCollect?.classList.toggle("hidden", !nearby);
       if (ride.fallen && !fallEventHandled) {
         fallEventHandled = true;
+        if (career.state.job)
+          career.changeNow((state) => recordJobFall(state));
         sound.playCrash();
         notify(
           "Você caiu. Ao levantar, aproxime-se da moto e use V para erguê-la. R recupera na estrada.",

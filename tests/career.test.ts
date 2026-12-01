@@ -12,6 +12,7 @@ test('dealership charges once and only unlocks an affordable bike',()=>{
  assert.throws(()=>buyVehicle(s,'cg150'),/garagem/);
  assert.deepEqual(s.owned,['pop','cg150']);
  assert.equal(s.money,27);
+ assert.equal(s.garage.cg150?.km,0);
 });
 test('assistance survives reload and pays once after pickup and return',()=>{
  const s=fresh(),job=offer('Gasolina',home,station,2,'pop',true);s.job=job;

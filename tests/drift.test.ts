@@ -127,7 +127,7 @@ test('CBS and the dedicated rear command do not double-count braking or cancel i
  assert.equal(tucked.drift.active,false);
  assert.ok(Math.abs(tucked.brakeInput-.8)<1e-8);
 });
-test('aerodynamic posture hold and toggle modes use press edges and brake lockout',()=>{
+test('aerodynamic posture hold and toggle modes use press edges and low-speed lockout',()=>{
  const hold=new AeroPostureControl();
  assert.equal(hold.update('hold',1,1,false).bodyInput,1);
  assert.equal(hold.update('hold',1,1,true).bodyInput,0);
@@ -154,8 +154,8 @@ test('aerodynamic posture hold and toggle modes use press edges and brake lockou
  automatic.update('toggle',0,0,false);
  assert.equal(automatic.update('toggle',1,1,false).bodyInput,1);
 });
-test('a latched Simcade rear-brake context does not become drift after conventional braking cancels tuck',()=>{
- const r=new Ride();r.setHandlingMode('simcade');r.speed=12;
+test('low-speed tuck cancellation keeps contextual rear braking until its button is released',()=>{
+ const r=new Ride();r.setHandlingMode('simcade');r.speed=20/3.6;
  r.step(1/60,0,1,0,[],false,0,true,false,false,0,true,false,true);
  assert.equal(r.drift.active,false);assert.ok(r.brakeInput>0);
  for(let i=0;i<30;i++)r.step(1/60,0,0,.5,[],false,0,true,false,false,0,true,false,true);

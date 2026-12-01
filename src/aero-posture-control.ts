@@ -7,7 +7,7 @@ export class AeroPostureControl {
   private brakeLockout=false;
   private releasedAfterLockout=false;
 
-  update(mode:AeroPostureMode,commandInput:number,requestedInput:number,braking:boolean,available=true){
+  update(mode:AeroPostureMode,commandInput:number,requestedInput:number,cancelAtLowSpeed:boolean,available=true){
     const held=commandInput>0,pressed=held&&!this.commandHeld;
     if(this.brakeLockout){
       if(!held)this.releasedAfterLockout=true;
@@ -21,7 +21,7 @@ export class AeroPostureControl {
       this.commandHeld=held;
       return {bodyInput:Math.min(commandInput,0),tucked:false};
     }
-    if(mode==='toggle'&&pressed&&!this.brakeLockout&&!braking){
+    if(mode==='toggle'&&pressed&&!this.brakeLockout&&!cancelAtLowSpeed){
       this.toggleOverride=true;
       this.toggled=!this.toggled;
     }
@@ -30,7 +30,7 @@ export class AeroPostureControl {
       ?(this.toggled?1:0)
       :requestedInput;
     const tucked=candidate>0;
-    if(braking&&tucked){
+    if(cancelAtLowSpeed&&tucked){
       this.toggled=false;
       this.toggleOverride=true;
       this.brakeLockout=true;
@@ -39,7 +39,7 @@ export class AeroPostureControl {
     let bodyInput=mode==='toggle'&&this.toggleOverride
       ?toggledInput
       :requestedInput;
-    if(braking||this.brakeLockout&&bodyInput>0)bodyInput=0;
+    if((cancelAtLowSpeed&&tucked)||(this.brakeLockout&&bodyInput>0))bodyInput=0;
     this.commandHeld=held;
     return {bodyInput,tucked};
   }
