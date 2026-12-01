@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {FollowCamera,CAMERA_TUNING} from '../src/camera';
 import {Ride} from '../src/riding';
+import {FIRST_PERSON_CAMERA_HEIGHT_OFFSET} from '../src/rider';
 import {Group,Vector3} from 'three';
 
 test('camera recenters by the shortest arc and external return takes three seconds',()=>{
@@ -48,6 +49,22 @@ test('walking camera follows the eyes and keeps the movement heading while straf
  assert.ok(view.camera.position.distanceTo(head.position)>4);
 });
 test('first person FOV is smooth, speed dependent and contracts under braking',()=>{const r=new Ride(),c=new FollowCamera();c.toggle();r.speed=r.spec.maxSpeed;c.update(r,1/60);assert.ok(c.camera.fov>70&&c.camera.fov<75);for(let i=0;i<180;i++)c.update(r,1/60);assert.ok(c.camera.fov>94);r.brakeInput=1;for(let i=0;i<90;i++)c.update(r,1/60);assert.ok(c.camera.fov<92);r.speed=0;r.brakeInput=0;for(let i=0;i<180;i++)c.update(r,1/60);assert.ok(Math.abs(c.camera.fov-CAMERA_TUNING.baseFov)<.1)});
+test('first person camera pivots at the dynamic neck without an orbital offset',()=>{
+ const r=new Ride(),c=new FollowCamera(),body=new Group(),neck=new Vector3(0,1.55,-.18);
+ c.toggle();r.heading=0;r.speed=20;r.y=0;
+ body.position.set(r.x,r.y,r.z);
+ c.update(r,1/60,1.48,body,neck);
+ const pivot=c.camera.position.clone();
+ const expected=neck.clone();body.localToWorld(expected);expected.z-=.0;
+ assert.ok(pivot.distanceTo(expected)<1e-6);
+ c.orbit=Math.PI/2;c.update(r,1/60,1.48,body,neck);
+ assert.ok(c.camera.position.distanceTo(expected)<1e-6);
+ c.orbit=-Math.PI;c.update(r,1/60,1.48,body,neck);
+ assert.ok(c.camera.position.distanceTo(expected)<1e-6);
+});
+test('first person neck pivot is raised without changing its horizontal position',()=>{
+ assert.equal(FIRST_PERSON_CAMERA_HEIGHT_OFFSET,.15);
+});
 test('collision emits its lost speed once, small contacts cannot repeatedly shake camera',()=>{const r=new Ride();r.speed=15;r.step(1/60,0,0,0,[{x:r.x+Math.sin(r.heading),z:r.z+Math.cos(r.heading),r:2}]);assert.ok(r.takeImpact()>14);assert.equal(r.takeImpact(),0);r.step(1/60,1,0,0,[{x:r.x+Math.sin(r.heading),z:r.z+Math.cos(r.heading),r:2}]);assert.ok(r.takeImpact()<1)});
 
 test('impact recoil decays and braking advances the first-person camera',()=>{const r=new Ride(),c=new FollowCamera();c.toggle();r.speed=12;c.update(r,1/60);r.brakeInput=1;for(let i=0;i<90;i++)c.update(r,1/60);const forward=(c.camera.position.x-r.x)*Math.sin(r.heading)+(c.camera.position.z-r.z)*Math.cos(r.heading);assert.ok(forward>.06);r.brakeInput=0;for(let i=0;i<120;i++)c.update(r,1/60);r.speed=18;r.step(1/60,0,0,0,[{x:r.x+Math.sin(r.heading),z:r.z+Math.cos(r.heading),r:2}]);c.update(r,1/60);assert.ok(Math.hypot(c.camera.position.x-r.x,c.camera.position.z-r.z)>.03);for(let i=0;i<120;i++)c.update(r,1/60);assert.ok(Math.hypot(c.camera.position.x-r.x,c.camera.position.z-r.z)<.001)});

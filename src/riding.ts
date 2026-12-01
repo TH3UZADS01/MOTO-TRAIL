@@ -370,7 +370,10 @@ export class Ride {
     // A locked rear lets the front wheel pull the bike around a tighter arc.
     // The gain rises as the bike slows; translation still determines all turning.
     const skidSteering=locked?1+1.65/(1+(this.speed/9)**2):1;
-    const steeringContact=this.frontWheelGrounded?(this.rearWheelGrounded?1:.45):0;
+    // Rear-wheel steering remains available during wheelies and front-only
+    // landings. Only complete loss of both-wheel contact removes yaw authority.
+    const hasGroundContact=this.frontWheelGrounded||this.rearWheelGrounded;
+    const steeringContact=hasGroundContact?1:0;
     const yaw=skidSteering*contactSteering*this.speed*Math.tan(steeringAngle(this.speed,this.steer,this.wheelie)+disturbance)/this.spec.wheelbase*grip*steeringGrip*steeringContact;
     const previousHeading=this.heading;
     this.heading+=(burnout?1.9*this.steer*throttle:yaw)*dt;
@@ -473,6 +476,15 @@ export class Ride {
     this.fuel.consume(this.spec.id,this.distance-before,dt,this.engineThrottle,this.speed,this.pitch,push||!this.engine.running||servicing,this.engine.rpm,this.cargoLoad);
     if(dt>0){
      const verticalImpact=this.vertical.step(dt,verticalStartX,verticalStartZ,this.x,this.z,this.heading,this.spec.wheelbase,this.wheelie,simcade?'simcade':'arcade',this.sampleGround);
+     // Ground contact can change at the end of this very step (ramp crest,
+     // rear-first or front-first landing). Restore yaw immediately instead
+     // of waiting for a later input or reduced speed.
+     const landingHasGroundContact=this.frontWheelGrounded||this.rearWheelGrounded;
+     if(!steeringContact&&landingHasGroundContact){
+      const landingSteeringContact=1;
+      const landingYaw=skidSteering*contactSteering*this.speed*Math.tan(steeringAngle(this.speed,this.steer,this.wheelie)+disturbance)/this.spec.wheelbase*grip*steeringGrip*landingSteeringContact;
+      this.heading+=landingYaw*dt;
+     }
      if(verticalImpact>0)this.suspension.absorbLanding(verticalImpact,this.vertical.landingFront,this.vertical.landingRear);
      const half=this.spec.wheelbase/2;
      const relief=paved?0:type==='grama'?.012:.010;

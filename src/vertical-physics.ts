@@ -42,7 +42,10 @@ export class VerticalPhysics {
    }else this.pitchAngularVelocity*=Math.exp(-tune.airPitchDamping*h);
    this.pitchAngularVelocity=clamp(this.pitchAngularVelocity,-tune.maxPitchRate,tune.maxPitchRate);
    this.pitch=clamp(this.pitch+this.pitchAngularVelocity*h,-tune.maxPitch,tune.maxPitch);
-   const frontTarget=frontGround-Math.sin(this.pitch)*half-wheelbase*Math.sin(wheelie)*Math.cos(this.pitch);
+   // Wheelie is a chassis rotation around the rear axle. It must not raise or
+   // lower the vertical physics target, because that would turn angular
+   // motion into artificial centre-of-mass velocity.
+   const frontTarget=frontGround-Math.sin(this.pitch)*half;
    const rearTarget=rearGround+Math.sin(this.pitch)*half;
    const frontVelocity=(frontTarget-this.frontTarget)/h,rearVelocity=(rearTarget-this.rearTarget)/h;
    this.frontTarget=frontTarget;this.rearTarget=rearTarget;
@@ -50,19 +53,26 @@ export class VerticalPhysics {
    this.y+=this.verticalVelocity*h;
    const hitFront=this.y<frontTarget,hitRear=this.y<rearTarget;
    if(hitFront||hitRear){
-    const target=Math.max(hitFront?frontTarget:-Infinity,hitRear?rearTarget:-Infinity);
-    const targetVelocity=hitFront&&hitRear?(frontVelocity+rearVelocity)*.5:hitFront?frontVelocity:rearVelocity;
-    const impact=Math.max(0,targetVelocity-this.verticalVelocity);
-    this.y=target;
-    this.verticalVelocity=targetVelocity+impact*tune.restitution;
-    if(impact>.55){
-     this.landingImpact=Math.max(this.landingImpact,impact);
-     this.landingFront ||= hitFront&&frontTarget>=target-.02;
-     this.landingRear ||= hitRear&&rearTarget>=target-.02;
-    }
+     const target=Math.max(hitFront?frontTarget:-Infinity,hitRear?rearTarget:-Infinity);
+     const targetVelocity=hitFront&&hitRear?(frontVelocity+rearVelocity)*.5:hitFront?frontVelocity:rearVelocity;
+     const takeoffVelocity=targetVelocity>0?targetVelocity*1.05:targetVelocity;
+     const impact=Math.max(0,takeoffVelocity-this.verticalVelocity);
+     this.y=target;
+     this.verticalVelocity=takeoffVelocity+impact*tune.restitution;
+     if(impact>.55){
+      this.landingImpact=Math.max(this.landingImpact,impact);
+      this.landingFront ||= hitFront&&frontTarget>=target-.02;
+      this.landingRear ||= hitRear&&rearTarget>=target-.02;
+     }
    }
    const frontGap=this.y-frontTarget,rearGap=this.y-rearTarget;
-   this.frontWheelContact=frontGap<=VERTICAL_TUNING.contactSlop&&this.verticalVelocity-frontVelocity<=VERTICAL_TUNING.contactReleaseSpeed;
+   const naturalFrontContact=frontGap<=VERTICAL_TUNING.contactSlop&&this.verticalVelocity-frontVelocity<=VERTICAL_TUNING.contactReleaseSpeed;
+   // During a wheelie the front tyre is visually raised, but the rear axle
+   // remains the ground pivot. Wheelie clearance affects front-wheel contact
+   // only; it never changes the chassis height or vertical target.
+   const rearGroundPivot=this.rearWheelContact&&this.y-rearTarget<=VERTICAL_TUNING.contactSlop;
+   const wheelieFrontClearance=wheelie>0.08&&rearGroundPivot;
+   this.frontWheelContact=naturalFrontContact&&!wheelieFrontClearance;
    this.rearWheelContact=rearGap<=VERTICAL_TUNING.contactSlop&&this.verticalVelocity-rearVelocity<=VERTICAL_TUNING.contactReleaseSpeed;
    this.airborne=!this.frontWheelContact&&!this.rearWheelContact;
    if(!Number.isFinite(this.y)||!Number.isFinite(this.pitch))throw new Error('Vertical motorcycle physics produced a non-finite state');

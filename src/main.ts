@@ -2360,7 +2360,7 @@ async function boot() {
         dt,
         ride.spec.eyeHeight,
         bike.body,
-        bike.riderRig.eye,
+        bike.riderRig.neckPivot,
       );
     else {
       bike.riderRig.onFoot(

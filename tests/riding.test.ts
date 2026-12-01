@@ -121,6 +121,72 @@ test('Pop, Sahara and GSX leave a ramp at 299 km/h in both handling modes withou
   assert.equal(ride.heading,heading,`${id} ${mode}`);
   assert.equal(ride.brakingDiagnostics?.requestedLongitudinalForce,0,`${id} ${mode}`);
   assert.equal(ride.brakingDiagnostics?.appliedLongitudinalForce,0,`${id} ${mode}`);
-  assert.ok(ride.frontWheelSpeed<ride.rearWheelSpeed,`${id} ${mode}`);
+  assert.equal(ride.frontWheelGrounded,false,`${id} ${mode}`);
+  assert.equal(ride.rearWheelGrounded,false,`${id} ${mode}`);
  }
+});
+
+test('rear-wheel-only wheelies retain steering and recover it immediately after landing',()=>{
+ for(const mode of ['arcade','simcade'] as const){
+  const ride=new Ride(()=>0);ride.spec=getVehicle('gsx750');ride.setHandlingMode(mode);
+  ride.speed=20;ride.heading=0;ride.wheelie=.35;
+  const vertical=(ride as any).vertical;
+  vertical.frontWheelContact=false;
+  vertical.rearWheelContact=true;
+  vertical.airborne=false;
+  ride.step(1/60,1,0,1,[]);
+  assert.notEqual(ride.heading,0,mode);
+  assert.equal(ride.rearWheelGrounded,true,mode);
+ }
+
+ for(const mode of ['arcade','simcade'] as const){
+  const terrain=(_x:number,z:number)=>z<0?0:z<2?z*.25:z<4?.5:0;
+  const ride=new Ride(terrain);ride.spec=getVehicle('gsx750');ride.setHandlingMode(mode);
+  ride.x=0;ride.z=-1.5;ride.speed=299/3.6;ride.heading=0;ride.contact();
+  let landed=false,consecutiveAirFrames=0;
+  for(let i=0;i<600&&!landed;i++){
+   ride.step(1/60,1,0,1,[]);
+   if(ride.airborne)consecutiveAirFrames++;
+   if(consecutiveAirFrames>2&&!ride.airborne){
+    landed=true;
+    assert.notEqual(ride.heading,0,`${mode} landing`);
+    assert.equal(ride.frontWheelGrounded||ride.rearWheelGrounded,true,`${mode} contact`);
+   }
+  }
+  assert.equal(landed,true,`${mode} 299 km/h landing`);
+ }
+});
+
+test('flat asphalt remains grounded and stable across the motorcycle fleet',()=>{
+  for(const mode of ['arcade','simcade'] as const)for(const id of ['pop','sahara','gsx750'] as const){
+   const ride=new Ride(()=>0);ride.spec=getVehicle(id);ride.setHandlingMode(mode);
+   ride.speed=(mode==='arcade'?120:180)/3.6;ride.heading=0;
+   ride.contact();
+   for(let i=0;i<600;i++){
+    ride.step(1/60,1,0,0,[]);
+    assert.equal(ride.airborne,false,`${id} ${mode} frame ${i}`);
+    assert.ok(ride.y>=-.02,`${id} ${mode} height`);
+    assert.ok(Math.abs(ride.verticalVelocity)<.35,`${id} ${mode} vertical velocity`);
+    assert.ok(Math.abs(ride.instability.visualAngle)<.05,`${id} ${mode} shimmy`);
+   }
+  }
+});
+
+test('finishing a wheelie on flat asphalt does not launch the GSX 750',()=>{
+  for(const mode of ['arcade','simcade'] as const){
+   for(const kmh of [90,140]){
+    const ride=new Ride(()=>0);ride.spec=getVehicle('gsx750');ride.setHandlingMode(mode);
+    ride.speed=kmh/3.6;ride.wheelie=.7;(ride as any).wheelieAngularVelocity=-1.5;
+    const vertical=(ride as any).vertical;
+    vertical.frontWheelContact=false;vertical.rearWheelContact=true;vertical.airborne=false;
+    ride.heading=0;
+    for(let i=0;i<180;i++){
+     ride.step(1/60,0,0,0,[]);
+     assert.equal(ride.airborne,false,`${mode} ${kmh} km/h frame ${i}`);
+     assert.ok(Math.abs(ride.verticalVelocity)<.25,`${mode} ${kmh} km/h vertical speed`);
+     assert.ok(ride.y>=-.001,`${mode} ${kmh} km/h height`);
+    }
+    assert.equal(ride.rearWheelGrounded,true,mode);
+   }
+  }
 });

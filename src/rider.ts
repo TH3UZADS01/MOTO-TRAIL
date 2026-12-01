@@ -4,6 +4,8 @@ import * as T from 'three';
 import {roadHelmetGeometry} from './road-helmet';
 import traveller from './assets/traveller.json';
 
+export const FIRST_PERSON_CAMERA_HEIGHT_OFFSET=.15;
+
 // Each rigid piece keeps the local origin and proportions of its animation anchor.
 function travellerGeometry(name:keyof typeof traveller){
  const part=traveller[name],positions:number[]=[],colors:number[]=[];
@@ -77,7 +79,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   elbow.copy(shoulder).addScaledVector(reach,along).addScaledVector(bend,height);
  }
  const neckBase=new T.Vector3(),neckTop=new T.Vector3();
- const eye=new T.Vector3();let fallBlend=0,wheelieSide=0,wheelieWeight=0,leftSupport=1,reverseBlend=0,reversePhase=0,landingFlex=0;
+ const eye=new T.Vector3(),neckPivot=new T.Vector3();let fallBlend=0,wheelieSide=0,wheelieWeight=0,leftSupport=1,reverseBlend=0,reversePhase=0,landingFlex=0;
  const reverseFoot=new T.Vector3(),reverseKnee=new T.Vector3(),reverseHand=new T.Vector3(),reverseWrist=new T.Quaternion();
  function update(speed:number,steer:number,dt:number,firstPerson=false,bodyInput=0,throttle=0,fallen=false,wheelie=0,chassisLean=0,burnout=false,pose?:import('./rider-posture').RiderPose,wheelieImpulse=0,airborne=false,verticalVelocity=0,landingImpact=0){
   reverseBlend=T.MathUtils.lerp(reverseBlend,!fallen&&speed<-.05?1:0,1-Math.exp(-8*Math.max(0,dt)));
@@ -141,6 +143,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   neckTop.set(0,-.12*size,0).applyQuaternion(head.quaternion).add(head.position);
   segment(neck,neckBase,neckTop,.047*size);head.visible=!firstPerson;neck.visible=!firstPerson;
   eye.copy(head.position);eye.y+=seatLift-rise*.25;eye.z+=.10*size;
+  neckPivot.copy(neckTop);neckPivot.y+=(.04+FIRST_PERSON_CAMERA_HEIGHT_OFFSET)*size;neckPivot.z-=.015*size;
   for(const l of limbs){const side=l.side,inside=side*steer>0&&lean*steer<0?Math.abs(lean)/RIDER_TUNING.maxLean:0;hip.set(side*.12+hips.position.x,.84+rise,hips.position.z+.01);const leftStop=(1-stand)*stopPose*(side===1?leftSupport:1-leftSupport);ankle.set(side*(.21+leftStop*.27),.3-leftStop*(.3-(.035+.04*size)),-.05+leftStop*.10);if(burnout){
     const x=side*.48,y=.04*size;
     ankle.x=T.MathUtils.lerp(ankle.x,x*Math.cos(chassisLean)+y*Math.sin(chassisLean),leftStop);
@@ -263,5 +266,5 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
    wrist.copy(l.hand.position);solveArm(side,0);segment(l.upperArm,shoulder,elbow,.051*size);segment(l.forearm,elbow,wrist,.043*size);
   }
  }
- update(0,0,0);return {accident,onFoot,root,head,headRollPivot,setFullFace,neck,hips,torso,limbs,eye,update,get lean(){return lean},get foreAft(){return foreAft},get stopPose(){return stopPose}};
+ update(0,0,0);return {accident,onFoot,root,head,headRollPivot,setFullFace,neck,neckPivot,hips,torso,limbs,eye,update,get lean(){return lean},get foreAft(){return foreAft},get stopPose(){return stopPose}};
 }

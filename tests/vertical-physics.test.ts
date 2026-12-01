@@ -56,3 +56,40 @@ test('landing compresses the struck axles and dissipates impact without repeated
  assert.ok(physics.y>=0);
  assert.ok(Math.abs(physics.verticalVelocity)<.3);
 });
+
+test('wheelie rotation does not project the chassis upward on flat ground',()=>{
+ for(const mode of ['arcade','simcade'] as const){
+  const physics=new VerticalPhysics();physics.align(0,0,wheelbase);
+  physics.rearWheelContact=true;physics.frontWheelContact=false;
+  let wheelie=.7;
+  for(let i=0;i<120;i++){
+   wheelie=Math.max(0,wheelie-.007);
+   physics.step(1/60,0,0,0,.6,0,wheelbase,wheelie,mode,()=>0);
+   assert.ok(physics.y>=-.001,mode);
+   assert.ok(Math.abs(physics.verticalVelocity)<.25,mode);
+   assert.equal(physics.airborne,false,mode);
+  }
+ }
+});
+
+test('front axle meets an elevation before the rear and produces natural positive pitch',()=>{
+ for(const mode of ['arcade','simcade'] as const){
+  const physics=new VerticalPhysics();physics.align(0,0,wheelbase);
+  const speed=40/3.6;
+  const terrain=(_x:number,z:number)=>z>.4?.18:0;
+  physics.step(1/60,0,0,speed/60,0,0,wheelbase,0,mode,terrain);
+  assert.ok(physics.pitch>0,mode);
+ }
+});
+
+test('small high-speed undulations stay on ground without full airborne launches',()=>{
+ for(const mode of ['arcade','simcade'] as const){
+  const physics=new VerticalPhysics();physics.align(0,0,wheelbase);
+  const speed=299/3.6;
+  const terrain=(_x:number,z:number)=>Math.abs(z%2-.5)<.12?.012:0;
+  physics.step(1/60,0,0,0,speed/60,0,wheelbase,0,mode,terrain);
+  assert.ok(physics.y>=-.02,mode);
+  assert.ok(Number.isFinite(physics.verticalVelocity),mode);
+  assert.ok(Math.abs(physics.verticalVelocity)<1.5,mode);
+ }
+});

@@ -2,7 +2,7 @@ import * as T from 'three';
 import {height} from './terrain';
 import type {Ride} from './riding';
 // FOV in degrees; distances in metres. Set shakeIntensity=0 to disable shaking.
-export const CAMERA_TUNING={minLookPitch:-1.05,maxLookPitch:.65,baseFov:70,maxFov:95,fovResponse:4,brakeFov:5,brakePitch:.10,brakeAdvance:.075,brakeResponse:8,eyeOffsetZ:.06,lookDown:.23,wheelieLookDown:.04,wheelieLookResponse:6,roll:.25,shakeIntensity:.045,shakeDuration:.28,impactReference:22,impactMinimum:1.5,recoil:.12};
+export const CAMERA_TUNING={minLookPitch:-1.05,maxLookPitch:.65,baseFov:70,maxFov:95,fovResponse:4,brakeFov:5,brakePitch:.10,brakeAdvance:.075,brakeResponse:8,eyeOffsetZ:0,lookDown:.23,wheelieLookDown:.04,wheelieLookResponse:6,roll:.25,shakeIntensity:.045,shakeDuration:.28,impactReference:22,impactMinimum:1.5,recoil:.12};
 export class FollowCamera {
  camera=new T.PerspectiveCamera(52,typeof innerWidth==='number'?innerWidth/innerHeight:16/9,.04,900);look=new T.Vector3();target=new T.Vector3();initialized=false;orbit=0;pitch=0;firstPerson=false;
  private chaseHeading=0;private chaseHeight=0;
