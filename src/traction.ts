@@ -17,13 +17,14 @@ export class WheelContact{
  tireGripMultiplier=1;
  get state(){const slip=Math.max(Math.abs(this.slipRatio),Math.abs(this.lateralSlip));return slip>.5?'HIGH SLIP':slip>.12?'SLIP':'GRIP'}
  slipRatio=0;lateralSlip=0;forceScale=1;normalLoad=0;
- update(dt:number,surface:ContactSurface,tyre:Tyre,health:number,load:number,longForce:number,sideForce:number,speed:number){
+ update(dt:number,surface:ContactSurface,tyre:Tyre,health:number,load:number,longForce:number,sideForce:number,speed:number,simcade=false){
   this.surface=surface;this.normalLoad=load;
   const p=surfaces[surface],blend=1-Math.exp(-dt*touringAssist.transition);
   const tread=tyre==='original'?1:surface==='asfalto'?(tyre==='pista'?1.03:.98):(tyre==='trilha'?1.20:.83);
   this.tireGripMultiplier=tread;
   this.longitudinalGrip+=(p.long*tread*(.70+.30*health)-this.longitudinalGrip)*blend;
-  this.lateralGrip+=(p.lat*tread*health-this.lateralGrip)*blend;
+  const simcadeLateralGrip=simcade?1.12:1;
+  this.lateralGrip+=(p.lat*tread*health*simcadeLateralGrip-this.lateralGrip)*blend;
   this.rollingResistance+=(p.roll/Math.sqrt(tread)-this.rollingResistance)*blend;
   const longitudinal=longForce/Math.max(1,load*this.longitudinalGrip);
   const lateral=sideForce/Math.max(1,load*this.lateralGrip);
@@ -31,7 +32,8 @@ export class WheelContact{
   // Smooth saturation of the combined contact forces near the friction limit.
   this.forceScale=1/Math.pow(1+demand**6,1/6);
   const lost=1-this.forceScale;
-  const relax=(old:number,target:number)=>old+(target-old)*(1-Math.exp(-dt*(Math.abs(target)>Math.abs(old)?touringAssist.slipResponse:p.recovery)));
+  const recovery=p.recovery*(simcade?1.35:1);
+  const relax=(old:number,target:number)=>old+(target-old)*(1-Math.exp(-dt*(Math.abs(target)>Math.abs(old)?touringAssist.slipResponse*(simcade?1.18:1):recovery)));
   this.slipRatio=relax(this.slipRatio,Math.tanh(longitudinal)*lost);
   this.lateralSlip=relax(this.lateralSlip,Math.tanh(lateral)*lost*Math.min(1,Math.abs(speed)/4));
  }

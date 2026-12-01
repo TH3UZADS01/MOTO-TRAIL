@@ -23,6 +23,29 @@ test('service braking preserves steering and avoids wheel lock across the fleet'
  }
 });
 
+test('simcade braking gains strength and simcade lateral grip recovers faster',()=>{
+ for(const spec of vehicles){
+  const r=new Ride();r.spec=spec;r.setHandlingMode('simcade');
+  r.sampleContact=()=> 'asfalto';r.contact=()=>{r.pitch=0};
+  r.gear=Math.min(3,spec.gears);r.speed=16;r.heading=0;
+  for(let i=0;i<60;i++)r.step(1/60,0,1,.2,[]);
+  assert.ok(r.speed<12,`${spec.id} strong service braking ${r.speed}`);
+  assert.equal(r.fallen,false);
+ }
+ const arcadeWheel=new WheelContact(),simcadeWheel=new WheelContact();
+ for(let i=0;i<120;i++){
+  arcadeWheel.update(1/60,'asfalto','original',1,900,0,700,12,false);
+  simcadeWheel.update(1/60,'asfalto','original',1,900,0,700,12,true);
+ }
+ assert.ok(simcadeWheel.lateralGrip>arcadeWheel.lateralGrip);
+ assert.ok(Math.abs(simcadeWheel.lateralSlip)<=Math.abs(arcadeWheel.lateralSlip)+1e-6);
+ for(let i=0;i<30;i++){
+  arcadeWheel.update(1/60,'asfalto','original',1,900,0,0,12,false);
+  simcadeWheel.update(1/60,'asfalto','original',1,900,0,0,12,true);
+ }
+ assert.ok(Math.abs(simcadeWheel.lateralSlip)<Math.abs(arcadeWheel.lateralSlip));
+});
+
 test('six surfaces progressively share longitudinal and lateral grip; trail tyres and releasing throttle recover traction',()=>{
  for(const surface of Object.keys(surfaces) as ContactSurface[]){
   const run=(turn:number,tyre:'original'|'pista'|'trilha')=>{

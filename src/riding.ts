@@ -57,7 +57,7 @@ export function acceleration(speed:number,throttle:number,brake:number,pitch:num
   const drive=throttle*4.8*Math.max(0,1-speed/48);
   const ratio=clamp(speed/(topSpeed*.85),0,1);
   const windScale=.7*(.16+.54*ratio*ratio*(3-2*ratio));
-  const net=drive-brake*8-.22-speed*speed*(aerodynamicDrag*windScale+(1-grip)*.012)-9.81*Math.sin(pitch)-(1-grip)*1.7;
+  const net=drive-brake*11-.22-speed*speed*(aerodynamicDrag*windScale+(1-grip)*.012)-9.81*Math.sin(pitch)-(1-grip)*1.7;
   // Scale positive acceleration under power, preserving terminal speed, coasting and braking.
   return throttle>0&&brake===0&&net>0?net*ACCELERATION_SCALE:net;
 }
@@ -230,21 +230,21 @@ export class Ride {
           const frontLoad=loaded?this.suspension.front.normalLoad:weight*bias;
           const rearLoad=loaded?this.suspension.rear.normalLoad:weight*(1-bias);
           const sideAcceleration=this.speed*this.speed*Math.tan(steeringAngle(this.speed,this.steer,this.wheelie)+disturbance)/this.spec.wheelbase;
-          const braking=8*effectiveBrake*grip*(this.spec.braking??1)*totalMass;
+          const braking=11.5*effectiveBrake*grip*(this.spec.braking??1)*totalMass;
           // Modulate the service brake per axle, reserving grip for cornering.
           // The separate rear-lock command remains free to exceed this limit.
           const brakeCapacity=(contact:WheelContact,load:number,side:number)=>{
             const lateral=side/Math.max(1,load*contact.lateralGrip);
-            return .9*load*contact.longitudinalGrip*Math.sqrt(Math.max(0,1-Math.min(1,lateral*lateral)));
+            return .94*load*contact.longitudinalGrip*Math.sqrt(Math.max(0,1-Math.min(1,lateral*lateral)));
           };
           const rearOtherForce=(accelerationApplied-baseAcceleration*scale)*totalMass;
-          const frontBrake=Math.min(braking*.68,brakeCapacity(this.frontContact,frontLoad,totalMass*bias*sideAcceleration));
-          const rearBrake=Math.min(braking*.32,Math.max(0,brakeCapacity(this.rearContact,rearLoad,totalMass*(1-bias)*sideAcceleration)+rearOtherForce));
+          const frontBrake=Math.min(braking*.95,brakeCapacity(this.frontContact,frontLoad,totalMass*bias*sideAcceleration));
+          const rearBrake=Math.min(braking*.05,Math.max(0,brakeCapacity(this.rearContact,rearLoad,totalMass*(1-bias)*sideAcceleration)+rearOtherForce));
           const frontForce=-frontBrake;
-          const rearForce=rearOtherForce-rearBrake;
+          const rearForce=effectiveBrake>0?0:rearOtherForce;
           accelerationApplied+=(braking-frontBrake-rearBrake)/totalMass;
-          this.frontContact.update(dt,frontSurface,this.equipment.tyre,health,frontLoad,frontForce,totalMass*bias*sideAcceleration,this.speed);
-          this.rearContact.update(dt,rearSurface,this.equipment.tyre,health,rearLoad,rearForce,totalMass*(1-bias)*sideAcceleration,this.speed);
+          this.frontContact.update(dt,frontSurface,this.equipment.tyre,health,frontLoad,frontForce,totalMass*bias*sideAcceleration,this.speed,true);
+          this.rearContact.update(dt,rearSurface,this.equipment.tyre,health,rearLoad,rearForce,totalMass*(1-bias)*sideAcceleration,this.speed,true);
           accelerationApplied+=(frontForce*(this.frontContact.forceScale-1)+rearForce*(this.rearContact.forceScale-1))/totalMass;
           const rolling=(frontLoad*this.frontContact.rollingResistance+rearLoad*this.rearContact.rollingResistance)/weight;
           accelerationApplied-=rolling*(.65+.055*this.speed)*Math.min(1,this.speed);
@@ -278,8 +278,8 @@ export class Ride {
     const yaw=skidSteering*contactSteering*this.speed*Math.tan(steeringAngle(this.speed,this.steer,this.wheelie)+disturbance)/this.spec.wheelbase*grip*steeringGrip;
     const previousHeading=this.heading;
     this.heading+=(burnout?1.9*this.steer*throttle:yaw)*dt;
-    const slideTarget=simcade&&!burnout&&!push?this.rearContact.lateralSlip*touringAssist.maxSlide:0;
-    this.assistedSlide+=(slideTarget-this.assistedSlide)*(1-Math.exp(-dt*7));
+    const slideTarget=simcade&&!burnout&&!push?this.rearContact.lateralSlip*.16:0;
+    this.assistedSlide+=(slideTarget-this.assistedSlide)*(1-Math.exp(-dt*9));
     const travelHeading=this.heading-this.drift.slip-(simcade?0:tyre.slip)-this.assistedSlide*(1-this.slideAssist);
     let x=this.x+Math.sin(travelHeading)*this.speed*dt,z=this.z+Math.cos(travelHeading)*this.speed*dt;
     if(burnout){
