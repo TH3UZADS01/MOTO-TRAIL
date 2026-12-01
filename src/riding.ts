@@ -23,6 +23,36 @@ export const ACCELERATION_SCALE=.8; // 20% slower acceleration for every motorcy
 export interface WheelieDebugState {gear:number;rpm:number;wheelTorque:number;pitchTorque:number;stabilizingTorque:number;angle:number}
 export function steeringAngle(speed:number,input:number,wheelie=0){return input*(.56+.14*counterweightBlend(speed,wheelie))/(1+(Math.abs(speed)/6.5)**2);}
 export function automaticTuckInput(input:number,speed:number,topSpeed:number){return clamp(input+Math.min(1,Math.max(0,speed)/(topSpeed*.8)),-1,1);}
+export class CruiseControl {
+ active=false;
+ targetKmh=0;
+ private throttle=0;
+ private integral=0;
+ private suppressManual=false;
+ activate(speedKmh:number,manualHeld=false){
+  if(speedKmh<20)return false;
+  this.active=true;this.targetKmh=speedKmh;this.throttle=0;this.integral=0;this.suppressManual=manualHeld;
+  return true;
+ }
+ deactivate(){this.active=false;this.targetKmh=0;this.throttle=0;this.integral=0;this.suppressManual=false}
+ observeManualThrottle(held:boolean){
+  if(!this.active)return false;
+  if(this.suppressManual){
+   if(!held)this.suppressManual=false;
+   return false;
+  }
+  if(held){this.deactivate();return true}
+  return false;
+ }
+ update(speedKmh:number,dt:number){
+  if(!this.active)return 0;
+  const error=this.targetKmh-Math.abs(speedKmh);
+  this.integral=clamp(this.integral+error*dt*.012,-.18,.18);
+  const target=clamp(.42+error*.018+this.integral,0,1);
+  this.throttle+=(target-this.throttle)*(1-Math.exp(-dt*2.8));
+  return clamp(this.throttle,0,1);
+ }
+}
 export function acceleration(speed:number,throttle:number,brake:number,pitch:number,grip:number,aerodynamicDrag=.002,topSpeed=TOP_SPEED){
   const drive=throttle*4.8*Math.max(0,1-speed/48);
   const ratio=clamp(speed/(topSpeed*.85),0,1);

@@ -26,7 +26,7 @@ import { createBike, disposeBike } from "./vehicle-models";
 import { vehicles, getVehicle, type VehicleId } from "./vehicles";
 import { safeToStart } from "./starter";
 import { Controller, touchSteering } from "./input";
-import { Ride, automaticTuckInput, steeringAngle } from "./riding";
+import { Ride, CruiseControl, automaticTuckInput, steeringAngle } from "./riding";
 import { BODY_TUNING } from "./body-control";
 import { FollowCamera, CAMERA_TUNING } from "./camera";
 import {
@@ -84,7 +84,7 @@ async function boot() {
   const touchControls = document.createElement("div");
   touchControls.id = "touch-controls";
   touchControls.innerHTML =
-    '<div class="touch-steering"><button type="button" data-touch="left" aria-label="Virar à esquerda">◀</button><button type="button" data-touch="right" aria-label="Virar à direita">▶</button></div><div class="touch-body"><button type="button" data-touch="forward" aria-label="Inclinar corpo para frente">&#8597;</button><button type="button" data-touch="back" aria-label="Puxar corpo e embreagem para empinar">&#8595;</button></div><div class="touch-utilities"><button type="button" data-touch="starter" aria-label="Ligar ou desligar motor">Motor</button><button type="button" data-touch="push" aria-label="Empurrar para trás">Ré</button><button type="button" data-touch="drift" aria-label="Segurar freio traseiro">Derrapar</button><button type="button" data-touch="horn" aria-label="Buzinar">H</button><button type="button" data-touch="refuel" aria-label="Abastecer" class="hidden">⛽</button><button type="button" data-touch-action="camera" aria-label="Alternar câmera">◉</button><button type="button" data-touch-action="collect" aria-label="Encontrar caramelo" class="hidden">🐕</button></div><div class="touch-pedals"><button type="button" data-touch="brake" aria-label="Frear">FREIO</button><button type="button" data-touch="throttle" aria-label="Acelerar">ACELERAR</button></div><div id="touch-shifts" class="touch-shifts hidden"><button type="button" data-touch-action="shift-down" aria-label="Reduzir marcha">−</button><button type="button" data-touch-action="shift-up" aria-label="Subir marcha">+</button></div>';
+    '<div class="touch-steering"><button type="button" data-touch="left" aria-label="Virar à esquerda">◀</button><button type="button" data-touch="right" aria-label="Virar à direita">▶</button></div><div class="touch-body"><button type="button" data-touch="forward" aria-label="Inclinar corpo para frente">&#8597;</button><button type="button" data-touch="back" aria-label="Puxar corpo e embreagem para empinar">&#8595;</button></div><div class="touch-utilities"><button type="button" data-touch="starter" aria-label="Ligar ou desligar motor">Motor</button><button type="button" data-touch="push" aria-label="Empurrar para trás">Ré</button><button type="button" data-touch="drift" aria-label="Segurar freio traseiro">Derrapar</button><button type="button" data-touch="horn" aria-label="Buzinar">H</button><button type="button" data-touch="refuel" aria-label="Abastecer" class="hidden">⛽</button><button type="button" data-touch-action="camera" aria-label="Alternar câmera">◉</button><button type="button" data-touch-action="cruise" aria-label="Ativar controle de cruzeiro" class="cruise-control-button">CRZ</button><button type="button" data-touch-action="collect" aria-label="Encontrar caramelo" class="hidden">🐕</button></div><div class="touch-pedals"><button type="button" data-touch="brake" aria-label="Frear">FREIO</button><button type="button" data-touch="throttle" aria-label="Acelerar">ACELERAR</button></div><div id="touch-shifts" class="touch-shifts hidden"><button type="button" data-touch-action="shift-down" aria-label="Reduzir marcha">−</button><button type="button" data-touch-action="shift-up" aria-label="Subir marcha">+</button></div>';
   document.body.appendChild(touchControls);
   const clearTouchInputs = () => {
     touchInputs.starter = false;
@@ -178,6 +178,7 @@ async function boot() {
     last = performance.now(),
     accumulator = 0,
     throttle = 0;
+  const cruise = new CruiseControl();
   const keys = new Set<string>();
   let notifyUntil = 0,
     wheelieDebugTimer = 0,
@@ -513,6 +514,18 @@ async function boot() {
   }
   el("vehicle-intro").closest("label")?.remove();
   el("vehicle-pause").closest("label")?.remove();
+  const cruiseIndicator=document.createElement("small");
+  cruiseIndicator.id="cruise-indicator";
+  cruiseIndicator.className="cruise-indicator";
+  cruiseIndicator.hidden=true;
+  document.querySelector(".speed")?.append(cruiseIndicator);
+  const syncCruiseIndicator=()=>{
+    const indicator=document.getElementById("cruise-indicator") as HTMLElement;
+    indicator.hidden=!cruise.active;
+    indicator.textContent=cruise.active
+      ? "◉ CRUZEIRO · "+Math.round(cruise.targetKmh)+" km/h"
+      : "";
+  };
   const currentVehicle=document.createElement("small");
   currentVehicle.id="vehicle-current";
   el("panel").querySelector(".sheet")?.prepend(currentVehicle);
@@ -687,6 +700,7 @@ async function boot() {
     }
   }
   function chooseVehicle(id: VehicleId, voluntary = false): boolean {
+    deactivateCruise();
     if (voluntary) {
       if (!roadLife.isDealerInteractionActive()) {
         notify("Troca disponível apenas na concessionária");
@@ -768,6 +782,36 @@ async function boot() {
     (el("camera-mode") as HTMLSelectElement).value = camera.firstPerson
       ? "first"
       : "third";
+  }
+  function deactivateCruise() {
+    if (cruise.active) cruise.deactivate();
+    const button = touchControls.querySelector<HTMLButtonElement>(
+      '[data-touch-action="cruise"]',
+    );
+    button?.classList.remove("active");
+    syncCruiseIndicator();
+  }
+  function toggleCruise(manualHeld=false) {
+    if (!playing || !foot.riding || ride.fallen || ride.gear===0 ||
+      !ride.engine.running || ride.fuel.get(settings.vehicle)<=0) {
+      notify("Controle de cruzeiro indisponível");
+      return;
+    }
+    if (cruise.active) {
+      deactivateCruise();
+      notify("Controle de cruzeiro desativado");
+      return;
+    }
+    if (!cruise.activate(Math.abs(ride.speed)*3.6,manualHeld)) {
+      notify("Cruzeiro requer velocidade mínima de 20 km/h");
+      return;
+    }
+    const button = touchControls.querySelector<HTMLButtonElement>(
+      '[data-touch-action="cruise"]',
+    );
+    button?.classList.add("active");
+    syncCruiseIndicator();
+    notify("Controle de cruzeiro · "+Math.round(cruise.targetKmh)+" km/h");
   }
   el("camera-mode").onchange = () => {
     if (
@@ -1015,8 +1059,12 @@ async function boot() {
         case "camera":
           if (playing) toggleCamera();
           break;
+        case "cruise":
+          toggleCruise(touchInputs.throttle);
+          break;
         case "shift-up":
-          if (playing && foot.riding && settings.transmission === "manual")
+          if (playing && foot.riding && settings.transmission === "manual") {
+            deactivateCruise();
             ride.engine.requestShift(
               1,
               ride.speed,
@@ -1024,9 +1072,11 @@ async function boot() {
               ride.topSpeed,
               settings.ridingMode === "realistic",
             );
+          }
           break;
         case "shift-down":
-          if (playing && foot.riding && settings.transmission === "manual")
+          if (playing && foot.riding && settings.transmission === "manual") {
+            deactivateCruise();
             ride.engine.requestShift(
               -1,
               ride.speed,
@@ -1034,6 +1084,7 @@ async function boot() {
               ride.topSpeed,
               settings.ridingMode === "realistic",
             );
+          }
           break;
         case "collect":
           collectNearbyCaramelo();
@@ -1073,6 +1124,7 @@ async function boot() {
       quality();
     };
   function pause() {
+    deactivateCruise();
     ride.engine.cancelStarter();
     sound.setStarting(false);
     saveTravel();
@@ -1164,6 +1216,7 @@ async function boot() {
   el("pause").onclick = pause;
   el("settings-open").onclick = pause;
   el("recover").onclick = () => {
+    deactivateCruise();
     crashView.reset();
     foot.reset();
     ride.recover();
@@ -1225,7 +1278,8 @@ async function boot() {
       else if (started) resume();
     }
     if (playing && foot.riding && settings.transmission === "manual") {
-      if (e.code === "PageUp")
+      if (e.code === "PageUp") {
+        deactivateCruise();
         ride.engine.requestShift(
           1,
           ride.speed,
@@ -1233,7 +1287,9 @@ async function boot() {
           ride.topSpeed,
           settings.ridingMode === "realistic",
         );
-      if (e.code === "PageDown")
+      }
+      if (e.code === "PageDown") {
+        deactivateCruise();
         ride.engine.requestShift(
           -1,
           ride.speed,
@@ -1241,9 +1297,11 @@ async function boot() {
           ride.topSpeed,
           settings.ridingMode === "realistic",
         );
+      }
     }
     if (e.code === "KeyF" && playing) collectNearbyCaramelo();
     if (e.code === "KeyR" && playing) {
+      deactivateCruise();
       crashView.reset();
       foot.reset();
       ride.recover();
@@ -1252,6 +1310,8 @@ async function boot() {
     }
     if (e.code === "KeyH") updateHorn();
     if (e.code === "KeyC" && playing) toggleCamera();
+    if (e.code === "KeyX" && playing && !e.repeat)
+      toggleCruise(keys.has("KeyW") || keys.has("ArrowUp"));
   });
   window.addEventListener("keyup", (e) => {
     keys.delete(e.code);
@@ -1388,6 +1448,7 @@ async function boot() {
   }
   function changeMount() {
     if (!playing || crashView.active) return;
+    deactivateCruise();
     if (ride.fallen) {
       if (foot.riding || !foot.near(ride) || !ride.crash?.bike.sleeping) return;
       crashView.reset();
@@ -1825,7 +1886,8 @@ async function boot() {
     }
     if (pad.start && !playing && !explorationBlocking) resume();
     if (playing && foot.riding && settings.transmission === "manual") {
-      if (pad.shiftUp)
+      if (pad.shiftUp) {
+        deactivateCruise();
         ride.engine.requestShift(
           1,
           ride.speed,
@@ -1833,7 +1895,9 @@ async function boot() {
           ride.topSpeed,
           settings.ridingMode === "realistic",
         );
-      if (pad.shiftDown)
+      }
+      if (pad.shiftDown) {
+        deactivateCruise();
         ride.engine.requestShift(
           -1,
           ride.speed,
@@ -1841,6 +1905,7 @@ async function boot() {
           ride.topSpeed,
           settings.ridingMode === "realistic",
         );
+      }
     }
     if (pad.posture) togglePosture();
     if (pad.camera && playing) toggleCamera();
@@ -1848,11 +1913,12 @@ async function boot() {
     updateHorn();
     if (playing) {
       accumulator += dt;
-      throttle = Math.max(
+      const manualThrottle = Math.max(
         keys.has("KeyW") || keys.has("ArrowUp") ? 1 : 0,
         pad.throttle,
         touchInputs.throttle ? 1 : 0,
       );
+      throttle = manualThrottle;
       const brakeRequest = Math.max(
           keys.has("KeyS") || keys.has("ArrowDown") ? 1 : 0,
           pad.brake,
@@ -1874,6 +1940,21 @@ async function boot() {
         bodyInput = settings.autoTuck
           ? automaticTuckInput(manualBodyInput, ride.speed, ride.topSpeed)
           : manualBodyInput;
+      if (cruise.active) {
+        cruise.observeManualThrottle(manualThrottle > 0);
+        if (brake > 0) deactivateCruise();
+        if (
+          !foot.riding ||
+          ride.fallen ||
+          ride.crash ||
+          ride.gear === 0 ||
+          !ride.engine.running ||
+          ride.fuel.get(settings.vehicle) <= 0
+        ) deactivateCruise();
+        throttle = cruise.active
+          ? cruise.update(Math.abs(ride.speed)*3.6, dt)
+          : 0;
+      }
       const station = stations.find(
         (s) => Math.hypot(ride.x - s.x, ride.z - s.z) < 12,
       );
@@ -2357,6 +2438,7 @@ async function boot() {
       el("world-time").textContent =
         `${day.night > 0.5 ? "☾" : "☀"} ${String(Math.floor(day.hour)).padStart(2, "0")}:${String(Math.floor((day.hour % 1) * 60)).padStart(2, "0")}`;
       el("speed").textContent = String(Math.round(Math.abs(ride.speed) * 3.6));
+      syncCruiseIndicator();
       el("gear").textContent =
         ride.speed < -0.02
           ? "EMPURRANDO"

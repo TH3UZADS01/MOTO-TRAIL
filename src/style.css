@@ -253,6 +253,15 @@ kbd {
   letter-spacing: 3px;
   margin-top: 10px;
 }
+.cruise-indicator {
+  color: #7fe4a1;
+  font-size: 9px;
+  letter-spacing: 1px;
+  white-space: nowrap;
+}
+.cruise-indicator[hidden] {
+  display: none;
+}
 .sheet {
   background: #24453ff5;
   border: 1px solid #fff2;
@@ -631,6 +640,10 @@ select {
     background: #edce92;
     color: #293f34;
     transform: scale(0.96);
+  }
+  #touch-controls button.cruise-control-button.active {
+    background: #7fe4a1;
+    color: #173c37;
   }
   .touch-steering,
   .touch-pedals {

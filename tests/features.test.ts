@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {axis,Controller,touchSteering} from '../src/input';
 import {createBike,disposeBike} from '../src/vehicle-models';
+import {CruiseControl} from '../src/riding';
 import {vehicles} from '../src/vehicles';
 import {Ride} from '../src/riding';
 import * as T from 'three';
@@ -13,6 +14,35 @@ test('gamepad deadzone, analog triggers, edge buttons and disconnect',()=>{
  const input=c.poll(.14,1,[pad]);assert.equal(input.throttle,.4);assert.ok(input.turn<0);assert.equal(input.camera,true);assert.equal(c.poll(.14,1,[pad]).camera,false);assert.equal(c.poll(.14,1,[]).disconnected,true);assert.equal(c.poll(.14,1,[]).throttle,0);
 });
 test('touch direction buttons match keyboard steering direction',()=>{assert.equal(touchSteering(true,false),1);assert.equal(touchSteering(false,true),-1);assert.equal(touchSteering(false,false),0)});
+test('cruise control activates by speed, smooths throttle and cancels manual input',()=>{
+ const cruise=new CruiseControl();
+ assert.equal(cruise.activate(19),false);
+ assert.equal(cruise.activate(40,true),true);
+ assert.equal(cruise.targetKmh,40);
+ assert.equal(cruise.observeManualThrottle(true),false);
+ assert.equal(cruise.active,true);
+ assert.equal(cruise.observeManualThrottle(false),false);
+ assert.equal(cruise.observeManualThrottle(true),true);
+ assert.equal(cruise.active,false);
+ cruise.activate(60,false);
+ const below=cruise.update(50,1/60);
+ const flat=cruise.update(60,1/60);
+ const above=cruise.update(70,1/60);
+ assert.ok(below>0&&below<1);
+ assert.ok(flat>=0&&flat<=1);
+ assert.ok(above<=flat+.2);
+ cruise.deactivate();
+ assert.equal(cruise.update(60,1/60),0);
+});
+test('cruise HUD sync follows the central cruise state',()=>{
+ const mainSource=readFileSync(new URL('../src/main.ts',import.meta.url),'utf8');
+ const styleSource=readFileSync(new URL('../src/style.css',import.meta.url),'utf8');
+ assert.equal(mainSource.includes('syncCruiseIndicator();'),true);
+ assert.equal(mainSource.includes('indicator.hidden=!cruise.active'),true);
+ assert.equal(mainSource.includes('indicator.textContent=cruise.active'),true);
+ assert.equal(styleSource.includes('.cruise-indicator[hidden]'),true);
+ assert.equal(mainSource.includes('indicator.textContent=cruise.active'),true);
+});
 test('general menus and old D-pad vehicle swap paths are removed',()=>{
  const mainSource=readFileSync(new URL('../src/main.ts',import.meta.url),'utf8');
  assert.equal(mainSource.includes('replace(" · direcional ←/→ escolhe moto na pausa", "")'),true);
