@@ -136,7 +136,8 @@ export function trailMaterial(x:number,z:number){
 }
 export function contactSurface(x:number,z:number){
  const n=nearestRoute(x,z,12);
- if(bridgeAt(x,z)||onCobbles(x,z))return 'asfalto';
+ if(bridgeAt(x,z))return 'asfalto';
+ if(onCobbles(x,z))return 'paralelepipedo';
  if(n.distance<n.track.width/2)return n.track.surface==='terra'?trailMaterial(x,z):'asfalto';
  if(pads.some(p=>Math.hypot(x-p.x,z-p.z)<p.r))return 'terra';
  return x>shoreline(z)-28?'areia':'grama';

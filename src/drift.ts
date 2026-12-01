@@ -1,7 +1,7 @@
 import {clamp} from './body-control';
 import {surfaces,type ContactSurface} from './traction';
 
-const skidAngle={asfalto:.16,cascalho:.26,terra:.33,areia:.18,lama:.30,grama:.26};
+const skidAngle={asfalto:.16,paralelepipedo:.18,cascalho:.26,terra:.33,areia:.18,lama:.30,grama:.26};
 
 export class Drift {
  active=false;

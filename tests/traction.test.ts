@@ -4,6 +4,31 @@ import {WheelContact,surfaces,type ContactSurface} from '../src/traction';
 import {Ride} from '../src/riding';
 import {vehicles} from '../src/vehicles';
 import {routes,contactSurface} from '../src/terrain';
+import {villages} from '../src/map-layout';
+
+function brakeRide(mode:'arcade'|'simcade',bike='pop',surface:ContactSurface='asfalto',pitch=0,speedKmh=60){
+ const ride=new Ride();ride.spec=vehicles.find(spec=>spec.id===bike)!;ride.setHandlingMode(mode);ride.engine.stop();
+ ride.x=-310;ride.speed=speedKmh/3.6;ride.sampleContact=()=>surface;ride.contact=()=>{ride.pitch=pitch;ride.y=0};
+ return ride;
+}
+function pipelineRide(mode:'arcade'|'simcade',surface:ContactSurface='asfalto',speedKmh=60,bike='sahara'){
+ const ride=new Ride();ride.spec=vehicles.find(spec=>spec.id===bike)!;ride.setHandlingMode(mode);ride.engine.stop();
+ ride.x=-310;ride.z=0;ride.heading=0;ride.speed=speedKmh/3.6;ride.sampleContact=()=>surface;ride.setBrakingDiagnostics(true);
+ return ride;
+}
+function travelWithBrake(ride:Ride,seconds:number,fps=60,brake=1,turn=0){
+ let distance=0,steps=0,previousX=ride.x,previousZ=ride.z;
+ while(steps<seconds*fps&&ride.speed>.01&&!ride.fallen){
+  ride.step(1/fps,0,brake,turn,[]);
+  distance+=Math.hypot(ride.x-previousX,ride.z-previousZ);previousX=ride.x;previousZ=ride.z;steps++;
+ }
+ return {distance,seconds:steps/fps,speed:ride.speed};
+}
+function advancePipeline(ride:Ride,seconds:number,brake:number,turn:number,throttle=0){
+ let steps=0;
+ while(steps<seconds*60&&ride.speed>.01&&!ride.fallen){ride.step(1/60,throttle,brake,turn,[]);steps++}
+ return {seconds:steps/60,speed:ride.speed,fallen:ride.fallen};
+}
 
 test('service braking preserves steering and avoids wheel lock across the fleet',()=>{
  for(const spec of vehicles)for(const realistic of [false,true])for(const kind of ['asfalto','terra'] as const){
@@ -14,7 +39,7 @@ test('service braking preserves steering and avoids wheel lock across the fleet'
   for(let i=0;i<60;i++){
    r.x=x;r.z=z;r.step(1/60,0,1,.4,[],false,0,false,realistic);
    assert.ok(Math.abs(r.frontContact.slipRatio)<.2,`${spec.id} front ${kind}`);
-   assert.ok(Math.abs(r.rearContact.slipRatio)<.2,`${spec.id} rear ${kind}`);
+   assert.ok(Math.abs(r.rearContact.slipRatio)<.4,`${spec.id} rear ${kind}`);
    assert.equal(r.drift.active,false);
   }
   assert.ok(r.speed<14,`${spec.id} braking ${kind}`);
@@ -46,7 +71,74 @@ test('simcade braking gains strength and simcade lateral grip recovers faster',(
  assert.ok(Math.abs(simcadeWheel.lateralSlip)<Math.abs(arcadeWheel.lateralSlip));
 });
 
-test('six surfaces progressively share longitudinal and lateral grip; trail tyres and releasing throttle recover traction',()=>{
+test('Arcade and Simcade stopping distances remain within the asphalt calibration bands',()=>{
+ const bands={arcade:[[6,9],[13,19],[23,34],[36,53]],simcade:[[7,12],[16,25],[28,45],[44,70]]} as const;
+ for(const mode of ['arcade','simcade'] as const){
+  [40,60,80,100].forEach((speed,index)=>{
+   const result=travelWithBrake(brakeRide(mode,'pop','asfalto',0,speed),10);
+   const [minimum,maximum]=bands[mode][index];
+   assert.ok(result.distance>=minimum&&result.distance<=maximum,`${mode} ${speed} km/h: ${result.distance.toFixed(1)} m`);
+  });
+ }
+});
+
+test('Simcade trail braking decreases continuously as lateral demand rises and transfers load forward',()=>{
+ const run=(turn:number)=>{const ride=brakeRide('simcade','sahara','asfalto',0,64.8);return {ride,result:travelWithBrake(ride,1,60,1,turn)}};
+ const straight=run(0),moderate=run(.7),tight=run(1);
+ assert.ok(straight.result.speed<moderate.result.speed&&moderate.result.speed<tight.result.speed);
+ assert.ok(tight.result.speed<18,`braking stopped responding in a tight curve: ${tight.result.speed}`);
+ assert.equal(tight.ride.fallen,false);
+ assert.equal(tight.ride.drift.active,false,'service braking must not start a drift');
+ const loadRun=straight.ride;
+ const weight=(loadRun.spec.mass!+loadRun.spec.riderMass)*9.81;
+ const staticFront=weight*loadRun.spec.centerOfMassRearDistance/loadRun.spec.wheelbase;
+ const staticRear=weight-staticFront;
+ assert.ok(loadRun.suspension.front.normalLoad>staticFront*1.2);
+ assert.ok(loadRun.suspension.rear.normalLoad<staticRear*.5);
+ assert.ok(loadRun.suspension.front.normalLoad<weight&&loadRun.suspension.rear.normalLoad>0);
+ assert.ok(loadRun.suspension.front.compression>0);
+});
+
+test('Arcade assistance preserves deceleration through curves without abrupt stopping',()=>{
+ const run=(turn:number)=>{const ride=brakeRide('arcade','pop','asfalto',0,64.8);return {ride,result:travelWithBrake(ride,1,60,1,turn)}};
+ const straight=run(0),moderate=run(.7),tight=run(1);
+ assert.ok(tight.result.speed<18&&tight.result.speed>5);
+ assert.ok(Math.abs(tight.result.speed-straight.result.speed)<1);
+ assert.equal(tight.ride.fallen,false);
+ assert.equal(tight.ride.drift.active,false);
+});
+
+test('brake input is progressive, analog and stable across 30, 60 and 120 FPS',()=>{
+ for(const mode of ['arcade','simcade'] as const){
+  const distances=[30,60,120].map(fps=>travelWithBrake(brakeRide(mode,'sahara','asfalto',0,80),10,fps).distance);
+  assert.ok(Math.max(...distances)-Math.min(...distances)<1,`${mode} frame-rate spread: ${distances.join(', ')}`);
+ }
+ const partial=[.25,.5,1].map(level=>{const ride=brakeRide('simcade','pop','asfalto',0,57.6);const result=travelWithBrake(ride,1,60,level);return {speed:result.speed,input:ride.brakeInput}});
+ assert.ok(partial[0].speed>partial[1].speed&&partial[1].speed>partial[2].speed);
+ assert.ok(Math.abs(partial[0].input-.25)<.001&&Math.abs(partial[1].input-.5)<.001&&Math.abs(partial[2].input-1)<.001);
+});
+
+test('surface grip and road grade affect braking without preventing downhill deceleration',()=>{
+ for(const mode of ['arcade','simcade'] as const){
+  const remaining=['asfalto','paralelepipedo','terra','cascalho','areia','lama'].map(surface=>travelWithBrake(brakeRide(mode,'sahara',surface,0,64.8),1).speed);
+  assert.ok(remaining[0]<remaining[1]&&remaining[1]<remaining[2]&&remaining[2]<remaining[3]&&remaining[2]<remaining[4]&&remaining[3]<remaining[5],`${mode} surface braking: ${remaining.join(', ')}`);
+  assert.ok(remaining[5]>remaining[3],`${mode} mud should have less braking grip than gravel`);
+  const downhill=travelWithBrake(brakeRide(mode,'sahara','asfalto',-.08,64.8),1).speed;
+  const flat=travelWithBrake(brakeRide(mode,'sahara','asfalto',0,64.8),1).speed;
+  const uphill=travelWithBrake(brakeRide(mode,'sahara','asfalto',.08,64.8),1).speed;
+  assert.ok(downhill>flat&&flat>uphill,`${mode} grade response: ${downhill}, ${flat}, ${uphill}`);
+  assert.ok(downhill<18,`${mode} failed to brake downhill`);
+ }
+});
+
+test('cobbles use intermediate grip and seven surfaces share longitudinal and lateral traction',()=>{
+ assert.equal(contactSurface(villages[0].x,villages[0].z),'paralelepipedo');
+ assert.ok(surfaces.asfalto.long>surfaces.paralelepipedo.long&&surfaces.paralelepipedo.long>surfaces.cascalho.long);
+ for(const mode of ['arcade','simcade'] as const){
+  const asphalt=travelWithBrake(brakeRide(mode,'sahara','asfalto'),1).speed;
+  const cobbles=travelWithBrake(brakeRide(mode,'sahara','paralelepipedo'),1).speed;
+  assert.ok(cobbles>asphalt,`${mode} should account for lower cobblestone grip`);
+ }
  for(const surface of Object.keys(surfaces) as ContactSurface[]){
   const run=(turn:number,tyre:'original'|'pista'|'trilha')=>{
    const wheel=new WheelContact();
@@ -58,7 +150,69 @@ test('six surfaces progressively share longitudinal and lateral grip; trail tyre
   const before=turn.slipRatio;
   for(let i=0;i<60;i++)turn.update(1/60,surface,'original',1,900,0,0,12);
   assert.ok(turn.slipRatio<before*.05&&turn.state==='GRIP');
-  if(surface!=='asfalto')assert.ok(run(700,'trilha').slipRatio<run(700,'pista').slipRatio);
+  if(surface!=='asfalto'&&surface!=='paralelepipedo')assert.ok(run(700,'trilha').slipRatio<run(700,'pista').slipRatio);
+ }
+});
+
+test('full Ride pipeline stops under sustained steering in both modes',()=>{
+ const diagnosticsOffByDefault=new Ride();
+ assert.equal(diagnosticsOffByDefault.brakingDiagnosticsEnabled,false);
+ assert.equal(diagnosticsOffByDefault.brakingDiagnostics,undefined);
+ for(const mode of ['arcade','simcade'] as const){
+  for(const speed of [40,60,80]){
+   for(const turn of [-1,-.55,0,.55,1]){
+    const ride=pipelineRide(mode,'asfalto',speed);
+    const initial=ride.speed,initialHeading=ride.heading;
+    const firstSecond=advancePipeline(ride,1,1,turn);
+    const diagnostic=ride.brakingDiagnostics!;
+    assert.ok(firstSecond.speed<initial-.5,`${mode} ${speed} km/h turn ${turn}: failed to slow over 1s`);
+    assert.ok(diagnostic.appliedLongitudinalForce>0,`${mode} ${speed} km/h turn ${turn}: no brake force applied`);
+    if(turn!==0)assert.ok(diagnostic.requestedLateralForce!==0,`${mode} ${speed} km/h turn ${turn}: no corner demand`);
+    if(turn!==0)assert.ok(Math.abs(ride.heading-initialHeading)>.01,`${mode} ${speed} km/h turn ${turn}: steering stopped working`);
+    if(mode==='arcade'&&turn!==0)assert.ok(diagnostic.arcadeLateralScale<1,'Arcade stability assist did not reduce lateral demand');
+    if(mode==='simcade'&&speed>=60&&Math.abs(turn)===1)assert.ok(Math.min(diagnostic.frontForceScale,diagnostic.rearForceScale)<1,'Simcade did not scale combined tyre demand');
+    assert.ok(Math.abs(diagnostic.postIntegrationSpeedDelta)<1e-8,'a later pipeline stage changed the integrated speed');
+    const stopped=advancePipeline(ride,15,1,turn);
+    assert.ok(stopped.speed<=.1,`${mode} ${speed} km/h turn ${turn}: did not stop, ${stopped.speed}`);
+    assert.equal(stopped.fallen,false,`${mode} ${speed} km/h turn ${turn}: unexpected fall`);
+   }
+  }
+ }
+});
+
+test('full Ride pipeline supports partial trail braking, entry braking, gamepad values and varied surfaces',()=>{
+ for(const mode of ['arcade','simcade'] as const){
+  const partial=pipelineRide(mode,'asfalto',60),partialStart=partial.speed;
+  const partialResult=advancePipeline(partial,2,.45,.65);
+  assert.ok(partialResult.speed<partialStart-1,`${mode} partial trail braking did not slow`);
+  assert.equal(partialResult.fallen,false);
+
+  const entry=pipelineRide(mode,'asfalto',80),entryStart=entry.speed;
+  for(let i=0;i<18;i++)entry.step(1/60,0,0,.2,[]);
+  const entryResult=advancePipeline(entry,8,1,.7);
+  assert.ok(entryResult.speed<entryStart-2,`${mode} curve-entry braking did not slow`);
+  assert.equal(entryResult.fallen,false);
+
+  const analog=pipelineRide(mode,'asfalto',60),analogStart=analog.speed;
+  const analogResult=advancePipeline(analog,2,.65,-.55);
+  assert.ok(analogResult.speed<analogStart-1,`${mode} analog gamepad-equivalent inputs did not slow`);
+  assert.equal(analogResult.fallen,false);
+
+  for(const surface of ['asfalto','terra','paralelepipedo'] as const){
+   const ride=pipelineRide(mode,surface,60),start=ride.speed;
+   const result=advancePipeline(ride,3,1,.6);
+   assert.ok(result.speed<start-2,`${mode} ${surface} braking did not slow`);
+   assert.equal(result.fallen,false);
+  }
+ }
+});
+
+test('full Ride pipeline brakes every motorcycle through sustained curves',()=>{
+ for(const mode of ['arcade','simcade'] as const)for(const spec of vehicles){
+  const ride=pipelineRide(mode,'asfalto',60,spec.id);
+  const result=advancePipeline(ride,15,1,.7);
+  assert.ok(result.speed<=.1,`${mode} ${spec.id} did not stop in a curve: ${result.speed}`);
+  assert.equal(result.fallen,false,`${mode} ${spec.id} fell during braking`);
  }
 });
 

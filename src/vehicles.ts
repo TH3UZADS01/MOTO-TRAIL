@@ -110,7 +110,7 @@ export const vehicles: VehicleSpec[] = [
     pitch: 1,
     filter: 6500,
     mass: 159,
-    braking: 1.2,
+    braking: 1.08,
     stability: 1.16,
     wheelieAssist: 0.65,
   },
@@ -151,7 +151,7 @@ export const vehicles: VehicleSpec[] = [
     pitch: 1,
     filter: 7000,
     mass: 118,
-    braking: 1.15,
+    braking: 0.98,
     stability: 1.12,
   },
   {
@@ -192,6 +192,7 @@ export const vehicles: VehicleSpec[] = [
     pitch: 1,
     filter: 3000,
     mass: 104,
+    braking: 0.9,
   },
   {
     id: "cub",
@@ -230,6 +231,7 @@ export const vehicles: VehicleSpec[] = [
     pitch: 0.88,
     filter: 1300,
     mass: 96,
+    braking: 0.86,
   },
   {
     id: "urban",
@@ -268,6 +270,7 @@ export const vehicles: VehicleSpec[] = [
     pitch: 1.12,
     filter: 2300,
     mass: 102,
+    braking: 0.86,
     wheelieAssist: 1.08,
   },
   {
@@ -307,6 +310,7 @@ export const vehicles: VehicleSpec[] = [
     pitch: 1,
     filter: 2600,
     mass: 42,
+    braking: 0.82,
     wheelieAssist: 1.55,
   },
 ];
@@ -333,7 +337,7 @@ vehicles.push(
       },
       transitionKmh: [100, 160],
     },
-    braking: 1.9,
+    braking: 1.12,
     wheelbase: 1.4,
     // Corte a 14.500 rpm: 135, 175, 210, 240, 265 e 299 km/h.
     gearRatios: [2.58034952, 1.99055535, 1.65879612, 1.45144661, 1.31451768, 1.16504075],
@@ -381,6 +385,7 @@ vehicles.push(
     gearMinSpeedKmh: [0, 12, 20, 30, 40, 50],
     audio: "twister",
     pitch: 1.06,
+    braking: 1.04,
   },
   {
     ...vehicles.find((v) => v.id === "sahara")!,
@@ -390,7 +395,7 @@ vehicles.push(
     maxSpeed: 200 / 3.6,
     mass: 244,
     power: 3.6,
-    braking: 1.8,
+    braking: 1.1,
     wheelbase: 1.515,
     gears: 6,
     gearRatios: [2.38, 1.7, 1.3, 1.06, 0.94, 0.85],

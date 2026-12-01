@@ -3,6 +3,7 @@ import type {Tyre} from './career';
 // Friction coefficients, additional rolling deceleration (m/s²), slip recovery (1/s).
 export const surfaces={
  asfalto:{long:1.12,lat:1.12,roll:0,recovery:10},
+ paralelepipedo:{long:.88,lat:.88,roll:.025,recovery:8.2},
  terra:{long:.79,lat:.76,roll:.18,recovery:7},
  cascalho:{long:.63,lat:.53,roll:.32,recovery:5},
  areia:{long:.59,lat:.54,roll:.85,recovery:4.5},
@@ -20,7 +21,8 @@ export class WheelContact{
  update(dt:number,surface:ContactSurface,tyre:Tyre,health:number,load:number,longForce:number,sideForce:number,speed:number,simcade=false){
   this.surface=surface;this.normalLoad=load;
   const p=surfaces[surface],blend=1-Math.exp(-dt*touringAssist.transition);
-  const tread=tyre==='original'?1:surface==='asfalto'?(tyre==='pista'?1.03:.98):(tyre==='trilha'?1.20:.83);
+  const paved=surface==='asfalto'||surface==='paralelepipedo';
+  const tread=tyre==='original'?1:paved?(tyre==='pista'?1.03:.98):(tyre==='trilha'?1.20:.83);
   this.tireGripMultiplier=tread;
   this.longitudinalGrip+=(p.long*tread*(.70+.30*health)-this.longitudinalGrip)*blend;
   const simcadeLateralGrip=simcade?1.12:1;

@@ -21,25 +21,37 @@ function travellerGeometry(name:keyof typeof traveller){
  geometry.computeVertexNormals();
  return geometry;
 }
-// Radians, metres and response per second. Shared by local and remote riders.
-export const RIDER_TUNING={bodyScale:.85,seatSetback:.15,intensity:.30,response:7,maxLean:.28,fullEffectSpeed:12,counterweightLean:.39,steerSpeedScale:5.8,hipShift:.22,kneeOpening:.10,upperArmLength:.32,forearmLength:.29,wristOffset:.045,throttleWrist:.85,throttleElbowDrop:.08,throttleElbowBack:.10,wheelieSideShift:.34,wheelieSideLean:.18,wheelieSideResponse:6};
+// Radians, metres and response tuning shared by local and remote riders.
+export const RIDER_TUNING={bodyScale:.85,seatSetback:.15,intensity:.30,response:7,maxLean:.28,fullEffectSpeed:12,counterweightLean:.39,steerSpeedScale:5.8,hipShift:.22,kneeOpening:.10,upperArmLength:.32,forearmLength:.29,wristOffset:.045,throttleWrist:.85,throttleElbowDrop:.08,throttleElbowBack:.10,wheelieSideShift:.34,wheelieSideLean:.18,wheelieSideResponse:6,wheelieResponse:7,wheelieHipShift:.14,wheelieTorsoShift:.12,wheelieTorsoLean:.32,wheelieKneeExtension:.9,headRollFactor:.4,headRollMax:20*Math.PI/180,headRollDeadZone:3*Math.PI/180,headRollTimeConstant:.15};
 export type RiderRig=ReturnType<typeof createRider>;
 export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacketColor=0xc88b48,kneeWidth=.22,seatLift=0,gripLocalZ=-.12,gripHalfWidth=.31,seatedForwardLean=0){
- const root=new T.Group(),head=new T.Group();root.name='animated-rider';
+ const root=new T.Group(),head=new T.Group(),headRollPivot=new T.Group(),headModel=new T.Group();root.name='animated-rider';
  // Scale anatomy around the saddle, not the rig: grip and ground targets stay in bike space.
  const size=RIDER_TUNING.bodyScale;
+ headRollPivot.position.y=-.12*size;headModel.position.y=.12*size;root.add(head);head.add(headRollPivot);headRollPivot.add(headModel);
  const mat=(color:number)=>new T.MeshStandardMaterial({color,roughness:.8});
  const skin=mat(0xb97d55),cloth=new T.MeshStandardMaterial({vertexColors:true,roughness:.86});
  const mesh=(parent:T.Object3D,g:T.BufferGeometry,m:T.Material)=>{const o=new T.Mesh(g,m);o.castShadow=o.receiveShadow=true;parent.add(o);return o};
  const ell=(parent:T.Object3D,m:T.Material,x:number,y:number,z:number,a:number,b:number,c:number,piece?:keyof typeof traveller)=>{const o=mesh(parent,piece?travellerGeometry(piece):new T.SphereGeometry(1,12,8),m);const offset=parent===root?1:size;o.position.set(x*offset,y*offset,z*offset);o.scale.set(a*size,b*size,c*size);return o};
  const neck=mesh(root,new T.CylinderGeometry(1,1,1,8),skin);
- const hips=ell(root,cloth,0,.86,-.21,.14,.11,.14,"hips"),torso=ell(root,cloth,0,1.13,-.17,.175,.25,.12,"torso");root.add(head);
- const openHelmet=ell(head,cloth,0,0,0,.133,.156,.133,"helmet");
- const integral=mesh(head,roadHelmetGeometry(),new T.MeshStandardMaterial({vertexColors:true,roughness:.35,metalness:.15}));
+ const hips=ell(root,cloth,0,.86,-.21,.14,.11,.14,"hips"),torso=ell(root,cloth,0,1.13,-.17,.175,.25,.12,"torso");
+ const openHelmet=ell(headModel,cloth,0,0,0,.133,.156,.133,"helmet");
+ const integral=mesh(headModel,roadHelmetGeometry(),new T.MeshStandardMaterial({vertexColors:true,roughness:.35,metalness:.15}));
  integral.scale.copy(openHelmet.scale);integral.visible=false;
  function setFullFace(enabled:boolean){integral.visible=enabled;openHelmet.visible=!enabled}
  const limbs=[-1,1].map(side=>{const hand=new T.Group();root.add(hand);const glove=ell(hand,cloth,0,0,0,.045,.04,.055,'glove');glove.scale.x*=-side;return {side,upperArm:mesh(root,travellerGeometry("upperArm"),cloth),forearm:mesh(root,travellerGeometry("forearm"),cloth),thigh:mesh(root,travellerGeometry("thigh"),cloth),shin:mesh(root,travellerGeometry("shin"),cloth),hand,foot:ell(root,cloth,side*.21,.29,.02,.055,.04,.09,"boot"),knee:new T.Vector3()}});
- const axis=new T.Vector3(0,1,0),delta=new T.Vector3(),hand=new T.Vector3(),shoulder=new T.Vector3(),elbow=new T.Vector3(),hip=new T.Vector3(),ankle=new T.Vector3(),straightKnee=new T.Vector3();let lean=0,foreAft=0,throttlePose=0,stopPose=0;
+ const axis=new T.Vector3(0,1,0),delta=new T.Vector3(),hand=new T.Vector3(),shoulder=new T.Vector3(),elbow=new T.Vector3(),hip=new T.Vector3(),ankle=new T.Vector3(),straightKnee=new T.Vector3();let lean=0,foreAft=0,throttlePose=0,stopPose=0,headRollCompensation=0;
+ const worldUp=new T.Vector3(0,1,0),forwardAxis=new T.Vector3(0,0,1),torsoWorldQ=new T.Quaternion(),parentWorldQ=new T.Quaternion(),projectedWorldUp=new T.Vector3(),projectedTorsoUp=new T.Vector3(),rollCross=new T.Vector3();
+ function worldRoll(q:T.Quaternion){
+  forwardAxis.set(0,0,1).applyQuaternion(q).normalize();
+  projectedWorldUp.copy(worldUp).addScaledVector(forwardAxis,-worldUp.dot(forwardAxis));
+  projectedTorsoUp.set(0,1,0).applyQuaternion(q);
+  projectedTorsoUp.addScaledVector(forwardAxis,-projectedTorsoUp.dot(forwardAxis));
+  if(projectedWorldUp.lengthSq()<1e-8||projectedTorsoUp.lengthSq()<1e-8)return 0;
+  projectedWorldUp.normalize();projectedTorsoUp.normalize();
+  rollCross.crossVectors(projectedWorldUp,projectedTorsoUp);
+  return Math.atan2(forwardAxis.dot(rollCross),projectedWorldUp.dot(projectedTorsoUp));
+ }
  function segment(mesh:T.Mesh,a:T.Vector3,b:T.Vector3,r:number){delta.copy(b).sub(a);mesh.position.copy(a).add(b).multiplyScalar(.5);mesh.scale.set(r,delta.length(),r);mesh.quaternion.setFromUnitVectors(axis,delta.normalize())}
  // Human-scale limbs keep the bike from looking miniature; grip and foot anchors stay fixed.
  // Two rigid bones: throttle changes the elbow angle/plane, never the arm lengths.
@@ -65,23 +77,35 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   elbow.copy(shoulder).addScaledVector(reach,along).addScaledVector(bend,height);
  }
  const neckBase=new T.Vector3(),neckTop=new T.Vector3();
- const eye=new T.Vector3();let fallBlend=0,wheelieSide=0,leftSupport=1,reverseBlend=0,reversePhase=0;
+ const eye=new T.Vector3();let fallBlend=0,wheelieSide=0,wheelieWeight=0,leftSupport=1,reverseBlend=0,reversePhase=0;
  const reverseFoot=new T.Vector3(),reverseKnee=new T.Vector3(),reverseHand=new T.Vector3(),reverseWrist=new T.Quaternion();
- function update(speed:number,steer:number,dt:number,firstPerson=false,bodyInput=0,throttle=0,fallen=false,wheelie=0,chassisLean=0,burnout=false,pose?:import('./rider-posture').RiderPose){
+ function update(speed:number,steer:number,dt:number,firstPerson=false,bodyInput=0,throttle=0,fallen=false,wheelie=0,chassisLean=0,burnout=false,pose?:import('./rider-posture').RiderPose,wheelieImpulse=0){
   reverseBlend=T.MathUtils.lerp(reverseBlend,!fallen&&speed<-.05?1:0,1-Math.exp(-8*Math.max(0,dt)));
   reversePhase+=Math.max(0,-speed)*Math.max(0,dt)*7;
   leftSupport=T.MathUtils.lerp(leftSupport,burnout&&steer<0?0:1,1-Math.exp(-14*Math.max(0,dt)));
+  foreAft=T.MathUtils.lerp(foreAft,T.MathUtils.clamp(bodyInput,-1,1),1-Math.exp(-RIDER_TUNING.response*Math.max(0,dt)));
   const sideTarget=fallen?0:T.MathUtils.smoothstep(wheelie,.08,.65);
   wheelieSide=T.MathUtils.lerp(wheelieSide,sideTarget,1-Math.exp(-RIDER_TUNING.wheelieSideResponse*Math.max(0,dt)));
+  const wheelieBlend=fallen?0:T.MathUtils.smoothstep(wheelie,.08,.65);
+  const wheelieBackTarget=fallen?0:Math.max(
+   T.MathUtils.clamp(-foreAft,0,1)*wheelieBlend,
+   wheelieBlend*.55,
+   T.MathUtils.clamp(wheelieImpulse,0,1),
+  );
+  wheelieWeight=T.MathUtils.lerp(wheelieWeight,wheelieBackTarget,1-Math.exp(-RIDER_TUNING.wheelieResponse*Math.max(0,dt)));
   fallBlend=T.MathUtils.lerp(fallBlend,fallen?1:0,1-Math.exp(-4*Math.max(0,dt)));
   throttlePose=T.MathUtils.lerp(throttlePose,T.MathUtils.clamp(throttle,0,1),1-Math.exp(-10*Math.max(0,dt)));
   const stopTarget=1-T.MathUtils.smoothstep(Math.abs(speed),.12,.65);stopPose=T.MathUtils.lerp(stopPose,stopTarget,1-Math.exp(-5*Math.max(0,dt)));
-  foreAft=T.MathUtils.lerp(foreAft,T.MathUtils.clamp(bodyInput,-1,1),1-Math.exp(-RIDER_TUNING.response*Math.max(0,dt)));
   const grounded=1-T.MathUtils.smoothstep(wheelie,0,BODY_TUNING.airborneThreshold);
   const seatedTarget=seatedCornerLean(speed,steer,chassisLean,foreAft,pose?.stand??0)*grounded;
   const target=fallen?0:pose?pose.sideLean*grounded:seatedTarget;
   lean=T.MathUtils.lerp(lean,target,1-Math.exp(-RIDER_TUNING.response*Math.max(0,dt)));
   hips.position.y=.86;hips.position.z=-.21-RIDER_TUNING.seatSetback-foreAft*.035;hips.position.x=-lean*RIDER_TUNING.hipShift+wheelieSide*.06;hips.rotation.z=lean*.4;torso.position.x=hips.position.x-lean*.35+wheelieSide*.20;torso.rotation.z=lean-wheelieSide*RIDER_TUNING.wheelieSideLean;torso.rotation.x=.20+foreAft*.5;torso.position.z=-.17-RIDER_TUNING.seatSetback+foreAft*.12;torso.position.y=.86+(.27-Math.max(0,foreAft)*.06)*size+Math.max(0,eyeHeight-1.48)*.15;
+  hips.position.z-=wheelieWeight*RIDER_TUNING.wheelieHipShift;
+  hips.position.y-=wheelieWeight*.018;
+  torso.position.z-=wheelieWeight*RIDER_TUNING.wheelieTorsoShift;
+  torso.position.y+=wheelieWeight*.012;
+  torso.rotation.x=T.MathUtils.lerp(torso.rotation.x,.32,wheelieWeight);
   const stand=fallen?0:pose?.stand??0,rise=fallen?0:pose?.rise??0,brace=fallen?0:pose?.brace??0;
   hips.position.y+=rise;hips.position.z+=stand*.18+Math.min(0,brace)*.045;
   torso.position.y+=rise*.75;torso.position.z+=stand*.24+brace*.055;
@@ -97,7 +121,15 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   // The helmet remains upright in wheelies, but its attachment moves with the chest.
   neckBase.set(0,.19*size,0).applyQuaternion(torso.quaternion).add(torso.position);
   head.position.set(0,.35*size,.015*size).applyQuaternion(torso.quaternion).add(torso.position);
-  head.rotation.z=torso.rotation.z*(pose?.75:1);head.rotation.x=fallen?0:Math.min(wheelie,Math.PI/2);
+  root.position.set(0,seatLift-.2*fallBlend,-.8*fallBlend);root.rotation.set(-.95*fallBlend,0,.12*fallBlend);
+  root.updateWorldMatrix(true,false);
+  const parentRoll=root.parent?(root.parent.getWorldQuaternion(parentWorldQ),worldRoll(parentWorldQ)):0;
+  torso.getWorldQuaternion(torsoWorldQ);
+  const effectiveTorsoRoll=worldRoll(torsoWorldQ)+chassisLean-parentRoll,rollMagnitude=Math.abs(effectiveTorsoRoll);
+  const rollActivation=T.MathUtils.smoothstep(rollMagnitude,RIDER_TUNING.headRollDeadZone,RIDER_TUNING.headRollDeadZone*2);
+  const headRollTarget=fallen?0:-Math.sign(effectiveTorsoRoll)*Math.min(RIDER_TUNING.headRollMax,rollMagnitude*RIDER_TUNING.headRollFactor)*rollActivation*grounded;
+  headRollCompensation+=(headRollTarget-headRollCompensation)*(1-Math.exp(-Math.max(0,dt)/RIDER_TUNING.headRollTimeConstant));
+  head.rotation.z=torso.rotation.z*(pose?.75:1);headRollPivot.rotation.z=headRollCompensation;head.rotation.x=fallen?0:Math.min(wheelie,Math.PI/2);
   // Head is a sibling of the torso: 135 degrees total, not an extra 135.
   head.rotation.y=Math.PI*.75*reverseBlend;
   neckTop.set(0,-.12*size,0).applyQuaternion(head.quaternion).add(head.position);
@@ -108,7 +140,15 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
     ankle.x=T.MathUtils.lerp(ankle.x,x*Math.cos(chassisLean)+y*Math.sin(chassisLean),leftStop);
     ankle.y+=leftStop*(y*(Math.cos(chassisLean)-1)-x*Math.sin(chassisLean));
    }
-   ankle.y-=seatLift*leftStop;l.knee.set(side*(kneeWidth+inside*RIDER_TUNING.kneeOpening+leftStop*.20)+hips.position.x*.4,.60+rise*.48-leftStop*.15,.16*size+stand*.12+(pose?.absorption??0)*.8-RIDER_TUNING.seatSetback*.45+leftStop*.05);if(leftStop>0){straightKnee.copy(hip).lerp(ankle,.5);straightKnee.z+=.1;l.knee.lerp(straightKnee,leftStop*.75)}segment(l.thigh,hip,l.knee,.064*size);segment(l.shin,l.knee,ankle,.052*size);l.foot.position.copy(ankle);l.foot.position.y-=.035;
+   ankle.y-=seatLift*leftStop;
+   l.knee.set(side*(kneeWidth+inside*RIDER_TUNING.kneeOpening+leftStop*.20)+hips.position.x*.4,.60+rise*.48-leftStop*.15,.16*size+stand*.12+(pose?.absorption??0)*.8-RIDER_TUNING.seatSetback*.45+leftStop*.05);if(leftStop>0){straightKnee.copy(hip).lerp(ankle,.5);straightKnee.z+=.1;l.knee.lerp(straightKnee,leftStop*.75)}
+   if(wheelieWeight>0){
+    straightKnee.copy(hip).lerp(ankle,.58);
+    straightKnee.x+=side*.025;
+    straightKnee.z+=.10;
+    l.knee.lerp(straightKnee,wheelieWeight*RIDER_TUNING.wheelieKneeExtension);
+   }
+   segment(l.thigh,hip,l.knee,.064*size);segment(l.shin,l.knee,ankle,.052*size);l.foot.position.copy(ankle);l.foot.position.y-=.035;
    if(reverseBlend>0){
     const phase=reversePhase+(side===1?0:Math.PI),stride=Math.sin(phase);
     reverseFoot.set(side*.39,.075-seatLift+.10*Math.max(0,Math.cos(phase)),-.08+stride*.24);
@@ -135,7 +175,6 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
    solveArm(side,twist,stand);
    segment(l.upperArm,shoulder,elbow,.051*size);segment(l.forearm,elbow,wrist,.043*size);
   }
-  root.position.set(0,seatLift-.2*fallBlend,-.8*fallBlend);root.rotation.set(-.95*fallBlend,0,.12*fallBlend);
  }
  // Blend the existing articulated rider into a standing or walking gait.
  const up=new T.Vector3(0,1,0),a=new T.Vector3(),targetJoint=new T.Vector3(),grip=new T.Vector3();
@@ -143,6 +182,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
  const neutralRotation=new T.Quaternion();
  function onFoot(x:number,y:number,z:number,heading:number,mix:number,side:number,phase:number,stride:number,holding:number){
   if(!root.parent||mix<=0)return;
+  headRollCompensation=0;headRollPivot.rotation.z=0;
   root.parent.updateWorldMatrix(true,false);root.parent.getWorldQuaternion(bodyQ).invert();
   standingQ.setFromAxisAngle(up,heading).premultiply(bodyQ);
   rootStart.copy(root.position);worldOffset.set(x,y,z);root.parent.worldToLocal(worldOffset);
@@ -203,6 +243,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
  // The crash body owns the root transform; only local joints animate here.
  function accident(dt:number,grounded:boolean){
   const blend=1-Math.exp(-7*dt);
+  headRollCompensation=0;headRollPivot.rotation.z=0;
   head.visible=neck.visible=true;
   torso.rotation.x=T.MathUtils.lerp(torso.rotation.x,grounded?.18:.3,blend);
   for(const l of limbs){
@@ -216,5 +257,5 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
    wrist.copy(l.hand.position);solveArm(side,0);segment(l.upperArm,shoulder,elbow,.051*size);segment(l.forearm,elbow,wrist,.043*size);
   }
  }
- update(0,0,0);return {accident,onFoot,root,head,setFullFace,neck,hips,torso,limbs,eye,update,get lean(){return lean},get foreAft(){return foreAft},get stopPose(){return stopPose}};
+ update(0,0,0);return {accident,onFoot,root,head,headRollPivot,setFullFace,neck,hips,torso,limbs,eye,update,get lean(){return lean},get foreAft(){return foreAft},get stopPose(){return stopPose}};
 }

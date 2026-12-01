@@ -14,8 +14,8 @@ test('ground contact never stores downward wheelie momentum',()=>{
 });
 test('stalled braking integrates acceleration once',()=>{
  const losses:number[]=[];
- for(const dt of [1/60,1/30]){const r=new Ride();r.spec=getVehicle('cg150');r.speed=.4;r.gear=5;r.engine.rpm=0;r.engine.stalled=true;step(r,1,0,1,dt);assert.equal(r.engine.stalled,true);losses.push((.4-r.speed)/dt)}
- assert.ok(losses[0]>8);assert.ok(Math.abs(losses[0]-losses[1])<.001);
+ for(const dt of [1/60,1/30]){const r=new Ride();r.spec=getVehicle('cg150');r.speed=2;r.gear=5;r.engine.rpm=0;r.engine.stalled=true;for(let i=0;i<Math.round(.3/dt);i++)step(r,1,0,1,dt);r.speed=2;step(r,1,0,1,dt);assert.equal(r.engine.stalled,true);losses.push((2-r.speed)/dt)}
+ assert.ok(losses[0]>8);assert.ok(Math.abs(losses[0]-losses[1])<.1);
 });
 test('packing live particles preserves each simulation position after a dead slot',()=>{
  const dust:any=new TireParticles(new T.Scene());

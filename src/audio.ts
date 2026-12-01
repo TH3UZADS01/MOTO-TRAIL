@@ -814,7 +814,7 @@ export class Sound {
       (1 - Math.max(0, Math.min(1, brake)));
     const decel = Math.min(1, Math.max(0, -longitudinalAcceleration) / 4);
     const looseSlip =
-      rearContact && rearContact.surface !== "asfalto"
+      rearContact && rearContact.surface !== "asfalto" && rearContact.surface !== "paralelepipedo"
         ? Math.max(
             Math.abs(rearContact.slipRatio),
             Math.abs(frontContact?.lateralSlip ?? 0),

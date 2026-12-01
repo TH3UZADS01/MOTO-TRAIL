@@ -92,6 +92,7 @@ void main(){
  get surface(){return this.currentSurface}
 
  update(surface:string,speed:number,rearWheel:T.Object3D,heading:number,dt:number,smoking=false,slip=0,acceleration=0,distance=0){
+  if(surface==="paralelepipedo")surface="asfalto";
   const dry=surface==="terra"||surface==="cascalho";
   if(smoking&&surface==="asfalto")surface="smoke";
   dt=T.MathUtils.clamp(dt,0,.1);

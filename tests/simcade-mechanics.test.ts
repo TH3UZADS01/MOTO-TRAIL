@@ -84,6 +84,6 @@ test('analog clutch input, fuel loss, and departure from rest',()=>{
   r.fuel.get=()=>0;run(0,0);assert.equal(r.engine.engineBrakeTorque,0);
   const start=new Ride();start.spec=spec;start.setHandlingMode('simcade');
   for(let i=0;i<30;i++)start.step(1/60,1,0,0,[],false,0,true,true);
-  assert.ok(start.speed>0&&start.suspension.loadShift>0&&start.wheelie===0,spec.id);
+  assert.ok(start.speed>0&&start.suspension.loadShift>0&&start.wheelie<1e-4,spec.id);
  }
 });

@@ -2236,6 +2236,7 @@ async function boot() {
         ride.handlingMode === "simcade" && foot.riding
           ? ride.posture
           : undefined,
+        ride.wheelieLaunch,
       );
     bike.brakeLight.update(playing && !refueling ? ride.brakeInput : 0, dt);
     if (!ride.fallen)

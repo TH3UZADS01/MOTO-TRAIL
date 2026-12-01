@@ -2,7 +2,7 @@ import * as T from 'three';
 import {ground,contactSurface} from './terrain';
 import {blocked,type Obstacle} from './obstacle';
 export type CrashKind='loop-out'|'collision'|'slide';
-export const CRASH_TUNING={gravity:9.81,step:1/120,maxTravel:.12,friction:{asfalto:.48,terra:.38,cascalho:.32,areia:.55,lama:.24,grama:.30},sleepSpeed:.18};
+export const CRASH_TUNING={gravity:9.81,step:1/120,maxTravel:.12,friction:{asfalto:.48,paralelepipedo:.46,terra:.38,cascalho:.32,areia:.55,lama:.24,grama:.30},sleepSpeed:.18};
 const v=new T.Vector3(),normal=new T.Vector3(),q=new T.Quaternion();
 const forward=new T.Vector3(),right=new T.Vector3(),up=new T.Vector3(),basis=new T.Matrix4();
 /** One oriented box per body; corners and centre support uneven terrain. */

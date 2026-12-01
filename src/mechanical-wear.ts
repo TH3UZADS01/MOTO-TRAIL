@@ -4,7 +4,7 @@ import type {ContactSurface} from './traction';
 export type WearDelta={fork:number;motor:number;pneus:number;freios:number;km:number};
 export function accumulateWear(w:WearDelta,r:Ride,metres:number,soil:ContactSurface,throttle:number,dt:number){
 
- const paved=soil==='asfalto',km=metres/1000;
+ const paved=soil==='asfalto'||soil==='paralelepipedo',km=metres/1000;
  const highRpm=Math.max(0,(r.engine.rpm/r.spec.redlineRpm-.78)/.22);
  const compression=Math.max(0,r.suspension.front.compression,r.suspension.rear.compression);
  const shock=Math.max(0,compression/.055-.4);
