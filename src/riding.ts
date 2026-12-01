@@ -20,7 +20,7 @@ const flatTyreKmh={gsx750:48,twister:48,r1200gs:50,caloi:30,urban:35,cub:38,pop:
 const CRASH_SPEED=35/3.6; // Closing speed perpendicular to the obstacle, in m/s.
 export const TOP_SPEED=100/3.6;
 export const ACCELERATION_SCALE=.8; // 20% slower acceleration for every motorcycle.
-export const BRAKING_TUNING={arcadeDeceleration:7.5,simcadeDeceleration:6.5,inputResponse:20,gripReserve:.96};
+export const BRAKING_TUNING={deceleration:7.5,inputResponse:20,gripReserve:.96};
 export interface WheelieDebugState {gear:number;rpm:number;wheelTorque:number;pitchTorque:number;stabilizingTorque:number;angle:number}
 export interface BrakingDebugState {
  speedBefore:number;speedAfterIntegration:number;speedAfterPipeline:number;brakeInput:number;throttleInput:number;turnInput:number;steering:number;lean:number;pitch:number;
@@ -64,7 +64,7 @@ export function acceleration(speed:number,throttle:number,brake:number,pitch:num
   const drive=throttle*4.8*Math.max(0,1-speed/48);
   const ratio=clamp(speed/(topSpeed*.85),0,1);
   const windScale=.7*(.16+.54*ratio*ratio*(3-2*ratio));
-  const net=drive-brake*BRAKING_TUNING.arcadeDeceleration-.22-speed*speed*(aerodynamicDrag*windScale+(1-grip)*.012)-9.81*Math.sin(pitch)-(1-grip)*1.7;
+  const net=drive-brake*BRAKING_TUNING.deceleration-.22-speed*speed*(aerodynamicDrag*windScale+(1-grip)*.012)-9.81*Math.sin(pitch)-(1-grip)*1.7;
   // Scale positive acceleration under power, preserving terminal speed, coasting and braking.
   return throttle>0&&brake===0&&net>0?net*ACCELERATION_SCALE:net;
 }
@@ -168,11 +168,10 @@ export class Ride {
     const frontSurface=this.sampleContact(this.x+ax,this.z+az);
     const rearSurface=this.sampleContact(this.x-ax,this.z-az);
     const type=simcade?rearSurface:this.softGround?'terra':surface(this.x,this.z);
-    const brakeSurface=simcade?rearSurface:this.sampleContact(this.x,this.z);
+    const brakeSurface=this.sampleContact(this.x,this.z);
     const effectiveBrake=brake*(prep?.brakes==='improved'?adventure.brakeGain:1)/(1+adventure.cargo.braking*loadRatio);
     const specBrake=this.spec.braking??1;
-    const serviceBrakeDeceleration=effectiveBrake*specBrake*
-      BRAKING_TUNING[simcade?'simcadeDeceleration':'arcadeDeceleration']*surfaces[brakeSurface].brake;
+    const serviceBrakeDeceleration=effectiveBrake*specBrake*BRAKING_TUNING.deceleration*surfaces[brakeSurface].brake;
     const paved=type==='asfalto'||type==='paralelepipedo';
     const tyre=tyreResponse(this.equipment,paved,this.speed,this.steer,throttle);
     const surfaceGrip=simcade||paved?1:type==='terra'?.7:.5;

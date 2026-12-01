@@ -72,19 +72,18 @@ test('simcade braking gains strength and simcade lateral grip recovers faster',(
 });
 
 test('Arcade and Simcade stopping distances remain within the asphalt calibration bands',()=>{
- const bands={arcade:[[8,12],[16,23],[29,41],[45,62]],simcade:[[9,14],[18,27],[34,48],[52,75]]} as const;
+ const bands=[[8,12],[16,23],[29,41],[45,62]] as const;
  for(const mode of ['arcade','simcade'] as const){
   [40,60,80,100].forEach((speed,index)=>{
    const result=travelWithBrake(brakeRide(mode,'pop','asfalto',0,speed),10);
-   const [minimum,maximum]=bands[mode][index];
+   const [minimum,maximum]=bands[index];
    assert.ok(result.distance>=minimum&&result.distance<=maximum,`${mode} ${speed} km/h: ${result.distance.toFixed(1)} m`);
   });
  }
 });
 
 test('both modes use direct configured braking without suppressing steering or lean',()=>{
- assert.equal(BRAKING_TUNING.arcadeDeceleration,7.5);
- assert.equal(BRAKING_TUNING.simcadeDeceleration,6.5);
+ assert.equal(BRAKING_TUNING.deceleration,7.5);
  for(const mode of ['arcade','simcade'] as const){
   const runs=[-1,0,1].map(turn=>{
    const ride=pipelineRide(mode,'asfalto',60);
@@ -106,6 +105,23 @@ test('both modes use direct configured braking without suppressing steering or l
    return ride.brakingDiagnostics!.appliedLongitudinalForce;
   });
   assert.ok(Math.max(...grades)-Math.min(...grades)<1e-8,`${mode} braking changed with road grade`);
+ }
+});
+
+test('Arcade and Simcade produce identical brake-only deceleration in a straight and both turns',()=>{
+ for(const surface of Object.keys(surfaces) as ContactSurface[])for(const turn of [-1,0,1]){
+  const brakeEffects=(['arcade','simcade'] as const).map(mode=>{
+   const coast=pipelineRide(mode,surface,60,'sahara'),braking=pipelineRide(mode,surface,60,'sahara');
+   coast.step(1/60,0,0,turn,[]);
+   braking.step(1/60,0,1,turn,[]);
+   const directDeceleration=braking.brakingDiagnostics!.appliedLongitudinalForce/
+     ((braking.spec.mass??100)+braking.spec.riderMass);
+   return {effect:coast.speed-braking.speed,directDeceleration};
+  });
+  assert.ok(Math.abs(brakeEffects[0].effect-brakeEffects[1].effect)<1e-8,`${surface} turn ${turn}: mode brake effects differ`);
+  for(const result of brakeEffects){
+   assert.ok(Math.abs(result.effect-result.directDeceleration/60)<1e-8,`${surface} turn ${turn}: later physics changed the applied brake`);
+  }
  }
 });
 
