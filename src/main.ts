@@ -26,6 +26,7 @@ import { createBike, disposeBike } from "./vehicle-models";
 import { vehicles, getVehicle, type VehicleId } from "./vehicles";
 import { safeToStart } from "./starter";
 import { Controller, touchSteering } from "./input";
+import { AeroPostureControl } from "./aero-posture-control";
 import { Ride, CruiseControl, automaticTuckInput, steeringAngle } from "./riding";
 import { BODY_TUNING } from "./body-control";
 import { FollowCamera, CAMERA_TUNING } from "./camera";
@@ -180,6 +181,8 @@ async function boot() {
     throttle = 0;
   const cruise = new CruiseControl();
   const keys = new Set<string>();
+  const aeroPosture = new AeroPostureControl();
+  let rearBrakeTuckContext = false;
   let notifyUntil = 0,
     wheelieDebugTimer = 0,
     fallEventHandled = false;
@@ -733,6 +736,8 @@ async function boot() {
     ) {
       return false;
     }
+    aeroPosture.cancel();
+    rearBrakeTuckContext = false;
     if (started) saveWear(settings.vehicle);
     crashView.reset();
     scene.remove(bike.root);
@@ -905,8 +910,10 @@ async function boot() {
       foot.riding &&
       !ride.fallen &&
       ride.handlingMode === "simcade"
-    )
+    ) {
       ride.posture.standing = !ride.posture.standing;
+      if (ride.posture.standing) aeroPosture.cancel();
+    }
   }
   const handlingMode = el("handling-mode") as HTMLSelectElement;
   handlingMode.value = settings.handlingMode;
@@ -959,6 +966,12 @@ async function boot() {
     save(settings);
   };
   updateRidingModeUi();
+  const combinedBrakes = el("combined-brakes") as HTMLInputElement;
+  combinedBrakes.checked = settings.combinedBrakes;
+  combinedBrakes.onchange = () => {
+    settings.combinedBrakes = combinedBrakes.checked;
+    save(settings);
+  };
   const autoBlip = el("auto-blip") as HTMLInputElement;
   autoBlip.checked = settings.autoBlip;
   ride.engine.autoBlip = settings.autoBlip;
@@ -971,6 +984,14 @@ async function boot() {
   autoTuck.checked = settings.autoTuck;
   autoTuck.onchange = () => {
     settings.autoTuck = autoTuck.checked;
+    save(settings);
+  };
+  const aeroPostureMode = el("aero-posture-mode") as HTMLSelectElement;
+  aeroPostureMode.value = settings.aeroPostureMode;
+  aeroPostureMode.onchange = () => {
+    settings.aeroPostureMode =
+      aeroPostureMode.value === "toggle" ? "toggle" : "hold";
+    aeroPosture.cancel();
     save(settings);
   };
   const groundRoute = el("ground-route") as HTMLInputElement;
@@ -1124,6 +1145,8 @@ async function boot() {
       quality();
     };
   function pause() {
+    aeroPosture.cancel();
+    rearBrakeTuckContext = false;
     deactivateCruise();
     ride.engine.cancelStarter();
     sound.setStarting(false);
@@ -1457,6 +1480,8 @@ async function boot() {
       return;
     }
     if (!foot.mount(ride, nearbyObstacles())) return;
+    aeroPosture.cancel();
+    rearBrakeTuckContext = false;
     ride.engine.cancelStarter();
     sound.setStarting(false);
 
@@ -1937,9 +1962,17 @@ async function boot() {
         manualBodyInput =
           (keys.has("KeyI") || touchInputs.forward ? 1 : 0) -
             (keys.has("KeyK") || touchInputs.back ? 1 : 0) || pad.body,
-        bodyInput = settings.autoTuck
+        requestedBodyInput = settings.autoTuck
           ? automaticTuckInput(manualBodyInput, ride.speed, ride.topSpeed)
           : manualBodyInput;
+      const postureControl = aeroPosture.update(
+        settings.aeroPostureMode,
+        manualBodyInput,
+        requestedBodyInput,
+        brake > 0,
+        foot.riding && !ride.fallen && !ride.posture.standing,
+      );
+      let bodyInput = postureControl.bodyInput;
       if (cruise.active) {
         cruise.observeManualThrottle(manualThrottle > 0);
         if (brake > 0) deactivateCruise();
@@ -2006,6 +2039,13 @@ async function boot() {
         foot.riding &&
         !explorationBlocking &&
         (keys.has("Space") || pad.drift || touchInputs.drift);
+      if (!rearBrakeHeld) rearBrakeTuckContext = false;
+      else if (
+        brake > 0 &&
+        postureControl.tucked &&
+        ride.handlingMode === "simcade"
+      )
+        rearBrakeTuckContext = true;
       const held = keys.has("KeyB") || pad.starter || touchInputs.starter;
       const clutch =
         keys.has("ShiftLeft") || keys.has("ShiftRight") ? 1 : pad.clutch;
@@ -2041,7 +2081,7 @@ async function boot() {
             camera.orbit,
             camera.firstPerson,
           );
-        if (foot.riding || ride.fallen)
+        if (foot.riding || ride.fallen) {
           ride.step(
             1 / 60,
             stopped ? 0 : throttle,
@@ -2055,8 +2095,14 @@ async function boot() {
             stopped,
             keys.has("ShiftLeft") || keys.has("ShiftRight") ? 1 : pad.clutch,
             rearBrakeHeld,
+            settings.combinedBrakes,
+            rearBrakeTuckContext,
           );
-        else ride.parkedIdle(1 / 60);
+          if (ride.fallen) {
+            aeroPosture.cancel();
+            rearBrakeTuckContext = false;
+          }
+        } else ride.parkedIdle(1 / 60);
         const metres = ride.distance - previousMetres;
         if (
           metres > 0 ||

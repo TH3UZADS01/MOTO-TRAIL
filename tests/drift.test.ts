@@ -5,8 +5,9 @@ import {Drift} from '../src/drift';
 import {Ride} from '../src/riding';
 import {TireParticles} from '../src/tire-particles';
 import {Controller} from '../src/input';
+import {AeroPostureControl} from '../src/aero-posture-control';
 import {surfaces,type ContactSurface} from '../src/traction';
-import {getVehicle} from '../src/vehicles';
+import {getVehicle,vehicles} from '../src/vehicles';
 
 test('rear lock tightens the turn progressively at lower speeds in either direction',()=>{
  for(const mode of ['arcade','simcade'] as const)for(const direction of [-1,1]){
@@ -50,6 +51,117 @@ test('held rear brake slows the bike under power and releases on the next physic
   r.speed=0;
   for(let i=0;i<30;i++){step(true);assert.equal(r.speed,0);assert.equal(r.burnoutSpeed,0)}
  }
+});
+test('Simcade maps the held drift control to a smooth rear brake only while tucked',()=>{
+ const ride=(standing=false)=>{
+  const r=new Ride();r.setHandlingMode('simcade');r.speed=18;r.gear=2;r.contact=()=>{r.pitch=0};r.posture.standing=standing;return r;
+ };
+ const run=(r:Ride,brake:number,body:number,held:boolean,turn=.45,ticks=60)=>{
+  for(let i=0;i<ticks;i++)r.step(1/60,0,brake,turn,[],false,body,true,false,false,0,held);
+ };
+ for(const standing of [false,true]){
+  const r=ride(standing);run(r,0,0,true);
+  assert.ok(r.drift.active&&r.drift.slip>.01);
+ }
+ const rearOnly=ride(),coasting=ride(),headingBefore=rearOnly.heading;
+ run(rearOnly,0,1,true);run(coasting,0,1,false);
+ assert.ok(!rearOnly.drift.active&&rearOnly.brakeInput>0);
+ assert.ok(rearOnly.speed<coasting.speed&&rearOnly.heading!==headingBefore);
+ const both=ride(),frontOnly=ride();
+ run(both,.5,1,true);run(frontOnly,.5,1,false);
+ assert.ok(both.speed<frontOnly.speed);
+ const transition=ride();
+ run(transition,0,1,true,0,30);assert.ok(!transition.drift.active);
+ transition.step(1/60,0,0,.45,[],false,0,true,false,false,0,true);
+ assert.ok(!transition.drift.active);
+ run(transition,0,0,true,.45,29);assert.ok(transition.drift.active);
+ run(transition,0,1,true,0,30);assert.ok(!transition.drift.active);
+ const arcade=new Ride();arcade.setHandlingMode('arcade');arcade.speed=18;
+ run(arcade,0,1,true,0,30);assert.ok(arcade.drift.active);
+});
+test('gamepad forward posture input selects Simcade rear braking without changing its bindings',()=>{
+ const buttons=Array.from({length:16},()=>({pressed:false,value:0}));
+ buttons[11].pressed=true;
+ const pad={id:'test',mapping:'standard',connected:true,axes:[0,-1,0,0],buttons} as unknown as Gamepad;
+ const input=new Controller().poll(.1,1,[pad],10);
+ assert.ok(input.drift&&input.body>0);
+ const control=new AeroPostureControl();
+ assert.equal(control.update('toggle',input.body,input.body,false).bodyInput,1);
+ assert.equal(control.update('toggle',input.body,input.body,false).bodyInput,1);
+ control.update('toggle',0,0,false);
+ assert.equal(control.update('toggle',input.body,input.body,false).bodyInput,0);
+ const r=new Ride();r.setHandlingMode('simcade');r.speed=12;
+ r.step(1/60,0,0,0,[],false,input.body,true,false,false,0,input.drift);
+ assert.equal(r.drift.active,false);assert.ok(r.brakeInput>0);
+});
+test('CBS adds capped rear braking in both modes without activating drift',()=>{
+ for(const mode of ['arcade','simcade'] as const)for(const spec of vehicles)for(const turn of [0,.4]){
+  const make=(cbs:boolean)=>{
+   const r=new Ride();r.setHandlingMode(mode);r.spec=getVehicle(spec.id);r.speed=18;r.contact=()=>{r.pitch=0};
+   for(let i=0;i<30;i++)r.step(1/60,0,.5,turn,[],false,0,true,false,false,0,false,cbs);
+   return r;
+  };
+  const frontOnly=make(false),combined=make(true);
+  assert.ok(combined.speed<frontOnly.speed,`${mode} ${spec.id} turn=${turn}`);
+  if(turn)assert.ok(Math.abs(combined.heading)>0&&Math.abs(combined.lean)>0);
+  assert.equal(combined.drift.active,false);
+ }
+ const partial=(cbs:boolean)=>{
+  const r=new Ride();r.setHandlingMode('simcade');
+  r.step(1/60,0,.4,0,[],false,0,true,false,false,0,false,cbs);
+  return r.brakeInput;
+ };
+ assert.ok(Math.abs(partial(true)/partial(false)-1.3)<1e-10);
+});
+test('CBS and the dedicated rear command do not double-count braking or cancel intentional drift',()=>{
+ const seated=(cbs:boolean)=>{
+  const r=new Ride();r.setHandlingMode('simcade');r.speed=15;
+  for(let i=0;i<30;i++)r.step(1/60,0,.5,.5,[],false,0,true,false,false,0,true,cbs);
+  return r;
+ };
+ const driftWithCbs=seated(true),driftWithoutCbs=seated(false);
+ assert.ok(driftWithCbs.drift.active&&driftWithCbs.drift.slip>0);
+ assert.equal(driftWithCbs.speed,driftWithoutCbs.speed);
+ const tucked=new Ride();tucked.setHandlingMode('simcade');tucked.speed=15;
+ for(let i=0;i<60;i++)tucked.step(1/60,0,.5,0,[],false,1,true,false,false,0,true,true);
+ assert.equal(tucked.drift.active,false);
+ assert.ok(Math.abs(tucked.brakeInput-.8)<1e-8);
+});
+test('aerodynamic posture hold and toggle modes use press edges and brake lockout',()=>{
+ const hold=new AeroPostureControl();
+ assert.equal(hold.update('hold',1,1,false).bodyInput,1);
+ assert.equal(hold.update('hold',1,1,true).bodyInput,0);
+ assert.equal(hold.update('hold',1,1,false).bodyInput,0);
+ hold.update('hold',0,0,false);
+ assert.equal(hold.update('hold',1,1,false).bodyInput,1);
+ const toggle=new AeroPostureControl();
+ assert.equal(toggle.update('toggle',1,1,false).bodyInput,1);
+ assert.equal(toggle.update('toggle',1,1,false).bodyInput,1);
+ assert.equal(toggle.update('toggle',-1,-1,false).bodyInput,-1);
+ assert.equal(toggle.update('toggle',0,0,false).bodyInput,1);
+ assert.equal(toggle.update('toggle',0,0,false).bodyInput,1);
+ assert.equal(toggle.update('toggle',1,1,false).bodyInput,0);
+ toggle.update('toggle',0,0,false);
+ assert.equal(toggle.update('toggle',1,1,false).bodyInput,1);
+ assert.equal(toggle.update('toggle',0,0,true).bodyInput,0);
+ assert.equal(toggle.update('toggle',0,0,false).bodyInput,0);
+ assert.equal(toggle.update('toggle',1,1,false).bodyInput,1);
+ assert.equal(toggle.update('toggle',1,1,false,false).bodyInput,0);
+ const automatic=new AeroPostureControl();
+ assert.equal(automatic.update('toggle',0,1,false).bodyInput,1);
+ assert.equal(automatic.update('toggle',0,1,true).bodyInput,0);
+ assert.equal(automatic.update('toggle',0,1,false).bodyInput,0);
+ automatic.update('toggle',0,0,false);
+ assert.equal(automatic.update('toggle',1,1,false).bodyInput,1);
+});
+test('a latched Simcade rear-brake context does not become drift after conventional braking cancels tuck',()=>{
+ const r=new Ride();r.setHandlingMode('simcade');r.speed=12;
+ r.step(1/60,0,1,0,[],false,0,true,false,false,0,true,false,true);
+ assert.equal(r.drift.active,false);assert.ok(r.brakeInput>0);
+ for(let i=0;i<30;i++)r.step(1/60,0,0,.5,[],false,0,true,false,false,0,true,false,true);
+ assert.equal(r.drift.active,false);
+ r.step(1/60,0,0,.5,[],false,0,true,false,false,0,false,false,false);
+ assert.equal(r.drift.active,false);
 });
 test('drift uses the free stick click while held for every posture binding',()=>{
  for(const posture of [8,10,11]){
