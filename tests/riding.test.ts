@@ -18,9 +18,8 @@ test('wind starts at zero and grows progressively below the former drag curve',(
 import {getVehicle,vehicles} from '../src/vehicles';
 test('stock upright Pop reaches 100 km/h in 25–35 seconds on level asphalt',()=>{
  for(const realistic of [false,true]){
-  const ride=new Ride();ride.spec=getVehicle('pop');
+  const ride=new Ride(()=>0);ride.spec=getVehicle('pop');
   const {x,z}=ride;
-  ride.contact=()=>{ride.pitch=0};
   let ticks=0;
   while(ride.speed<100/3.6&&ticks<35*60){
    ride.x=x;ride.z=z;
@@ -33,9 +32,8 @@ test('stock upright Pop reaches 100 km/h in 25–35 seconds on level asphalt',()
 });
 test('each flat tyre can get moving and sustain 30–50 km/h on level asphalt',()=>{
  for(const spec of vehicles)for(const realistic of [false,true]){
-  const ride=new Ride();ride.spec=spec;ride.equipment.pneus=0;
+  const ride=new Ride(()=>0);ride.spec=spec;ride.equipment.pneus=0;
   const {x,z}=ride;
-  ride.contact=()=>{ride.pitch=0};
   for(let i=0;i<3600;i++){
    ride.x=x;ride.z=z;
    ride.step(1/60,1,0,0,[],false,0,true,realistic);
@@ -108,5 +106,21 @@ test('stock GS lifts in second with rearward input and stays planted during a ne
   for(let i=0;i<60;i++)r.step(1/60,1,0,0,[],false,body,false,true);
   assert.equal(r.gear,2);assert.equal(r.fallen,false);
   if(body<0)assert.ok(r.wheelie>Math.PI/6);else assert.equal(r.wheelie,0);
+ }
+});
+
+test('Pop, Sahara and GSX leave a ramp at 299 km/h in both handling modes without airborne steering or braking traction',()=>{
+ const terrain=(_x:number,z:number)=>z<0?0:z<2?z*.2:.4;
+ for(const id of ['pop','sahara','gsx750'] as const)for(const mode of ['arcade','simcade'] as const){
+  const ride=new Ride(terrain);ride.spec=getVehicle(id);ride.setHandlingMode(mode);
+  ride.x=0;ride.z=-1.5;ride.heading=0;ride.speed=299/3.6;ride.contact();
+  for(let i=0;i<8&&!ride.airborne;i++)ride.step(1/60,0,0,0,[]);
+  assert.equal(ride.airborne,true,`${id} ${mode}`);
+  const heading=ride.heading;ride.setBrakingDiagnostics(true);
+  ride.step(1/60,0,1,1,[]);
+  assert.equal(ride.heading,heading,`${id} ${mode}`);
+  assert.equal(ride.brakingDiagnostics?.requestedLongitudinalForce,0,`${id} ${mode}`);
+  assert.equal(ride.brakingDiagnostics?.appliedLongitudinalForce,0,`${id} ${mode}`);
+  assert.ok(ride.frontWheelSpeed<ride.rearWheelSpeed,`${id} ${mode}`);
  }
 });

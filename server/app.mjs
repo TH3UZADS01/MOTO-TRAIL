@@ -85,6 +85,11 @@ export function validState(s) {
       finite(s.frontCompression, -0.16, 0.16)) &&
     (s.rearCompression === undefined ||
       finite(s.rearCompression, -0.16, 0.16)) &&
+    (s.frontWheelSpeed === undefined || finite(s.frontWheelSpeed, -200, 200)) &&
+    (s.rearWheelSpeed === undefined || finite(s.rearWheelSpeed, -200, 200)) &&
+    (s.airborne === undefined || typeof s.airborne === "boolean") &&
+    (s.verticalVelocity === undefined || finite(s.verticalVelocity, -100, 100)) &&
+    (s.landingImpact === undefined || finite(s.landingImpact, 0, 100)) &&
     (s.cargo === undefined || typeof s.cargo === "boolean") &&
     (s.dirt === undefined || finite(s.dirt, 0, 1)) &&
     (s.fullFace === undefined || typeof s.fullFace === "boolean") &&
@@ -472,6 +477,11 @@ export function createGameServer({
         walker: state.walker,
         frontCompression: state.frontCompression ?? 0,
         rearCompression: state.rearCompression ?? 0,
+        frontWheelSpeed: state.frontWheelSpeed ?? state.speed,
+        rearWheelSpeed: state.rearWheelSpeed ?? state.speed,
+        airborne: state.airborne ?? false,
+        verticalVelocity: state.verticalVelocity ?? 0,
+        landingImpact: state.landingImpact ?? 0,
         hornHeld: member.state.hornHeld,
         cargo: state.cargo === true,
         dirt: state.dirt ?? 0,

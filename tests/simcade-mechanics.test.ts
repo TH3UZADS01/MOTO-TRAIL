@@ -6,8 +6,7 @@ import {vehicles,getVehicle,type VehicleId} from '../src/vehicles';
 
 // Sample identical asphalt at a controlled entry speed each tick, with real gearbox and suspension.
 function bench(id:VehicleId,kmh:number,grade=0){
- const r=new Ride();r.spec=getVehicle(id);r.gear=Math.min(4,r.spec.gears);r.setHandlingMode('simcade');
- r.contact=()=>{r.pitch=grade};const {x,z}=r;
+ const r=new Ride((_x,z)=>grade*z);r.spec=getVehicle(id);r.gear=Math.min(4,r.spec.gears);r.setHandlingMode('simcade');r.contact();const {x,z}=r;
  const run=(gas:number,brake:number,lever=0,ticks=120,turn=0)=>{
   for(let i=0;i<ticks;i++){
    r.x=x;r.z=z;r.speed=kmh/3.6;r.step(1/60,gas,brake,turn,[],false,0,false,true,false,lever);

@@ -10,6 +10,7 @@ class Axle {
  private velocity=0;
  private previousHeight?:number;
  reset(){this.normalLoad=0;this.compression=0;this.velocity=0;this.previousHeight=undefined}
+ absorbLanding(impactSpeed:number,limit:number){this.compression=Math.min(limit,Math.max(this.compression,impactSpeed*.012));this.velocity=0}
  step(dt:number,height:number,target:number,limit:number,frequency:number){
   const change=height-(this.previousHeight??height);
   this.previousHeight=height;
@@ -29,13 +30,16 @@ export class Suspension {
  readonly front=new Axle();
  readonly rear=new Axle();
  acceleration=0;
+ private lastLimit=.08;
  transfer=0; // Positive shifts weight rearwards.
  loadShift=0; // Transfer as a fraction of total normal load.
  resetLoads(){this.acceleration=this.transfer=this.loadShift=this.front.normalLoad=this.rear.normalLoad=0}
  reset(){this.resetLoads();this.front.reset();this.rear.reset()}
+ absorbLanding(impactSpeed:number,front:boolean,rear:boolean){if(impactSpeed<=0)return;if(front)this.front.absorbLanding(impactSpeed,this.lastLimit);if(rear)this.rear.absorbLanding(impactSpeed,this.lastLimit)}
  step(dt:number,spec:VehicleSpec,frontHeight:number,rearHeight:number,acceleration:number,cargo:number,lift:number,travelScale=1,frequencyScale=1,simcade=false,pitch=0,riderRise=0){
   if(dt<=0)return;
   const limit=travel[spec.id]*travelScale,frequency=(spec.id==='sahara'?12:15)*frequencyScale;
+  this.lastLimit=limit;
   const transfer=Math.max(-1,Math.min(1,acceleration*spec.centerOfMassHeight/(9.81*spec.wheelbase)));
   const airborne=Math.min(1,lift/.20);
   if(simcade){

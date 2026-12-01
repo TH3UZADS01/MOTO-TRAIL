@@ -77,9 +77,9 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   elbow.copy(shoulder).addScaledVector(reach,along).addScaledVector(bend,height);
  }
  const neckBase=new T.Vector3(),neckTop=new T.Vector3();
- const eye=new T.Vector3();let fallBlend=0,wheelieSide=0,wheelieWeight=0,leftSupport=1,reverseBlend=0,reversePhase=0;
+ const eye=new T.Vector3();let fallBlend=0,wheelieSide=0,wheelieWeight=0,leftSupport=1,reverseBlend=0,reversePhase=0,landingFlex=0;
  const reverseFoot=new T.Vector3(),reverseKnee=new T.Vector3(),reverseHand=new T.Vector3(),reverseWrist=new T.Quaternion();
- function update(speed:number,steer:number,dt:number,firstPerson=false,bodyInput=0,throttle=0,fallen=false,wheelie=0,chassisLean=0,burnout=false,pose?:import('./rider-posture').RiderPose,wheelieImpulse=0){
+ function update(speed:number,steer:number,dt:number,firstPerson=false,bodyInput=0,throttle=0,fallen=false,wheelie=0,chassisLean=0,burnout=false,pose?:import('./rider-posture').RiderPose,wheelieImpulse=0,airborne=false,verticalVelocity=0,landingImpact=0){
   reverseBlend=T.MathUtils.lerp(reverseBlend,!fallen&&speed<-.05?1:0,1-Math.exp(-8*Math.max(0,dt)));
   reversePhase+=Math.max(0,-speed)*Math.max(0,dt)*7;
   leftSupport=T.MathUtils.lerp(leftSupport,burnout&&steer<0?0:1,1-Math.exp(-14*Math.max(0,dt)));
@@ -115,6 +115,12 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   torso.position.z+=Math.sin(sportLean)*.27*size+sportLean*(.28+.12*stand);
   hips.position.z+=sportLean*.28;
   torso.position.y-=(1-Math.cos(sportLean))*.27*size;
+  const airReaction=airborne?T.MathUtils.clamp(Math.abs(verticalVelocity)/8,0,1):0;
+  landingFlex=Math.max(landingFlex,T.MathUtils.clamp(landingImpact/9,0,.4));
+  landingFlex*=Math.exp(-10*Math.max(0,dt));
+  hips.position.y+=airReaction*.025-landingFlex*.025;
+  torso.position.y+=airReaction*.018-landingFlex*.018;
+  torso.rotation.x+=airReaction*.035+landingFlex*.08;
   torso.rotation.y=Math.PI/4*reverseBlend;
   torso.rotation.x=T.MathUtils.lerp(torso.rotation.x,.12,reverseBlend);
   // Attach head and neck to the oriented torso, including tuck, lean and wheelie poses.

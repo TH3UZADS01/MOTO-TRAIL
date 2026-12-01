@@ -1176,6 +1176,11 @@ async function boot() {
         pose: networkPose(),
         frontCompression: ride.suspension.front.compression,
         rearCompression: ride.suspension.rear.compression,
+        frontWheelSpeed: ride.frontWheelSpeed,
+        rearWheelSpeed: ride.rearWheelSpeed,
+        airborne: ride.airborne,
+        verticalVelocity: ride.verticalVelocity,
+        landingImpact: ride.landingImpact,
         dirt: bike.dirt.value,
         fullFace: settings.fullFace,
         vehicleId: settings.vehicle,
@@ -2294,6 +2299,9 @@ async function boot() {
           ? ride.posture
           : undefined,
         ride.wheelieLaunch,
+        ride.airborne,
+        ride.verticalVelocity,
+        ride.landingImpact,
       );
     bike.brakeLight.update(playing && !refueling ? ride.brakeInput : 0, dt);
     if (!ride.fallen)
@@ -2311,10 +2319,9 @@ async function boot() {
       );
     if (playing)
       bike.roll(
-        ride.speed * dt,
-        ride.drift.active,
-        (ride.burnoutSpeed || ride.speed * (1 + ride.rearContact.slipRatio)) *
-          dt,
+        ride.frontWheelSpeed * dt,
+        false,
+        (ride.burnoutSpeed || ride.rearWheelSpeed) * dt,
       );
     crashView.update(bike, ride, scene, foot, playing ? dt : 0);
     const contact =
@@ -2427,6 +2434,11 @@ async function boot() {
         pose: networkPose(),
         frontCompression: ride.suspension.front.compression,
         rearCompression: ride.suspension.rear.compression,
+        frontWheelSpeed: ride.frontWheelSpeed,
+        rearWheelSpeed: ride.rearWheelSpeed,
+        airborne: ride.airborne,
+        verticalVelocity: ride.verticalVelocity,
+        landingImpact: ride.landingImpact,
         dirt: bike.dirt.value,
         fullFace: settings.fullFace,
         vehicleId: settings.vehicle,

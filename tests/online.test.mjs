@@ -40,7 +40,7 @@ test('real separate WebSocket sessions: rooms, movement, bikes, capacity, leave 
   resumed.send({type:'state',state:state(-299,0)});await resumed.wait(m=>m.type==='snapshot'&&m.players.some(p=>p.id===welcome.id&&p.state.x===-299));
  }finally{for(const socket of sockets)socket.terminate();await game.close();if(dir.startsWith(join(tmpdir(),'mototrail-online-')))rmSync(dir,{recursive:true,force:true});}
 });
-test('protocol accepts loop-out state and rejects malformed positions and state flags',()=>{assert.equal(validState(state(0)),true);assert.equal(validState({...state(-31950),z:-17000,y:650}),true);assert.equal(validState({...state(0),braking:true,fallen:true,petUnlocked:true,revMatchSequence:2,wheelie:Math.PI/2+.1}),true);assert.equal(validState({...state(0),brake:.5}),true);for(const patch of [{wheelie:101},{wheelie:-1},{fallen:'yes'},{bodyLean:1.01},{bodyLean:NaN},{braking:'yes'},{drifting:'yes'},{petUnlocked:'yes'},{revMatchSequence:-1},{revMatchSequence:1.5},{brake:-.01},{brake:1.01},{brake:NaN},{speed:39},{color:'invalid'},{color:'#123456<script>'},{x:Infinity},{speed:NaN},{vehicleId:'hacked'},{sequence:1.5},{z:40000}])assert.equal(validState({...state(0),...patch}),false)});
+test('protocol accepts loop-out and airborne states and rejects malformed state fields',()=>{const airborne={airborne:true,verticalVelocity:-14,landingImpact:4,frontWheelSpeed:21,rearWheelSpeed:25};assert.equal(validState(state(0)),true);assert.equal(validState({...state(-31950),z:-17000,y:650}),true);assert.equal(validState({...state(0),braking:true,fallen:true,petUnlocked:true,revMatchSequence:2,wheelie:Math.PI/2+.1}),true);assert.equal(validState({...state(0),brake:.5}),true);assert.equal(validState({...state(0),...airborne}),true);for(const patch of [{wheelie:101},{wheelie:-1},{fallen:'yes'},{bodyLean:1.01},{bodyLean:NaN},{braking:'yes'},{drifting:'yes'},{petUnlocked:'yes'},{revMatchSequence:-1},{revMatchSequence:1.5},{brake:-.01},{brake:1.01},{brake:NaN},{speed:39},{color:'invalid'},{color:'#123456<script>'},{x:Infinity},{speed:NaN},{vehicleId:'hacked'},{sequence:1.5},{z:40000},{airborne:'yes'},{verticalVelocity:101},{verticalVelocity:NaN},{landingImpact:-1},{landingImpact:101},{frontWheelSpeed:201},{rearWheelSpeed:-201}])assert.equal(validState({...state(0),...patch}),false)});
 
 test('braking state changes replicate, persist when omitted, and reach late joiners',async()=>{
  const dir=mkdtempSync(join(tmpdir(),'mototrail-braking-')),game=createGameServer({dataDir:dir,origins:[origin]}),sockets=[];
@@ -49,9 +49,13 @@ test('braking state changes replicate, persist when omitted, and reach late join
   a.send(hello('create','Ana'));const wa=await a.wait(m=>m.type==='welcome');
   b.send(hello('join','Bruno',{code:wa.code}));await b.wait(m=>m.type==='welcome');
   const pose={stand:.95,rise:.14,sideLean:-.08,brace:-.3,absorption:.02};
-  a.send({type:'state',state:{...state(-300),braking:true,drifting:true,petUnlocked:true,revMatchSequence:2,pose}});
-  const moving=await b.wait(m=>m.type==='snapshot'&&m.players.some(p=>p.id===wa.id&&p.state.braking===true&&p.state.drifting===true&&p.state.petUnlocked===true&&p.state.revMatchSequence===2));
+  a.send({type:'state',state:{...state(-300),braking:true,drifting:true,petUnlocked:true,revMatchSequence:2,pose,airborne:true,verticalVelocity:-14,landingImpact:4,frontWheelSpeed:21,rearWheelSpeed:25}});
+  const moving=await b.wait(m=>m.type==='snapshot'&&m.players.some(p=>p.id===wa.id&&p.state.braking===true&&p.state.drifting===true&&p.state.petUnlocked===true&&p.state.revMatchSequence===2&&p.state.airborne===true));
   assert.deepEqual(moving.players.find(p=>p.id===wa.id).state.pose,pose);
+  assert.equal(moving.players.find(p=>p.id===wa.id).state.verticalVelocity,-14);
+  assert.equal(moving.players.find(p=>p.id===wa.id).state.landingImpact,4);
+  assert.equal(moving.players.find(p=>p.id===wa.id).state.frontWheelSpeed,21);
+  assert.equal(moving.players.find(p=>p.id===wa.id).state.rearWheelSpeed,25);
   a.send({type:'state',state:state(-299,1)});
   const retained=await b.wait(m=>m.type==='snapshot'&&m.players.some(p=>p.id===wa.id&&p.state.sequence===1));
   assert.equal(retained.players.find(p=>p.id===wa.id).state.braking,true);
