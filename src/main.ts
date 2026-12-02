@@ -1866,15 +1866,6 @@ async function boot() {
       dt = Math.min(elapsed, 0.1);
     last = now;
     if (chart.dialog.open) return;
-    if(network.session?.trafficEnabled){
-      traffic.render(network.clock,camera.camera.position);
-    }else if(playing && settings.soloTraffic && !network.active && !network.connecting){
-      if(!soloTraffic)startSoloTraffic();
-      else{
-        soloTraffic.update(dt,traffic,person(),ride,foot.riding);
-        traffic.render(soloTraffic.clock,camera.camera.position);
-      }
-    }
     const worldStart = performancePanel.enabled ? performance.now() : 0;
     const avatar = person();
     const far =
@@ -1914,6 +1905,15 @@ async function boot() {
             : 700,
       );
     renderer.toneMappingExposure = 0.95 + coast * 0.05 * day.daylight;
+    if(network.session?.trafficEnabled){
+      traffic.render(network.clock,camera.camera.position,day.night);
+    }else if(playing && settings.soloTraffic && !network.active && !network.connecting){
+      if(!soloTraffic)startSoloTraffic();
+      else{
+        soloTraffic.update(dt,traffic,person(),ride,foot.riding);
+        traffic.render(soloTraffic.clock,camera.camera.position,day.night);
+      }
+    }
     bike.headlight.update(day.night, ride.engine.running);
     world.updatePlaceLights(ride.x, ride.z, day.night);
     if (performancePanel.enabled)
@@ -2142,6 +2142,8 @@ async function boot() {
       } else ride.engine.cancelStarter(held);
       const physicsStart = performancePanel.enabled ? performance.now() : 0;
       if (!world.ready) accumulator = 0;
+      const rideObstacles=ride.fallen && (soloTraffic||network.session?.trafficEnabled)
+        ? obstacles.concat(traffic.crashObstacles()) : obstacles;
       while (accumulator >= 1 / 60 && world.ready) {
         if (washing) washSeconds += 1 / 60;
         const previousMetres = ride.distance;
@@ -2161,7 +2163,7 @@ async function boot() {
             stopped ? 0 : throttle,
             stopped ? 1 : brake,
             turn,
-            obstacles,
+            rideObstacles,
             push,
             stopped ? 0 : bodyInput,
             settings.transmission === "automatic",

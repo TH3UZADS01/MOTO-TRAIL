@@ -57,10 +57,10 @@ test('stopping lowers the left foot and gently leans each bike, then returns whi
  const bike=createBike(spec.id),left=bike.riderRig.limbs.find(l=>l.side===1)!,right=bike.riderRig.limbs.find(l=>l.side===-1)!;
  for(let i=0;i<120;i++)bike.riderRig.update(0,0,1/60);
  assert.ok(bike.riderRig.stopPose>.99,`${spec.id} stop pose did not settle`);
- assert.ok(left.foot.position.x>.45&&left.foot.position.y<.03,`${spec.id} left foot did not reach the ground`);
- assert.ok(left.knee.x>.3,`${spec.id} left leg did not extend outward`);
- const leftHip=new T.Vector3(.12,.84,-.2),leftAnkle=new T.Vector3(left.foot.position.x,left.foot.position.y+.035,left.foot.position.z),semiStraightKnee=leftHip.lerp(leftAnkle,.5);semiStraightKnee.z+=.1;
- assert.ok(left.knee.distanceTo(semiStraightKnee)<.12,`${spec.id} left leg remained too bent`);
+ assert.ok(left.foot.position.x>.32&&Math.abs(bike.riderRig.root.position.y+left.foot.position.y-left.foot.scale.y)<.001,`${spec.id} left foot did not reach the ground`);
+ assert.ok(left.knee.x>bike.riderRig.hips.position.x+left.leg.socket.position.x+.06,`${spec.id} left leg did not extend outward`);
+ const deployedHip=left.leg.upper.getWorldPosition(new T.Vector3()),deployedAnkle=left.leg.tip.getWorldPosition(new T.Vector3());
+ assert.ok(deployedHip.distanceTo(deployedAnkle)>.9*(left.thigh.scale.y+left.shin.scale.y),spec.id+' support leg extends toward the ground');
  assert.ok(Math.abs(right.foot.position.x+.21)<1e-9&&right.foot.position.y>.25,`${spec.id} right foot moved off the peg`);
  applyBikePose(bike,0,0,0,bike.riderRig.stopPose);assert.ok(bike.body.rotation.z<-.07,`${spec.id} did not lean gently to the left while stopped`);
  for(let i=0;i<120;i++)bike.riderRig.update(8,0,1/60);

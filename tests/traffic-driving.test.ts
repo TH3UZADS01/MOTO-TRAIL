@@ -133,3 +133,103 @@ test('remote road regions spawn shared traffic outside view and retain cars near
  assert.ok(room.cars.length<=2);
  assert.ok(room.cars.every(c=>ids.includes(c.id)));
 });
+
+test('muscle car uses its original wheels, body paint and headlamp mesh',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const {GLTFLoader}=await import('three/addons/loaders/GLTFLoader.js');
+ const {prepareTrafficCar}=await import('../src/traffic-car');
+ const {Box3}=await import('three');
+ const data=readFileSync(new URL('../public/models/classic_muscle_car.glb',import.meta.url));
+ const parsed=await new GLTFLoader().parseAsync(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength),'');
+ const asset=prepareTrafficCar(parsed.scene),a=asset.create(),b=asset.create();
+ const bounds=new Box3().setFromObject(a.model,true);
+ assert.ok(Math.abs(bounds.min.y)<.001 && Math.abs(bounds.max.z-2)<.001);
+ assert.equal(new Set(a.wheels).size,4);
+ for(const wheel of a.wheels){
+  const p=wheel.getWorldPosition(new Vector3());wheel.rotateX(1);
+  assert.ok(wheel.getWorldPosition(new Vector3()).distanceTo(p)<.001);
+ }
+ assert.equal(a.body.geometry,b.body.geometry);
+ assert.ok(asset.headlights.emissive.r>0);
+ assert.equal(new Set(asset.paints.map(m=>m.color.getHex())).size,8);
+});
+
+test('solo starts with an approaching car on the road ahead, including at the starting junction',async()=>{
+ const {SoloTraffic}=await import('../src/solo-traffic.mjs');
+ const {route}=new RoomTraffic();
+ for(const id of ['main','rodovia-poente','serra-cobre','vale-milho']){
+  const road=routes.find(r=>r.id===id)!;
+  const i=id==='main'?0:Math.floor(road.points.length*.4);
+  const p=road.points[i],q=road.points[i+1],heading=Math.atan2(q.x-p.x,q.z-p.z);
+  const ride={...p,heading,speed:0,spec:{id:'pop'},fallen:false,applyTrafficImpact(){}};
+  const solo=new SoloTraffic(route),scene=new Scene(),view=new TrafficView(scene);
+  solo.update(.016,view,p,ride,true);
+  view.render(solo.clock,p);
+  const car=solo.simulation.cars[0];
+  assert.ok(car,id);
+  const dx=car.x-p.x,dz=car.z-p.z;
+  assert.ok(Math.hypot(dx,dz)<210 && dx*Math.sin(heading)+dz*Math.cos(heading)>65,id);
+  assert.ok(dx*Math.sin(car.heading)+dz*Math.cos(car.heading)<0,id);
+  assert.ok(scene.children.some(g=>g.visible),id);
+  view.clear();
+ }
+});
+
+test('traffic brakes gradually for a bike in its lane, waits, and resumes when clear',()=>{
+ for(const side of [0,1]){
+  const room=spawn(side),car=room.cars[0],{lane}=room.route;
+  const segment=car.segment+19,[x,y,z]=lane[segment],next=lane[segment+1];
+  const bike={x,y,z,vehicleId:'pop',heading:Math.atan2(next[0]-x,next[2]-z),speed:0};
+  let slowing=false;
+  for(let tick=1;tick<=250;tick++){
+   const before=car.speed;
+   room.step([bike],1000+100*tick);
+   slowing ||= before>car.speed;
+   assert.ok(before-car.speed<=car.braking*.1+1e-8);
+  }
+  assert.ok(slowing);
+  assert.equal(car.speed,0);
+  const gap=Math.hypot(car.x-bike.x,car.z-bike.z);
+  assert.ok(gap>4 && gap<7,'gap '+gap);
+  const stopped=car.offset;room.step([bike],26100);assert.equal(car.offset,stopped);
+  bike.x+=Math.cos(bike.heading)*4;bike.z-=Math.sin(bike.heading)*4;
+  room.step([bike],26200);assert.ok(car.speed>0 && car.speed<=car.acceleration*.1+1e-8);
+ }
+});
+
+test('braking effort grows with proximity and closing speed, up to finite emergency braking',async()=>{
+ const {buildTrafficRoute,TrafficSimulation}=await import('../server/traffic-core.mjs');
+ const lane=[[0,0,0],[0,0,150],[0,0,300],[150,0,300],[150,0,0]];
+ function setup(){
+  const room=new TrafficSimulation(buildTrafficRoute({lane,sections:[]}),1);
+  const car={...spawn(0).cars[0],segment:0,offset:0,x:0,y:0,z:0,heading:0,speed:15};
+  room.cars=[car];room.last=1000;
+  return {room,car};
+ }
+ const bike=(z:number,speed=0)=>({x:0,y:0,z,heading:0,speed,vehicleId:'pop'});
+ const {room,car}=setup();
+ const far=room.bikeBraking(car,[bike(65)]),near=room.bikeBraking(car,[bike(32)]);
+ assert.ok(near.braking>far.braking && near.braking<8);
+ assert.ok(room.bikeBraking(car,[bike(32,-15)]).braking>near.braking);
+ assert.equal(room.bikeBraking(car,[{...bike(15,30),x:30,heading:-Math.PI/2}]).braking,9.5);
+ // A crossing rider two seconds away is visible from either side.
+ for(const side of [-1,1]){
+  const crossing={...bike(30,18),x:side*36,heading:-side*Math.PI/2};
+  assert.ok(room.bikeBraking(car,[crossing]).speedLimit<car.speed);
+ }
+ assert.ok(room.bikeBraking(car,[{...bike(24),x:1.55}]).speedLimit<car.speed);
+ assert.equal(room.bikeBraking(car,[{...bike(24,15),x:2.7}]).speedLimit,Infinity);
+ for(let i=1;i<=150;i++)room.step([bike(25)],1000+100*i);
+ assert.equal(car.speed,0);assert.ok(25-car.z>=4.7);
+ const late=setup(),incoming={...bike(12,25),heading:Math.PI};
+ let met=false;
+ for(let i=1;i<=10;i++){
+  late.room.step([incoming],1000+100*i);
+  incoming.z-=2.5;
+  if(incoming.z-late.car.z<3){
+   assert.ok(late.car.speed<15 && late.car.speed>=15-9.5*i*.1-1e-8);
+   met=true;break;
+  }
+ }
+ assert.ok(met);
+});

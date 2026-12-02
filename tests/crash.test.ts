@@ -131,3 +131,14 @@ test('traffic separates a light contact and strong hits use the existing crash a
  assert.ok(r.fallen);
  r.liftHere();assert.equal(r.fallen,false);assert.equal(r.crash,undefined);
 });
+
+test('a moving traffic car separates a fallen bike without hitting one above its roof',()=>{
+ const car={x:0,z:0,angle:0,r:2.2,halfX:.875,halfZ:2,moving:{floor:0,roof:1.2,vx:0,vz:8}};
+ const bike=new CrashBody();
+ bike.position.set(0,.65,2.05);bike.sleeping=true;
+ bike.step(1/60,[car],()=>0,()=>.48);
+ assert.ok(bike.position.z>=2.37 && bike.velocity.z>0 && !bike.sleeping);
+ bike.position.set(0,4,2.05);bike.sleeping=true;
+ bike.step(1/60,[car],()=>0,()=>.48);
+ assert.equal(bike.position.z,2.05);assert.equal(bike.sleeping,true);
+});

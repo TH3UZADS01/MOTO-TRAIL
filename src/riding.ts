@@ -123,7 +123,12 @@ export class Ride {
       const body=this.crash!.bike;
       body.velocity.x=hit.vx;body.velocity.z=hit.vz;
       body.angular.y+=hit.nx*Math.cos(this.heading)-hit.nz*Math.sin(this.heading);
-    }else{
+    }else if(hit.intensity>1){
+      // Guide a moving bike toward the free tangent instead of repeatedly driving into the panel.
+      if(hit.speed>1){
+        const delta=Math.atan2(hit.vx,hit.vz)-this.heading;
+        this.heading+=clamp(Math.atan2(Math.sin(delta),Math.cos(delta)),-.20,.20);
+      }
       this.drift.reset();this.wheelie=0;this.wheelieAngularVelocity=0;
     }
     this.speed=hit.speed;

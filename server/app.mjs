@@ -493,11 +493,13 @@ export function createGameServer({
       if (state.sequence <= member.state.sequence) return;
       if(awaitFallUntil>now && !state.fallen)return;
       if(state.fallen)awaitFallUntil=0;
-      const hit=room.contacts?.detect(member.state,state,lastRideAt,now);
-      lastRideAt=now;
+      // Compare against the car frame the rider actually saw, within the recent server history.
+      const rideAt=Number.isFinite(message.at)?Math.max(lastRideAt,now-300,Math.min(now,message.at)):now;
+      const hit=room.contacts?.detect(member.state,state,lastRideAt,rideAt);
+      lastRideAt=rideAt;
       if(hit){
         const fresh=hit.carId!==lastCarId || now-lastContactAt>450;
-        const fall=hit.fallen;
+        const fall=fresh && hit.fallen;
         const speed=Math.max(-1.3,Math.min(Math.max(0,state.speed),hit.vx*Math.sin(state.heading)+hit.vz*Math.cos(state.heading)));
         const event={type:'trafficImpact',id:++room.contacts.sequence,playerId:member.id,
           carId:hit.carId,kind:hit.kind,intensity:hit.intensity,fallen:fall,

@@ -4,17 +4,24 @@ const key = (x,z) => x + ',' + z;
 const lerp = (a,b,t) => a + (b-a)*t;
 const axes = h => [[Math.cos(h),-Math.sin(h)], [Math.sin(h),Math.cos(h)]];
 const dot = (x,z,axis) => x*axis[0]+z*axis[1];
-const extent = (basis,width,length,axis) =>
-  width*Math.abs(dot(...basis[0],axis)) + length*Math.abs(dot(...basis[1],axis));
-
-/** Sweep the bike relative to a moving car against the four separating axes. */
-export function trafficContact(start,end,from,car,dt) {
+// Half-width, half-length and corner cutbacks (metres). The wheels of a
+// motorcycle are much narrower than its bars. Keep the nose and tail tapered.
+const CAR={w:.875,l:2,bw:.12,bl:.20}, BIKE={w:.32,l:1.02,bw:.23,bl:.54};
+function extent(basis,shape,axis){
+  const r=Math.abs(dot(...basis[0],axis)),f=Math.abs(dot(...basis[1],axis));
+  return shape.w*r+shape.l*f-Math.min(shape.bw*r,shape.bl*f);
+}
+function faceAxes(basis,shape){
+  const n=Math.hypot(shape.bl,shape.bw);
+  return [...basis,...[-1,1].map(sign=>basis[0].map((v,k)=>(v*shape.bl+sign*basis[1][k]*shape.bw)/n))];
+}
+function sweep(start,end,from,car,dt) {
   const bikeAxes=axes(end.heading), carAxes=axes(car.heading);
   const x=start.x-from.x, z=start.z-from.z;
   const dx=end.x-car.x-x, dz=end.z-car.z-z;
   let enter=0, exit=1, face, nearest, clearance=Infinity;
-  for(const axis of [...carAxes,...bikeAxes]){
-    const radius=extent(carAxes,.90,2,axis)+extent(bikeAxes,.36,1.02,axis);
+  for(const axis of [...faceAxes(carAxes,CAR),...faceAxes(bikeAxes,BIKE)]){
+    const radius=extent(carAxes,CAR,axis)+extent(bikeAxes,BIKE,axis);
     const initial=dot(x,z,axis), delta=dot(dx,dz,axis);
     const depth=radius-Math.abs(initial);
     if(depth<clearance){clearance=depth;nearest={axis,radius,sign:Math.sign(initial)||1};}
@@ -28,15 +35,15 @@ export function trafficContact(start,end,from,car,dt) {
   // Heights are relative to the pavement; allow a bike to jump over the roof.
   const height=start.y-from.y, lift=end.y-car.y-height;
   if(Math.abs(lift)<1e-8){
-    if(height>1.55 || height < -1.35)return;
+    if(height>1.20 || height < -1.35)return;
   }else{
-    const bottom=(-1.35-height)/lift,top=(1.55-height)/lift;
+    const bottom=(-1.35-height)/lift,top=(1.20-height)/lift;
     enter=Math.max(enter,Math.min(bottom,top));
     if(enter>Math.min(exit,Math.max(bottom,top)))return;
   }
   const {axis,radius,sign}=face??nearest;
   const nx=axis[0]*sign,nz=axis[1]*sign;
-  const correction=radius+.05-((end.x-car.x)*nx+(end.z-car.z)*nz);
+  const correction=radius+.025-((end.x-car.x)*nx+(end.z-car.z)*nz);
   if(correction<=0)return;
   const carVx=(car.x-from.x)/dt,carVz=(car.z-from.z)/dt;
   const travelX=end.x-start.x,travelZ=end.z-start.z;
@@ -46,10 +53,40 @@ export function trafficContact(start,end,from,car,dt) {
   // Packet jitter must not turn a slow brush into a high-speed crash.
   const closing=Math.min(Math.max(0,-((vx-carVx)*nx+(vz-carVz)*nz)),
     Math.abs(end.speed)+Math.hypot(carVx,carVz));
+  const relativeSpeed=Math.hypot(vx-carVx,vz-carVz);
+  const directness=closing/Math.max(1,relativeSpeed);
+  const unstable=Math.abs(end.lean??0)>.42 || (end.wheelie??0)>.35;
+  const threshold=CRASH_SPEED*(unstable ? .85 : 1)+(1-directness)*4;
+  // A pre-existing overlap needs separation; it is not evidence of a fresh blow.
+  const fallen=clearance<=.01 && closing>=threshold;
   const front=dot(nx,nz,carAxes[1]);
   return {enter,x:end.x+nx*correction,z:end.z+nz*correction,nx,nz,
-    vx:vx+nx*closing,vz:vz+nz*closing,intensity:closing,fallen:closing>=CRASH_SPEED,
+    vx:vx+nx*closing,vz:vz+nz*closing,intensity:closing,fallen,
     kind:Math.abs(front)<.65?'side':front>0?'front':'rear'};
+}
+
+const angleDelta=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a));
+function poseAt(a,b,t){
+  return {...b,x:lerp(a.x,b.x,t),y:lerp(a.y,b.y,t),z:lerp(a.z,b.z,t),
+    heading:a.heading+angleDelta(a.heading,b.heading)*t};
+}
+export function trafficContact(start,end,from,car,dt){
+  // Most indexed candidates are on a different part of the road.
+  const x=start.x-from.x,z=start.z-from.z,ex=end.x-car.x,ez=end.z-car.z;
+  if(Math.min(x,ex)>3.3||Math.max(x,ex)<-3.3||Math.min(z,ez)>3.3||Math.max(z,ez)<-3.3)return;
+  const turn=Math.max(Math.abs(angleDelta(start.heading,end.heading)),Math.abs(angleDelta(from.heading,car.heading)));
+  const steps=Math.max(1,Math.ceil(turn/.09));
+  if(steps===1)return sweep(start,end,from,car,dt);
+  for(let i=0;i<steps;i++){
+    const t=i/steps,u=(i+1)/steps;
+    const a=poseAt(start,end,t),b=poseAt(start,end,u),c=poseAt(from,car,t),d=poseAt(from,car,u);
+    const hit=sweep(a,b,c,d,dt/steps);
+    if(!hit)continue;
+    const normal=[hit.nx,hit.nz];
+    const radius=extent(axes(end.heading),BIKE,normal)+extent(axes(car.heading),CAR,normal);
+    const correction=Math.max(0,radius+.025-dot(end.x-car.x,end.z-car.z,normal));
+    return {...hit,enter:t+hit.enter/steps,x:end.x+hit.nx*correction,z:end.z+hit.nz*correction};
+  }
 }
 
 // Index recent server frames, using the same interpolation delay as the renderer.

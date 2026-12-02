@@ -1,0 +1,68 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Moto Trail · Verificação do piloto</title>
+<style>*{box-sizing:border-box}body{margin:0;background:#dce5e4;font:14px system-ui}header{height:36px;padding:4px 12px}select,button{font:inherit}#labels{position:absolute;inset:36px 0 0;display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);pointer-events:none}#labels span{padding:7px}canvas{display:block}</style>
+<header><label>Postura <select id="mode"></select></label> <label><input id="joints" type="checkbox"> Articulações e alvos</label> <button id="angle">Mudar ângulo</button></header><div id="labels"></div>
+<script type="module">
+import * as T from 'three';
+import {createBike} from '/src/vehicle-models.ts';
+import {vehicles} from '/src/vehicles.ts';
+import {applyBikePose} from '/src/bike-pose.ts';
+import {ergonomics} from '/src/rider-posture.ts';
+const modes=['Parado','Aceleração','Frenagem','Curva à esquerda','Curva à direita','Sentado','Em pé','Irregularidade','Derrapada','Salto','Aterrissagem','Empinada','Caminhada','Queda','Recuperação'];
+const select=document.querySelector('#mode');
+for(const name of modes)select.add(new Option(name));
+const renderer=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
+document.body.append(renderer.domElement);
+renderer.setScissorTest(true);
+function showJoints(rig){
+ const overlay=new T.Group();rig.root.add(overlay);
+ const lines=[],markers=[],targets=[];
+ function position(j){return rig.root.worldToLocal(j.getWorldPosition(new T.Vector3()))}
+ function connect(...joints){
+  const points=joints.map(position);markers.push(...points);
+  for(let i=1;i<points.length;i++)lines.push(points[i-1],points[i]);
+ }
+ const a=rig.anatomy;connect(a.pelvis,a.spine,a.chest,a.neck,a.head);
+ for(const l of rig.limbs){
+  connect(a.chest,l.arm.socket,l.arm.lower,l.arm.tip,l.hand);
+  connect(a.pelvis,l.leg.socket,l.leg.lower,l.leg.tip,l.foot);
+  targets.push(l.gripTarget,l.ankleTarget);
+ }
+ const pts=(points,color,size)=>new T.Points(new T.BufferGeometry().setFromPoints(points),new T.PointsMaterial({color,size,depthTest:false}));
+ overlay.add(new T.LineSegments(new T.BufferGeometry().setFromPoints(lines),new T.LineBasicMaterial({color:0x008690,depthTest:false})),pts(markers,0x006e83,.022),pts(targets,0xff5c00,.035));
+ overlay.children.forEach((o,i)=>o.renderOrder=10+i);
+ return overlay;
+}
+const models=vehicles.map(spec=>{
+ const bike=createBike(spec.id),scene=new T.Scene();
+ scene.background=new T.Color(0xdce5e4);
+ scene.add(bike.root,new T.HemisphereLight(0xffffff,0x91a298,2));
+ const light=new T.DirectionalLight(0xffeed8,3);light.position.set(3,5,4);scene.add(light);
+ const ground=new T.Mesh(new T.PlaneGeometry(30,30),new T.MeshStandardMaterial({color:0xa5b3a4}));
+ ground.rotation.x=-Math.PI/2;scene.add(ground);
+ const label=document.createElement('span');label.textContent=spec.name;document.querySelector('#labels').append(label);
+ return {bike,scene,spec,overlay:null};
+});
+let angle=0;
+function draw(){
+ const w=innerWidth,h=innerHeight-36,mode=select.selectedIndex;
+ renderer.setSize(w,h);const camera=new T.PerspectiveCamera(41,(w/3)/(h/3),.1,60);
+ for(const [i,model] of models.entries()){
+  const {bike,scene,spec}=model;
+  if(model.overlay){model.overlay.removeFromParent();for(const item of model.overlay.children){item.geometry.dispose();item.material.dispose()}model.overlay=null}
+  const rig=bike.riderRig,turn=mode===3?-.7:mode===4||mode===8?.7:0,stand=Number(mode===6);
+  bike.setSteering(turn*.4);
+  const wheel=mode===11?.82:0,bank=-turn*.48,pitch=mode===9?-.15:0;
+  bike.root.position.y=mode===9?.36:0;
+  applyBikePose(bike,pitch,bank,wheel);
+  for(let f=0;f<100;f++)rig.update(mode===0?0:16,turn,1/60,false,mode===2?-.7:mode===1?.7:0,Number(mode===1),false,wheel,bank,false,
+   {stand,rise:stand*ergonomics[spec.id].rise,brace:mode===2?-.6:0,sideLean:turn*.28,absorption:mode===7?.08:0},0,mode===9,4,mode===10?3:0);
+  if(mode===12||mode===14)rig.onFoot(.75,0,0,.2,1,1,1,mode===12?1:0,0);
+  if(mode===13){rig.root.rotation.z=1.45;rig.root.position.set(1.5,.12,0);for(let f=0;f<60;f++)rig.accident(1/60,true);rig.root.position.y+=.003-new T.Box3().setFromObject(rig.root,true).min.y}
+  if(document.querySelector("#joints").checked)model.overlay=showJoints(rig);
+  camera.position.set(angle?2.1:3.4,1.58,angle?2.8:-.55);camera.lookAt(mode===13?.65:.05,mode===11?1.05:.85,0);
+  const x=Math.floor((i%3)*w/3),y=Math.floor((2-Math.floor(i/3))*h/3);
+  renderer.setViewport(x,y,Math.ceil(w/3),Math.ceil(h/3));renderer.setScissor(x,y,Math.ceil(w/3),Math.ceil(h/3));renderer.render(scene,camera);
+ }
+}
+document.querySelector('#joints').onchange=draw;select.onchange=draw;document.querySelector('#angle').onclick=()=>{angle=1-angle;draw()};window.onresize=draw;draw();window.previewReady=true;
+</script></html>

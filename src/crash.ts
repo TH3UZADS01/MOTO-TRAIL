@@ -20,20 +20,35 @@ export class CrashBody {
  }
  origin(target=new T.Vector3()){return target.copy(this.center).applyQuaternion(this.orientation).negate().add(this.position)}
  step(dt:number,obstacles:readonly Obstacle[],floor=ground,friction=(x:number,z:number)=>CRASH_TUNING.friction[contactSurface(x,z)]){
-  if(this.sleeping||dt<=0)return;
+  if(dt<=0)return;
+  if(this.sleeping){
+   const touching=obstacles.some(o=>o.moving && this.position.y-this.half.y<o.moving.roof &&
+     this.position.y+this.half.y>o.moving.floor && blocked(o,this.position.x,this.position.z,Math.min(this.half.x,this.half.z)));
+   if(!touching)return;
+   this.sleeping=false;this.quiet=0;
+  }
   const count=Math.max(1,Math.ceil(dt/CRASH_TUNING.step),Math.ceil(this.velocity.length()*dt/CRASH_TUNING.maxTravel));
   const h=dt/count,r=Math.min(this.half.x,this.half.z);
   for(let i=0;i<count;i++){
    this.velocity.y-=CRASH_TUNING.gravity*h;
    const old=this.position.clone();this.position.addScaledVector(this.velocity,h);
    for(const o of obstacles){
+    if(o.moving && (this.position.y-this.half.y>=o.moving.roof || this.position.y+this.half.y<=o.moving.floor))continue;
     if(!blocked(o,this.position.x,this.position.z,r))continue;
     if(o.halfX!==undefined){
      const c=Math.cos(o.angle??0),s=Math.sin(o.angle??0),dx=old.x-o.x,dz=old.z-o.z;
      const lx=dx*c-dz*s,lz=dx*s+dz*c;
-     if(Math.abs(lx)-(o.halfX??o.r)>Math.abs(lz)-(o.halfZ??o.r))normal.set(Math.sign(lx)*c,0,-Math.sign(lx)*s);
-     else normal.set(Math.sign(lz)*s,0,Math.sign(lz)*c);
+     if(Math.abs(lx)-(o.halfX??o.r)>Math.abs(lz)-(o.halfZ??o.r))normal.set((Math.sign(lx)||1)*c,0,-(Math.sign(lx)||1)*s);
+     else normal.set((Math.sign(lz)||1)*s,0,(Math.sign(lz)||1)*c);
     }else normal.set(old.x-o.x,0,old.z-o.z).normalize();
+    if(o.moving){
+     const extent=Math.abs(normal.x*Math.cos(o.angle!)-normal.z*Math.sin(o.angle!))>.5?o.halfX!:o.halfZ!;
+     const gap=(this.position.x-o.x)*normal.x+(this.position.z-o.z)*normal.z;
+     this.position.addScaledVector(normal,Math.max(0,extent+r-gap));
+     const inward=(this.velocity.x-o.moving.vx)*normal.x+(this.velocity.z-o.moving.vz)*normal.z;
+     if(inward<0)this.velocity.addScaledVector(normal,-inward);
+     continue;
+    }
     const closing=this.velocity.dot(normal);
     if(closing<0){this.position.x=old.x;this.position.z=old.z;this.velocity.addScaledVector(normal,-1.08*closing);this.angular.multiplyScalar(.65)}
    }

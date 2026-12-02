@@ -68,3 +68,18 @@ test('first person neck pivot is raised without changing its horizontal position
 test('collision emits its lost speed once, small contacts cannot repeatedly shake camera',()=>{const r=new Ride();r.speed=15;r.step(1/60,0,0,0,[{x:r.x+Math.sin(r.heading),z:r.z+Math.cos(r.heading),r:2}]);assert.ok(r.takeImpact()>14);assert.equal(r.takeImpact(),0);r.step(1/60,1,0,0,[{x:r.x+Math.sin(r.heading),z:r.z+Math.cos(r.heading),r:2}]);assert.ok(r.takeImpact()<1)});
 
 test('impact recoil decays and braking advances the first-person camera',()=>{const r=new Ride(),c=new FollowCamera();c.toggle();r.speed=12;c.update(r,1/60);r.brakeInput=1;for(let i=0;i<90;i++)c.update(r,1/60);const forward=(c.camera.position.x-r.x)*Math.sin(r.heading)+(c.camera.position.z-r.z)*Math.cos(r.heading);assert.ok(forward>.06);r.brakeInput=0;for(let i=0;i<120;i++)c.update(r,1/60);r.speed=18;r.step(1/60,0,0,0,[{x:r.x+Math.sin(r.heading),z:r.z+Math.cos(r.heading),r:2}]);c.update(r,1/60);assert.ok(Math.hypot(c.camera.position.x-r.x,c.camera.position.z-r.z)>.03);for(let i=0;i<120;i++)c.update(r,1/60);assert.ok(Math.hypot(c.camera.position.x-r.x,c.camera.position.z-r.z)<.001)});
+
+test('wheelie raises and advances the first-person pivot along the bike heading until touchdown',()=>{
+ const ride=new Ride(),view=new FollowCamera(),body=new Group(),neck=new Vector3(0,1.5,0);
+ ride.heading=Math.PI/2;view.toggle();view.orbit=-Math.PI/2;
+ const position=(angle:number)=>{
+  ride.wheelie=angle;view.update(ride,1/60,1.48,body,neck);
+  return view.camera.position.clone().sub(neck);
+ };
+ assert.equal(position(0).length(),0);
+ const partial=position(.4),full=position(.9);
+ assert.ok(partial.y>0 && partial.y<full.y && partial.x>0 && partial.x<full.x);
+ assert.ok(Math.abs(full.z)<1e-8);
+ assert.equal(position(0).length(),0);
+ ride.fallen=true;assert.equal(position(.9).length(),0);
+});

@@ -1,29 +1,27 @@
 import * as T from 'three';
+import {loadTrafficCar, type prepareTrafficCar} from './traffic-car';
+import type {Obstacle} from './obstacle';
 type Car = [number,number,number,number,number,number,number,number];
 type Frame = {at:number;cars:Car[]};
 
 export class TrafficView {
  private pool:T.Group[]=[];
  private frames:Frame[]=[];
- private shapes:T.BufferGeometry[]=[];
- private paints:T.Material[]=[];
+ private template?:ReturnType<typeof prepareTrafficCar>;
+ private models:ReturnType<ReturnType<typeof prepareTrafficCar>['create']>[]=[];
+ private beam?:T.SpotLight;
+ private previousClock=0;
  constructor(private scene:T.Scene){}
  private prepare(){
-  const box=new T.BoxGeometry(),wheel=new T.CylinderGeometry(.32,.32,.2,8);
-  wheel.rotateZ(Math.PI/2);
-  this.shapes.push(box,wheel);
-  const paint=(color:number)=>new T.MeshStandardMaterial({color,roughness:.85});
-  const bodies=[paint(0x9d4335),paint(0x56748b),paint(0xd4bd86)],glass=paint(0x354854),rubber=paint(0x282727);
-  this.paints.push(...bodies,glass,rubber);
   for(let i=0;i<10;i++){
-   const group=new T.Group();
-   const body=new T.Mesh(box,bodies[0]);body.scale.set(1.75,.66,3.95);body.position.y=.65;group.add(body);
-   const cabin=new T.Mesh(box,glass);cabin.scale.set(1.45,.57,2.15);cabin.position.set(0,1.25,-.15);group.add(cabin);
-   for(const side of [-1,1])for(const axle of [-1,1]){
-    const tyre=new T.Mesh(wheel,rubber);tyre.position.set(side*.84,.32,axle*1.24);group.add(tyre);
-   }
-   group.visible=false;this.pool.push(group);this.scene.add(group);
+   const group=new T.Group();group.visible=false;this.pool.push(group);this.scene.add(group);
   }
+  const pool=this.pool;
+  if(typeof window!=='undefined')void loadTrafficCar().then(template=>{
+   if(this.pool!==pool)return;
+   this.template=template;
+   this.models=pool.map(group=>{const car=template.create();group.add(car.model);return car});
+  }).catch(error=>console.error('Falha ao carregar o carro do tráfego',error));
  }
  receive(packet:{at?:unknown;cars?:unknown}){
   if(typeof packet.at!=='number'||!Number.isFinite(packet.at)||!Array.isArray(packet.cars)||packet.cars.length>10)return;
@@ -34,12 +32,16 @@ export class TrafficView {
   if(!this.pool.length)this.prepare();
   this.frames.push({at:packet.at,cars});if(this.frames.length>4)this.frames.shift();
  }
- render(clock:number,eye:T.Vector3){
+ render(clock:number,eye:T.Vector3,night=0){
   if(!this.frames.length)return;
   const time=clock-120;
   while(this.frames.length>2&&this.frames[1].at<=time)this.frames.shift();
   const a=this.frames[0],b=this.frames[1]??a;
   const t=T.MathUtils.clamp((time-a.at)/Math.max(1,b.at-a.at),0,1);
+  const dt=this.previousClock?Math.max(0,Math.min(.2,(clock-this.previousClock)/1000)):0;
+  this.previousClock=clock;
+  let nearest=90,lit:T.Group|undefined;
+  if(this.template)this.template.headlights.emissiveIntensity=.03+night*2.5;
   this.pool.forEach((group,i)=>{
    const car=b.cars[i];group.visible=!!car&&Math.hypot(car[2]-eye.x,car[4]-eye.z)<650;
    if(!group.visible)return;
@@ -47,19 +49,36 @@ export class TrafficView {
    group.position.set(T.MathUtils.lerp(old[2],car[2],t),T.MathUtils.lerp(old[3],car[3],t),T.MathUtils.lerp(old[4],car[4],t));
    const delta=car[5]-old[5];
    group.rotation.set(T.MathUtils.lerp(old[6],car[6],t),old[5]+Math.atan2(Math.sin(delta),Math.cos(delta))*t,0,'YXZ');
-   if(group.userData.variant!==car[1]){
-    group.userData.variant=car[1];
-    const body=group.children[0] as T.Mesh,cabin=group.children[1];
-    body.material=this.paints[car[1]];
-    // Sedan, compact hatch and estate share their chassis and wheels.
-    cabin.scale.set(1.45,[.54,.65,.60][car[1]],[2.15,1.73,2.65][car[1]]);
-    cabin.position.set(0,1.19,[-.15,-.36,-.32][car[1]]);
+   group.userData.speed=T.MathUtils.lerp(old[7],car[7],t);
+   const visual=this.models[i];
+   if(!visual || !this.template)return;
+   visual.body.material=this.template.paints[car[0]%this.template.paints.length];
+   const spin=T.MathUtils.lerp(old[7],car[7],t)*dt/visual.radius;
+   for(const wheel of visual.wheels)wheel.rotateX(spin);
+   const distance=group.position.distanceTo(eye);
+   if(night>.05 && distance<nearest){nearest=distance;lit=group}
+  });
+  if(lit){
+   if(!this.beam){
+    this.beam=new T.SpotLight(0xffeed4,0,35,.45,.5,1);
+    this.scene.add(this.beam,this.beam.target);
    }
+   this.beam.position.set(0,.52,1.98).applyQuaternion(lit.quaternion).add(lit.position);
+   this.beam.target.position.set(0,-.35,18).applyQuaternion(lit.quaternion).add(lit.position);
+   this.beam.intensity=night*25;
+  }else if(this.beam)this.beam.intensity=0;
+ }
+ crashObstacles():Obstacle[]{
+  return this.pool.filter(g=>g.visible).map(g=>{
+   const {x,y,z}=g.position,h=g.rotation.y,speed=g.userData.speed;
+   return {x,z,angle:h,r:2.2,halfX:.875,halfZ:2,moving:{
+    floor:y,roof:y+1.2,vx:Math.sin(h)*speed,vz:Math.cos(h)*speed
+   }};
   });
  }
  clear(){
   for(const group of this.pool)this.scene.remove(group);
-  for(const asset of [...this.shapes,...this.paints])asset.dispose();
-  this.pool=[];this.frames=[];this.shapes=[];this.paints=[];
+  if(this.beam){this.scene.remove(this.beam,this.beam.target);this.beam.dispose();this.beam=undefined;}
+  this.pool=[];this.models=[];this.template=undefined;this.frames=[];this.previousClock=0;
  }
 }

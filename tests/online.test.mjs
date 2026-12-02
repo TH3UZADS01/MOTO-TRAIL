@@ -151,7 +151,7 @@ test('a moving traffic car hits a stopped rider once and both sockets receive th
   b.send(hello('join','Beto',{code:welcome.code}));await b.wait(m=>m.type==='welcome');
   const frame=await a.wait(m=>m.type==='traffic'&&m.cars.length===1);
   const [id,,x,y,z,h,,speed]=frame.cars[0];
-  const rider={...state(x),x:x+Math.sin(h)*speed*.95,y,z:z+Math.cos(h)*speed*.95,heading:h,speed:0};
+  const rider={...state(x),x:x+Math.sin(h)*speed*.62,y,z:z+Math.cos(h)*speed*.62,heading:h,speed:0};
   let seq=0;
   a.send({type:'state',state:{...rider,sequence:seq++}});
   const timer=setInterval(()=>a.send({type:'state',state:{...rider,sequence:seq++}}),90);
@@ -226,4 +226,17 @@ test('server rejects invalid traffic choices and honors the operator switch',asy
    const c=await client(port);try{c.send(hello('create','Teste',{trafficEnabled:value}));assert.ok((await c.wait(m=>m.type==='error')).fatal)}finally{c.ws.terminate()}
   }
  }finally{await game.close();rmSync(dir,{recursive:true,force:true})}
+});
+
+test('a fast near miss and a fast parallel scrape do not throw the rider',async()=>{
+ const {trafficContact}=await import('../server/traffic-contacts.mjs');
+ const car={x:0,y:0,z:0,heading:0};
+ const start={x:1.22,y:0,z:-5,heading:0,speed:80};
+ assert.equal(trafficContact(start,{...start,z:3},car,car,.1),undefined);
+ const brush={...start,z:-1};
+ const hit=trafficContact(brush,{...brush,x:1.16,z:1},car,car,.1);
+ assert.ok(hit && !hit.fallen && hit.intensity<1);
+ assert.ok(hit.x>=1.195 && Math.abs(hit.z-1)<.001);
+ // Resolving an initial intersection after a correction cannot prove a second impact.
+ assert.equal(trafficContact({...start,x:1.1,z:0},{...start,x:-1,z:0},car,car,.1)?.fallen,false);
 });

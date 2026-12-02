@@ -68,7 +68,96 @@ export class TrafficSimulation {
     });
     return ahead;
   }
-  step(players,now){
+  // For a solo ride, place the encounter along the rider's road. Euclidean
+  // distance alone can select a parallel road or another arm of a junction.
+  soloEncounter(p,heading){
+    const {cells,key,lane,path}=this.route;
+    const nearby=(x,z)=>{
+      const indices=[];
+      for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)
+        indices.push(...(cells.get(key(x+i*400,z+j*400))??[]));
+      return indices;
+    };
+    const direction=i=>{
+      const a=lane[i],b=lane[(i+1)%lane.length];
+      return Math.atan2(b[0]-a[0],b[2]-a[2]);
+    };
+    let closest,score=Infinity;
+    for(const i of nearby(p.x,p.z)){
+      const [x,,z]=lane[i],distance=Math.hypot(x-p.x,z-p.z);
+      const cost=distance+24*(1-Math.cos(direction(i)-heading));
+      if(cost<score){score=cost;closest=i;}
+    }
+    if(closest===undefined || score>115)return;
+    const ahead=this.cars.length?320+(this.nextId%3)*85:155;
+    const target=(path.starts[closest]+ahead)%path.total;
+    let lo=0,hi=lane.length;
+    while(lo+1<hi){const mid=(lo+hi)>>1;if(path.starts[mid]<=target)lo=mid;else hi=mid;}
+    const [x,,z]=lane[lo];
+    const onward=direction(lo);
+    let segment=lo;
+    if(this.nextId%2){
+      let nearest=32;
+      for(const i of nearby(x,z)){
+        const d=Math.hypot(x-lane[i][0],z-lane[i][2]);
+        if(d<nearest && Math.cos(direction(i)-onward)<-.85){nearest=d;segment=i;}
+      }
+    }
+    const [cx,y,cz]=lane[segment],candidate={x:cx,y,z:cz,segment};
+    if(!near(p,candidate,95) && !this.cars.some(c=>near(c,candidate,70)))return candidate;
+  }
+  bikeBraking(car,bikes){
+    const {lane,lengths}=this.route;
+    // Look far enough to stop at cruise speed, even while entering a bend.
+    const horizon=this.maxSpeed*this.maxSpeed/(2*car.braking)+this.maxSpeed*3+12;
+    let speedLimit=Infinity,braking=car.braking;
+    for(const bike of bikes){
+      const prediction=2.3;
+      if(!bike.vehicleId || !near(car,bike,horizon+3+Math.abs(bike.speed)*prediction))continue;
+      const vx=bike.speed*Math.sin(bike.heading),vz=bike.speed*Math.cos(bike.heading);
+      let along=-car.offset,index=car.segment;
+      while(along<horizon){
+        const next=(index+1)%lane.length,a=lane[index],b=lane[next];
+        const dx=b[0]-a[0],dz=b[2]-a[2],len=Math.hypot(dx,dz);
+        const px=bike.x-a[0],pz=bike.z-a[2];
+        const t=Math.max(0,Math.min(1,(px*dx+pz*dz)/(len*len||1)));
+        const distance=along+t*lengths[index];
+        const alignment=(Math.sin(bike.heading)*dx+Math.cos(bike.heading)*dz)/(len||1);
+        const across=Math.sqrt(Math.max(0,1-alignment*alignment));
+        const width=1.65+.8*across;
+        const inLane=distance>0 && distance<=horizon && Math.hypot(px-t*dx,pz-t*dz)<width;
+        let gap=distance,leadSpeed=bike.speed*alignment,heightAt=t;
+        // For a crossing bike, check where both would be at the same instant.
+        // A bike passing across the road long before the car arrives is harmless.
+        if(!inLane && car.speed>1 && Math.abs(bike.speed)*across>.55){
+          const begin=Math.max(0,along/car.speed),end=Math.min(prediction,(along+lengths[index])/car.speed);
+          if(begin<=end){
+            const rx=px+along*dx/lengths[index],rz=pz+along*dz/lengths[index];
+            const ux=vx-car.speed*dx/lengths[index],uz=vz-car.speed*dz/lengths[index];
+            const time=Math.max(begin,Math.min(end,-(rx*ux+rz*uz)/(ux*ux+uz*uz||1)));
+            if(time>0 && Math.hypot(rx+ux*time,rz+uz*time)<width){
+              gap=time*car.speed;leadSpeed=0;heightAt=(gap-along)/lengths[index];
+            }else gap=-1;
+          }else gap=-1;
+        }else if(!inLane)gap=-1;
+        if(gap>0 && Math.abs(bike.y-a[1]-heightAt*(b[1]-a[1]))<1.6){
+          const closing=Math.max(0,car.speed-leadSpeed);
+          const free=Math.max(0,gap-5);
+          const reaction=car.braking*1.45;
+          const safe=Math.max(0,leadSpeed+Math.sqrt(reaction*reaction+2*car.braking*free)-reaction);
+          speedLimit=Math.min(speedLimit,safe<.08?0:safe);
+          // Required deceleration rises with closing speed squared and remaining
+          // stopping distance. Even a last-second cut-in is limited by tyre grip.
+          const available=Math.max(.25,free-.65*closing);
+          braking=Math.max(braking,Math.min(9.5,closing*closing/(2*available)));
+          break;
+        }
+        along+=lengths[index];index=next;
+      }
+    }
+    return {speedLimit,braking};
+  }
+  step(players,now,soloHeading,bikes=players){
     const dt=this.last?Math.min(1,Math.max(0,(now-this.last)/1000)):0;
     this.last=now;
     const following=this.following();
@@ -81,12 +170,18 @@ export class TrafficSimulation {
         const spare=leader.gap-this.minGap-c.headway*c.speed;
         target=Math.min(target,Math.max(0,leader.speed+spare*.55));
       }
-      const change=Math.max(-c.braking*dt,Math.min(c.acceleration*dt,target-c.speed));
+      const response=this.bikeBraking(c,bikes);
+      target=Math.min(target,response.speedLimit);
+      const change=Math.max(-response.braking*dt,Math.min(c.acceleration*dt,target-c.speed));
       c.speed+=change;
       let travel=dt*c.speed;
+      if(change<0 && response.speedLimit===target)travel-=.5*dt*change;
       if(leader && dt>0){
-        travel=Math.min(travel,Math.max(0,leader.gap-this.minGap));
-        c.speed=travel/dt;
+        const available=Math.max(0,leader.gap-this.minGap);
+        if(travel>available){
+          travel=available;
+          c.speed=Math.min(c.speed,travel/dt);
+        }
       }
       c.offset+=travel;
       let next=(c.segment+1)%lane.length;
@@ -105,13 +200,14 @@ export class TrafficSimulation {
       if(players.some(p=>near(p,c,1400)))c.seen=now;
     }
     this.cars=this.cars.filter(c=>now-c.seen<15000);
-    const localCount=p=>this.cars.filter(c=>near(p,c,1150)).length;
+    const localCount=p=>this.cars.filter(c=>near(p,c,soloHeading===undefined?1150:540)).length;
     for(const p of [...players].sort((a,b)=>localCount(a)-localCount(b))){
       if(this.cars.length>=this.limit||localCount(p)>=this.regionLimit)continue;
       const {cells,key,lane}=this.route;
       let best,score=Infinity;
       const preferred=710+((this.nextId*73)%210);
-      for(let dx=-3;dx<=3;dx++)for(let dz=-3;dz<=3;dz++){
+      if(soloHeading!==undefined)best=this.soloEncounter(p,soloHeading);
+      else for(let dx=-3;dx<=3;dx++)for(let dz=-3;dz<=3;dz++){
         for(const i of cells.get(key(p.x+400*dx,p.z+400*dz))??[]){
           const [x,y,z]=lane[i],candidate={x,y,z};
           const d=Math.hypot(x-p.x,z-p.z);
