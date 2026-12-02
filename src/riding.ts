@@ -111,6 +111,23 @@ export class Ride {
     return this.spec.maxSpeed/adventure.gearing[this.equipment.prep?.gearing??'original']}
    resetBody(){this.instability.reset();this.posture.reset();this.frontContact=new WheelContact();this.rearContact=new WheelContact();this.assistedSlide=0;this.engine.resetEngineBrake();this.handling.reset(this.lean);this.suspension.reset();this.burnoutSpeed=0;this.engineThrottle=0;this.engine.cancelBlip();this.drift.reset();this.bodyLean=0;this.wheelie=0;this.wheelieAngularVelocity=0;this.wheelieLaunch=0;this.wheelieLaunchCommandActive=false;this.brakePressure=0;this.tuckedBrakePressure=0;this.engine.resetClutchKick();}
   takeImpact(){const impact=this.impact;this.impact=0;return impact}
+  applyTrafficImpact(hit:import('./network').TrafficImpact){
+    if(this.fallen)return;
+    this.x=hit.x;this.z=hit.z;
+    if(hit.fallen){
+      // Seed the existing crash with the incoming rider momentum, then resolve the bike.
+      const vx=Math.sin(this.heading)*this.speed+hit.nx*hit.intensity*.35;
+      const vz=Math.cos(this.heading)*this.speed+hit.nz*hit.intensity*.35;
+      this.speed=Math.min(90,Math.hypot(vx,vz));
+      this.beginCrash('collision',Math.atan2(vx,vz));
+      const body=this.crash!.bike;
+      body.velocity.x=hit.vx;body.velocity.z=hit.vz;
+      body.angular.y+=hit.nx*Math.cos(this.heading)-hit.nz*Math.sin(this.heading);
+    }else{
+      this.drift.reset();this.wheelie=0;this.wheelieAngularVelocity=0;
+    }
+    this.speed=hit.speed;
+  }
   x=-310;z=0;heading=0;speed=0;steer=0;lean=0;distance=0;
   private readonly vertical=new VerticalPhysics();
   get y(){return this.vertical.y}

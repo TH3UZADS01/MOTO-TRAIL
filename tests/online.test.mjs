@@ -121,3 +121,109 @@ test('shared traffic survives late joins and reconnects with identical room fram
   assert.ok(next.cars.length<=5);
  }finally{for(const ws of sockets)ws.terminate();await game.close();rmSync(dir,{recursive:true,force:true})}
 });
+
+test('traffic impacts use closing speed, oriented bodies and the swept path', async()=>{
+ const {trafficContact}=await import('../server/traffic-contacts.mjs');
+ for(const [kind,nx,nz,heading] of [['front',0,1,Math.PI],['rear',0,-1,0],['side',1,0,-Math.PI/2]]){
+  for(const speed of [3,35]){
+   const car={x:0,y:2,z:0,heading:0};
+   const edge=kind==='side'?1.92:3.02;
+   const start={x:nx*(edge+.15),z:nz*(edge+.15),y:2,heading,speed};
+   const end={...start,x:start.x-nx*speed*.1,z:start.z-nz*speed*.1};
+   const hit=trafficContact(start,end,car,car,.1);
+   assert.ok(hit);assert.equal(hit.kind,kind);assert.equal(hit.fallen,speed===35);
+   assert.ok(hit.x*nx+hit.z*nz>=edge);
+   assert.equal(trafficContact({...start,y:5},{...end,y:5},car,car,.1),undefined);
+  }
+ }
+ const car={x:0,y:0,z:0,heading:Math.PI/2};
+ const start={x:0,y:0,z:-5,heading:0,speed:80};
+ assert.ok(trafficContact(start,{...start,z:3},car,car,.1)?.fallen);
+});
+
+test('a moving traffic car hits a stopped rider once and both sockets receive the same accident',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'mototrail-impact-'));
+ const game=createGameServer({dataDir:dir,origins:[origin],trafficEnabled:true,trafficLimit:1});
+ const sockets=[];
+ try{
+  const {port}=await game.listen(0),a=await client(port),b=await client(port);sockets.push(a.ws,b.ws);
+  a.send(hello('create','Ana'));const welcome=await a.wait(m=>m.type==='welcome');
+  b.send(hello('join','Beto',{code:welcome.code}));await b.wait(m=>m.type==='welcome');
+  const frame=await a.wait(m=>m.type==='traffic'&&m.cars.length===1);
+  const [id,,x,y,z,h,,speed]=frame.cars[0];
+  const rider={...state(x),x:x+Math.sin(h)*speed*.95,y,z:z+Math.cos(h)*speed*.95,heading:h,speed:0};
+  let seq=0;
+  a.send({type:'state',state:{...rider,sequence:seq++}});
+  const timer=setInterval(()=>a.send({type:'state',state:{...rider,sequence:seq++}}),90);
+  try{
+   const event=await a.wait(m=>m.type==='trafficImpact');
+   assert.equal(event.carId,id);assert.equal(event.playerId,welcome.id);assert.ok(event.fallen);
+   assert.deepEqual(await b.wait(m=>m.type==='trafficImpact'),event);
+   const after=await b.wait(m=>m.type==='snapshot'&&m.players.some(p=>p.id===welcome.id&&p.state.fallen));
+   assert.ok(after.players.find(p=>p.id===welcome.id).state.fallen);
+   await new Promise(r=>setTimeout(r,220));
+   assert.equal(b.messages.filter(m=>m.type==='trafficImpact').length,0);
+   assert.ok((await b.wait(m=>m.type==='traffic'&&m.at>frame.at+300)).cars.some(c=>c[0]===id));
+  }finally{clearInterval(timer)}
+ }finally{for(const ws of sockets)ws.terminate();await game.close();rmSync(dir,{recursive:true,force:true})}
+});
+
+test('distant riders share one traffic population on the original and expanded roads',async()=>{
+ const {RoomTraffic}=await import('../server/traffic.mjs');
+ const {sections,lane}=new RoomTraffic(0).route;
+ const section=sections.find(s=>s.road==='serra-cobre');
+ const [x,y,z]=lane[Math.floor((section.start+section.end)/2)];
+ const dir=mkdtempSync(join(tmpdir(),'mototrail-regions-'));
+ const game=createGameServer({dataDir:dir,origins:[origin],trafficEnabled:true,trafficLimit:6});
+ const sockets=[];
+ try{
+  const {port}=await game.listen(0),a=await client(port),b=await client(port);sockets.push(a.ws,b.ws);
+  a.send(hello('create','Vila'));const welcome=await a.wait(m=>m.type==='welcome');
+  b.send(hello('join','Serra',{code:welcome.code}));await b.wait(m=>m.type==='welcome');
+  b.send({type:'state',state:{...state(x),y,z,speed:0}});
+  const frame=await b.wait(m=>m.type==='traffic'&&m.cars.some(c=>Math.hypot(c[2]-x,c[4]-z)<1150)&&
+   m.cars.some(c=>Math.hypot(c[2]+310,c[4])<1150));
+  assert.deepEqual(await a.wait(m=>m.type==='traffic'&&m.at===frame.at),frame);
+  assert.equal(new Set(frame.cars.map(c=>c[0])).size,frame.cars.length);
+ }finally{for(const ws of sockets)ws.terminate();await game.close();rmSync(dir,{recursive:true,force:true})}
+});
+
+test('room traffic choice is immutable, isolated and survives server restart',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'mototrail-room-settings-'));
+ let game=createGameServer({dataDir:dir,trafficEnabled:true,origins:[origin]});
+ const sockets=[];
+ async function enter(port,type,name,extra){
+  const c=await client(port);sockets.push(c.ws);c.send(hello(type,name,extra));
+  return [c,await c.wait(m=>m.type==='welcome')];
+ }
+ try{
+  const {port}=await game.listen(0);
+  const [off,wo]=await enter(port,'create','Solo',{trafficEnabled:false});
+  const [on,wi]=await enter(port,'create','Carros',{trafficEnabled:true});
+  assert.equal(wo.trafficEnabled,false);assert.equal(wi.trafficEnabled,true);
+  const [guest,wg]=await enter(port,'join','Visita',{code:wo.code,trafficEnabled:true});
+  assert.equal(wg.trafficEnabled,false);
+  guest.send({type:'state',state:{...state(0),trafficEnabled:true}});
+  await on.wait(m=>m.type==='traffic'&&m.cars.length);
+  await off.wait(m=>m.type==='snapshot'&&m.players.some(p=>p.state.sequence===0));
+  for(const c of [off,guest])assert.ok(!c.messages.some(m=>m.type.startsWith('traffic')));
+  for(const ws of sockets)ws.terminate();
+  await game.close();
+  game=createGameServer({dataDir:dir,trafficEnabled:true,origins:[origin]});
+  const address=await game.listen(0);
+  for(const w of [wi,wo]){
+   const [c,resumed]=await enter(address.port,'resume','Volta',{code:w.code,token:w.token,trafficEnabled:!w.trafficEnabled});
+   assert.equal(resumed.trafficEnabled,w.trafficEnabled);
+   if(w.trafficEnabled)await c.wait(m=>m.type==='traffic');
+  }
+ }finally{for(const ws of sockets)ws.terminate();await game.close();rmSync(dir,{recursive:true,force:true})}
+});
+test('server rejects invalid traffic choices and honors the operator switch',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'mototrail-disabled-')),game=createGameServer({dataDir:dir,trafficEnabled:false,origins:[origin]});
+ try{
+  const {port}=await game.listen(0);
+  for(const value of [true,'false']){
+   const c=await client(port);try{c.send(hello('create','Teste',{trafficEnabled:value}));assert.ok((await c.wait(m=>m.type==='error')).fatal)}finally{c.ws.terminate()}
+  }
+ }finally{await game.close();rmSync(dir,{recursive:true,force:true})}
+});

@@ -302,9 +302,27 @@ async function boot() {
   });
   const remoteRiders = new RemoteRiders(scene);
   const traffic=new TrafficView(scene);
+  let soloTraffic:import('./solo-traffic.mjs').SoloTraffic|undefined;
+  let soloLoad:AbortController|undefined;
+  function clearTraffic(){
+    soloLoad?.abort();
+    soloLoad=undefined;
+    soloTraffic=undefined;
+    traffic.clear();
+  }
+  function startSoloTraffic(){
+    if(soloLoad)return;
+    const request=soloLoad=new AbortController();
+    void import('./solo-traffic.mjs').then(m=>m.loadSoloTraffic(request.signal)).then(simulation=>{
+      if(!request.signal.aborted)soloTraffic=simulation;
+    }).catch(()=>{
+      if(!request.signal.aborted)notify("Não foi possível carregar o tráfego. Volte ao menu para tentar novamente.");
+    });
+  }
   const network = new RideNetwork({
     traffic:packet=>traffic.receive(packet),
-    clearTraffic:()=>traffic.clear(),
+    impact:event=>{if(foot.riding && !ride.fallen)ride.applyTrafficImpact(event);},
+    clearTraffic,
     roads: (events) => roadEvents.sync(events, ride, destination(career.state)),
     horn: (id) => {
       if (!document.hidden) sound.remoteHorn(id);
@@ -410,7 +428,7 @@ async function boot() {
         localStorage.setItem("ride-nickname", name);
       } catch {}
       void sound.start().catch(() => {});
-      network.connect(type, name, settings.vehicle, code);
+      network.connect(type, name, settings.vehicle, code,(el("room-traffic") as HTMLSelectElement).value==="on");
     };
   el("room-leave").onclick = () => {
     network.leave();
@@ -1252,7 +1270,15 @@ async function boot() {
     notifyUntil = performance.now() + 4500;
   }
 
+  const soloChoice=el("solo-traffic") as HTMLSelectElement;
+  soloChoice.value=settings.soloTraffic?"on":"off";
+  soloChoice.onchange=()=>{
+    settings.soloTraffic=soloChoice.value==="on";
+    save(settings);
+    if(!network.active)clearTraffic();
+  };
   el("start").onclick = () => {
+    if(network.active || network.connecting)network.leave();
     resume();
     if (!ride.engine.running)
       notify("Segure B ou o botão de partida do controle para ligar");
@@ -1269,6 +1295,7 @@ async function boot() {
     resume();
   };
   el("home").onclick = () => {
+    if(!network.active)clearTraffic();
     playing = false;
     updateHorn();
     rearMirror.setActive(false);
@@ -1839,7 +1866,15 @@ async function boot() {
       dt = Math.min(elapsed, 0.1);
     last = now;
     if (chart.dialog.open) return;
-    traffic.render(network.clock,camera.camera.position);
+    if(network.session?.trafficEnabled){
+      traffic.render(network.clock,camera.camera.position);
+    }else if(playing && settings.soloTraffic && !network.active && !network.connecting){
+      if(!soloTraffic)startSoloTraffic();
+      else{
+        soloTraffic.update(dt,traffic,person(),ride,foot.riding);
+        traffic.render(soloTraffic.clock,camera.camera.position);
+      }
+    }
     const worldStart = performancePanel.enabled ? performance.now() : 0;
     const avatar = person();
     const far =

@@ -1,4 +1,5 @@
 import {RoomTraffic} from './traffic.mjs';
+import {TrafficContacts} from './traffic-contacts.mjs';
 import roadConfig from "../src/road-event-config.json" with { type: "json" };
 import http from "node:http";
 import { WebSocketServer, WebSocket } from "ws";
@@ -154,9 +155,15 @@ export function createGameServer({
   ],
   graceMs = 120000,
   maxRooms = 50,
-  trafficEnabled = process.env.TRAFFIC_ENABLED === "1",
+  trafficEnabled = process.env.TRAFFIC_ENABLED === undefined ? undefined : process.env.TRAFFIC_ENABLED === "1",
   trafficHz = Number(process.env.TRAFFIC_HZ)||10,
   trafficLimit = Number(process.env.TRAFFIC_LIMIT??10),
+  trafficDriving = {
+    minSpeed: Number(process.env.TRAFFIC_MIN_SPEED ?? 6),
+    maxSpeed: Number(process.env.TRAFFIC_MAX_SPEED ?? 19),
+    minGap: Number(process.env.TRAFFIC_MIN_GAP ?? 8),
+    regionLimit: Number(process.env.TRAFFIC_REGION_LIMIT ?? 3),
+  },
 } = {}) {
   mkdirSync(dataDir, { recursive: true });
   const file = resolve(dataDir, "rooms.json"),
@@ -173,7 +180,7 @@ export function createGameServer({
             { ...p, socket: null, offlineAt: Date.now() },
           ]),
         );
-        rooms.set(room.code, { ...room, members });
+        rooms.set(room.code, { ...room, trafficEnabled:room.trafficEnabled ?? (trafficEnabled===true), members });
       }
   }
   function persist() {
@@ -183,6 +190,7 @@ export function createGameServer({
       rooms: [...rooms.values()].map((r) => ({
         code: r.code,
         updated: r.updated,
+        trafficEnabled: r.trafficEnabled,
         members: [...r.members.values()].map(({ socket, ...p }) => p),
       })),
     };
@@ -248,6 +256,7 @@ export function createGameServer({
       joined = false,
       lastHorn = 0;
     ws.alive = true;
+    let lastRideAt=0, lastContactAt=0, lastCarId=0, awaitFallUntil=0;
     const fail = (message, fatal = false) => {
       send(ws, { type: "error", message, fatal });
       if (fatal) ws.close(1008, "Invalid request");
@@ -301,11 +310,16 @@ export function createGameServer({
           do {
             code = randomBytes(4).toString("hex").toUpperCase();
           } while (rooms.has(code));
-          room = { code, updated: now, members: new Map() };
+          if(message.trafficEnabled!==undefined && typeof message.trafficEnabled!=="boolean")
+            return fail("Escolha uma opção de tráfego válida.",true);
+          if(message.trafficEnabled===true && trafficEnabled===false)
+            return fail("O tráfego está desativado neste servidor. Crie uma sala sem tráfego.",true);
+          room = { code, updated: now, trafficEnabled:message.trafficEnabled ?? (trafficEnabled===true), members: new Map() };
           rooms.set(code, room);
         } else {
           room = rooms.get(String(message.code || "").toUpperCase());
           if (!room) return fail("Sala não encontrada ou encerrada.", true);
+          if(room.trafficEnabled && trafficEnabled===false)return fail("O tráfego desta sala está indisponível no servidor.",true);
         }
         let token;
         if (message.type === "resume") {
@@ -373,10 +387,13 @@ export function createGameServer({
           id: member.id,
           token,
           world: WORLD,
+          trafficEnabled: room.trafficEnabled,
           state: member.state,
         });
-        if(trafficEnabled){
-          room.traffic??=new RoomTraffic(Math.max(0,Math.min(10,Math.floor(trafficLimit)||0)));
+        if(room.trafficEnabled){
+          activateTraffic(room);
+          room.traffic??=new RoomTraffic(Math.max(0,Math.min(10,Math.floor(trafficLimit)||0)),trafficDriving);
+          room.contacts??=new TrafficContacts();
           send(ws,room.traffic.packet());
         }
         broadcast(room);
@@ -385,6 +402,7 @@ export function createGameServer({
       if (message.type === "leave") {
         room.members.delete(member.id);
         member.socket = null;
+        releaseTrafficIfEmpty(room);
         if (!room.members.size) rooms.delete(room.code);
         dirty = true;
         broadcast(room);
@@ -473,6 +491,24 @@ export function createGameServer({
       }
       const state = message.state;
       if (state.sequence <= member.state.sequence) return;
+      if(awaitFallUntil>now && !state.fallen)return;
+      if(state.fallen)awaitFallUntil=0;
+      const hit=room.contacts?.detect(member.state,state,lastRideAt,now);
+      lastRideAt=now;
+      if(hit){
+        const fresh=hit.carId!==lastCarId || now-lastContactAt>450;
+        const fall=hit.fallen;
+        const speed=Math.max(-1.3,Math.min(Math.max(0,state.speed),hit.vx*Math.sin(state.heading)+hit.vz*Math.cos(state.heading)));
+        const event={type:'trafficImpact',id:++room.contacts.sequence,playerId:member.id,
+          carId:hit.carId,kind:hit.kind,intensity:hit.intensity,fallen:fall,
+          x:hit.x,z:hit.z,nx:hit.nx,nz:hit.nz,vx:hit.vx,vz:hit.vz,speed};
+        if(fresh || fall){
+          for(const p of room.members.values())send(p.socket,event);
+        }else send(ws,{...event,type:'trafficCorrection'});
+        state.x=hit.x;state.z=hit.z;state.speed=speed;state.fallen=fall;
+        if(fall)awaitFallUntil=now+1500;
+        lastContactAt=now;lastCarId=hit.carId;
+      }
       member.state = {
         crash: state.crash,
         pose: state.pose && {
@@ -528,6 +564,7 @@ export function createGameServer({
       clearTimeout(handshake);
       if (member?.socket === ws) {
         member.socket = null;
+        releaseTrafficIfEmpty(room);
         member.offlineAt = Date.now();
         member.state.speed = 0;
         member.state.bodyLean = 0;
@@ -546,17 +583,30 @@ export function createGameServer({
     for (const room of rooms.values()) broadcast(room);
   }, 100);
   tick.unref();
-  const trafficTick=trafficEnabled?setInterval(()=>{
-    for(const room of rooms.values()){
-      if(!room.traffic)continue;
+  const activeTrafficRooms=new Set();
+  let trafficTick;
+  function releaseTrafficIfEmpty(room){
+    if(!activeTrafficRooms.has(room)||[...room.members.values()].some(p=>p.socket))return;
+    activeTrafficRooms.delete(room);
+    if(!activeTrafficRooms.size){clearInterval(trafficTick);trafficTick=undefined;}
+  }
+  function activateTraffic(room){
+    activeTrafficRooms.add(room);
+    if(!trafficTick){
+      trafficTick=setInterval(updateTraffic,1000/Math.max(1,Math.min(20,trafficHz)));
+      trafficTick.unref();
+    }
+  }
+  function updateTraffic(){
+    for(const room of activeTrafficRooms){
       const online=[...room.members.values()].filter(p=>p.socket);
       if(!online.length)continue;
       room.traffic.step(online.map(p=>p.state),Date.now());
+      room.contacts.record(room.traffic.cars,room.traffic.last);
       const packet=room.traffic.packet();
       for(const p of online)send(p.socket,packet);
     }
-  },1000/Math.max(1,Math.min(20,trafficHz))):null;
-  trafficTick?.unref();
+  }
   const maintenance = setInterval(() => {
     const now = Date.now();
     for (const room of rooms.values()) {

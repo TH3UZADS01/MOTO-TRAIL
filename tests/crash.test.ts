@@ -117,3 +117,17 @@ test('walking after a loop-out keeps shoulders, hips and helmet upright',()=>{
  }
  view.reset();disposeBike(bike);
 });
+
+test('traffic separates a light contact and strong hits use the existing crash and recovery',()=>{
+ const r=new Ride(()=>0);
+ const hit={id:1,carId:2,playerId:'rider',kind:'side' as const,x:2,z:1,nx:1,nz:0,
+   speed:2,vx:3,vz:2,intensity:2,fallen:false};
+ r.applyTrafficImpact(hit);
+ assert.equal(r.x,2);assert.equal(r.speed,2);assert.equal(r.fallen,false);
+ r.applyTrafficImpact({...hit,intensity:14,fallen:true});
+ assert.ok(r.crash instanceof CrashState);
+ assert.equal(r.crash.bike.velocity.x,3);
+ assert.equal(r.crash.bike.velocity.z,2);
+ assert.ok(r.fallen);
+ r.liftHere();assert.equal(r.fallen,false);assert.equal(r.crash,undefined);
+});

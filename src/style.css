@@ -1555,3 +1555,12 @@ body {
 #touch-controls button {
   touch-action: none !important;
 }
+
+#intro {
+  overflow-y: auto;
+  align-items: safe center;
+  touch-action: pan-y;
+}
+#room-traffic-choice {
+  flex-wrap: wrap;
+}

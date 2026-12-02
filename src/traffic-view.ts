@@ -47,7 +47,14 @@ export class TrafficView {
    group.position.set(T.MathUtils.lerp(old[2],car[2],t),T.MathUtils.lerp(old[3],car[3],t),T.MathUtils.lerp(old[4],car[4],t));
    const delta=car[5]-old[5];
    group.rotation.set(T.MathUtils.lerp(old[6],car[6],t),old[5]+Math.atan2(Math.sin(delta),Math.cos(delta))*t,0,'YXZ');
-   (group.children[0] as T.Mesh).material=this.paints[car[1]];
+   if(group.userData.variant!==car[1]){
+    group.userData.variant=car[1];
+    const body=group.children[0] as T.Mesh,cabin=group.children[1];
+    body.material=this.paints[car[1]];
+    // Sedan, compact hatch and estate share their chassis and wheels.
+    cabin.scale.set(1.45,[.54,.65,.60][car[1]],[2.15,1.73,2.65][car[1]]);
+    cabin.position.set(0,1.19,[-.15,-.36,-.32][car[1]]);
+   }
   });
  }
  clear(){
