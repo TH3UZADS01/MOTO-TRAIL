@@ -1,3 +1,4 @@
+import {RoomTraffic} from './traffic.mjs';
 import roadConfig from "../src/road-event-config.json" with { type: "json" };
 import http from "node:http";
 import { WebSocketServer, WebSocket } from "ws";
@@ -153,6 +154,9 @@ export function createGameServer({
   ],
   graceMs = 120000,
   maxRooms = 50,
+  trafficEnabled = process.env.TRAFFIC_ENABLED === "1",
+  trafficHz = Number(process.env.TRAFFIC_HZ)||10,
+  trafficLimit = Number(process.env.TRAFFIC_LIMIT??10),
 } = {}) {
   mkdirSync(dataDir, { recursive: true });
   const file = resolve(dataDir, "rooms.json"),
@@ -371,6 +375,10 @@ export function createGameServer({
           world: WORLD,
           state: member.state,
         });
+        if(trafficEnabled){
+          room.traffic??=new RoomTraffic(Math.max(0,Math.min(10,Math.floor(trafficLimit)||0)));
+          send(ws,room.traffic.packet());
+        }
         broadcast(room);
         return;
       }
@@ -538,6 +546,17 @@ export function createGameServer({
     for (const room of rooms.values()) broadcast(room);
   }, 100);
   tick.unref();
+  const trafficTick=trafficEnabled?setInterval(()=>{
+    for(const room of rooms.values()){
+      if(!room.traffic)continue;
+      const online=[...room.members.values()].filter(p=>p.socket);
+      if(!online.length)continue;
+      room.traffic.step(online.map(p=>p.state),Date.now());
+      const packet=room.traffic.packet();
+      for(const p of online)send(p.socket,packet);
+    }
+  },1000/Math.max(1,Math.min(20,trafficHz))):null;
+  trafficTick?.unref();
   const maintenance = setInterval(() => {
     const now = Date.now();
     for (const room of rooms.values()) {
@@ -579,6 +598,7 @@ export function createGameServer({
       ),
     close: async () => {
       clearInterval(tick);
+      clearInterval(trafficTick);
       clearInterval(maintenance);
       clearInterval(heartbeat);
       for (const ws of wss.clients) ws.terminate();

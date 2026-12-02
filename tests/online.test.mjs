@@ -95,3 +95,29 @@ test('large map positions, 100 km/h and horns reach only other riders in the sam
   await b.wait(m=>m.type==='snapshot'&&m.players.some(p=>p.id===wa.id&&p.state.sequence===1&&p.state.hornHeld===false));
  }finally{for(const ws of sockets)ws.terminate();await game.close();rmSync(dir,{recursive:true,force:true})}
 });
+test('shared traffic survives late joins and reconnects with identical room frames',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'mototrail-traffic-'));
+ const game=createGameServer({dataDir:dir,origins:[origin],trafficEnabled:true,trafficLimit:5});
+ const {port}=await game.listen(0);const sockets=[];
+ async function connect(type,name,params={}){
+  const c=await client(port);sockets.push(c.ws);c.send(hello(type,name,params));
+  const welcome=await c.wait(m=>m.type==='welcome');return {c,welcome};
+ }
+ try{
+  const {c:a,welcome}=await connect('create','Ana');
+  const traffic=m=>m.type==='traffic'&&m.cars.length>0;
+  const first=await a.wait(traffic);
+  const {c:b,welcome:second}=await connect('join','Bruno',{code:welcome.code});
+  const shared=await b.wait(traffic);
+  assert.deepEqual(first.at===shared.at?first:await a.wait(m=>traffic(m)&&m.at===shared.at),shared);
+  const following=await b.wait(m=>traffic(m)&&m.at>shared.at);
+  assert.deepEqual(await a.wait(m=>traffic(m)&&m.at===following.at),following);
+  assert.notDeepEqual(following.cars[0].slice(2,5),shared.cars[0].slice(2,5));
+  assert.ok(shared.cars.some(c=>c[0]===first.cars[0][0]));
+  b.ws.terminate();await new Promise(r=>setTimeout(r,50));
+  const {c:resumed}=await connect('resume','Bruno',{code:welcome.code,token:second.token});
+  const next=await resumed.wait(traffic);
+  assert.ok(next.cars.some(c=>c[0]===first.cars[0][0]));
+  assert.ok(next.cars.length<=5);
+ }finally{for(const ws of sockets)ws.terminate();await game.close();rmSync(dir,{recursive:true,force:true})}
+});

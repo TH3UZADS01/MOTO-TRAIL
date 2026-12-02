@@ -1,3 +1,5 @@
+import {TrafficView} from './traffic-view';
+import {qualityPresets,pixelRatioFor,AdaptiveResolution} from './graphics-quality';
 import { PerformancePanel } from "./performance-panel";
 import { routeRibbon } from "./route-ribbon";
 import { accumulateWear, type WearDelta } from "./mechanical-wear";
@@ -125,12 +127,14 @@ async function boot() {
       }
     }
   }
+  const settings=load();
   const scene = new T.Scene();
   scene.background = new T.Color(0xd2ded3);
   scene.fog = new T.Fog(0xd2ded3, 150, 780);
   const renderer = createRenderer();
   renderer.setSize(innerWidth, innerHeight);
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
+  const startupPreset=qualityPresets[settings.quality==='personalizado'?'medio':settings.quality];
+  renderer.setPixelRatio(pixelRatioFor(innerWidth,innerHeight,devicePixelRatio,startupPreset.pixelRatio*(settings.quality==='personalizado'?settings.customPixelRatio:1)));
   renderer.outputColorSpace = T.SRGBColorSpace;
   renderer.toneMapping = T.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.95;
@@ -154,8 +158,7 @@ async function boot() {
     sky = makeSky(scene),
     dayCycle = new DayCycle(scene, sun, ambientLight, sky);
   const career = openCareer();
-  const settings = load(),
-    bikeColors = loadColors(),
+  const bikeColors = loadColors(),
     dirtLevels = loadDirt();
   if (!career.state.owned.includes(settings.vehicle))
     settings.vehicle = career.state.owned[0];
@@ -298,7 +301,10 @@ async function boot() {
     for (const id of pendingWear.keys()) saveWear(id, true);
   });
   const remoteRiders = new RemoteRiders(scene);
+  const traffic=new TrafficView(scene);
   const network = new RideNetwork({
+    traffic:packet=>traffic.receive(packet),
+    clearTraffic:()=>traffic.clear(),
     roads: (events) => roadEvents.sync(events, ride, destination(career.state)),
     horn: (id) => {
       if (!document.hidden) sound.remoteHorn(id);
@@ -1112,18 +1118,16 @@ async function boot() {
           break;
       }
     });
+  const adaptiveResolution=new AdaptiveResolution();
   function quality() {
     const q = settings.quality;
-    renderer.setPixelRatio(
-      Math.min(
-        devicePixelRatio,
-        q === "baixo" ? 0.8 : q === "medio" ? 1.25 : 1.7,
-      ),
-    );
-    configureShadows(renderer, sun, q);
-    camera.camera.far = q === "baixo" ? 550 : 900;
+    const preset=qualityPresets[q==='personalizado'?'medio':q];
+    adaptiveResolution.reset();
+    renderer.setPixelRatio(pixelRatioFor(innerWidth,innerHeight,devicePixelRatio,preset.pixelRatio*(q==='personalizado'?settings.customPixelRatio:1)));
+    configureShadows(renderer, sun, preset.shadow);
+    camera.camera.far = preset.viewDistance;
     camera.camera.updateProjectionMatrix();
-    (scene.fog as T.Fog).far = q === "baixo" ? 500 : 700;
+    (scene.fog as T.Fog).far = Math.min(700,preset.viewDistance-50);
     sound.volume = settings.motor;
     sound.effects = settings.effects;
     sound.ambience = settings.ambient;
@@ -1131,18 +1135,31 @@ async function boot() {
   }
   quality();
   (el("quality") as HTMLSelectElement).value = settings.quality;
+  (el("adaptive-quality") as HTMLInputElement).checked=settings.adaptiveQuality;
+  el("adaptive-quality").onchange=e=>{settings.adaptiveQuality=(e.target as HTMLInputElement).checked;adaptiveResolution.reset();save(settings)};
+  (el("target-fps") as HTMLSelectElement).value=String(settings.targetFps);
+  el("target-fps").onchange=e=>{settings.targetFps=Number((e.target as HTMLSelectElement).value) as 30|60;save(settings)};
+  (el("custom-pixel-ratio") as HTMLInputElement).value=String(settings.customPixelRatio);
+  el("custom-pixel-ratio").oninput=e=>{settings.customPixelRatio=Number((e.target as HTMLInputElement).value);settings.quality='personalizado';(el('quality') as HTMLSelectElement).value=settings.quality;quality()};
   (el("motor") as HTMLInputElement).value = String(settings.motor);
   (el("ambient") as HTMLInputElement).value = String(settings.ambient);
   el("quality").onchange = (e) => {
     settings.quality = (e.target as HTMLSelectElement)
       .value as typeof settings.quality;
+    if(settings.quality!=='personalizado'){
+      const preset=qualityPresets[settings.quality];
+      rearMirror.setConfiguration({width:preset.mirrorWidth,fps:preset.mirrorFps});
+      settings.rearMirrorWidth=preset.mirrorWidth;settings.rearMirrorFps=preset.mirrorFps;
+      (el('rear-mirror-fps') as HTMLSelectElement).value=String(preset.mirrorFps);
+      (el('rear-mirror-resolution') as HTMLSelectElement).value=String(preset.mirrorWidth);
+    }
     quality();
   };
   (el("effects") as HTMLInputElement).value = String(settings.effects);
   for (const name of ["motor", "ambient", "effects"] as const)
     el(name).oninput = (e) => {
       settings[name] = Number((e.target as HTMLInputElement).value);
-      quality();
+      save(settings);
     };
   function pause() {
     aeroPosture.cancel();
@@ -1379,6 +1396,8 @@ async function boot() {
   });
   window.addEventListener("resize", () => {
     renderer.setSize(innerWidth, innerHeight);
+    const preset=qualityPresets[settings.quality==='personalizado'?'medio':settings.quality];
+    renderer.setPixelRatio(pixelRatioFor(innerWidth,innerHeight,devicePixelRatio,preset.pixelRatio*(settings.quality==='personalizado'?settings.customPixelRatio:1),adaptiveResolution.scale));
     camera.camera.aspect = innerWidth / innerHeight;
     camera.camera.updateProjectionMatrix();
   });
@@ -1808,6 +1827,7 @@ async function boot() {
     c.fill();
   }
 
+  let lastPresented=-Infinity;
   function frame(now: number) {
     performancePanel.begin();
     if (performancePanel.enabled) {
@@ -1819,10 +1839,11 @@ async function boot() {
       dt = Math.min(elapsed, 0.1);
     last = now;
     if (chart.dialog.open) return;
+    traffic.render(network.clock,camera.camera.position);
     const worldStart = performancePanel.enabled ? performance.now() : 0;
     const avatar = person();
     const far =
-      avatar.x < -1800 ? 5200 : settings.quality === "baixo" ? 550 : 900;
+      avatar.x < -1800 ? 5200 : settings.quality === "ultra-baixo" ? 380 : settings.quality === "baixo" ? 550 : 900;
     if (camera.camera.far !== far) {
       camera.camera.far = far;
       camera.camera.updateProjectionMatrix();
@@ -1846,9 +1867,13 @@ async function boot() {
         avatar.z,
         coast,
         avatar.x < -1800
-          ? settings.quality === "baixo"
+          ? settings.quality === "ultra-baixo"
+            ? 360
+          : settings.quality === "baixo"
             ? 2100
             : 4200
+          : settings.quality === "ultra-baixo"
+            ? 360
           : settings.quality === "baixo"
             ? 500
             : 700,
@@ -2600,8 +2625,15 @@ async function boot() {
         ? "Controle conectado · mapeamento padrão"
         : "Conecte um controle padrão e pressione um botão.";
     }
+    if(now-lastPresented<1000/settings.targetFps-1)return;
+    const presentedFrameMs=Number.isFinite(lastPresented)?now-lastPresented:1000/settings.targetFps;
+    lastPresented=now;
     const renderStart = performancePanel.enabled ? performance.now() : 0;
     renderer.render(scene, camera.camera);
+    if(settings.adaptiveQuality&&adaptiveResolution.update(presentedFrameMs,Math.min(presentedFrameMs/1000,0.1),settings.targetFps)){
+      const preset=qualityPresets[settings.quality==='personalizado'?'medio':settings.quality];
+      renderer.setPixelRatio(pixelRatioFor(innerWidth,innerHeight,devicePixelRatio,preset.pixelRatio*(settings.quality==='personalizado'?settings.customPixelRatio:1),adaptiveResolution.scale));
+    }
     if (playing && foot.riding) {
       rearMirror.capture(scene, ride, now, sun);
       rearMirror.renderOverlay();

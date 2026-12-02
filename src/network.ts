@@ -6,7 +6,7 @@ export type CrashPose={bike:{p:number[];q:number[]};rider:{p:number[];q:number[]
 export interface RiderState {crash?:CrashPose;pose?:import("./rider-posture").RiderPose;walker?:WalkerPose;frontCompression?:number;rearCompression?:number;frontWheelSpeed?:number;rearWheelSpeed?:number;airborne?:boolean;verticalVelocity?:number;landingImpact?:number;hornHeld?:boolean;cargo?:boolean;dirt?:number;fullFace?:boolean;vehicleId:VehicleId;color?:string;bodyLean?:number;wheelie?:number;fallen?:boolean;braking?:boolean;drifting?:boolean;burnoutSpeed?:number;petUnlocked?:boolean;revMatchSequence?:number;gear?:number;rpm?:number;x:number;y:number;z:number;heading:number;speed:number;pitch:number;lean:number;steer:number;sequence:number}
 export interface RemotePlayer {id:string;name:string;connected:boolean;state:RiderState}
 interface Session {code:string;id:string;token:string;name:string;vehicleId:VehicleId}
-interface Events {roads?:(notices:RoadNotice[])=>void;horn:(id:string)=>void;status:(text:string)=>void;welcome:(state:RiderState,code:string,id:string)=>void;players:(players:RemotePlayer[])=>void;ended:()=>void}
+interface Events {traffic?:(packet:{at?:unknown;cars?:unknown})=>void;clearTraffic?:()=>void;roads?:(notices:RoadNotice[])=>void;horn:(id:string)=>void;status:(text:string)=>void;welcome:(state:RiderState,code:string,id:string)=>void;players:(players:RemotePlayer[])=>void;ended:()=>void}
 export class RideNetwork {
  socket?:WebSocket;session?:Session;connecting=false;private wanted=false;private timer?:ReturnType<typeof setTimeout>;private attempt=0;private sequence=0;private lastSent=0;private lastBraking?:boolean;private generation=0;private name='';private vehicleId:VehicleId='pop';
  private clockOffset=0;
@@ -27,23 +27,24 @@ export class RideNetwork {
   const timeout=setTimeout(()=>ws.close(),60000);
   ws.onopen=()=>ws.send(JSON.stringify({type,world:WORLD,name:this.name,vehicleId:this.vehicleId,code,token:type==='resume'?this.session?.token:undefined}));
   ws.onmessage=event=>{if(generation!==this.generation)return;let m;try{m=JSON.parse(event.data)}catch{return}
-   if(m.type==='error'){this.events.status(m.message);if(m.fatal){this.wanted=false;this.session=undefined;this.store();this.events.players([]);this.events.ended();}return}
+   if(m.type==='error'){this.events.status(m.message);if(m.fatal){this.wanted=false;this.session=undefined;this.store();this.events.clearTraffic?.();this.events.players([]);this.events.ended();}return}
    if(m.type==='welcome'){
     clearTimeout(timeout);if(m.world!==WORLD){this.fail('Versão diferente do servidor. Recarregue o jogo.');return}
     this.session={code:m.code,id:m.id,token:m.token,name:this.name,vehicleId:this.vehicleId};this.connecting=false;this.attempt=0;this.sequence=0;this.lastBraking=undefined;this.store();this.events.welcome(m.state,m.code,m.id);this.events.status(`Sala ${m.code} · conectado`);
    }
    if(m.type==='horn'&&typeof m.id==='string')this.events.horn(m.id);
+   if(m.type==='traffic'&&this.session){this.events.traffic?.(m);return}
    if(m.type==='snapshot'&&Array.isArray(m.players)&&m.world===WORLD){if(Number.isFinite(m.at))this.clockOffset=m.at-Date.now();this.events.roads?.(m.roadEvents??[]);this.events.players(m.players.filter((p:RemotePlayer)=>p.id!==this.session?.id));}
   };
   ws.onerror=()=>{};
-  ws.onclose=()=>{clearTimeout(timeout);if(generation!==this.generation)return;this.connecting=false;this.events.players([]);
+  ws.onclose=()=>{clearTimeout(timeout);if(generation!==this.generation)return;this.connecting=false;this.events.clearTraffic?.();this.events.players([]);
    if(this.wanted&&this.session&&this.attempt<8){const delay=Math.min(1000*2**this.attempt++,12000);this.events.status(`Conexão perdida. Reconectando em ${Math.round(delay/1000)} s…`);this.timer=setTimeout(()=>this.open('resume',this.session!.code),delay)}
    else if(this.wanted)this.fail('Servidor indisponível ou sessão encerrada. Tente entrar novamente.');
   };
  }
- private fail(message:string){this.wanted=false;this.connecting=false;this.session=undefined;this.store();this.socket?.close();this.events.players([]);this.events.status(message);this.events.ended()}
+ private fail(message:string){this.wanted=false;this.connecting=false;this.session=undefined;this.store();this.socket?.close();this.events.clearTraffic?.();this.events.players([]);this.events.status(message);this.events.ended()}
  proposeRoad(e:RoadNotice){if(this.connected)this.socket!.send(JSON.stringify({type:'roadEvent',event:e}))}
  horn(active:boolean){if(this.connected)this.socket!.send(JSON.stringify({type:'horn',active}))}
  send(state:Omit<RiderState,'sequence'>,now:number,force=false){if(!this.connected||(!force&&now-this.lastSent<100)||this.socket!.bufferedAmount>16384)return;this.lastSent=now;const {braking,...rest}=state,update:{sequence:number;braking?:boolean}={sequence:this.sequence++};if(braking!==undefined&&braking!==this.lastBraking){update.braking=braking;this.lastBraking=braking}this.socket!.send(JSON.stringify({type:'state',state:{...rest,...update}}));}
- leave(){this.wanted=false;this.generation++;clearTimeout(this.timer);if(this.socket?.readyState===WebSocket.OPEN)this.socket.send(JSON.stringify({type:'leave'}));this.socket?.close();this.socket=undefined;this.session=undefined;this.connecting=false;this.lastBraking=undefined;this.store();this.events.players([]);this.events.ended()}
+ leave(){this.wanted=false;this.generation++;clearTimeout(this.timer);if(this.socket?.readyState===WebSocket.OPEN)this.socket.send(JSON.stringify({type:'leave'}));this.socket?.close();this.socket=undefined;this.session=undefined;this.connecting=false;this.lastBraking=undefined;this.store();this.events.clearTraffic?.();this.events.players([]);this.events.ended()}
 }

@@ -1,0 +1,13 @@
+# Moto Trail — Performance Optimization 2.0 (etapa implementada)
+
+## Auditoria
+O projeto já usa regiões de 256 m com fila de geração e antecipação no sentido de viagem, cache limitado, InstancedMesh em vegetação/postes, LOD do terreno, agrupamento de geometria da vila, pool de NPC, retrovisor com frequência/resolução configuráveis e painel `?debug-performance=1`. Não se criou um segundo sistema de chunks nem se alterou a física.
+
+## Mudanças
+Foram adicionados Ultra baixo e Personalizado aos perfis existentes. A resolução agora considera DPR, tamanho da tela e o preset, com teto de orçamento de pixels para telas grandes. O perfil inicial usa resolução, núcleos e memória informada pelo navegador, preservando a escolha salva pelo jogador. Os perfis selecionados pelo usuário também ajustam a frequência e a resolução do retrovisor. Ultra baixo usa shadow map de 512 px e alcance reduzido. O limite de 30 ou 60 FPS descarta apenas apresentações extras; o loop de física continua. O ajuste adaptativo, desativado por padrão, reduz a escala após carga persistente, espera três segundos entre mudanças e aumenta aos poucos quando há margem. O painel de desempenho mostra o pixel ratio efetivo.
+
+## Resultados e limites
+Testes de resolução/adaptação e persistência: 3 aprovados. TypeScript e build de produção aprovados, este último com 4 GiB de heap do Node devido ao grande conjunto de modelos já presente. O bundle continua com ~56 MB de JavaScript. Não houve nesta etapa medição comparável de FPS, draw calls ou memória antes/depois em estrada, vila, posto, NPC, multiplayer e retrovisor, nem execução em aparelhos Android/iOS. Portanto não se quantifica ganho real de FPS. A escolha automática é uma estimativa por recursos expostos pelo navegador, sem benchmark de GPU. Vegetação, LOD, HUD e texturas permanecem nos sistemas existentes; uma alteração adicional nessas áreas precisa ser guiada por perfis medidos nos aparelhos alvo.
+
+## Arquivos
+`src/graphics-quality.ts`, `src/graphics.ts`, `src/interface.ts`, `src/main.ts`, `src/performance-panel.ts`, `src/persistence.ts`, `tests/graphics-quality.test.ts`.
