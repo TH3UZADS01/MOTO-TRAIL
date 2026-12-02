@@ -87,7 +87,7 @@ async function boot() {
   const touchControls = document.createElement("div");
   touchControls.id = "touch-controls";
   touchControls.innerHTML =
-    '<div class="touch-steering"><button type="button" data-touch="left" aria-label="Virar à esquerda">◀</button><button type="button" data-touch="right" aria-label="Virar à direita">▶</button></div><div class="touch-body"><button type="button" data-touch="forward" aria-label="Inclinar corpo para frente">&#8597;</button><button type="button" data-touch="back" aria-label="Puxar corpo e embreagem para empinar">&#8595;</button></div><div class="touch-utilities"><button type="button" data-touch="starter" aria-label="Ligar ou desligar motor">Motor</button><button type="button" data-touch="push" aria-label="Empurrar para trás">Ré</button><button type="button" data-touch="drift" aria-label="Segurar freio traseiro">Derrapar</button><button type="button" data-touch="horn" aria-label="Buzinar">H</button><button type="button" data-touch="refuel" aria-label="Abastecer" class="hidden">⛽</button><button type="button" data-touch-action="camera" aria-label="Alternar câmera">◉</button><button type="button" data-touch-action="cruise" aria-label="Ativar controle de cruzeiro" class="cruise-control-button">CRZ</button><button type="button" data-touch-action="collect" aria-label="Encontrar caramelo" class="hidden">🐕</button></div><div class="touch-pedals"><button type="button" data-touch="brake" aria-label="Frear">FREIO</button><button type="button" data-touch="throttle" aria-label="Acelerar">ACELERAR</button></div><div id="touch-shifts" class="touch-shifts hidden"><button type="button" data-touch-action="shift-down" aria-label="Reduzir marcha">−</button><button type="button" data-touch-action="shift-up" aria-label="Subir marcha">+</button></div>';
+    '<div class="touch-steering"><button type="button" data-touch="left" aria-label="Virar à esquerda">◀</button><button type="button" data-touch="right" aria-label="Virar à direita">▶</button></div><div class="touch-body"><button type="button" data-touch="forward" aria-label="Inclinar corpo para frente">&#8597;</button><button type="button" data-touch="back" aria-label="Puxar corpo e embreagem para empinar">&#8595;</button></div><div class="touch-utilities"><button type="button" data-touch-action="beam" aria-label="Farol alto" aria-pressed="false">Baixo</button><button type="button" data-touch="starter" aria-label="Ligar ou desligar motor">Motor</button><button type="button" data-touch="push" aria-label="Empurrar para trás">Ré</button><button type="button" data-touch="drift" aria-label="Segurar freio traseiro">Derrapar</button><button type="button" data-touch="horn" aria-label="Buzinar">H</button><button type="button" data-touch="refuel" aria-label="Abastecer" class="hidden">⛽</button><button type="button" data-touch-action="camera" aria-label="Alternar câmera">◉</button><button type="button" data-touch-action="cruise" aria-label="Ativar controle de cruzeiro" class="cruise-control-button">CRZ</button><button type="button" data-touch-action="collect" aria-label="Encontrar caramelo" class="hidden">🐕</button></div><div class="touch-pedals"><button type="button" data-touch="brake" aria-label="Frear">FREIO</button><button type="button" data-touch="throttle" aria-label="Acelerar">ACELERAR</button></div><div id="touch-shifts" class="touch-shifts hidden"><button type="button" data-touch-action="shift-down" aria-label="Reduzir marcha">−</button><button type="button" data-touch-action="shift-up" aria-label="Subir marcha">+</button></div>';
   document.body.appendChild(touchControls);
   const clearTouchInputs = () => {
     touchInputs.starter = false;
@@ -160,8 +160,19 @@ async function boot() {
   const career = openCareer();
   const bikeColors = loadColors(),
     dirtLevels = loadDirt();
-  if (!career.state.owned.includes(settings.vehicle))
+  const testVehicle = import.meta.env.DEV
+    ? vehicles.find(bike => bike.id === new URLSearchParams(location.search).get("vehicle"))
+    : undefined;
+  if (testVehicle) settings.vehicle = testVehicle.id;
+  else if (!career.state.owned.includes(settings.vehicle))
     settings.vehicle = career.state.owned[0];
+  let highBeam=false;
+  const beamButton=touchControls.querySelector<HTMLButtonElement>('[data-touch-action="beam"]')!;
+  function setBeam(high:boolean){
+    highBeam=high;beamButton.textContent=high?"Alto":"Baixo";
+    beamButton.setAttribute("aria-pressed",String(high));
+  }
+  function toggleBeam(){if(playing&&foot.riding&&ride.engine.running)setBeam(!highBeam)}
   let bike = createBike(settings.vehicle);
   bike.dirt.value = dirtLevels[settings.vehicle];
   bike.riderRig.setFullFace(settings.fullFace);
@@ -601,13 +612,11 @@ async function boot() {
   // Reproducible local-only inspection views for models, rider and new regions.
   if (import.meta.env.DEV) {
     const q = new URLSearchParams(location.search),
-      view = q.get("inspect"),
-      v = q.get("vehicle");
+      view = q.get("inspect");
     if (q.has("hour")) {
       const hour = Number(q.get("hour"));
       if (Number.isFinite(hour)) inspectHour = ((hour % 24) + 24) % 24;
     }
-    if (vehicles.some((b) => b.id === v)) chooseVehicle(v as VehicleId);
     const surveyViews: Record<string, [number, number]> = {
       postoPoente: [0, 0.176],
       trevo: [0, 0.385],
@@ -767,6 +776,7 @@ async function boot() {
     scene.remove(bike.root);
     disposeBike(bike);
     settings.vehicle = id;
+    setBeam(false);
     bike = createBike(id);
     bike.dirt.value = dirtLevels[id];
     bike.pet.setUnlocked(career.state.pet && caramelosMission.petUnlocked);
@@ -1101,6 +1111,7 @@ async function boot() {
       event.preventDefault();
       event.stopPropagation();
       switch (button.dataset.touchAction) {
+        case "beam": toggleBeam(); break;
         case "camera":
           if (playing) toggleCamera();
           break;
@@ -1208,6 +1219,7 @@ async function boot() {
       {
         crash: crashPose(),
         walker: walkerPose(),
+        highBeam: highBeam && ride.engine.running,
         pose: networkPose(),
         frontCompression: ride.suspension.front.compression,
         rearCompression: ride.suspension.rear.compression,
@@ -1327,6 +1339,7 @@ async function boot() {
       e.target instanceof HTMLSelectElement
     )
       return;
+    if(e.code==="KeyL"&&!e.repeat){toggleBeam();return}
     keys.add(e.code);
     if (e.repeat) return;
     if (e.code === settings.postureKey) {
@@ -1910,11 +1923,12 @@ async function boot() {
     }else if(playing && settings.soloTraffic && !network.active && !network.connecting){
       if(!soloTraffic)startSoloTraffic();
       else{
-        soloTraffic.update(dt,traffic,person(),ride,foot.riding);
+        soloTraffic.update(dt,traffic,person(),ride,foot.riding,highBeam && ride.engine.running);
         traffic.render(soloTraffic.clock,camera.camera.position,day.night);
       }
     }
-    bike.headlight.update(day.night, ride.engine.running);
+    if(highBeam&&!ride.engine.running)setBeam(false);
+    bike.headlight.update(day.night, ride.engine.running, highBeam);
     world.updatePlaceLights(ride.x, ride.z, day.night);
     if (performancePanel.enabled)
       performancePanel.worldMs = performance.now() - worldStart;
@@ -2493,6 +2507,7 @@ async function boot() {
       {
         crash: crashPose(),
         walker: walkerPose(),
+        highBeam: highBeam && ride.engine.running,
         pose: networkPose(),
         frontCompression: ride.suspension.front.compression,
         rearCompression: ride.suspension.rear.compression,

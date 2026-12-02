@@ -103,6 +103,7 @@ export function validState(s) {
     (s.fallen === undefined || typeof s.fallen === "boolean") &&
     (s.burnoutSpeed === undefined || finite(s.burnoutSpeed, 0, 50)) &&
     (s.drifting === undefined || typeof s.drifting === "boolean") &&
+    (s.highBeam === undefined || typeof s.highBeam === "boolean") &&
     (s.braking === undefined || typeof s.braking === "boolean") &&
     (s.petUnlocked === undefined || typeof s.petUnlocked === "boolean") &&
     (s.revMatchSequence === undefined ||
@@ -532,6 +533,7 @@ export function createGameServer({
         cargo: state.cargo === true,
         dirt: state.dirt ?? 0,
         fullFace: state.fullFace ?? member.state.fullFace ?? false,
+        highBeam: state.highBeam ?? member.state.highBeam ?? false,
         drifting: state.drifting ?? false,
         burnoutSpeed: state.burnoutSpeed ?? 0,
         vehicleId: state.vehicleId,

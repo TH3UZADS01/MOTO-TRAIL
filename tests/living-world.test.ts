@@ -105,15 +105,15 @@ test('both pushing hands follow their own turning grip from either side on every
    const expected=rig.limbs.map(l=>l.hand.getWorldPosition(new T.Vector3()));
    rig.onFoot(side*.47,0,-.06,0,1,side,i/12,1,1);
    assert.ok(rig.torso.position.distanceTo(rig.hips.position)<.23,spec.id);
-   assert.ok(Math.abs(rig.torso.rotation.z)<.16,spec.id);
-   assert.ok(side*bike.body.rotation.z<0,spec.id);
+   assert.ok(side*rig.torso.rotation.z>.32,spec.id);
+   assert.ok(side*bike.body.rotation.z<-.22,spec.id);
    rig.limbs.forEach((l,index)=>{
     assert.ok(l.hand.getWorldPosition(new T.Vector3()).distanceTo(expected[index])<1e-6,spec.id);
     const socket=new T.Vector3(l.side*.16,.14,.05).multiplyScalar(RIDER_TUNING.bodyScale).applyQuaternion(rig.torso.quaternion).add(rig.torso.position);
     const armStart=new T.Vector3(0,-l.upperArm.scale.y/2,0).applyQuaternion(l.upperArm.quaternion).add(l.upperArm.position);
     assert.ok(armStart.distanceTo(socket)<.01,spec.id);
    });
-   assert.ok(rig.hips.position.y<.9,spec.id);
+   assert.ok(rig.hips.position.y>=1,spec.id);
   }
   disposeBike(bike);
  }

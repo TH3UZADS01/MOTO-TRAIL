@@ -129,6 +129,8 @@ test('day cycle wraps continuously, sunrise/sunset fade, night lights preserve v
    update(level);assert.equal(light.intensity,70*level);
    assert.equal(lens.material.emissiveIntensity,2*level);assert.equal(lens.visible,true);
   }
+  update(1,true,true);assert.ok(light.intensity>70&&light.distance>85);
+  update(0,true,true);assert.equal(light.intensity,0);
   update(1,false);
   assert.equal(light.intensity,0);
   assert.equal(lens.material.emissiveIntensity,0);

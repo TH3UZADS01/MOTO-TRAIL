@@ -142,7 +142,11 @@ export class TrafficSimulation {
         }else if(!inLane)gap=-1;
         if(gap>0 && Math.abs(bike.y-a[1]-heightAt*(b[1]-a[1]))<1.6){
           const closing=Math.max(0,car.speed-leadSpeed);
-          const free=Math.max(0,gap-5);
+          // Keep the approach unchanged until the last 22 metres. Open up
+          // the final standstill gap only when approaching a stopped rider.
+          const stopped=1-Math.min(1,Math.abs(bike.speed)/2);
+          const approach=Math.max(0,Math.min(1,(22-gap)/12));
+          const free=Math.max(0,gap-5-5*stopped*approach);
           const reaction=car.braking*1.45;
           const safe=Math.max(0,leadSpeed+Math.sqrt(reaction*reaction+2*car.braking*free)-reaction);
           speedLimit=Math.min(speedLimit,safe<.08?0:safe);
@@ -224,9 +228,35 @@ export class TrafficSimulation {
         this.cars.push({...best,id,offset:0,speed,preference,acceleration:1.1+.12*(id%4),braking:2.3+.15*(id%3),headway:1.3+.1*(id%5),heading:Math.atan2(next[0]-best.x,next[2]-best.z),pitch:0,seen:now,type:id%3,state:'moving'});
       }
     }
+    this.updateBeams(bikes,now);
+  }
+  updateBeams(bikes,now){
+    for(const car of this.cars){
+      const fx=Math.sin(car.heading),fz=Math.cos(car.heading);
+      let dip=false,warn=false;
+      const inspect=(other,isBike)=>{
+        if(other===car||other.walker||other.fallen||Math.abs(other.y-car.y)>5)return;
+        const dx=other.x-car.x,dz=other.z-car.z,forward=dx*fx+dz*fz;
+        const alignment=Math.cos(other.heading-car.heading);
+        const opposing=alignment<-.55;
+        if(!opposing&&alignment<.6)return;
+        const range=(opposing?150:65)+(car.dipped?20:0);
+        if(forward<=0||forward>range||Math.abs(dx*fz-dz*fx)>Math.min(12,4+forward*.16))return;
+        dip=true;
+        if(isBike&&opposing&&other.highBeam&&forward<120&&car.speed-other.speed*alignment>1)warn=true;
+      };
+      for(const other of this.cars)inspect(other,false);
+      for(const bike of bikes)inspect(bike,true);
+      if(warn)car.flashAt??=now+450;
+      else car.flashAt=undefined;
+      const elapsed=now-car.flashAt;
+      const flashing=warn&&elapsed>=0&&elapsed%1500<350;
+      car.dipped=dip;
+      car.beamMode=flashing?2:dip?0:1;
+    }
   }
   packet(){
     const round=n=>Math.round(n*100)/100;
-    return {type:'traffic',at:this.last,cars:this.cars.map(c=>[c.id,c.type,round(c.x),round(c.y),round(c.z),round(c.heading),round(c.pitch),round(c.speed)])};
+    return {type:'traffic',at:this.last,beams:this.cars.map(c=>c.beamMode??1),cars:this.cars.map(c=>[c.id,c.type,round(c.x),round(c.y),round(c.z),round(c.heading),round(c.pitch),round(c.speed)])};
   }
 }

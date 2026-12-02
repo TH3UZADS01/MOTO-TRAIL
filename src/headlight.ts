@@ -27,10 +27,13 @@ export function makeHeadlight(mount:T.Group,lensName:string){
  light.target.position.set(0,-.2,28);
  mount.add(light,light.target);
 
- return {light,lens,update(night:number,engineRunning=true){
+ return {light,lens,update(night:number,engineRunning=true,high=false){
   const level=engineRunning?T.MathUtils.clamp(night,0,1):0;
-  material.emissiveIntensity=2*level;
+  material.emissiveIntensity=(high?3:2)*level;
   if(material.transparent)material.opacity=T.MathUtils.lerp(unlitOpacity,1,level);
-  light.intensity=t.intensity*level;
+  light.distance=high?140:t.distance;
+  light.angle=high?.30:t.angle;
+  light.target.position.z=high?55:28;
+  light.intensity=t.intensity*level*(high?1.85:1);
  }};
 }

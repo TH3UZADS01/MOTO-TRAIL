@@ -9,6 +9,12 @@ export function prepareTrafficCar(source:T.Group){
   const scale=4/(box.max.z-box.min.z);
   source.scale.setScalar(scale);
   source.position.set(-(box.min.x+box.max.x)*scale/2,-box.min.y*scale,-(box.min.z+box.max.z)*scale/2);
+  source.traverse(part=>{
+    if(part instanceof T.Mesh){
+      part.castShadow=true;
+      part.receiveShadow=true;
+    }
+  });
   const paint=(source.getObjectByName('Object_4') as T.Mesh).material as T.MeshStandardMaterial;
   const paints=palette.map(color=>{const m=paint.clone();m.color.setHex(color);return m;});
   const headlights=(source.getObjectByName('Object_8') as T.Mesh).material as T.MeshStandardMaterial;
@@ -17,8 +23,11 @@ export function prepareTrafficCar(source:T.Group){
     create(){
       const model=source.clone(true);
       const body=model.getObjectByName('Object_4') as T.Mesh;
+      const lamps=headlights.clone();
+      lamps.emissive.setHex(0xffeac4);
+      model.traverse(node=>{if(node instanceof T.Mesh&&node.material===headlights)node.material=lamps});
       const wheels=['Object_14','Object_18','Object_22','Object_26'].map(name=>model.getObjectByName(name)!.parent!);
-      return {model,body,wheels,radius:.827*scale};
+      return {model,body,lamps,wheels,radius:.827*scale};
     }
   };
 }

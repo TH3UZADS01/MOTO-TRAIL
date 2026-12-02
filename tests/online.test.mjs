@@ -49,7 +49,7 @@ test('braking state changes replicate, persist when omitted, and reach late join
   a.send(hello('create','Ana'));const wa=await a.wait(m=>m.type==='welcome');
   b.send(hello('join','Bruno',{code:wa.code}));await b.wait(m=>m.type==='welcome');
   const pose={stand:.95,rise:.14,sideLean:-.08,brace:-.3,absorption:.02};
-  a.send({type:'state',state:{...state(-300),braking:true,drifting:true,petUnlocked:true,revMatchSequence:2,pose,airborne:true,verticalVelocity:-14,landingImpact:4,frontWheelSpeed:21,rearWheelSpeed:25}});
+  a.send({type:'state',state:{...state(-300),highBeam:true,braking:true,drifting:true,petUnlocked:true,revMatchSequence:2,pose,airborne:true,verticalVelocity:-14,landingImpact:4,frontWheelSpeed:21,rearWheelSpeed:25}});
   const moving=await b.wait(m=>m.type==='snapshot'&&m.players.some(p=>p.id===wa.id&&p.state.braking===true&&p.state.drifting===true&&p.state.petUnlocked===true&&p.state.revMatchSequence===2&&p.state.airborne===true));
   assert.deepEqual(moving.players.find(p=>p.id===wa.id).state.pose,pose);
   assert.equal(moving.players.find(p=>p.id===wa.id).state.verticalVelocity,-14);
@@ -58,6 +58,7 @@ test('braking state changes replicate, persist when omitted, and reach late join
   assert.equal(moving.players.find(p=>p.id===wa.id).state.rearWheelSpeed,25);
   a.send({type:'state',state:state(-299,1)});
   const retained=await b.wait(m=>m.type==='snapshot'&&m.players.some(p=>p.id===wa.id&&p.state.sequence===1));
+  assert.equal(retained.players.find(p=>p.id===wa.id).state.highBeam,true);
   assert.equal(retained.players.find(p=>p.id===wa.id).state.braking,true);
   assert.equal(retained.players.find(p=>p.id===wa.id).state.drifting,false);
   assert.equal(retained.players.find(p=>p.id===wa.id).state.petUnlocked,true);
@@ -65,7 +66,7 @@ test('braking state changes replicate, persist when omitted, and reach late join
   const late=await client(port);sockets.push(late.ws);late.send(hello('join','Clara',{code:wa.code}));
   const joined=await late.wait(m=>m.type==='welcome');assert.equal(joined.state.braking,false);
   const snapshot=await late.wait(m=>m.type==='snapshot'&&m.players.some(p=>p.id===wa.id&&p.state.braking===true&&p.state.petUnlocked===true&&p.state.revMatchSequence===2));
-  a.send({type:'state',state:{...state(-298,2),braking:false,revMatchSequence:3}});
+  a.send({type:'state',state:{...state(-298,2),highBeam:false,braking:false,revMatchSequence:3}});
   const released=await b.wait(m=>m.type==='snapshot'&&m.players.some(p=>p.id===wa.id&&p.state.sequence===2));
   assert.equal(released.players.find(p=>p.id===wa.id).state.braking,false);
   assert.equal(released.players.find(p=>p.id===wa.id).state.revMatchSequence,3);

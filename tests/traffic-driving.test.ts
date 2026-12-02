@@ -142,6 +142,7 @@ test('muscle car uses its original wheels, body paint and headlamp mesh',async()
  const data=readFileSync(new URL('../public/models/classic_muscle_car.glb',import.meta.url));
  const parsed=await new GLTFLoader().parseAsync(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength),'');
  const asset=prepareTrafficCar(parsed.scene),a=asset.create(),b=asset.create();
+ for(const car of [a,b])car.model.traverse(part=>{if(part.type==='Mesh')assert.ok(part.castShadow&&part.receiveShadow,part.name)});
  const bounds=new Box3().setFromObject(a.model,true);
  assert.ok(Math.abs(bounds.min.y)<.001 && Math.abs(bounds.max.z-2)<.001);
  assert.equal(new Set(a.wheels).size,4);
@@ -190,7 +191,7 @@ test('traffic brakes gradually for a bike in its lane, waits, and resumes when c
   assert.ok(slowing);
   assert.equal(car.speed,0);
   const gap=Math.hypot(car.x-bike.x,car.z-bike.z);
-  assert.ok(gap>4 && gap<7,'gap '+gap);
+  assert.ok(gap>9 && gap<11,'gap '+gap);
   const stopped=car.offset;room.step([bike],26100);assert.equal(car.offset,stopped);
   bike.x+=Math.cos(bike.heading)*4;bike.z-=Math.sin(bike.heading)*4;
   room.step([bike],26200);assert.ok(car.speed>0 && car.speed<=car.acceleration*.1+1e-8);
@@ -209,6 +210,8 @@ test('braking effort grows with proximity and closing speed, up to finite emerge
  const bike=(z:number,speed=0)=>({x:0,y:0,z,heading:0,speed,vehicleId:'pop'});
  const {room,car}=setup();
  const far=room.bikeBraking(car,[bike(65)]),near=room.bikeBraking(car,[bike(32)]);
+ const reaction=car.braking*1.45;
+ assert.equal(far.speedLimit,Math.sqrt(reaction*reaction+2*car.braking*(65-5))-reaction);
  assert.ok(near.braking>far.braking && near.braking<8);
  assert.ok(room.bikeBraking(car,[bike(32,-15)]).braking>near.braking);
  assert.equal(room.bikeBraking(car,[{...bike(15,30),x:30,heading:-Math.PI/2}]).braking,9.5);
@@ -220,7 +223,7 @@ test('braking effort grows with proximity and closing speed, up to finite emerge
  assert.ok(room.bikeBraking(car,[{...bike(24),x:1.55}]).speedLimit<car.speed);
  assert.equal(room.bikeBraking(car,[{...bike(24,15),x:2.7}]).speedLimit,Infinity);
  for(let i=1;i<=150;i++)room.step([bike(25)],1000+100*i);
- assert.equal(car.speed,0);assert.ok(25-car.z>=4.7);
+ assert.equal(car.speed,0);assert.ok(25-car.z>=9.7);
  const late=setup(),incoming={...bike(12,25),heading:Math.PI};
  let met=false;
  for(let i=1;i<=10;i++){

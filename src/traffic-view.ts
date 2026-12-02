@@ -2,7 +2,7 @@ import * as T from 'three';
 import {loadTrafficCar, type prepareTrafficCar} from './traffic-car';
 import type {Obstacle} from './obstacle';
 type Car = [number,number,number,number,number,number,number,number];
-type Frame = {at:number;cars:Car[]};
+type Frame = {at:number;cars:Car[];beams?:number[]};
 
 export class TrafficView {
  private pool:T.Group[]=[];
@@ -23,14 +23,15 @@ export class TrafficView {
    this.models=pool.map(group=>{const car=template.create();group.add(car.model);return car});
   }).catch(error=>console.error('Falha ao carregar o carro do tráfego',error));
  }
- receive(packet:{at?:unknown;cars?:unknown}){
+ receive(packet:{at?:unknown;cars?:unknown;beams?:unknown}){
   if(typeof packet.at!=='number'||!Number.isFinite(packet.at)||!Array.isArray(packet.cars)||packet.cars.length>10)return;
   const cars=packet.cars;
   if(!cars.every(c=>Array.isArray(c)&&c.length===8&&c.every(Number.isFinite)&&Number.isSafeInteger(c[0])&&c[0]>0&&Number.isInteger(c[1])&&c[1]>=0&&c[1]<3))return;
   if(new Set(cars.map(c=>c[0])).size!==cars.length)return;
   if(this.frames.length&&packet.at<=this.frames[this.frames.length-1].at)return;
   if(!this.pool.length)this.prepare();
-  this.frames.push({at:packet.at,cars});if(this.frames.length>4)this.frames.shift();
+  const beams=packet.beams;
+  this.frames.push({at:packet.at,cars,beams:Array.isArray(beams)&&beams.length===cars.length&&beams.every(v=>v===0||v===1||v===2)?beams:undefined});if(this.frames.length>4)this.frames.shift();
  }
  render(clock:number,eye:T.Vector3,night=0){
   if(!this.frames.length)return;
@@ -41,7 +42,7 @@ export class TrafficView {
   const dt=this.previousClock?Math.max(0,Math.min(.2,(clock-this.previousClock)/1000)):0;
   this.previousClock=clock;
   let nearest=90,lit:T.Group|undefined;
-  if(this.template)this.template.headlights.emissiveIntensity=.03+night*2.5;
+
   this.pool.forEach((group,i)=>{
    const car=b.cars[i];group.visible=!!car&&Math.hypot(car[2]-eye.x,car[4]-eye.z)<650;
    if(!group.visible)return;
@@ -52,6 +53,9 @@ export class TrafficView {
    group.userData.speed=T.MathUtils.lerp(old[7],car[7],t);
    const visual=this.models[i];
    if(!visual || !this.template)return;
+   const mode=b.beams?.[i]??0;
+   group.userData.beamMode=mode;
+   visual.lamps.emissiveIntensity=.03+night*(mode===2?7:mode===1?4:1.5);
    visual.body.material=this.template.paints[car[0]%this.template.paints.length];
    const spin=T.MathUtils.lerp(old[7],car[7],t)*dt/visual.radius;
    for(const wheel of visual.wheels)wheel.rotateX(spin);
@@ -65,7 +69,9 @@ export class TrafficView {
    }
    this.beam.position.set(0,.52,1.98).applyQuaternion(lit.quaternion).add(lit.position);
    this.beam.target.position.set(0,-.35,18).applyQuaternion(lit.quaternion).add(lit.position);
-   this.beam.intensity=night*25;
+   const high=lit.userData.beamMode!==0;
+   this.beam.distance=high?68:35;
+   this.beam.intensity=night*(high?46:25);
   }else if(this.beam)this.beam.intensity=0;
  }
  crashObstacles():Obstacle[]{
@@ -79,6 +85,7 @@ export class TrafficView {
  clear(){
   for(const group of this.pool)this.scene.remove(group);
   if(this.beam){this.scene.remove(this.beam,this.beam.target);this.beam.dispose();this.beam=undefined;}
+  for(const car of this.models)car.lamps.dispose();
   this.pool=[];this.models=[];this.template=undefined;this.frames=[];this.previousClock=0;
  }
 }

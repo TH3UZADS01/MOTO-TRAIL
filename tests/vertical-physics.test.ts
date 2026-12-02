@@ -93,3 +93,19 @@ test('small high-speed undulations stay on ground without full airborne launches
   assert.ok(Math.abs(physics.verticalVelocity)<1.5,mode);
  }
 });
+
+test('both tyres stay planted on continuous uphill and downhill grades at different frame rates',()=>{
+ for(const grade of [-.30,.30])for(const fps of [30,60,120])for(const mode of ['arcade','simcade'] as const){
+  const p=new VerticalPhysics(),ground=(_x:number,z:number)=>grade*z;
+  p.align(grade*wheelbase/2,-grade*wheelbase/2,wheelbase);
+  let z=0;
+  for(let i=0;i<fps*3;i++){
+   const speed=23+i/fps,next=z+speed/fps;
+   p.step(1/fps,0,z,0,next,0,wheelbase,0,mode,ground);
+   assert.ok(p.frontWheelContact&&p.rearWheelContact);
+   assert.ok(Math.abs(p.y-grade*next)<1e-7);
+   assert.equal(p.landingImpact,0);
+   z=next;
+  }
+ }
+});
