@@ -1,3 +1,5 @@
+import roadConfig from "../src/road-event-config.json" with { type: "json" };
+
 export function buildTrafficRoute({lane,sections}) {
   const cells = new Map();
   const key = (x,z) => Math.floor(x/400)+','+Math.floor(z/400);
@@ -37,13 +39,21 @@ export function buildTrafficRoute({lane,sections}) {
     });
     return {starts,total,limits};
   })();
-  return {lane,lengths,cells,key,path,sections};
+  const roadWidths=new Float32Array(lane.length);
+  for(const {start,end,width} of sections)if(width>0)roadWidths.fill(width,start,end+1);
+  return {lane,lengths,cells,key,path,sections,roadWidths};
 }
 const near=(a,b,r)=>Math.hypot(a.x-b.x,a.z-b.z)<r;
+function driverTemperament(id){
+  const score=(Math.imul(id,73)>>>0)%100;
+  return score<55?'polite':score<84?'indifferent':'inconsiderate';
+}
 export class TrafficSimulation {
   cars=[];
   nextId=1;
   last=0;
+  closure=undefined;
+  closureStops=[];
   constructor(route,limit=10, {minSpeed=6,maxSpeed=19,minGap=8,regionLimit=3}={}){
     this.limit=limit;
     this.regionLimit=Math.max(1,Math.min(10,Math.floor(regionLimit)||3));
@@ -161,9 +171,39 @@ export class TrafficSimulation {
     }
     return {speedLimit,braking};
   }
-  step(players,now,soloHeading,bikes=players){
+  setClosure(closure){
+    if(this.closure===closure)return;
+    this.closure=closure;
+    this.closureStops=[];
+    if(!closure)return;
+    const {lane,lengths,cells,key,path}=this.route;
+    const fx=Math.sin(closure.angle),fz=Math.cos(closure.angle);
+    const halfWidth=((closure.width??9.6)+1)/2;
+    const nearest=[undefined,undefined];
+    // The lane grid stores every eighth point. Project the crossbar onto
+    // each nearby directed lane once for the lifetime of the event.
+    for(let gx=-1;gx<=1;gx++)for(let gz=-1;gz<=1;gz++){
+      const anchors=cells.get(key(closure.x+400*gx,closure.z+400*gz))??[];
+      for(const anchor of anchors)for(let j=0;j<8&&anchor+j<lane.length;j++){
+        const index=anchor+j,a=lane[index],b=lane[(index+1)%lane.length];
+        const dx=b[0]-a[0],dz=b[2]-a[2],along=dx*fx+dz*fz;
+        if(Math.abs(along)<Math.hypot(dx,dz)*.7||Math.abs(along)<.001)continue;
+        const x=a[0]-closure.x,z=a[2]-closure.z;
+        const t=-(x*fx+z*fz)/along;
+        if(t<0||t>1)continue;
+        const lateral=Math.abs((x+t*dx)*fz-(z+t*dz)*fx);
+        const direction=along<0?0:1;
+        if(lateral<=halfWidth&&lateral<(nearest[direction]?.lateral??Infinity)){
+          nearest[direction]={lateral,distance:path.starts[index]+t*lengths[index]};
+        }
+      }
+    }
+    this.closureStops=nearest.filter(Boolean).map(stop=>stop.distance);
+  }
+  step(players,now,soloHeading,bikes=players,closures=[]){
     const dt=this.last?Math.min(1,Math.max(0,(now-this.last)/1000)):0;
     this.last=now;
+    this.setClosure(closures.find(event=>event.kind==='closure'));
     const following=this.following();
     for(const c of this.cars){
       const {lane,lengths}=this.route;
@@ -176,6 +216,19 @@ export class TrafficSimulation {
       }
       const response=this.bikeBraking(c,bikes);
       target=Math.min(target,response.speedLimit);
+      let closureSpace=Infinity;
+      const position=this.route.path.starts[c.segment]+c.offset;
+      for(const stop of this.closureStops){
+        const gap=(stop-position+this.route.path.total)%this.route.path.total;
+        if(gap<180)closureSpace=Math.min(closureSpace,Math.max(0,gap-8));
+      }
+      if(Number.isFinite(closureSpace)){
+        const reaction=c.braking*1.45;
+        const safe=Math.sqrt(reaction*reaction+2*c.braking*closureSpace)-reaction;
+        target=Math.min(target,safe<.08?0:safe);
+        if(leader&&leader.speed<.08&&target<.08)target=0;
+      }
+      const previousSpeed=c.speed;
       const change=Math.max(-response.braking*dt,Math.min(c.acceleration*dt,target-c.speed));
       c.speed+=change;
       let travel=dt*c.speed;
@@ -187,6 +240,11 @@ export class TrafficSimulation {
           c.speed=Math.min(c.speed,travel/dt);
         }
       }
+      if(dt>0&&travel>closureSpace){
+        travel=closureSpace;
+        c.speed=Math.min(c.speed,closureSpace/dt);
+      }
+      if(dt>0)c.brakeLit=previousSpeed-c.speed>.22*dt||(c.speed<.10&&target<.10);
       c.offset+=travel;
       let next=(c.segment+1)%lane.length;
       let length=lengths[c.segment];
@@ -220,7 +278,7 @@ export class TrafficSimulation {
           score=Math.abs(d-preferred);best={...candidate,segment:i};
         }
       }
-      if(best){
+      if(best&&(!this.closure||!near(best,this.closure,roadConfig.closureTrafficClearance))){
         const next=lane[(best.segment+1)%lane.length];
         const id=this.nextId++;
         const preference=.83+.04*(id%5);
@@ -230,33 +288,76 @@ export class TrafficSimulation {
     }
     this.updateBeams(bikes,now);
   }
+  wrongWayAhead(car,bike){
+    const range=150;
+    if(bike.walker||bike.fallen||!near(car,bike,range+3))return false;
+    const {lane,lengths,roadWidths}=this.route;
+    const direction=bike.heading+(bike.speed<-.25?Math.PI:0);
+    const fx=Math.sin(direction),fz=Math.cos(direction);
+    let distance=-car.offset,index=car.segment;
+    for(let checked=0;checked<lane.length&&distance<range;checked++){
+      const next=(index+1)%lane.length,a=lane[index],b=lane[next];
+      const dx=b[0]-a[0],dz=b[2]-a[2],lengthSquared=dx*dx+dz*dz;
+      if(lengthSquared>0){
+        const length=Math.sqrt(lengthSquared);
+        const x=bike.x-a[0],z=bike.z-a[2];
+        const t=(x*dx+z*dz)/lengthSquared;
+        const ahead=distance+t*lengths[index];
+        const lateral=(x*dz-z*dx)/length;
+        // The exported lane is 24.5% of the road width from its centre.
+        const width=roadWidths[index];
+        if(t>=0&&t<=1&&ahead>0&&ahead<=range&&
+          lateral>=(width?-.255*width:-1.65)&&lateral<(width?.245*width:1.65)&&
+          Math.abs(bike.y-a[1]-t*(b[1]-a[1]))<1.6&&
+          (fx*dx+fz*dz)/length<-.55)return true;
+      }
+      distance+=lengths[index];
+      index=next;
+    }
+    return false;
+  }
   updateBeams(bikes,now){
     for(const car of this.cars){
       const fx=Math.sin(car.heading),fz=Math.cos(car.heading);
-      let dip=false,warn=false;
-      const inspect=(other,isBike)=>{
-        if(other===car||other.walker||other.fallen||Math.abs(other.y-car.y)>5)return;
+      let encountered=false,alerted=false;
+      const inspect=(other,playerHighBeam=false)=>{
+        if(other===car||Math.abs(other.y-car.y)>5)return;
         const dx=other.x-car.x,dz=other.z-car.z,forward=dx*fx+dz*fz;
+        const lateral=Math.abs(dx*fz-dz*fx);
         const alignment=Math.cos(other.heading-car.heading);
         const opposing=alignment<-.55;
-        if(!opposing&&alignment<.6)return;
+        if(!Number.isFinite(alignment)||(!opposing&&alignment<.6))return;
         const range=(opposing?150:65)+(car.dipped?20:0);
-        if(forward<=0||forward>range||Math.abs(dx*fz-dz*fx)>Math.min(12,4+forward*.16))return;
-        dip=true;
-        if(isBike&&opposing&&other.highBeam&&forward<120&&car.speed-other.speed*alignment>1)warn=true;
+        if(forward<=0||forward>range||lateral>Math.min(12,4+forward*.16))return;
+        encountered=true;
+        if(playerHighBeam&&opposing&&forward<=115)alerted=true;
       };
-      for(const other of this.cars)inspect(other,false);
-      for(const bike of bikes)inspect(bike,true);
-      if(warn)car.flashAt??=now+450;
+      for(const other of this.cars)inspect(other);
+      for(const bike of bikes)inspect(bike.walker||bike,!bike.walker&&!bike.fallen&&bike.highBeam===true&&bike.headlightOn!==false);
+      car.encounterSince=encountered?(car.encounterSince??now):undefined;
+      car.alertSince=alerted?(car.alertSince??now):undefined;
+      if(!alerted){car.replied=false;car.replyUntil=undefined}
+      const encounterTime=car.encounterSince===undefined?0:now-car.encounterSince;
+      const alertTime=car.alertSince===undefined?0:now-car.alertSince;
+      const profile=driverTemperament(car.id);
+      const dip=encountered&&(profile==='polite'||(profile==='indifferent'&&
+        ((car.id%2===0&&encounterTime>=900+180*(car.id%5))||(car.id%3!==0&&alertTime>=650))));
+      const warn=bikes.some(bike=>this.wrongWayAhead(car,bike));
+      // Reply once per sustained approach, with a cooldown between encounters.
+      if(!warn&&profile!=='polite'&&car.id%3===1&&alertTime>=800&&!car.replied&&now>=(car.nextReplyAt??0)){
+        car.replyUntil=now+220;
+        car.nextReplyAt=now+6500;
+        car.replied=true;
+      }
+      if(warn)car.flashAt??=now;
       else car.flashAt=undefined;
-      const elapsed=now-car.flashAt;
-      const flashing=warn&&elapsed>=0&&elapsed%1500<350;
+      const flashing=warn?(now-car.flashAt)%480<240:alerted&&now<(car.replyUntil??0);
       car.dipped=dip;
-      car.beamMode=flashing?2:dip?0:1;
+      car.beamMode=flashing?2:(dip||warn)?0:1;
     }
   }
   packet(){
     const round=n=>Math.round(n*100)/100;
-    return {type:'traffic',at:this.last,beams:this.cars.map(c=>c.beamMode??1),cars:this.cars.map(c=>[c.id,c.type,round(c.x),round(c.y),round(c.z),round(c.heading),round(c.pitch),round(c.speed)])};
+    return {type:'traffic',at:this.last,beams:this.cars.map(c=>c.beamMode??1),brakes:this.cars.map(c=>c.brakeLit===true),cars:this.cars.map(c=>[c.id,c.type,round(c.x),round(c.y),round(c.z),round(c.heading),round(c.pitch),round(c.speed)])};
   }
 }

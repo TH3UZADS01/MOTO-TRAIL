@@ -69,7 +69,7 @@ while(cycles.length>1){
  cycles=circuits();
 }
 const tour=cycles[0];
-const lane:number[][]=[],sections:{road:string;dir:number;start:number;end:number}[]=[];
+const lane:number[][]=[],sections:{road:string;dir:number;start:number;end:number;width:number}[]=[];
 function append(x:number,z:number){
  const p=[x,ground(x,z),z].map(n=>Math.round(n*100)/100),prev=lane.at(-1);
  if(!prev || Math.hypot(p[0]-prev[0],p[2]-prev[2])>.02)lane.push(p);
@@ -99,7 +99,7 @@ for(const [index,edge] of tour.entries()){
   const curve=(a:number,b:number,v:number,w:number)=>u*u*u*a+3*u*u*t*(a+v*startDistance*.8)+3*u*t*t*(b-w*endDistance*.8)+t*t*t*b;
   append(curve(x0,end.x,incoming.x,forward.x),curve(z0,end.z,incoming.z,forward.z));
  }
- sections.push({road:edge.road,dir:edge.dir,start,end:lane.length-1});
+ sections.push({road:edge.road,dir:edge.dir,start,end:lane.length-1,width:edge.width});
 }
 writeFileSync(new URL('../server/traffic-lanes.json',import.meta.url),JSON.stringify({lane,sections}));
 console.log(roads.length,'roads,',tour.length,'directed sections,',lane.length,'lane samples');

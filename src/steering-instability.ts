@@ -6,7 +6,7 @@ import {clamp} from './body-control';
 
 // Natural frequency (Hz), impulse transmission, damping ratio, maximum deflection (rad).
 export const steeringProfiles = {
-  gsx750:{hz:8.2,transmission:.9,damping:.26,limit:.09},twister:{hz:7.5,transmission:.95,damping:.24,limit:.09},r1200gs:{hz:6.3,transmission:.72,damping:.26,limit:.09},
+  gsx750:{hz:8.2,transmission:.9,damping:.26,limit:.09},twister:{hz:7.5,transmission:.95,damping:.24,limit:.09},africaTwin:{hz:6.5,transmission:.74,damping:.26,limit:.09},r1200gs:{hz:6.3,transmission:.72,damping:.26,limit:.09},
   pop:    {hz: 8.3, transmission: .86, damping: .27, limit: .074},
   cub:    {hz: 7.9, transmission: .78, damping: .29, limit: .070},
   cg150:  {hz: 7.6, transmission: 1.06, damping: .22, limit: .105},

@@ -3,7 +3,7 @@ import type {VehicleId,VehicleSpec} from './vehicles';
 
 // Hip rise in metres, tucked corner lean in radians, loose-ground steering assist as a fraction.
 export const ergonomics = {
-  gsx750:{rise:.14,lean:.7,assist:.8},twister:{rise:.17,lean:.16,assist:.045},r1200gs:{rise:.20,lean:.13,assist:.075},
+  gsx750:{rise:.14,lean:.7,assist:.8},twister:{rise:.17,lean:.16,assist:.045},africaTwin:{rise:.20,lean:.14,assist:.08},r1200gs:{rise:.20,lean:.13,assist:.075},
   pop:   {rise: .145, lean: .10,  assist: .035},
   cub:   {rise: .135, lean: .09,  assist: .030},
   cg150: {rise: .170, lean: .16,  assist: .045},

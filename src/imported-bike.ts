@@ -2,6 +2,7 @@ import * as T from 'three';
 import {createRider} from './rider';
 import twister from './assets/twister-model.json';
 import gsx from './assets/gsx750-model.json';
+import africa from './assets/africaTwin-model.json';
 import gs from './assets/r1200gs-model.json';
 
 // The packed Twister has a 748 mm saddle and vertically compressed chassis.
@@ -21,8 +22,8 @@ function buffer(encoded:string){
  }
  return bytes.buffer;
 }
-export function createImportedBike(id:'gsx750'|'twister'|'r1200gs'){
- const model=id==='gsx750'?gsx:id==='twister'?twister:gs,root=new T.Group();
+export function createImportedBike(id:'gsx750'|'twister'|'r1200gs'|'africaTwin'){
+ const model=id==='africaTwin'?africa:id==='gsx750'?gsx:id==='twister'?twister:gs,root=new T.Group();
  root.name=id+'-Blender';
  const textures=importedTextures;
  const materials=new Map(Object.entries(model.materials).map(([name,p])=>{
@@ -33,10 +34,11 @@ export function createImportedBike(id:'gsx750'|'twister'|'r1200gs'){
    material.transparent=true;material.opacity=.20;material.depthWrite=false;
    material.color.setHex(0x8ca8ac);material.metalness=0;material.roughness=.2;
   }
+  if(id==='africaTwin'&&name.startsWith('glass_')){material.transparent=true;material.opacity=.18;material.depthWrite=false;}
   const url=(model.textures as Record<string,string>)[name];
   if(url&&typeof document!=='undefined'){
    let texture=textures.get(url);
-   if(!texture){texture=new T.TextureLoader().load(url);texture.colorSpace=T.SRGBColorSpace;texture.flipY=id!=='gsx750';texture.wrapS=texture.wrapT=T.RepeatWrapping;texture.userData.sharedAsset=true;textures.set(url,texture)}
+   if(!texture){texture=new T.TextureLoader().load(url);texture.colorSpace=T.SRGBColorSpace;texture.flipY=id!=='gsx750'&&id!=='africaTwin';texture.wrapS=texture.wrapT=T.RepeatWrapping;texture.userData.sharedAsset=true;textures.set(url,texture)}
    material.map=texture;
   }
   if(id==='gsx750'&&name.includes('trans')){
@@ -92,6 +94,8 @@ export function createImportedBike(id:'gsx750'|'twister'|'r1200gs'){
      mesh.name='Body_TailLens';mesh.material=mesh.material.clone();
     }
    }
+   if(id==='africaTwin'&&m.material==='headlight')mesh.name='Body_Headlamp';
+   if(id==='africaTwin'&&m.material==='tailLens')mesh.name='Body_TailLens';
    if(id==='twister'&&m.material==='FarolCB')mesh.name='Steering_Headlamp';
    if(p.name==='Body'&&((id==='twister'&&m.material==='LanternaCB')))mesh.name='Body_TailLens';mesh.castShadow=mesh.receiveShadow=true;group.add(mesh);
   }
@@ -129,11 +133,11 @@ export function createImportedBike(id:'gsx750'|'twister'|'r1200gs'){
   cover.material=cover.material.clone();
   Object.assign(cover.material,{transparent:true,opacity:.16,metalness:0,depthWrite:false});
  }
- const riderRig=createRider(steering,id==='gsx750'?1.38:id==='twister'?1.48:1.6,id==='gsx750'?-.02:id==='twister'?-.085:.14,0x526b72,.25,id==='gsx750'?0:id==='twister'?twisterSeatLift:.14,id==='gsx750'?-.03:id==='twister'?-.15:-.10,id==='gsx750'?.31:id==='twister'?.36:.365,id==='gsx750'?.43:0);
+ const riderRig=createRider(steering,id==='gsx750'?1.38:id==='twister'?1.48:1.6,id==='gsx750'?-.02:id==='twister'?-.085:id==='africaTwin'?.162:.14,0x526b72,.25,id==='gsx750'?0:id==='africaTwin'?0:id==='twister'?twisterSeatLift:.14,id==='gsx750'?-.03:id==='twister'?-.15:id==='africaTwin'?-.24:-.10,id==='gsx750'?.31:id==='twister'?.36:.365,id==='gsx750'?.43:0);
  const rider=riderRig.root;body.add(rider);
  const lamp=body.getObjectByName('Steering_Headlamp');
  if(lamp&&lamp.parent!==steering){root.updateMatrixWorld(true);steering.attach(lamp)}
- const paint=materials.get(id==='gsx750'?'Car_Paint_-_Red.001':id==='twister'?'cor_moto.002_Vermelha':'object_8');
+ const paint=materials.get(id==='africaTwin'?'vehicle_generic_smallspecmap_PRIMARY':id==='gsx750'?'Car_Paint_-_Red.001':id==='twister'?'cor_moto.002_Vermelha':'object_8');
  return {root,body,steering,wheels,rider,riderRig,paintMaterials:paint?[paint]:[]};
 }
 

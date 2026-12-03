@@ -1,6 +1,7 @@
 export type VehicleId =
   | "gsx750"
   | "twister"
+  | "africaTwin"
   | "r1200gs"
   | "pop"
   | "cub"
@@ -57,7 +58,8 @@ export interface VehicleSpec {
     | "sahara"
     | "gsx750"
     | "twister"
-    | "r1200gs";
+    | "r1200gs"
+    | "africaTwin";
   pitch: number;
   filter: number;
   mass?: number;
@@ -418,5 +420,18 @@ vehicles.push(
     centerOfMassRearDistance: 0.78,
   },
 );
+// 2023 CRF1100L, six-speed manual. Intermediate torque points are simulation estimates.
+vehicles.push({
+  ...vehicles.find(v=>v.id==="sahara")!,
+  id:"africaTwin",name:"Honda CRF1100L Africa Twin 2023",
+  note:"1.084 cc · bicilíndrica · 6 marchas · malas laterais",
+  mass:226,wheelbase:1.575,maxSpeed:200/3.6,wheelRadius:.322,
+  power:3.5,braking:1.12,stability:1.3,wheelieAssist:.5,
+  gearRatios:[2.866,1.888,1.48,1.23,1.064,.972],finalDrive:1.717*2.625,
+  idleRpm:1200,peakPowerRpm:7500,redlineRpm:8500,
+  torqueCurve:[{rpm:1200,torqueNm:45},{rpm:3000,torqueNm:80},{rpm:5000,torqueNm:94},
+    {rpm:6250,torqueNm:105},{rpm:7500,torqueNm:75e3/(7500*Math.PI/30)},{rpm:8500,torqueNm:76}],
+  centerOfMassHeight:.72,centerOfMassRearDistance:.79,audio:"africaTwin",pitch:1
+});
 export const getVehicle = (id: string) =>
   vehicles.find((v) => v.id === id) || vehicles.find((v) => v.id === "pop")!;

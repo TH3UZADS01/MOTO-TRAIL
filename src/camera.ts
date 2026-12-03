@@ -1,6 +1,8 @@
 import * as T from 'three';
 import {height} from './terrain';
 import type {Ride} from './riding';
+import {cameraValue,type CameraPreferences} from './camera-preferences';
+import {blocked,wallImpact,type Obstacle} from './obstacle';
 // FOV in degrees; distances in metres. Set shakeIntensity=0 to disable shaking.
 export const CAMERA_TUNING={minLookPitch:-1.05,maxLookPitch:.65,baseFov:70,maxFov:95,fovResponse:4,brakeFov:5,brakePitch:.10,brakeAdvance:.075,brakeResponse:8,eyeOffsetZ:0,lookDown:.23,wheelieLookDown:.04,wheelieEyeLift:.24,wheelieEyeAdvance:.32,wheelieLookResponse:6,roll:.25,shakeIntensity:.045,shakeDuration:.28,impactReference:22,impactMinimum:1.5,recoil:.12};
 export class FollowCamera {
@@ -22,22 +24,73 @@ export class FollowCamera {
  }
  private wheelieLook=0;private braking=0;private shake=0;private shakeLeft=0;private time=0;
  private firstFov=CAMERA_TUNING.baseFov;private thirdFov=52;
+ private distanceOffset=0;
+ private heightOffset=0;
+ private tiltOffset=0;
+ private firstDistance=0;
+ private firstHeight=0;
+ private firstTilt=0;
+ constructor(private readonly obstacles:readonly Obstacle[]=[]){}
+ setPreferences(settings:CameraPreferences){
+  this.setFov(settings.firstPersonFov,settings.thirdPersonFov);
+  this.distanceOffset=cameraValue('cameraDistance',settings.cameraDistance);
+  this.heightOffset=cameraValue('cameraHeight',settings.cameraHeight);
+  this.tiltOffset=T.MathUtils.degToRad(cameraValue('cameraTilt',settings.cameraTilt));
+  this.firstDistance=cameraValue('firstPersonDistance',settings.firstPersonDistance);
+  this.firstHeight=cameraValue('firstPersonHeight',settings.firstPersonHeight);
+  this.firstTilt=T.MathUtils.degToRad(cameraValue('firstPersonTilt',settings.firstPersonTilt));
+ }
+ private adjustedPitch(pitch:number){
+  const tilt=this.firstPerson?this.firstTilt:this.tiltOffset;
+  if(!tilt)return pitch;
+  return T.MathUtils.clamp(pitch+tilt,
+   Math.min(pitch,CAMERA_TUNING.minLookPitch),Math.max(pitch,CAMERA_TUNING.maxLookPitch));
+ }
+ private chaseOffset(heading:number,groundClearance:number){
+  if(!this.distanceOffset&&!this.heightOffset)return;
+  const dx=Math.sin(heading)*this.distanceOffset,dz=Math.cos(heading)*this.distanceOffset;
+  const {x,y,z}=this.target;
+  const nextY=Math.max(y+this.heightOffset,height(x+dx,z+dz)+groundClearance);
+  const lengthSquared=dx*dx+dz*dz, padding=.2;
+  for(const obstacle of this.obstacles){
+   if(Math.abs(obstacle.x-x)>obstacle.r+1+padding||Math.abs(obstacle.z-z)>obstacle.r+1+padding)continue;
+   if(obstacle.moving&&(Math.min(y,nextY)>obstacle.moving.roof+padding||
+     Math.max(y,nextY)<obstacle.moving.floor-padding))continue;
+   const fraction=lengthSquared ? T.MathUtils.clamp(((obstacle.x-x)*dx+(obstacle.z-z)*dz)/lengthSquared,0,1):0;
+   const box=obstacle.halfX!==undefined&&obstacle.halfZ!==undefined;
+   const intersects=box
+    ? blocked(obstacle,x,z,padding)||blocked(obstacle,x+dx,z+dz,padding)||wallImpact(obstacle,x,z,dx,dz,padding)>0
+    : blocked(obstacle,x+dx*fraction,z+dz*fraction,padding);
+   if(intersects)return;
+  }
+  this.target.set(x+dx,nextY,z+dz);
+ }
+ private lookAtChaseTarget(){
+  this.camera.lookAt(this.look);
+  if(!this.tiltOffset)return;
+  const pitch=Math.atan2(this.look.y-this.camera.position.y,
+   Math.hypot(this.look.x-this.camera.position.x,this.look.z-this.camera.position.z));
+  this.camera.rotateX(this.adjustedPitch(pitch)-pitch);
+ }
  // Saved vertical FOV; speed adds the existing 25-degree range, capped for comfort.
- setFov(first:number,third:number){this.firstFov=Number.isFinite(first)?T.MathUtils.clamp(first,55,90):70;this.thirdFov=Number.isFinite(third)?T.MathUtils.clamp(third,40,75):52;if(!this.firstPerson){this.camera.fov=this.thirdFov;this.camera.updateProjectionMatrix()}}
+ setFov(first:number,third:number){this.firstFov=cameraValue('firstPersonFov',first);this.thirdFov=cameraValue('thirdPersonFov',third);if(!this.firstPerson&&this.camera.fov!==this.thirdFov){this.camera.fov=this.thirdFov;this.camera.updateProjectionMatrix()}}
  followWalker(x:number,y:number,z:number,heading:number,dt:number,head:T.Object3D){
   const a=heading+this.orbit;
   if(this.firstPerson){
-   head.localToWorld(this.target.set(0,0,.10));
+   // Keep the walking camera in front of the helmet at its closest setting.
+   head.localToWorld(this.target.set(0,Math.max(-.03,this.firstHeight),.10+Math.max(-.02,this.firstDistance)));
    this.camera.position.copy(this.target);
-   this.look.set(Math.sin(a)*Math.cos(this.pitch),Math.sin(this.pitch),Math.cos(a)*Math.cos(this.pitch)).add(this.target);
+   const pitch=this.adjustedPitch(this.pitch);
+   this.look.set(Math.sin(a)*Math.cos(pitch),Math.sin(pitch),Math.cos(a)*Math.cos(pitch)).add(this.target);
    this.camera.lookAt(this.look);
    if(this.camera.fov!==this.firstFov){this.camera.fov=this.firstFov;this.camera.updateProjectionMatrix()}
    this.initialized=true;return;
   }
   this.target.set(x-Math.sin(a)*4.2,y+2.25+this.pitch*2,z-Math.cos(a)*4.2);
   this.target.y=Math.max(this.target.y,height(this.target.x,this.target.z)+.65);
+  this.chaseOffset(a,.65);
   if(!this.initialized)this.camera.position.copy(this.target);
-  this.initialized=true;this.camera.position.lerp(this.target,1-Math.exp(-5*dt));this.look.set(x,y+1,z);this.camera.lookAt(this.look);
+  this.initialized=true;this.camera.position.lerp(this.target,1-Math.exp(-5*dt));this.look.set(x,y+1,z);this.lookAtChaseTarget();
  }
  toggle(){this.firstPerson=!this.firstPerson;this.initialized=false;this.orbit=0;this.pitch=0;this.recenterElapsed=0;this.camera.fov=this.firstPerson?this.firstFov:this.thirdFov;this.camera.updateProjectionMatrix()}
  update(r:Ride,dt:number,eyeHeight=1.48,body?:T.Object3D,eye?:T.Vector3){dt=Math.max(0,Math.min(dt,.1));this.time+=dt;const c=CAMERA_TUNING,a=r.heading+this.orbit,impact=r.takeImpact();if(impact>c.impactMinimum){this.shake=Math.min(1,impact/c.impactReference);this.shakeLeft=c.shakeDuration}
@@ -46,12 +99,12 @@ export class FollowCamera {
   if(this.firstPerson){const targetFov=T.MathUtils.lerp(this.firstFov,Math.min(105,this.firstFov+c.maxFov-c.baseFov),T.MathUtils.clamp(Math.abs(r.speed)/r.topSpeed,0,1))-c.brakeFov*this.braking;this.camera.fov=T.MathUtils.lerp(this.camera.fov,targetFov,1-Math.exp(-dt*c.fovResponse));this.camera.updateProjectionMatrix();
    if(body&&eye){body.updateWorldMatrix(true,false);this.target.copy(eye);this.target.z+=c.eyeOffsetZ;body.localToWorld(this.target)}else this.target.set(r.x,r.y+eyeHeight,r.z);
    const lift=r.fallen?0:T.MathUtils.smoothstep(r.wheelie,.04,.85);
-   this.target.y+=lift*c.wheelieEyeLift;
-   const advance=this.braking*c.brakeAdvance-shock*c.recoil+lift*c.wheelieEyeAdvance;this.target.x+=Math.sin(r.heading)*advance;this.target.z+=Math.cos(r.heading)*advance;this.target.y-=this.braking*.025;
+   this.target.y+=lift*c.wheelieEyeLift+this.firstHeight;
+   const advance=this.braking*c.brakeAdvance-shock*c.recoil+lift*c.wheelieEyeAdvance+this.firstDistance;this.target.x+=Math.sin(r.heading)*advance;this.target.z+=Math.cos(r.heading)*advance;this.target.y-=this.braking*.025;
    this.camera.position.copy(this.target);this.camera.position.x+=Math.cos(this.time*93)*shock*c.shakeIntensity;this.camera.position.y+=Math.sin(this.time*117)*shock*c.shakeIntensity;
    this.wheelieLook=T.MathUtils.lerp(this.wheelieLook,r.fallen?0:T.MathUtils.smoothstep(r.wheelie,.08,.65),1-Math.exp(-dt*c.wheelieLookResponse));
    // Keep gaze relative to road slope rather than the lifted motorcycle chassis.
-   const pitch=r.pitch+this.pitch-T.MathUtils.lerp(c.lookDown,c.wheelieLookDown,this.wheelieLook)-this.braking*c.brakePitch+shock*.04;this.look.set(this.target.x+Math.sin(a)*Math.cos(pitch)*10,this.target.y+Math.sin(pitch)*10,this.target.z+Math.cos(a)*Math.cos(pitch)*10);this.camera.lookAt(this.look);this.camera.rotateZ(-r.lean*c.roll);this.initialized=true;return;
+   const pitch=this.adjustedPitch(r.pitch+this.pitch-T.MathUtils.lerp(c.lookDown,c.wheelieLookDown,this.wheelieLook)-this.braking*c.brakePitch+shock*.04);this.look.set(this.target.x+Math.sin(a)*Math.cos(pitch)*10,this.target.y+Math.sin(pitch)*10,this.target.z+Math.cos(a)*Math.cos(pitch)*10);this.camera.lookAt(this.look);this.camera.rotateZ(-r.lean*c.roll);this.initialized=true;return;
   }
   if(!this.initialized){this.chaseHeading=r.heading;this.chaseHeight=r.y}
   const headingDelta=Math.atan2(Math.sin(r.heading-this.chaseHeading),Math.cos(r.heading-this.chaseHeading));
@@ -61,9 +114,10 @@ export class FollowCamera {
   // Follow translation directly so speed cannot stretch the orbit radius.
   this.target.set(r.x-Math.sin(orbitHeading)*6,this.chaseHeight+3.1+this.pitch*3,r.z-Math.cos(orbitHeading)*6);
   this.target.y=Math.max(this.target.y,height(this.target.x,this.target.z)+1);
+  this.chaseOffset(orbitHeading,1);
   this.camera.position.copy(this.target);
   this.look.set(r.x,this.chaseHeight+1.1,r.z);
-  this.camera.up.set(0,1,0);this.camera.lookAt(this.look);
+  this.camera.up.set(0,1,0);this.lookAtChaseTarget();
   this.initialized=true;
  }
 }

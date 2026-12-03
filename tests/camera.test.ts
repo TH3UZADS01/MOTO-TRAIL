@@ -4,6 +4,8 @@ import {FollowCamera,CAMERA_TUNING} from '../src/camera';
 import {Ride} from '../src/riding';
 import {FIRST_PERSON_CAMERA_HEIGHT_OFFSET} from '../src/rider';
 import {Group,Vector3} from 'three';
+import {cameraControlNames,cameraControls,type CameraPreferences} from '../src/camera-preferences';
+import {load,save} from '../src/persistence';
 
 test('camera recenters by the shortest arc and external return takes three seconds',()=>{
  for(const fps of [30,60,120])for(const sign of [-1,1]){
@@ -82,4 +84,87 @@ test('wheelie raises and advances the first-person pivot along the bike heading 
  assert.ok(Math.abs(full.z)<1e-8);
  assert.equal(position(0).length(),0);
  ride.fallen=true;assert.equal(position(.9).length(),0);
+});
+
+const defaultView=Object.fromEntries(cameraControlNames.map(name=>[name,cameraControls[name].initial])) as CameraPreferences;
+
+test('camera preferences offset the chase camera and reset to its original pose',()=>{
+ const ride=new Ride(),view=new FollowCamera();
+ ride.heading=0;
+ view.update(ride,1/60);
+ const stock=view.camera.position.clone();
+ const direction=view.camera.getWorldDirection(new Vector3());
+ view.setPreferences({...defaultView,cameraDistance:5,cameraHeight:2,cameraTilt:30});
+ view.update(ride,1/60);
+ assert.ok(view.camera.position.distanceTo(stock.clone().add(new Vector3(0,.8,1)))<1e-8);
+ const aim=view.look.clone().sub(view.camera.position).normalize();
+ assert.ok(Math.abs(view.camera.getWorldDirection(new Vector3()).angleTo(aim)-Math.PI/15)<1e-8);
+ view.setPreferences(defaultView);
+ view.update(ride,1/60);
+ assert.deepEqual(view.camera.position,stock);
+ assert.deepEqual(view.camera.getWorldDirection(new Vector3()),direction);
+});
+
+test('camera offsets respect obstacles and first-person eye anchors',()=>{
+ const ride=new Ride();
+ ride.heading=0;
+ const obstacle={x:ride.x,z:ride.z-5.5,r:.1};
+ const view=new FollowCamera([obstacle]);
+ view.setPreferences({...defaultView,cameraDistance:1,cameraHeight:-.5,cameraTilt:-12});
+ view.update(ride,1/60);
+ assert.equal(view.camera.position.z,ride.z-6);
+ view.toggle();
+ view.pitch=CAMERA_TUNING.minLookPitch;
+ view.update(ride,1/60);
+ assert.deepEqual(view.camera.position,new Vector3(ride.x,ride.y+1.48,ride.z));
+ const head=new Group();
+ view.followWalker(0,0,0,0,1/60,head);
+ assert.deepEqual(view.camera.position,new Vector3(0,0,.1));
+ assert.ok(Math.abs(Math.asin(view.camera.getWorldDirection(new Vector3()).y)-view.pitch)<1e-8);
+});
+
+test('first-person position and tilt use their own limits and stay relative to the pilot',()=>{
+ const ride=new Ride(),view=new FollowCamera(),head=new Group();
+ ride.heading=Math.PI/2;
+ view.toggle();
+ view.update(ride,1/60);
+ const stock=view.camera.position.clone();
+ view.setPreferences({...defaultView,firstPersonDistance:2,firstPersonHeight:-2,firstPersonTilt:12});
+ view.update(ride,1/60);
+ assert.ok(view.camera.position.distanceTo(stock.add(new Vector3(.25,-.08,0)))<1e-8);
+ assert.ok(Math.abs(Math.asin(view.camera.getWorldDirection(new Vector3()).y)
+  - (ride.pitch-CAMERA_TUNING.lookDown+Math.PI/15))<1e-8);
+ view.followWalker(0,0,0,0,1/60,head);
+ assert.ok(view.camera.position.distanceTo(new Vector3(0,-.03,.35))<1e-8);
+ view.toggle();
+ view.update(ride,1/60);
+ const chase=new FollowCamera();
+ chase.update(ride,1/60);
+ assert.deepEqual(view.camera.position,chase.camera.position);
+});
+
+test('camera preferences load sane limits and persist alongside other settings',()=>{
+ const original=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
+ let stored='{"motor":0.25,"cameraHeight":999,"cameraTilt":"12","firstPersonFov":85}';
+ Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
+  getItem:()=>stored,setItem:(_key:string,value:string)=>{stored=value},
+ }});
+ try{
+  const settings=load();
+  assert.equal(settings.cameraHeight,.8);
+  assert.equal(settings.cameraTilt,0);
+  assert.equal(settings.cameraDistance,0);
+  assert.equal(settings.firstPersonFov,85);
+  save({...settings,cameraDistance:-.75,cameraTilt:7});
+  assert.equal(load().cameraDistance,-.75);
+  assert.equal(load().cameraTilt,7);
+  assert.equal(load().firstPersonTilt,0);
+  assert.equal(load().motor,.25);
+  stored='{"cameraTilt":7,"firstPersonHeight":999}';
+  assert.equal(load().firstPersonTilt,7);
+  assert.equal(load().firstPersonHeight,.25);
+ }finally{
+  if(original)Object.defineProperty(globalThis,'localStorage',original);
+  else Reflect.deleteProperty(globalThis,'localStorage');
+ }
 });

@@ -15,7 +15,7 @@ export type RegionCooldown={x:number;z:number;until:number};
 export type Career={market?:Market;expedition?:TripProgress;completedTrips?:string[];tanks?:Partial<Record<VehicleId,number>>;cubUnlocked?:boolean;money:number;owned:VehicleId[];garage:Partial<Record<VehicleId,Equipment>>;pet:boolean;job:Job|null;cooldowns:RegionCooldown[]};
 const key='moto-trail-career-v2';
 export const payment=(base:number)=>base*19.5;
-export const baseBikePrices:Record<Exclude<VehicleId,'cub'>,number>={gsx750:42000,twister:18000,r1200gs:65000,pop:0,caloi:100*21,urban:350*21,cg150:650*21,sahara:1250*21};
+export const baseBikePrices:Record<Exclude<VehicleId,'cub'>,number>={gsx750:42000,twister:18000,africaTwin:63000,r1200gs:65000,pop:0,caloi:100*21,urban:350*21,cg150:650*21,sahara:1250*21};
 export const cubBikePrice=12000;
 export const bikePrices={...Object.fromEntries(Object.entries(baseBikePrices).map(([id,base])=>[id,retailPrice(base)])),cub:cubBikePrice} as Record<VehicleId,number>;
 export function buyVehicle(state:Career,id:VehicleId){
@@ -43,6 +43,7 @@ export const repairMultipliers:Record<VehicleId,Record<RepairComponent,number>>=
  twister:{motor:2.1,freios:1.7,pneus:1.65,forkCondition:1.8},
  sahara:{motor:2.2,freios:1.65,pneus:1.7,forkCondition:2.1},
  gsx750:{motor:5.5,freios:3.2,pneus:3.1,forkCondition:3.8},
+ africaTwin:{motor:7,freios:4.5,pneus:3.6,forkCondition:5.5},
  r1200gs:{motor:7.5,freios:4.5,pneus:3.6,forkCondition:5.5},
 };
 const resaleComponents=['motor','freios','pneus','forkCondition'] as const;
@@ -101,8 +102,8 @@ export function repairComponent(state:Career,id:VehicleId,component:RepairCompon
  purchase(state,cost,()=>{gear[component]=restored});
  return cost;
 }
-export const capacity=(gear:Equipment)=>gear.box?12:2;
-export const weightLimit=(gear:Equipment)=>gear.box?adventure.cargo.boxKg:adventure.cargo.baseKg;
+export const capacity=(gear:Equipment,id?:VehicleId)=>id==='africaTwin'?58+(gear.box?12:0):gear.box?12:2;
+export const weightLimit=(gear:Equipment,id?:VehicleId)=>(id==='africaTwin'?12:0)+(gear.box?adventure.cargo.boxKg:adventure.cargo.baseKg);
 export const jobKg=(j:Job)=>j.kg??j.load*adventure.cargo.density;
 export const carriedKg=(j:Job|null,id:VehicleId)=>j?.vehicle===id&&!j.pickup?jobKg(j):0;
 export const target=(j:Job)=>j.returning&&!j.pickup?j.from:j.to;
@@ -143,7 +144,7 @@ export function offer(name:string,from:Site,to:Site,load:number,vehicle:VehicleI
 export function acceptJob(state:Career,job:Job){
  if(state.job||state.expedition&&!state.expedition.paused)throw Error('Pause a expedição ou conclua a viagem atual');
  const gear=equipment(state,job.vehicle);
- if(job.load>capacity(gear)||jobKg(job)>weightLimit(gear))throw Error('Instale um baú para esta carga');
+ if(job.load>capacity(gear,job.vehicle)||jobKg(job)>weightLimit(gear,job.vehicle))throw Error('Instale um baú para esta carga');
  job.falls=0;
  job.conditionAtStart={motor:gear.motor,freios:gear.freios,pneus:gear.pneus};
  state.job=job;

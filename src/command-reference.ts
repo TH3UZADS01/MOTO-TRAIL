@@ -1,0 +1,99 @@
+type CommandGroup = [title:string, commands:[keys:string[], action:string][]];
+
+const keyboard:CommandGroup[] = [
+ ['Movimentação e pilotagem', [
+  [['W','/','↑'], 'Avançar a pé ou acelerar montado'],
+  [['S','/','↓'], 'Recuar a pé ou frear montado'],
+  [['A','/','←'], 'Virar à esquerda'],
+  [['D','/','→'], 'Virar à direita'],
+  [['Q'], 'Segurar para empurrar a moto para trás, montado'],
+  [['Espaço'], 'Segurar para travar a roda traseira e derrapar ao virar'],
+  [['W','+','S','/','↑','+','↓'], 'Fazer borrachão com a moto parada'],
+  [['Shift'], 'Segurar a embreagem no Simcade ou liberar a partida manual em marcha'],
+  [['Page Up'], 'Subir marcha no câmbio manual'],
+  [['Page Down'], 'Reduzir marcha no câmbio manual. Da 1ª, entra em neutro com a moto parada'],
+  [['I'], 'Inclinar o corpo para frente'],
+  [['K'], 'Inclinar o corpo para trás'],
+  [['K','+','W'], 'Empinar inclinando para trás e acelerando'],
+  [['<kbd id="command-posture-key">T</kbd>'], 'Alternar entre sentado e em pé no Simcade'],
+  [['X'], 'Alternar o controle de cruzeiro'],
+  [['B'], 'Segurar para dar partida. Pressionar novamente para desligar'],
+  [['H'], 'Buzinar'],
+  [['L'], 'Toque para alternar alto e baixo. Segure para ligar ou desligar o farol'],
+ ]],
+ ['Câmera', [
+  [['C'], 'Alternar primeira e terceira pessoa'],
+  [['Arrastar com o mouse'], 'Olhar ao redor'],
+ ]],
+ ['Interação', [
+  [['V'], 'Montar, descer ou levantar a moto depois de uma queda'],
+  [['P'], 'Pegar ou soltar a moto para empurrar a pé'],
+  [['E'], 'Abrir abastecimento na bomba ou segurar para lavar, a pé'],
+  [['F'], 'Encontrar caramelo próximo'],
+  [['G'], 'Abrir trabalhos e oficina quando disponíveis'],
+  [['R'], 'Reposicionar na estrada'],
+ ]],
+ ['Menus e mapa', [
+  [['Esc'], 'Pausar, continuar ou fechar o mapa ou painel de exploração'],
+  [['M'], 'Abrir ou fechar o mapa'],
+  [['Enter','/','Espaço'], 'Abrir o mapa com o minimapa em foco'],
+  [['←','/','→'], 'Mudar de categoria com uma aba em foco'],
+  [['Home','/','End'], 'Ir à primeira ou à última categoria com uma aba em foco'],
+ ]],
+];
+
+const gamepad:CommandGroup[] = [
+ ['Movimentação e pilotagem', [
+  [['RT'], 'Acelerar montado ou avançar a pé'],
+  [['LT'], 'Frear montado ou recuar a pé'],
+  [['Analógico esquerdo ↔'], 'Virar à esquerda ou à direita'],
+  [['Analógico esquerdo ↕'], 'Inclinar o corpo para frente e para trás ou andar a pé'],
+  [['B'], 'Segurar para empurrar a moto para trás, montado'],
+  [['<kbd id="command-drift-button">R3</kbd>'], 'Segurar para travar a roda traseira e derrapar ao virar'],
+  [['RT','+','LT'], 'Fazer borrachão com a moto parada'],
+  [['RB'], 'Segurar a embreagem no Simcade ou liberar a partida manual em marcha'],
+  [['Direcional ↑'], 'Subir marcha no câmbio manual'],
+  [['Direcional ↓'], 'Reduzir marcha no câmbio manual. Da 1ª, entra em neutro com a moto parada'],
+  [['Analógico esquerdo ↓','+','RT'], 'Empinar inclinando para trás e acelerando'],
+  [['<kbd id="command-posture-button">L3</kbd>'], 'Alternar entre sentado e em pé no Simcade'],
+  [['<kbd id="command-starter-button">Voltar / View</kbd>'], 'Segurar para dar partida. Pressionar novamente para desligar'],
+  [['LB'], 'Buzinar'],
+ ]],
+ ['Câmera', [
+  [['Y'], 'Alternar primeira e terceira pessoa'],
+  [['Analógico direito'], 'Olhar ao redor'],
+ ]],
+ ['Interação', [
+  [['Direcional ←'], 'Montar, descer ou levantar a moto depois de uma queda'],
+  [['Direcional →'], 'Pegar ou soltar a moto para empurrar a pé'],
+  [['X'], 'Abrir abastecimento na bomba ou segurar para lavar, a pé'],
+  [['A'], 'Abrir trabalhos e oficina quando disponíveis'],
+ ]],
+ ['Menus', [
+  [['Start / Menu'], 'Pausar, continuar ou fechar exploração, oficina ou abastecimento'],
+  [['A'], 'Continuar, confirmar o abastecimento ou acionar o botão em foco na oficina'],
+  [['B'], 'Cancelar o abastecimento'],
+  [['Direcional ←','/','Direcional →'], 'Diminuir ou aumentar os litros em 0,1 L no abastecimento'],
+  [['←','/','↑'], 'Selecionar o botão anterior na oficina'],
+  [['→','/','↓'], 'Selecionar o próximo botão na oficina'],
+ ]],
+];
+
+function commandTable(device:string, inputHeading:string, groups:CommandGroup[]){
+ return `<table class="command-table">
+ <caption>${device}</caption>
+ <thead><tr><th scope="col">${inputHeading}</th><th scope="col">Função</th></tr></thead>
+ ${groups.map(([title,commands])=>`<tbody>
+  <tr class="command-group"><th colspan="2" scope="rowgroup">${title}</th></tr>
+  ${commands.map(([keys,action])=>`<tr><td><div class="command-keys">${keys.map(key=>
+   key==='+'||key==='/'?`<span>${key}</span>`:key.startsWith('<kbd ')?key:`<kbd>${key}</kbd>`
+  ).join('')}</div></td><td>${action}</td></tr>`).join('')}
+ </tbody>`).join('')}
+ </table>`;
+}
+
+export const commandReference = `<details>
+ <summary>Ver comandos</summary>
+ ${commandTable('Teclado (PC)','Tecla / combinação',keyboard)}
+ ${commandTable('Controle','Botão / combinação',gamepad)}
+</details>`;

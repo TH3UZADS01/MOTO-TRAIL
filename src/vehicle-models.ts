@@ -11,14 +11,14 @@ import {createPop} from './vehicle';
 import {getVehicle,type VehicleId} from './vehicles';
 import {CARAMELO_PET_TUNING,createCarameloPet} from './caramelos-mission';
 export function createBike(id:VehicleId='pop'){
- const bike=id==='gsx750'||id==='twister'||id==='r1200gs'?createImportedBike(id):id==='sahara'?createSahara():id==='cub'?createCub():buildBike(id),brakeLight=createBrakeLight(bike.body,bike.wheels[0].position.z-(id==='pop'?.115:id==='cg150'?.135:id==='cub'?.14:id==='sahara'?.16:0),id==='r1200gs'||id==='gsx750'?.08:1);
+ const bike=id==='gsx750'||id==='twister'||id==='r1200gs'||id==='africaTwin'?createImportedBike(id):id==='sahara'?createSahara():id==='cub'?createCub():buildBike(id),brakeLight=createBrakeLight(bike.body,bike.wheels[0].position.z-(id==='pop'?.115:id==='cg150'?.135:id==='cub'?.14:id==='sahara'?.16:0),id==='r1200gs'||id==='gsx750'?.08:1);
  const passengerPetAnchor=new T.Group();passengerPetAnchor.name='passenger-pet-anchor';
  // Saddle, rack height and longitudinal centres measured in neutral chassis space.
  const mounts:Record<VehicleId,[number,number,number,number]>={
   pop:[.857,-.66,.868,-1.00], cub:[.854,-.65,.866,-.99],
   cg150:[.891,-.67,.946,-1.04], sahara:[1.073,-.655,1.145,-1.055],
   urban:[.836,-.63,.845,-.985], caloi:[.81,-.65,.824,-1.01],
-  gsx750:[.9,-.65,.93,-.95],twister:[.905,-.68,.916,-1.055], r1200gs:[1.077,-.70,1.107,-1.09]
+  gsx750:[.9,-.65,.93,-.95],twister:[.905,-.68,.916,-1.055], africaTwin:[1.00,-.54,1.025,-.88],r1200gs:[1.077,-.70,1.107,-1.09]
  };
  const [passengerY,passengerZ,rackY,rackZ]=mounts[id];
  passengerPetAnchor.position.set(0,passengerY,passengerZ);
@@ -28,7 +28,7 @@ export function createBike(id:VehicleId='pop'){
  // A small passenger pad supports all four paws on sloping or narrow saddles.
  const pad=new T.Mesh(new T.BoxGeometry(.22,.036,id==='caloi'?.33:.24),new T.MeshStandardMaterial({color:0x33332e,roughness:.9}));
  pad.position.set(0,-.016,id==='caloi'?.045:0);pet.group.add(pad);
- const fixedFairing=id==='gsx750'||id==='sahara'||id==='pop'||id==='r1200gs';
+ const fixedFairing=id==='gsx750'||id==='sahara'||id==='pop'||id==='r1200gs'||id==='africaTwin';
  const mount=fixedFairing?bike.body:bike.steering;
  const lensName=fixedFairing?'Body_Headlamp':id==='cg150'?'Steering_HeadlampGlass':'Steering_Headlamp';
  const headlight=makeHeadlight(mount,lensName);
@@ -51,7 +51,7 @@ export function createBike(id:VehicleId='pop'){
  bike.body.add(cargo);
  const dirt=bindDirt(bike.body,[bike.rider,passengerPetAnchor,headlight.lens,brakeLight.lens]);
  // The front axle's local Y is negative under the Sahara's elevated steering pivot.
- const radii=id==='sahara'||id==='gsx750'||id==='twister'||id==='r1200gs'?[bike.wheels[0].position.y,bike.steering.position.y+bike.wheels[1].position.y]:bike.wheels.map(()=>id==='caloi'?.29:.27);
+ const radii=id==='sahara'||id==='gsx750'||id==='twister'||id==='r1200gs'||id==='africaTwin'?[bike.wheels[0].position.y,bike.steering.position.y+bike.wheels[1].position.y]:bike.wheels.map(()=>id==='caloi'?.29:.27);
  function roll(distance:number,rearLocked:boolean,rearDistance=distance){
   bike.wheels.forEach((wheel,i)=>{if(i!==0||!rearLocked)wheel.rotation.x+=(i===0?rearDistance:distance)/radii[i]});
  }

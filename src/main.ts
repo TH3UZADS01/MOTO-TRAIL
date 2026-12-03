@@ -18,6 +18,7 @@ import { Roadside } from "./roadside";
 import { inWashBay, loadDirt, nextDirt, saveDirt } from "./bike-dirt";
 import { DayCycle, DAY_TUNING } from "./day-cycle";
 import { applyBikePose } from "./bike-pose";
+import { cameraControlNames, cameraControls, cameraValue } from "./camera-preferences";
 import { coastalBlend } from "./coast";
 import { loadColors, applyBikeColor } from "./paint";
 import { makeSky, configureShadows, enableShadows } from "./graphics";
@@ -90,6 +91,7 @@ async function boot() {
     '<div class="touch-steering"><button type="button" data-touch="left" aria-label="Virar à esquerda">◀</button><button type="button" data-touch="right" aria-label="Virar à direita">▶</button></div><div class="touch-body"><button type="button" data-touch="forward" aria-label="Inclinar corpo para frente">&#8597;</button><button type="button" data-touch="back" aria-label="Puxar corpo e embreagem para empinar">&#8595;</button></div><div class="touch-utilities"><button type="button" data-touch-action="beam" aria-label="Farol alto" aria-pressed="false">Baixo</button><button type="button" data-touch="starter" aria-label="Ligar ou desligar motor">Motor</button><button type="button" data-touch="push" aria-label="Empurrar para trás">Ré</button><button type="button" data-touch="drift" aria-label="Segurar freio traseiro">Derrapar</button><button type="button" data-touch="horn" aria-label="Buzinar">H</button><button type="button" data-touch="refuel" aria-label="Abastecer" class="hidden">⛽</button><button type="button" data-touch-action="camera" aria-label="Alternar câmera">◉</button><button type="button" data-touch-action="cruise" aria-label="Ativar controle de cruzeiro" class="cruise-control-button">CRZ</button><button type="button" data-touch-action="collect" aria-label="Encontrar caramelo" class="hidden">🐕</button></div><div class="touch-pedals"><button type="button" data-touch="brake" aria-label="Frear">FREIO</button><button type="button" data-touch="throttle" aria-label="Acelerar">ACELERAR</button></div><div id="touch-shifts" class="touch-shifts hidden"><button type="button" data-touch-action="shift-down" aria-label="Reduzir marcha">−</button><button type="button" data-touch-action="shift-up" aria-label="Subir marcha">+</button></div>';
   document.body.appendChild(touchControls);
   const clearTouchInputs = () => {
+    cancelBeamPress();
     touchInputs.starter = false;
     touchInputs.horn = false;
     touchInputs.forward = false;
@@ -166,13 +168,39 @@ async function boot() {
   if (testVehicle) settings.vehicle = testVehicle.id;
   else if (!career.state.owned.includes(settings.vehicle))
     settings.vehicle = career.state.owned[0];
-  let highBeam=false;
+  let highBeam=false,headlightOn=false;
+  let beamPress:"key"|"touch"|undefined;
+  let beamTimer:number|undefined;
   const beamButton=touchControls.querySelector<HTMLButtonElement>('[data-touch-action="beam"]')!;
   function setBeam(high:boolean){
-    highBeam=high;beamButton.textContent=high?"Alto":"Baixo";
-    beamButton.setAttribute("aria-pressed",String(high));
+    highBeam=high;
+    beamButton.textContent=headlightOn?(high?"Alto":"Baixo"):"Apagado";
+    beamButton.setAttribute("aria-pressed",String(headlightOn));
   }
-  function toggleBeam(){if(playing&&foot.riding&&ride.engine.running)setBeam(!highBeam)}
+  function canUseBeam(){return playing&&foot.riding&&!ride.fallen}
+  function cancelBeamPress(){
+    window.clearTimeout(beamTimer);
+    beamTimer=undefined;
+    beamPress=undefined;
+  }
+  function startBeamPress(source:"key"|"touch"){
+    if(beamPress||!canUseBeam())return;
+    beamPress=source;
+    beamTimer=window.setTimeout(()=>{
+      beamTimer=undefined;
+      if(!canUseBeam())return;
+      headlightOn=!headlightOn;
+      setBeam(highBeam);
+      notify(headlightOn?"Farol ligado":"Farol desligado");
+    },450);
+  }
+  function releaseBeamPress(source:"key"|"touch"){
+    if(beamPress!==source)return;
+    const shortPress=beamTimer!==undefined;
+    cancelBeamPress();
+    if(shortPress&&headlightOn&&canUseBeam())setBeam(!highBeam);
+  }
+  setBeam(false);
   let bike = createBike(settings.vehicle);
   bike.dirt.value = dirtLevels[settings.vehicle];
   bike.riderRig.setFullFace(settings.fullFace);
@@ -181,7 +209,7 @@ async function boot() {
   enableShadows(bike.root);
   scene.add(bike.root);
   const ride = new Ride(),
-    camera = new FollowCamera(),
+    camera = new FollowCamera(obstacles),
     sound = new Sound(),
     controller = new Controller();
   enableLocalBikeLayer(camera.camera);
@@ -551,7 +579,6 @@ async function boot() {
     }
   }
   el("vehicle-intro").closest("label")?.remove();
-  el("vehicle-pause").closest("label")?.remove();
   const cruiseIndicator=document.createElement("small");
   cruiseIndicator.id="cruise-indicator";
   cruiseIndicator.className="cruise-indicator";
@@ -567,21 +594,13 @@ async function boot() {
   const currentVehicle=document.createElement("small");
   currentVehicle.id="vehicle-current";
   el("panel").querySelector(".sheet")?.prepend(currentVehicle);
-  document.querySelectorAll<HTMLElement>("details p").forEach((p) => {
-    p.textContent = p.textContent?.replace(" · direcional ←/→ escolhe moto na pausa", "") ?? "";
-  });
-  const helmetMenus = ["intro", "pause"].map(
-    (where) => el("helmet-" + where) as HTMLSelectElement,
-  );
-  for (const menu of helmetMenus) {
-    menu.value = settings.fullFace ? "full" : "open";
-    menu.onchange = () => {
-      settings.fullFace = menu.value === "full";
-      bike.riderRig.setFullFace(settings.fullFace);
-      for (const other of helmetMenus) other.value = menu.value;
-      save(settings);
-    };
-  }
+  const helmetMenu = el("helmet-pause") as HTMLSelectElement;
+  helmetMenu.value = settings.fullFace ? "full" : "open";
+  helmetMenu.onchange = () => {
+    settings.fullFace = helmetMenu.value === "full";
+    bike.riderRig.setFullFace(settings.fullFace);
+    save(settings);
+  };
   function refreshCareer() {
     const current = getVehicle(settings.vehicle);
     el("vehicle-current").textContent = "Moto atual · " + current.name;
@@ -821,6 +840,8 @@ async function boot() {
     (el("camera-mode") as HTMLSelectElement).value = camera.firstPerson
       ? "first"
       : "third";
+    el("camera-first-options").hidden = !camera.firstPerson;
+    el("camera-third-options").hidden = camera.firstPerson;
   }
   function deactivateCruise() {
     if (cruise.active) cruise.deactivate();
@@ -859,18 +880,34 @@ async function boot() {
     )
       toggleCamera();
   };
-  camera.setFov(settings.firstPersonFov, settings.thirdPersonFov);
-  for (const name of ["firstPersonFov", "thirdPersonFov"] as const) {
+  const cameraNumber = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 });
+  const cameraSliders = cameraControlNames.map((name) => {
     const slider = el(name) as HTMLInputElement;
-    slider.value = String(settings[name]);
-    el(name + "-value").textContent = settings[name] + "°";
+    const output = el(name + "-value");
+    const render = () => {
+      const value = settings[name];
+      slider.value = String(value);
+      output.textContent = (cameraControls[name].initial === 0 && value > 0 ? "+" : "")
+        + cameraNumber.format(value) + cameraControls[name].unit;
+    };
     slider.oninput = () => {
-      settings[name] = Number(slider.value);
-      el(name + "-value").textContent = settings[name] + "°";
-      camera.setFov(settings.firstPersonFov, settings.thirdPersonFov);
+      settings[name] = cameraValue(name, slider.valueAsNumber);
+      render();
+      camera.setPreferences(settings);
       save(settings);
     };
-  }
+    render();
+    return { name, render };
+  });
+  camera.setPreferences(settings);
+  el("camera-reset").onclick = () => {
+    for (const { name, render } of cameraSliders) {
+      settings[name] = cameraControls[name].initial;
+      render();
+    }
+    camera.setPreferences(settings);
+    save(settings);
+  };
   const mirrorEnabled = el("rear-mirror-enabled") as HTMLInputElement;
   mirrorEnabled.checked = settings.rearMirror;
   mirrorEnabled.onchange = () => {
@@ -904,12 +941,10 @@ async function boot() {
     };
   }
   const transmission = el("transmission") as HTMLSelectElement,
-    manualShiftHelp = el("manual-shift-help"),
     transmissionControls = el("transmission-controls");
   transmission.value = settings.transmission;
   function updateTransmissionUi() {
     const manual = settings.transmission === "manual";
-    manualShiftHelp.classList.toggle("hidden", !manual);
     el("touch-shifts").classList.toggle("hidden", !manual);
     transmissionControls.textContent = manual
       ? "Manual: PageUp/PageDown ou direcional ↑/↓ no controle. Parado em 1ª, reduza para N."
@@ -924,18 +959,23 @@ async function boot() {
   ride.sandAt = (x, z) => roadEvents.sandAt(x, z);
   const postureKey = el("posture-key") as HTMLSelectElement,
     postureButton = el("posture-button") as HTMLSelectElement;
-  const ignitionHelp = document.createElement("small");
-  ignitionHelp.textContent =
-    "Motor · segure B ou View/Select para ligar. Pressione novamente para desligar. Se View/Select controla a postura, use L3 para a partida.";
-  postureKey.parentElement!.after(ignitionHelp);
   postureKey.value = settings.postureKey;
   postureButton.value = String(settings.postureButton);
+  const updateCommandLabels = () => {
+    el("command-posture-key").textContent = postureKey.selectedOptions[0].textContent;
+    el("command-posture-button").textContent = postureButton.selectedOptions[0].textContent;
+    el("command-starter-button").textContent = settings.postureButton === 8 ? "L3" : "Voltar / View";
+    el("command-drift-button").textContent = settings.postureButton === 11 ? "L3" : "R3";
+  };
+  updateCommandLabels();
   postureKey.onchange = () => {
     settings.postureKey = postureKey.value;
+    updateCommandLabels();
     save(settings);
   };
   postureButton.onchange = () => {
     settings.postureButton = Number(postureButton.value);
+    updateCommandLabels();
     save(settings);
   };
   function togglePosture() {
@@ -1104,14 +1144,27 @@ async function boot() {
     ] as const)
       button.addEventListener(name, release);
   }
+  beamButton.setAttribute("aria-label", "Farol. Toque para alternar alto e baixo. Segure para ligar ou desligar.");
+  beamButton.onpointerdown = (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!event.isPrimary) return;
+    beamButton.setPointerCapture(event.pointerId);
+    startBeamPress("touch");
+  };
+  beamButton.onpointerup = (event) => {
+    if (event.isPrimary) releaseBeamPress("touch");
+  };
+  beamButton.onlostpointercapture = () => {
+    if (beamPress === "touch") cancelBeamPress();
+  };
   for (const button of Array.from(
-    touchControls.querySelectorAll<HTMLButtonElement>("[data-touch-action]"),
+    touchControls.querySelectorAll<HTMLButtonElement>('[data-touch-action]:not([data-touch-action="beam"])'),
   ))
     button.addEventListener("pointerdown", (event: PointerEvent) => {
       event.preventDefault();
       event.stopPropagation();
       switch (button.dataset.touchAction) {
-        case "beam": toggleBeam(); break;
         case "camera":
           if (playing) toggleCamera();
           break;
@@ -1151,6 +1204,7 @@ async function boot() {
   function quality() {
     const q = settings.quality;
     const preset=qualityPresets[q==='personalizado'?'medio':q];
+    traffic.setQuality(q);
     adaptiveResolution.reset();
     renderer.setPixelRatio(pixelRatioFor(innerWidth,innerHeight,devicePixelRatio,preset.pixelRatio*(q==='personalizado'?settings.customPixelRatio:1)));
     configureShadows(renderer, sun, preset.shadow);
@@ -1219,7 +1273,8 @@ async function boot() {
       {
         crash: crashPose(),
         walker: walkerPose(),
-        highBeam: highBeam && ride.engine.running,
+        headlightOn,
+        highBeam: headlightOn && highBeam,
         pose: networkPose(),
         frontCompression: ride.suspension.front.compression,
         rearCompression: ride.suspension.rear.compression,
@@ -1298,6 +1353,16 @@ async function boot() {
   el("resume").onclick = resume;
   el("pause").onclick = pause;
   el("settings-open").onclick = pause;
+  el("solo-traffic-open").onclick = () => {
+    pause();
+    el("settings-tab-gameplay").click();
+    soloChoice.focus();
+  };
+  el("helmet-open").onclick = () => {
+    pause();
+    el("settings-tab-other").click();
+    helmetMenu.focus();
+  };
   el("recover").onclick = () => {
     deactivateCruise();
     crashView.reset();
@@ -1339,7 +1404,7 @@ async function boot() {
       e.target instanceof HTMLSelectElement
     )
       return;
-    if(e.code==="KeyL"&&!e.repeat){toggleBeam();return}
+    if(e.code==="KeyL"){if(!e.repeat)startBeamPress("key");return}
     keys.add(e.code);
     if (e.repeat) return;
     if (e.code === settings.postureKey) {
@@ -1399,6 +1464,7 @@ async function boot() {
       toggleCruise(keys.has("KeyW") || keys.has("ArrowUp"));
   });
   window.addEventListener("keyup", (e) => {
+    if(e.code==="KeyL")releaseBeamPress("key");
     keys.delete(e.code);
     if (e.code === "KeyH") updateHorn();
   });
@@ -1923,12 +1989,11 @@ async function boot() {
     }else if(playing && settings.soloTraffic && !network.active && !network.connecting){
       if(!soloTraffic)startSoloTraffic();
       else{
-        soloTraffic.update(dt,traffic,person(),ride,foot.riding,highBeam && ride.engine.running);
+        soloTraffic.update(dt,traffic,person(),ride,foot.riding,headlightOn && highBeam,roadEvents.closures);
         traffic.render(soloTraffic.clock,camera.camera.position,day.night);
       }
     }
-    if(highBeam&&!ride.engine.running)setBeam(false);
-    bike.headlight.update(day.night, ride.engine.running, highBeam);
+    bike.headlight.update(1, headlightOn, highBeam);
     world.updatePlaceLights(ride.x, ride.z, day.night);
     if (performancePanel.enabled)
       performancePanel.worldMs = performance.now() - worldStart;
@@ -2117,7 +2182,8 @@ async function boot() {
         obstacles,
         protectedSites,
         remoteRiders.peers.values(),
-        network.connected ? (e) => network.proposeRoad(e) : undefined,
+        network.connected || network.active ? (e) => network.proposeRoad(e) : undefined,
+        (x,z,range) => traffic.hasCarNear(x,z,range),
       );
       ride.softGround = roadEvents.onSand(ride);
       const stopped = refueling || washing,
@@ -2507,7 +2573,8 @@ async function boot() {
       {
         crash: crashPose(),
         walker: walkerPose(),
-        highBeam: highBeam && ride.engine.running,
+        headlightOn,
+        highBeam: headlightOn && highBeam,
         pose: networkPose(),
         frontCompression: ride.suspension.front.compression,
         rearCompression: ride.suspension.rear.compression,

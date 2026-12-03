@@ -17,7 +17,7 @@ import {getVehicle,type VehicleSpec} from './vehicles';
 import {ground,nearestRoute,contactSurface,surface,SIZE,cliffAt,deepWater} from './terrain';
 import {AIR_WHEEL_TUNING,VerticalPhysics} from './vertical-physics';
 import type {Obstacle} from './world';
-const flatTyreKmh={gsx750:48,twister:48,r1200gs:50,caloi:30,urban:35,cub:38,pop:42,cg150:46,sahara:50};
+const flatTyreKmh={gsx750:48,twister:48,africaTwin:50,r1200gs:50,caloi:30,urban:35,cub:38,pop:42,cg150:46,sahara:50};
 const CRASH_SPEED=35/3.6; // Closing speed perpendicular to the obstacle, in m/s.
 export const TOP_SPEED=100/3.6;
 export const ACCELERATION_SCALE=.8; // 20% slower acceleration for every motorcycle.
@@ -106,7 +106,7 @@ export class Ride {
   fuel=new Fuel();spec:VehicleSpec=getVehicle('pop');pushing=false;brakeInput=0;fallen=false;private impact=0;crash?:CrashState;private slipTime=0;private wheelieAngularVelocity=0;
   brakingDiagnosticsEnabled=false;brakingDiagnostics?:BrakingDebugState;
   bodyLean=0;wheelie=0;wheelieLaunch=0;frontWheelSpeed=0;rearWheelSpeed=0;private wheelieLaunchCommandActive=false;private brakePressure=0;private tuckedBrakePressure=0;wheelieDebug:WheelieDebugState={gear:1,rpm:0,wheelTorque:0,pitchTorque:0,stabilizingTorque:0,angle:0};
-  get usesGearTopSpeed(){return this.spec.id==='gsx750'||this.spec.id==='sahara'||this.spec.id==='twister'||this.spec.id==='r1200gs'}
+  get usesGearTopSpeed(){return this.spec.id==='gsx750'||this.spec.id==='sahara'||this.spec.id==='twister'||this.spec.id==='r1200gs'||this.spec.id==='africaTwin'}
   get topSpeed(){if(this.usesGearTopSpeed)return this.engine.speedAtRedline(this.spec,this.spec.gears);
     return this.spec.maxSpeed/adventure.gearing[this.equipment.prep?.gearing??'original']}
    resetBody(){this.instability.reset();this.posture.reset();this.frontContact=new WheelContact();this.rearContact=new WheelContact();this.assistedSlide=0;this.engine.resetEngineBrake();this.handling.reset(this.lean);this.suspension.reset();this.burnoutSpeed=0;this.engineThrottle=0;this.engine.cancelBlip();this.drift.reset();this.bodyLean=0;this.wheelie=0;this.wheelieAngularVelocity=0;this.wheelieLaunch=0;this.wheelieLaunchCommandActive=false;this.brakePressure=0;this.tuckedBrakePressure=0;this.engine.resetClutchKick();}
@@ -545,6 +545,3 @@ export class Ride {
 
   }
 }
-
-
-

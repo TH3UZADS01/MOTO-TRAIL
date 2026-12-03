@@ -10,5 +10,7 @@
   "regionSize": 180,
   "regionCooldown": 3600,
   "sightDistance": 240,
+  "closureChance": 0.25,
+  "closureTrafficClearance": 125,
   "intervalJitter": 900
 }

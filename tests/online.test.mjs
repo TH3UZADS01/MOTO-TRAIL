@@ -5,6 +5,7 @@ import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createGameServer,WORLD,validState} from '../server/app.mjs';
+import {buildTrafficRoute,TrafficSimulation} from '../server/traffic-core.mjs';
 const origin='http://127.0.0.1:5173';
 const state=(x,sequence=0)=>({vehicleId:'cub',x,y:12,z:0,heading:1,speed:9,pitch:.05,lean:.1,steer:.2,sequence});
 test('network accepts each engine at its own cutoff',()=>{
@@ -15,6 +16,38 @@ test('network accepts each engine at its own cutoff',()=>{
 });
 async function client(port){const ws=new WebSocket(`ws://127.0.0.1:${port}/ws`,{origin});const messages=[];ws.on('message',data=>messages.push(JSON.parse(data.toString())));await new Promise((resolve,reject)=>{ws.once('open',resolve);ws.once('error',reject)});return {ws,messages,send:m=>ws.send(JSON.stringify(m)),wait:async predicate=>{const deadline=Date.now()+5000;while(Date.now()<deadline){const index=messages.findIndex(predicate);if(index>=0)return messages.splice(index,1)[0];await new Promise(r=>setTimeout(r,10))}throw new Error('Timed out waiting for server message')}}}
 const hello=(type,name,extra={})=>({type,name,world:WORLD,vehicleId:'pop',...extra});
+test('a shared road closure brakes the same NPC for both players and expires for both',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'mototrail-closure-'));
+ const game=createGameServer({dataDir:dir,origins:[origin],trafficEnabled:true}),sockets=[];
+ try{
+  const {port}=await game.listen(0);
+  const a=await client(port),b=await client(port);
+  sockets.push(a.ws,b.ws);
+  a.send(hello('create','Ana'));
+  const {code}=await a.wait(m=>m.type==='welcome');
+  b.send(hello('join','Bruno',{code}));await b.wait(m=>m.type==='welcome');
+  const room=game.rooms.get(code);
+  const lane=[[-312,12,0],[-312,12,450],[-308,12,450],[-308,12,0]];
+  const simulation=new TrafficSimulation(buildTrafficRoute({lane,sections:[]}),1);
+  const car={x:-312,y:12,z:110,heading:0,pitch:0,segment:0,offset:110,id:99,type:0,
+   preference:1,speed:15,braking:2.5,acceleration:1.2,headway:1.3,seen:Date.now()};
+  simulation.cars=[car];room.traffic=simulation;
+  a.send({type:'roadEvent',event:{kind:'closure',x:-310,z:250,angle:0,width:9.6}});
+  const closed=m=>m.type==='snapshot'&&m.roadEvents.some(event=>event.kind==='closure');
+  const first=await a.wait(closed),second=await b.wait(closed);
+  assert.deepEqual(first.roadEvents,second.roadEvents);
+  assert.equal(first.roadEvents[0].width,9.6);
+  car.offset=car.z=220;
+  const braking=m=>m.type==='traffic'&&m.cars[0]?.[0]===99&&m.brakes[0]===true;
+  const brakingFrame=await a.wait(braking);
+  assert.deepEqual(await b.wait(m=>braking(m)&&m.at===brakingFrame.at),brakingFrame);
+  room.roadEvents[0].until=0;
+  const open=m=>m.type==='snapshot'&&m.at>first.at&&m.roadEvents.length===0;
+  await a.wait(open);await b.wait(open);
+  const resumed=await a.wait(m=>m.type==='traffic'&&m.at>brakingFrame.at&&m.cars[0]?.[0]===99&&m.brakes[0]===false);
+  assert.deepEqual(await b.wait(m=>m.type==='traffic'&&m.at===resumed.at),resumed);
+ }finally{for(const ws of sockets)ws.terminate();await game.close();rmSync(dir,{recursive:true,force:true})}
+});
 test('real separate WebSocket sessions: rooms, movement, bikes, capacity, leave and restart resume',async()=>{
  const dir=mkdtempSync(join(tmpdir(),'mototrail-online-'));let game=createGameServer({dataDir:dir,origins:[origin]});const sockets=[];
  try{
@@ -49,7 +82,7 @@ test('braking state changes replicate, persist when omitted, and reach late join
   a.send(hello('create','Ana'));const wa=await a.wait(m=>m.type==='welcome');
   b.send(hello('join','Bruno',{code:wa.code}));await b.wait(m=>m.type==='welcome');
   const pose={stand:.95,rise:.14,sideLean:-.08,brace:-.3,absorption:.02};
-  a.send({type:'state',state:{...state(-300),highBeam:true,braking:true,drifting:true,petUnlocked:true,revMatchSequence:2,pose,airborne:true,verticalVelocity:-14,landingImpact:4,frontWheelSpeed:21,rearWheelSpeed:25}});
+  a.send({type:'state',state:{...state(-300),headlightOn:true,highBeam:true,braking:true,drifting:true,petUnlocked:true,revMatchSequence:2,pose,airborne:true,verticalVelocity:-14,landingImpact:4,frontWheelSpeed:21,rearWheelSpeed:25}});
   const moving=await b.wait(m=>m.type==='snapshot'&&m.players.some(p=>p.id===wa.id&&p.state.braking===true&&p.state.drifting===true&&p.state.petUnlocked===true&&p.state.revMatchSequence===2&&p.state.airborne===true));
   assert.deepEqual(moving.players.find(p=>p.id===wa.id).state.pose,pose);
   assert.equal(moving.players.find(p=>p.id===wa.id).state.verticalVelocity,-14);
@@ -59,6 +92,7 @@ test('braking state changes replicate, persist when omitted, and reach late join
   a.send({type:'state',state:state(-299,1)});
   const retained=await b.wait(m=>m.type==='snapshot'&&m.players.some(p=>p.id===wa.id&&p.state.sequence===1));
   assert.equal(retained.players.find(p=>p.id===wa.id).state.highBeam,true);
+  assert.equal(retained.players.find(p=>p.id===wa.id).state.headlightOn,true);
   assert.equal(retained.players.find(p=>p.id===wa.id).state.braking,true);
   assert.equal(retained.players.find(p=>p.id===wa.id).state.drifting,false);
   assert.equal(retained.players.find(p=>p.id===wa.id).state.petUnlocked,true);
@@ -66,9 +100,10 @@ test('braking state changes replicate, persist when omitted, and reach late join
   const late=await client(port);sockets.push(late.ws);late.send(hello('join','Clara',{code:wa.code}));
   const joined=await late.wait(m=>m.type==='welcome');assert.equal(joined.state.braking,false);
   const snapshot=await late.wait(m=>m.type==='snapshot'&&m.players.some(p=>p.id===wa.id&&p.state.braking===true&&p.state.petUnlocked===true&&p.state.revMatchSequence===2));
-  a.send({type:'state',state:{...state(-298,2),highBeam:false,braking:false,revMatchSequence:3}});
+  a.send({type:'state',state:{...state(-298,2),headlightOn:false,highBeam:false,braking:false,revMatchSequence:3}});
   const released=await b.wait(m=>m.type==='snapshot'&&m.players.some(p=>p.id===wa.id&&p.state.sequence===2));
   assert.equal(released.players.find(p=>p.id===wa.id).state.braking,false);
+  assert.equal(released.players.find(p=>p.id===wa.id).state.headlightOn,false);
   assert.equal(released.players.find(p=>p.id===wa.id).state.revMatchSequence,3);
  }finally{for(const ws of sockets)ws.terminate();await game.close();if(dir.startsWith(join(tmpdir(),'mototrail-braking-')))rmSync(dir,{recursive:true,force:true});}
 });
@@ -110,6 +145,8 @@ test('shared traffic survives late joins and reconnects with identical room fram
   const first=await a.wait(traffic);
   const {c:b,welcome:second}=await connect('join','Bruno',{code:welcome.code});
   const shared=await b.wait(traffic);
+  assert.equal(shared.brakes.length,shared.cars.length);
+  assert.ok(shared.brakes.every(value=>typeof value==='boolean'));
   assert.deepEqual(first.at===shared.at?first:await a.wait(m=>traffic(m)&&m.at===shared.at),shared);
   const following=await b.wait(m=>traffic(m)&&m.at>shared.at);
   assert.deepEqual(await a.wait(m=>traffic(m)&&m.at===following.at),following);

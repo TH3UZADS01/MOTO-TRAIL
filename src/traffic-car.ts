@@ -26,8 +26,14 @@ export function prepareTrafficCar(source:T.Group){
       const lamps=headlights.clone();
       lamps.emissive.setHex(0xffeac4);
       model.traverse(node=>{if(node instanceof T.Mesh&&node.material===headlights)node.material=lamps});
+      const tail=model.getObjectByName('Object_7') as T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>;
+      const brakeLamps=tail.material.clone();
+      brakeLamps.emissive.setHex(0xff2222);
+      brakeLamps.emissiveMap=brakeLamps.map;
+      brakeLamps.emissiveIntensity=0;
+      tail.material=brakeLamps;
       const wheels=['Object_14','Object_18','Object_22','Object_26'].map(name=>model.getObjectByName(name)!.parent!);
-      return {model,body,lamps,wheels,radius:.827*scale};
+      return {model,body,lamps,brakeLamps,wheels,radius:.827*scale};
     }
   };
 }

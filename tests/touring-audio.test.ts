@@ -19,3 +19,24 @@ for(const [id,prefix] of [['twister','twister'],['r1200gs','gs']] as const){
   }
  });
 }
+
+test('Africa Twin uses three distinct stereo engine loops',()=>{
+ const bank=getVehicle('africaTwin').audio;
+ assert.equal(bank,'africaTwin');
+ assert.deepEqual(AUDIO_ASSETS.filter(a=>a.bank===bank).map(a=>[a.name,a.load]),[
+  ['africa-on-high',true],['africa-off-high',false],
+ ]);
+ const loops=['idle','on-high','off-high'].map(mode=>readFileSync(`public/audio/africa-${mode}.wav`));
+ for(const loop of loops){
+  assert.equal(loop.toString('ascii',0,4),'RIFF');
+  assert.equal(loop.readUInt16LE(22),2);
+  assert.equal(loop.readUInt32LE(24),44100);
+  let peak=0;
+  for(let i=44;i<loop.length;i+=2)peak=Math.max(peak,Math.abs(loop.readInt16LE(i)));
+  assert.ok(peak>1000&&peak<32767);
+  for(const channel of [0,2]){
+   assert.ok(Math.abs(loop.readInt16LE(44+channel)-loop.readInt16LE(loop.length-4+channel))<1500);
+  }
+ }
+ assert.ok(loops.every((loop,i)=>loops.slice(i+1).every(other=>!loop.equals(other))));
+});

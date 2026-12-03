@@ -56,6 +56,16 @@ export const SAHARA_AUDIO_TUNING = {
   idleFadeEnd: 0.18,
 };
 
+export const AFRICA_AUDIO_TUNING = {
+  ...GENERIC_IDLE_AUDIO_TUNING,
+  accelerationGain: 0.68,
+  coastGain: 0.35,
+  coastIdleGain: 0.22,
+  minRate: 0.45,
+  maxRate: 1.10,
+  filter: 15000,
+};
+
 // Ajustes exclusivos da GSX. Ganhos e pitches s�o multiplicadores.
 // minRate/maxRate acompanham o RPM. O pitch geral continua em vehicles.ts.
 export const GSX_AUDIO_TUNING = {
@@ -132,6 +142,8 @@ export const AUDIO_ASSETS = [
   { name: "twister-off", bank: "twister", load: false },
   { name: "gs-on", bank: "r1200gs", load: true },
   { name: "gs-off", bank: "r1200gs", load: false },
+  { name: "africa-on-high", bank: "africaTwin", load: true },
+  { name: "africa-off-high", bank: "africaTwin", load: false },
 ] as const;
 
 type AudioBank =
@@ -142,7 +154,8 @@ type AudioBank =
   | "sahara"
   | "twister"
   | "r1200gs"
-  | "gsx750";
+  | "gsx750"
+  | "africaTwin";
 type IdleSoundName =
   | "pop-idle"
   | "cg150-idle"
@@ -150,7 +163,8 @@ type IdleSoundName =
   | "sahara-idle"
   | "twister-idle"
   | "gs-idle"
-  | "gsx-idle";
+  | "gsx-idle"
+  | "africa-idle";
 type Layer = {
   source: AudioBufferSourceNode;
   gain: GainNode;
@@ -172,6 +186,7 @@ const IDLE_SOUND_BY_BANK: Partial<Record<AudioBank, IdleSoundName>> = {
   twister: "twister-idle",
   r1200gs: "gs-idle",
   gsx750: "gsx-idle",
+  africaTwin: "africa-idle",
 };
 
 function idleSoundForVehicle(
@@ -505,7 +520,9 @@ export class Sound {
       gain.gain.value = 0;
       filter.type = "lowpass";
       filter.frequency.value =
-        asset.bank === "wind"
+        asset.bank === "africaTwin"
+          ? AFRICA_AUDIO_TUNING.filter
+          : asset.bank === "wind"
           ? 700
           : asset.bank === "cg150" || asset.bank === "twister"
             ? CG_AUDIO_TUNING.filter
@@ -595,7 +612,9 @@ export class Sound {
       gain.gain.value = 0;
       filter.type = "lowpass";
       filter.frequency.value =
-        bank === "gsx750"
+        bank === "africaTwin"
+          ? AFRICA_AUDIO_TUNING.filter
+          : bank === "gsx750"
           ? GSX_AUDIO_TUNING.filter
           : bank === "sahara" || bank === "r1200gs"
             ? SAHARA_AUDIO_TUNING.filter
@@ -801,14 +820,17 @@ export class Sound {
     const idleLayer = this.layers.find(
       (layer) => layer.idle && layer.idleSound === idleSound,
     );
-    const tuning =
-      spec.audio === "gsx750"
+    const vehicleTuning =
+      spec.audio === "africaTwin"
+        ? AFRICA_AUDIO_TUNING
+        : spec.audio === "gsx750"
           ? GSX_AUDIO_TUNING
           : spec.audio === "sahara" || spec.audio === "r1200gs"
             ? SAHARA_AUDIO_TUNING
         : spec.audio === "cg150" || spec.audio === "twister"
           ? CG_AUDIO_TUNING
-          : GENERIC_IDLE_AUDIO_TUNING;
+          : undefined;
+    const tuning = vehicleTuning ?? GENERIC_IDLE_AUDIO_TUNING;
     const gas =
       Math.max(0, Math.min(1, throttle)) *
       (1 - Math.max(0, Math.min(1, brake)));
@@ -851,31 +873,14 @@ export class Sound {
         if (layer.idleSound === idleSound && !paused) {
           gain = this.volume * tuning.idleGain * idleFactor;
           rate = tuning.idlePlaybackRate;
-          const cutoff =
-            spec.audio === "gsx750"
-          ? GSX_AUDIO_TUNING.filter
-          : spec.audio === "sahara" || spec.audio === "r1200gs"
-            ? SAHARA_AUDIO_TUNING.filter
-              : spec.audio === "cg150" || spec.audio === "twister"
-                ? CG_AUDIO_TUNING.filter
-                : spec.filter;
+          const cutoff = vehicleTuning?.filter ?? spec.filter;
           layer.filter.frequency.setTargetAtTime(cutoff, t, 0.25);
         }
       } else if (
-        (layer.bank === "cg150" ||
-          layer.bank === "twister" ||
-          layer.bank === "gsx750" ||
-          layer.bank === "sahara" ||
-          layer.bank === "r1200gs") &&
+        vehicleTuning &&
         layer.bank === spec.audio &&
         !paused
       ) {
-        const vehicleTuning =
-          layer.bank === "gsx750"
-          ? GSX_AUDIO_TUNING
-          : layer.bank === "sahara" || layer.bank === "r1200gs"
-            ? SAHARA_AUDIO_TUNING
-            : CG_AUDIO_TUNING;
         const moving = Math.min(1, v / 5);
         gain =
           this.volume *

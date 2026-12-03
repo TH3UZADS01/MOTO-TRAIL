@@ -24,6 +24,7 @@ const validVehicle = (id) =>
     "cg150",
     "sahara",
     "twister",
+    "africaTwin",
     "r1200gs",
   ].includes(id);
 const finite = (v, min, max) =>
@@ -31,6 +32,7 @@ const finite = (v, min, max) =>
 const rpmLimit = {
   gsx750: 14500,
   twister: 9000,
+  africaTwin: 8500,
   r1200gs: 8500,
   sahara: 8500,
   cg150: 9500,
@@ -104,6 +106,7 @@ export function validState(s) {
     (s.burnoutSpeed === undefined || finite(s.burnoutSpeed, 0, 50)) &&
     (s.drifting === undefined || typeof s.drifting === "boolean") &&
     (s.highBeam === undefined || typeof s.highBeam === "boolean") &&
+    (s.headlightOn === undefined || typeof s.headlightOn === "boolean") &&
     (s.braking === undefined || typeof s.braking === "boolean") &&
     (s.petUnlocked === undefined || typeof s.petUnlocked === "boolean") &&
     (s.revMatchSequence === undefined ||
@@ -124,7 +127,7 @@ export function validState(s) {
       -1.3,
       s.vehicleId === "gsx750"
         ? 90
-        : s.vehicleId === "r1200gs"
+        : (s.vehicleId === "r1200gs" || s.vehicleId === "africaTwin")
           ? 75
           : s.vehicleId === "twister"
             ? 57
@@ -421,6 +424,7 @@ export function createGameServer({
           !finite(e.angle, -Math.PI, Math.PI)
         )
           return;
+        if(e.kind==='closure'&&e.width!==undefined&&!finite(e.width,5,12))return;
         const region =
           Math.floor(e.x / c.regionSize) + "," + Math.floor(e.z / c.regionSize);
         const events = roomRoads(room, now),
@@ -437,18 +441,22 @@ export function createGameServer({
           return;
         if (
           [...room.members.values()].some(
-            (p) =>
-              p.socket &&
-              Math.hypot(e.x - p.state.x, e.z - p.state.z) < c.minDistance,
+            (p) => {
+              const position=e.kind==='closure'?(p.state.walker??p.state):p.state;
+              return p.socket&&Math.hypot(e.x-position.x,e.z-position.z)<c.minDistance;
+            },
           )
         )
           return;
+        if(e.kind==='closure'&&room.traffic?.cars.some(car=>
+          Math.hypot(car.x-e.x,car.z-e.z)<c.closureTrafficClearance))return;
         events.push({
           kind: e.kind,
           x: e.x,
           z: e.z,
           angle: e.angle,
           region,
+          ...(e.kind==='closure'&&e.width!==undefined?{width:e.width}:{}),
           until: now + 1000 * (c.lifetime + Math.random() * c.extraLifetime),
         });
         cooldowns.set(region, now + c.regionCooldown * 1000);
@@ -534,6 +542,7 @@ export function createGameServer({
         dirt: state.dirt ?? 0,
         fullFace: state.fullFace ?? member.state.fullFace ?? false,
         highBeam: state.highBeam ?? member.state.highBeam ?? false,
+        headlightOn: state.headlightOn ?? member.state.headlightOn,
         drifting: state.drifting ?? false,
         burnoutSpeed: state.burnoutSpeed ?? 0,
         vehicleId: state.vehicleId,
@@ -605,7 +614,8 @@ export function createGameServer({
     for(const room of activeTrafficRooms){
       const online=[...room.members.values()].filter(p=>p.socket);
       if(!online.length)continue;
-      room.traffic.step(online.map(p=>p.state),Date.now());
+      const now=Date.now(),players=online.map(p=>p.state);
+      room.traffic.step(players,now,undefined,players,roomRoads(room,now));
       room.contacts.record(room.traffic.cars,room.traffic.last);
       const packet=room.traffic.packet();
       for(const p of online)send(p.socket,packet);

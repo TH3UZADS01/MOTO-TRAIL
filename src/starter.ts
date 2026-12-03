@@ -1,6 +1,6 @@
 import type {VehicleId} from './vehicles';
 
-const manualClutchModels=new Set<VehicleId>(['gsx750','sahara','cg150','twister','r1200gs']);
+const manualClutchModels=new Set<VehicleId>(['gsx750','sahara','cg150','twister','r1200gs','africaTwin']);
 export function safeToStart(id:VehicleId,gear:number,automatic:boolean,clutch:number){
  return automatic||!manualClutchModels.has(id)||gear===0||clutch>.8;
 }

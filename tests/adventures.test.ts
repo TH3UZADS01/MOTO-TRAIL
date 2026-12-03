@@ -8,6 +8,8 @@ import {getVehicle,vehicles} from '../src/vehicles';
 import {RoadEvents} from '../src/road-events';
 import {adventure} from '../src/adventure-tuning';
 import {deepWater,nearestRoute,road} from '../src/terrain';
+import {horizons,tracks} from '../src/map-layout';
+import {RoomTraffic} from '../server/traffic.mjs';
 
 const fresh=():Career=>({money:3000,owned:['pop','sahara'],garage:{},pet:true,job:null,cooldowns:[]});
 const saved=(s:Career):Career=>JSON.parse(JSON.stringify(s));
@@ -114,6 +116,41 @@ test('events are bounded and pooled, avoid the rider and objective, collide and 
  }
  events.dispose();
  assert.equal(scene.children.length,0);assert.equal(events.hits.length,0);
+});
+
+test('closures cover the old and expanded routes, use each road width and avoid nearby traffic',()=>{
+ assert.equal(adventure.events.closureChance,.2*1.25);
+ const random=Math.random;
+ Math.random=()=>.24;
+ const events=new RoadEvents(new T.Scene());
+ const traffic=new RoomTraffic(0);
+ try{
+  for(const track of [tracks[0],...horizons.roads,horizons.bypass]){
+   let placed=false;
+   for(let i=12;i<track.points.length-12&&!placed;i+=11){
+    const p=track.points[i],q=track.points[i+1];
+    const heading=Math.atan2(q.x-p.x,q.z-p.z);
+    events.clear();
+    events.update(1801,p,heading,[],[],[],undefined,()=>true);
+    assert.equal(events.closures.length,0);
+    events.update(1801,p,heading,[],[]);
+    if(!events.closures.length)continue;
+    const [notice]=events.closures;
+    assert.equal(notice.width,track.width);
+    assert.equal(nearestRoute(notice.x,notice.z).track.id,track.id);
+    traffic.setClosure(notice);
+    assert.equal(traffic.closureStops.length,2,track.id+' directions');
+    assert.ok(!deepWater(notice.x,notice.z));
+    assert.ok(Math.hypot(p.x-notice.x,p.z-notice.z)>=adventure.events.minDistance);
+    placed=true;
+   }
+   assert.ok(placed,track.id);
+  }
+  Math.random=()=>.25;
+  const p=horizons.roads[0].points[200];
+  events.clear();events.update(1801,p,0,[],[]);
+  assert.equal(events.active.length,0);
+ }finally{events.dispose();Math.random=random}
 });
 
 test('Comando adds 20% wheel torque on every bike and survives refitting and reload',()=>{

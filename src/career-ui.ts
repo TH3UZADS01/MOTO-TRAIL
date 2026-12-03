@@ -33,7 +33,7 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
  }
  function showJob(j:Job){
   line('h3',j.name);line('p',j.from.name+' → '+j.to.name+(j.returning?' → retorno':'')+' · '+(j.referenceKm??freightDistance(j.from,j.to)*(j.returning?2:1)/1000).toFixed(1)+' km aprox.');
-  const b=button('Aceitar · '+j.load+' L · '+jobKg(j)+' kg · '+cash(j.pay)+' base + até '+Math.round(freightEconomy.maxQualityBonus*100)+'%',()=>accept(j));b.disabled=j.load>capacity(gear())||jobKg(j)>weightLimit(gear())||!!store.state.expedition&&!store.state.expedition.paused;
+  const b=button('Aceitar · '+j.load+' L · '+jobKg(j)+' kg · '+cash(j.pay)+' base + até '+Math.round(freightEconomy.maxQualityBonus*100)+'%',()=>accept(j));b.disabled=j.load>capacity(gear(),id())||jobKg(j)>weightLimit(gear(),id())||!!store.state.expedition&&!store.state.expedition.paused;
  }
  function open(){
   if(!site||!mode||!parked()||dialog.open)return;
@@ -143,7 +143,7 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
    line('h3','Acessórios');install(gear().box?'Baú instalado':'Instalar baú de 12 L',prices.box,g=>{if(g.box)throw Error('Baú já instalado');g.box=true}).disabled=gear().box;
    line('h3','Pneus');for(const tyre of ['pista','trilha'] as const)install('Instalar pneu de '+tyre,prices.tyre,g=>{if(g.tyre===tyre)throw Error('Pneu já instalado');g.tyre=tyre;g.pneus=100}).disabled=gear().tyre===tyre;
   }else if(mode==='Fretes'){
-   line('p','Carga atual · '+carriedKg(store.state.job,id())+' / '+weightLimit(gear())+' kg · volume '+capacity(gear())+' L');
+   line('p','Carga atual · '+carriedKg(store.state.job,id())+' / '+weightLimit(gear(),id())+' kg · volume '+capacity(gear(),id())+' L');
    const destinations=[...villages,...specials].filter(p=>eligibleFreight(site!,p)).sort(()=>0.5-Math.random());
    for(const [i,load] of [1,2,8].entries()){
     const dest=destinations[i];if(!dest||!Number.isFinite(freightDistance(site,dest)))continue;

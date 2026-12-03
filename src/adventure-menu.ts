@@ -6,7 +6,7 @@ import {getVehicle,type VehicleId} from './vehicles';
 export function adventureMenu(tab:string,store:ReturnType<typeof openCareer>,id:VehicleId,line:(tag:string,text:string)=>void,button:(label:string,click:()=>void)=>HTMLButtonElement,act:(fn:(s:Career)=>void,msg:string)=>void){
  const s=store.state,g=equipment(s,id);
  if(tab==='trips'){
-  line('p','Carga atual · '+carriedKg(s.job,id)+' / '+weightLimit(g)+' kg');
+  line('p','Carga atual · '+carriedKg(s.job,id)+' / '+weightLimit(g,id)+' kg');
   if(s.job){
    const jobId=s.job.id;line('p',s.job.name+' → '+target(s.job).name);
    button('Cancelar entrega',()=>act(state=>cancelJob(state,jobId),'Entrega cancelada'));

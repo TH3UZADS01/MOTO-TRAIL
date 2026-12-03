@@ -5,8 +5,24 @@ import {createBike,disposeBike} from '../src/vehicle-models';
 import {vehicles} from '../src/vehicles';
 import {RIDER_TUNING} from '../src/rider';
 import {ergonomics} from '../src/rider-posture';
+import {steeringAngle} from '../src/riding';
 
 const end=(mesh:T.Mesh,y:number)=>new T.Vector3(0,y,0).multiply(mesh.scale).applyQuaternion(mesh.quaternion).add(mesh.position);
+
+test('seated pelvis stays on the saddle in either turn on every bike',()=>{
+ for(const spec of vehicles){
+  const bike=createBike(spec.id),rig=bike.riderRig;
+  try{
+   const seated=rig.hips.position.clone();
+   for(const speed of [2,15])for(const direction of [-1,1]){
+    bike.setSteering(steeringAngle(speed,direction));
+    for(let frame=0;frame<75;frame++)rig.update(speed,direction,1/60,false,0,.3,false,0,-direction*.3);
+    assert.ok(rig.hips.position.distanceTo(seated)<1e-8,spec.id+' seat position');
+    assert.ok(rig.torso.rotation.z*direction>.03,spec.id+' torso still leans');
+   }
+  }finally{disposeBike(bike)}
+ }
+});
 test('standing elbows stay outboard through turns and follow the moving grips',()=>{
  for(const spec of vehicles){
   const bike=createBike(spec.id),rig=bike.riderRig;

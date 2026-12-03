@@ -15,12 +15,12 @@ export class SoloTraffic {
   previous;
   lastContactClock=0;
   constructor(route){this.simulation=new TrafficSimulation(route);}
-  update(dt,view,player,ride,riding,highBeam=false){
+  update(dt,view,player,ride,riding,highBeam=false,closures=[]){
     this.clock+=dt*1000;
     const state={highBeam,x:ride.x,y:ride.y,z:ride.z,speed:ride.speed,heading:ride.heading,
-      lean:ride.lean,wheelie:ride.wheelie,vehicleId:ride.spec.id,fallen:ride.fallen,walker:!riding};
+      lean:ride.lean,wheelie:ride.wheelie,vehicleId:ride.spec.id,fallen:ride.fallen,walker:riding?undefined:player};
     if(this.clock-this.simulation.last>=100){
-      this.simulation.step([player],this.clock,ride.heading,[state]);
+      this.simulation.step([player],this.clock,ride.heading,[state],closures);
       this.contacts.record(this.simulation.cars,this.clock);
       view.receive(this.simulation.packet());
     }

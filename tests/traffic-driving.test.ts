@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Scene, Vector3 } from 'three';
+import { Scene, SpotLight, Sprite, Vector3 } from 'three';
 import { routes, ground, nearest, nearestRoute } from '../src/terrain';
-import { TrafficView } from '../src/traffic-view';
+import { TrafficView, trafficGlareTarget } from '../src/traffic-view';
 import { RoomTraffic } from '../server/traffic.mjs';
 
 function spawn(side: number) {
@@ -88,6 +88,90 @@ test('the existing Three.js view interpolates successive authoritative positions
   view.clear();
 });
 
+test('distant headlight glows respect the graphics setting, facing and flash mode',()=>{
+ const scene=new Scene(),view=new TrafficView(scene);
+ const car=[1,0,0,0,0,0,0,15];
+ view.receive({at:1000,cars:[car],beams:[1]});
+ const eye=new Vector3(0,1,800);
+ const glows=scene.children[0].children.filter(node=>node instanceof Sprite&&node.name==='npc-headlight-glow');
+ assert.equal(glows.length,2);
+ view.setQuality('ultra-baixo');
+ view.render(1120,eye,1);
+ assert.ok(glows.every(glow=>!glow.visible));
+ view.setQuality('baixo');
+ view.render(1120,eye,1);
+ assert.ok(glows.every(glow=>glow.visible));
+ eye.z=1450;
+ view.setQuality('personalizado');
+ view.render(1120,eye,1);
+ assert.ok(!scene.children[0].visible);
+ view.setQuality('alto');
+ view.render(1120,eye,1);
+ assert.ok(glows.every(glow=>glow.visible));
+ view.render(1120,eye.negate(),1);
+ assert.ok(glows.every(glow=>!glow.visible));
+ eye.set(0,1,250);
+ view.render(1120,eye,0);
+ assert.ok(glows.every(glow=>!glow.visible));
+ view.receive({at:1200,cars:[car],beams:[2]});
+ view.render(1320,eye,0);
+ assert.ok(glows.every(glow=>glow.visible));
+ view.clear();
+ assert.equal(scene.children.length,0);
+});
+
+test('direct high beam glare fades in and out and is strongest close up at night',()=>{
+ const peak=trafficGlareTarget(12,1,1,true);
+ assert.ok(peak<=.52&&peak>.4);
+ assert.ok(peak>trafficGlareTarget(65,1,1,true));
+ assert.ok(trafficGlareTarget(450,1,1,true)>.05);
+ assert.equal(trafficGlareTarget(575,1,1,true),0);
+ assert.ok(peak>trafficGlareTarget(12,.94,1,true));
+ assert.ok(peak>trafficGlareTarget(12,1,0,true)*5);
+ assert.equal(trafficGlareTarget(12,1,1,false),0);
+ assert.equal(trafficGlareTarget(12,.7,1,true),0);
+ const scene=new Scene(),view=new TrafficView(scene),eye=new Vector3(0,1,15);
+ const car=[1,0,0,0,0,0,0,15];
+ view.receive({at:1000,cars:[car],beams:[1]});
+ const halo=scene.children[0].getObjectByName('npc-high-beam-glare') as Sprite;
+ view.render(1120,eye,1);
+ assert.equal(halo.material.opacity,0);
+ view.render(1170,eye,1);
+ const attack=halo.material.opacity;
+ assert.ok(attack>0&&attack<peak*.5);
+ view.render(1270,eye,1);
+ const bright=halo.material.opacity;
+ assert.ok(bright>attack);
+ eye.z=-15;
+ view.render(1320,eye,1);
+ assert.ok(halo.material.opacity>0&&halo.material.opacity<bright);
+ for(let i=0;i<30;i++)view.render(1420+i*100,eye,1);
+ assert.equal(halo.visible,false);
+ eye.z=500;
+ view.setQuality('ultra-baixo');
+ for(let i=0;i<10;i++)view.render(4420+i*100,eye,1);
+ assert.equal(halo.visible,true);
+ view.clear();
+});
+
+test('multiple NPCs project independent beams and respect the quality budget',()=>{
+ const scene=new Scene(),view=new TrafficView(scene),eye=new Vector3(0,1,0);
+ const cars=Array.from({length:7},(_,i)=>[i+1,0,i*4,0,25+i,0,0,12]);
+ view.receive({at:1000,cars,beams:cars.map((_,i)=>i%2)});
+ const lit=()=>scene.children.filter(node=>node instanceof SpotLight&&node.visible);
+ view.setQuality('alto');view.render(1120,eye,1);
+ assert.equal(lit().length,7);
+ assert.equal(new Set(lit().map(beam=>beam.position.x)).size,7);
+ assert.ok(lit().every(beam=>beam.intensity>0));
+ view.setQuality('ultra-baixo');view.render(1120,eye,1);
+ assert.equal(lit().length,3);
+ assert.deepEqual(lit().map(beam=>beam.position.x),[0,4,8]);
+ view.render(1120,eye,0);
+ assert.equal(lit().length,0);
+ view.clear();
+ assert.equal(scene.children.length,0);
+});
+
 test('all mapped roads have continuous lanes in both directions over the real pavement',()=>{
  const room=new RoomTraffic(1);
  const {lane,lengths,sections}=room.route;
@@ -151,6 +235,8 @@ test('muscle car uses its original wheels, body paint and headlamp mesh',async()
   assert.ok(wheel.getWorldPosition(new Vector3()).distanceTo(p)<.001);
  }
  assert.equal(a.body.geometry,b.body.geometry);
+ assert.equal((a.model.getObjectByName('Object_7') as import('three').Mesh).material,a.brakeLamps);
+ assert.notEqual(a.brakeLamps,b.brakeLamps);
  assert.ok(asset.headlights.emissive.r>0);
  assert.equal(new Set(asset.paints.map(m=>m.color.getHex())).size,8);
 });
@@ -182,19 +268,24 @@ test('traffic brakes gradually for a bike in its lane, waits, and resumes when c
   const segment=car.segment+19,[x,y,z]=lane[segment],next=lane[segment+1];
   const bike={x,y,z,vehicleId:'pop',heading:Math.atan2(next[0]-x,next[2]-z),speed:0};
   let slowing=false;
+  let brakeLit=false;
   for(let tick=1;tick<=250;tick++){
    const before=car.speed;
    room.step([bike],1000+100*tick);
    slowing ||= before>car.speed;
+   brakeLit ||= room.packet().brakes[room.cars.indexOf(car)];
    assert.ok(before-car.speed<=car.braking*.1+1e-8);
   }
   assert.ok(slowing);
+  assert.ok(brakeLit);
   assert.equal(car.speed,0);
   const gap=Math.hypot(car.x-bike.x,car.z-bike.z);
   assert.ok(gap>9 && gap<11,'gap '+gap);
   const stopped=car.offset;room.step([bike],26100);assert.equal(car.offset,stopped);
+  assert.equal(room.packet().brakes[room.cars.indexOf(car)],true);
   bike.x+=Math.cos(bike.heading)*4;bike.z-=Math.sin(bike.heading)*4;
   room.step([bike],26200);assert.ok(car.speed>0 && car.speed<=car.acceleration*.1+1e-8);
+  assert.equal(room.packet().brakes[room.cars.indexOf(car)],false);
  }
 });
 
@@ -235,4 +326,33 @@ test('braking effort grows with proximity and closing speed, up to finite emerge
   }
  }
  assert.ok(met);
+});
+
+test('a closure stops queues in both directions and traffic resumes after it expires',async()=>{
+ const {buildTrafficRoute,TrafficSimulation}=await import('../server/traffic-core.mjs');
+ const route=buildTrafficRoute({lane:[[-2,0,0],[-2,0,300],[2,0,300],[2,0,0]],sections:[]});
+ const room=new TrafficSimulation(route,4);
+ const seed=spawn(0).cars[0];
+ room.cars=[
+  {...seed,id:1,segment:0,offset:65,x:-2,y:0,z:65,heading:0,speed:16},
+  {...seed,id:2,segment:0,offset:42,x:-2,y:0,z:42,heading:0,speed:16},
+  {...seed,id:3,segment:2,offset:65,x:2,y:0,z:235,heading:Math.PI,speed:16},
+  {...seed,id:4,segment:2,offset:42,x:2,y:0,z:258,heading:Math.PI,speed:16},
+ ];
+ const players=[{x:30,y:0,z:150}],closure={kind:'closure',x:0,z:150,angle:0,width:9.6};
+ room.last=1000;
+ let braking=false;
+ for(let tick=1;tick<=350;tick++){
+  room.step(players,1000+tick*100,undefined,[],[closure]);
+  const [first,second,opposite,follower]=room.cars;
+  braking ||= first.speed>0&&first.speed<15&&first.brakeLit;
+  assert.ok(first.z<=142.001&&opposite.z>=157.999);
+  assert.ok(first.z-second.z>=room.minGap-.001&&follower.z-opposite.z>=room.minGap-.001);
+ }
+ assert.ok(braking);
+ assert.ok(room.cars.every(car=>car.speed===0&&car.brakeLit));
+ assert.ok(Math.abs(room.cars[0].z-142)<1&&Math.abs(room.cars[2].z-158)<1);
+ for(let tick=351;tick<=470;tick++)room.step(players,1000+tick*100,undefined,[],[]);
+ assert.ok(room.cars.every(car=>car.speed>0));
+ assert.ok(room.cars[0].z>150&&room.cars[2].z<150);
 });
