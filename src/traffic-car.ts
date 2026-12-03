@@ -33,7 +33,15 @@ export function prepareTrafficCar(source:T.Group){
       brakeLamps.emissiveIntensity=0;
       tail.material=brakeLamps;
       const wheels=['Object_14','Object_18','Object_22','Object_26'].map(name=>model.getObjectByName(name)!.parent!);
-      return {model,body,lamps,brakeLamps,wheels,radius:.827*scale};
+      const frontWheels=wheels.filter(wheel=>wheel.position.z>0).map(wheel=>{
+        const pivot=new T.Group();
+        pivot.position.copy(wheel.position);
+        wheel.parent!.add(pivot);
+        pivot.add(wheel);
+        wheel.position.set(0,0,0);
+        return pivot;
+      });
+      return {model,body,lamps,brakeLamps,wheels,frontWheels,radius:.827*scale};
     }
   };
 }

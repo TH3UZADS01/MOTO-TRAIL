@@ -1,4 +1,5 @@
 import {TrafficView} from './traffic-view';
+import {defaultTrafficDensity,isTrafficDensity} from './traffic-density.mjs';
 import {qualityPresets,pixelRatioFor,AdaptiveResolution} from './graphics-quality';
 import { PerformancePanel } from "./performance-panel";
 import { routeRibbon } from "./route-ribbon";
@@ -357,7 +358,7 @@ async function boot() {
   function startSoloTraffic(){
     if(soloLoad)return;
     const request=soloLoad=new AbortController();
-    void import('./solo-traffic.mjs').then(m=>m.loadSoloTraffic(request.signal)).then(simulation=>{
+    void import('./solo-traffic.mjs').then(m=>m.loadSoloTraffic(request.signal,settings.soloTrafficDensity)).then(simulation=>{
       if(!request.signal.aborted)soloTraffic=simulation;
     }).catch(()=>{
       if(!request.signal.aborted)notify("Não foi possível carregar o tráfego. Volte ao menu para tentar novamente.");
@@ -464,7 +465,6 @@ async function boot() {
     el("online").classList.remove("hidden");
   }
   el("online-open").onclick = openOnline;
-  el("online-pause").onclick = openOnline;
   el("online-close").onclick = () => el("online").classList.add("hidden");
   for (const [id, type] of [
     ["room-create", "create"],
@@ -486,7 +486,8 @@ async function boot() {
         localStorage.setItem("ride-nickname", name);
       } catch {}
       void sound.start().catch(() => {});
-      network.connect(type, name, settings.vehicle, code,(el("room-traffic") as HTMLSelectElement).value==="on");
+      const choice=(el("room-traffic") as HTMLSelectElement).value;
+      network.connect(type,name,settings.vehicle,code,choice!=="off",isTrafficDensity(choice)?choice:defaultTrafficDensity);
     };
   el("room-leave").onclick = () => {
     network.leave();
@@ -1380,13 +1381,18 @@ async function boot() {
     notifyUntil = performance.now() + 4500;
   }
 
-  const soloChoice=el("solo-traffic") as HTMLSelectElement;
-  soloChoice.value=soloTrafficEnabled?"on":"off";
-  soloChoice.onchange=()=>{
-    settings.soloTraffic=soloTrafficEnabled=soloChoice.value==="on";
-    save(settings);
-    if(!network.active)clearTraffic();
-  };
+  const soloChoices=["intro-traffic","solo-traffic"].map(id=>el(id) as HTMLSelectElement);
+  for(const select of soloChoices){
+    select.value=soloTrafficEnabled?settings.soloTrafficDensity:"off";
+    select.onchange=()=>{
+      const choice=select.value;
+      settings.soloTraffic=soloTrafficEnabled=isTrafficDensity(choice);
+      if(isTrafficDensity(choice))settings.soloTrafficDensity=choice;
+      for(const other of soloChoices)other.value=choice;
+      save(settings);
+      if(!network.active)clearTraffic();
+    };
+  }
   el("start").onclick = () => {
     if(network.active || network.connecting)network.leave();
     resume();
@@ -1396,11 +1402,6 @@ async function boot() {
   el("resume").onclick = resume;
   el("pause").onclick = pause;
   el("settings-open").onclick = pause;
-  el("solo-traffic-open").onclick = () => {
-    pause();
-    el("settings-tab-gameplay").click();
-    soloChoice.focus();
-  };
   el("helmet-open").onclick = () => {
     pause();
     el("settings-tab-other").click();
@@ -2070,7 +2071,7 @@ async function boot() {
     }else if(playing && soloTrafficEnabled && !network.active && !network.connecting){
       if(!soloTraffic)startSoloTraffic();
       else{
-        soloTraffic.update(dt,traffic,person(),ride,foot.riding,headlightOn && highBeam,roadEvents.closures);
+        soloTraffic.update(dt,traffic,person(),ride,foot.riding,headlightOn && highBeam,roadEvents.notices);
         traffic.render(soloTraffic.clock,camera.camera.position,day.night);
       }
     }

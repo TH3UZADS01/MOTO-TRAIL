@@ -1,6 +1,9 @@
 import roadConfig from "../src/road-event-config.json" with { type: "json" };
 
 import {HUMP_HALF_LENGTH,HUMP_PASS_SPEED,humpProfile} from "../src/speed-hump-profile.mjs";
+import {TRAFFIC_CAR,TRUCK_TYPE,TRUCK_PAINTS,trafficShape} from "./traffic-vehicles.mjs";
+import {advancePass,bikeKey,cruisePreference,decidePass,passingHeight} from './traffic-overtaking.mjs';
+import {buildJunctions,junctionStops} from './traffic-junctions.mjs';
 
 function sampleLane(lane,lengths,index,offset){
   while(offset<0){
@@ -15,13 +18,22 @@ function sampleLane(lane,lengths,index,offset){
   return [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
 }
 
-const axleHalf=1.28;
+const axleHalf=TRAFFIC_CAR.frontAxle;
 function alignToLane(car,{lane,lengths}){
-  const rear=sampleLane(lane,lengths,car.segment,car.offset-axleHalf);
-  const front=sampleLane(lane,lengths,car.segment,car.offset+axleHalf);
+  const shape=trafficShape(car.type);
+  const rear=sampleLane(lane,lengths,car.segment,car.offset-shape.rearAxle);
+  const front=sampleLane(lane,lengths,car.segment,car.offset+shape.frontAxle);
   const dx=front[0]-rear[0],dz=front[2]-rear[2];
   car.heading=Math.atan2(dx,dz);
   car.pitch=-Math.atan2(front[1]-rear[1],Math.hypot(dx,dz));
+  if(car.type===TRUCK_TYPE){
+    // The origin is at the centre of the body, ahead of the tandem rear axle.
+    const t=shape.rearAxle/(shape.frontAxle+shape.rearAxle);
+    car.x=rear[0]+dx*t;car.y=rear[1]+(front[1]-rear[1])*t;car.z=rear[2]+dz*t;
+    const ahead=sampleLane(lane,lengths,car.segment,car.offset+shape.frontAxle+.65);
+    const delta=Math.atan2(ahead[0]-front[0],ahead[2]-front[2])-car.heading;
+    car.steer=Math.max(-.55,Math.min(.55,Math.atan2(Math.sin(delta),Math.cos(delta))));
+  }
 }
 
 function bendSpeed(route,segment,offset,acceleration){
@@ -44,7 +56,7 @@ export function buildTrafficRoute({lane,sections,humps=[]}) {
     if (!cells.has(k)) cells.set(k,[]);
     cells.get(k).push(i);
   });
-  // The exported circuit visits every road segment once per direction.
+  // Stations along the exported traffic itinerary.
   const path = (() => {
     const starts = [];
     let total = 0;
@@ -70,13 +82,28 @@ export function buildTrafficRoute({lane,sections,humps=[]}) {
       }
       return speed;
     });
-    return {starts,total,limits};
+    return {starts,total,limits,bends};
   })();
   const roadWidths=new Float32Array(lane.length);
-  for(const {start,end,width} of sections)if(width>0)roadWidths.fill(width,start,end+1);
-  const route={lane,lengths,cells,key,path,sections,roadWidths};
+  const sectionIndex=new Int16Array(lane.length).fill(-1);
+  sections.forEach(({start,end,width},i)=>{
+    sectionIndex.fill(i,start,end+1);
+    if(width>0)roadWidths.fill(width,start,end+1);
+  });
+  const route={lane,lengths,cells,key,path,sections,roadWidths,sectionIndex};
+  // The outside approaches of the Brisa interchange occur on two itineraries.
+  // Align their stations at a common pavement sample so they share one queue.
+  const twins=new Map(),otherStation=[];
+  sections.forEach((s,i)=>{
+    if(s.sharedAt===undefined)return;
+    const key=lane[s.sharedAt].join(',')+':'+s.road+':'+s.dir;
+    if(twins.has(key)){
+      const j=twins.get(key),delta=path.starts[sections[j].sharedAt]-path.starts[s.sharedAt];
+      otherStation[i]=delta;otherStation[j]=-delta;
+    }else twins.set(key,i);
+  });
   const humpStops=humps.flatMap(hump=>laneCrossings(route,hump,hump.width/2));
-  return {...route,humpStops};
+  return {...route,humpStops,otherStation,junctions:buildJunctions(route)};
 }
 function laneCrossings(route,crossing,halfWidth){
   const {lane,lengths,cells,key,path}=route;
@@ -104,6 +131,23 @@ function laneCrossings(route,crossing,halfWidth){
 }
 
 const near=(a,b,r)=>Math.hypot(a.x-b.x,a.z-b.z)<r;
+// Samples on the shared approaches are identical until the routes split.
+// Alternate the itinerary independently of the spawn direction; a nearest
+// point search alone always picks the same visit to the same pavement.
+function spawnVisit(route,index,id){
+  const section=route.sections[route.sectionIndex[index]];
+  const delta=route.otherStation[route.sectionIndex[index]];
+  if(delta===undefined||index>=section.turn)return index;
+  const later=Math.floor((id-1)/2)%2===0;
+  if(later!==(delta>0))return index;
+  const d=route.path.starts[index]+delta;
+  let lo=0,hi=route.lane.length-1;
+  while(lo<hi){const mid=(lo+hi)>>1;if(route.path.starts[mid]<d-.01)lo=mid+1;else hi=mid;}
+  const a=route.lane[index],b=route.lane[lo];
+  return a[0]===b[0]&&a[1]===b[1]&&a[2]===b[2]?lo:index;
+}
+// Distribute repeated encounters along both approaches, even when the rider stops.
+const soloSpawnOffsets=[320,-240,415,-430,225,-150,505,-335,140,-510];
 function driverTemperament(id){
   const score=(Math.imul(id,73)>>>0)%100;
   return score<55?'polite':score<84?'indifferent':'inconsiderate';
@@ -125,16 +169,29 @@ export class TrafficSimulation {
   following(){
     const ahead=new Map();
     const {path}=this.route;
-    const line=this.cars.map(car=>{
+    if(this.cars.length<2)return ahead;
+    const line=this.cars.flatMap(car=>{
       const start=path.starts[car.segment];
       const distance=start+car.offset;
-      return {car,distance};
+      const alias=this.route.otherStation[this.route.sectionIndex[car.segment]];
+      return alias===undefined?[{car,distance}]:[{car,distance},{car,distance:(distance+alias+path.total)%path.total,alias:true}];
     }).sort((a,b)=>a.distance-b.distance);
     if(line.length<2)return ahead;
-    line.forEach(({car,distance},i)=>{
-      const leader=line[(i+1)%line.length];
-      const gap=(leader.distance-distance+path.total)%path.total;
-      if(gap <= this.minGap+3*this.maxSpeed+40)ahead.set(car.id,{gap,speed:leader.car.speed});
+    line.forEach(({car,distance,alias},i)=>{
+      if(alias)return;
+      const shape=trafficShape(car.type);
+      for(let j=1;j<line.length;j++){
+        const leader=line[(i+j)%line.length],other=leader.car,otherShape=trafficShape(other.type);
+        const gap=(leader.distance-distance+path.total)%path.total;
+        const minimumGap=this.minGap+shape.l+otherShape.l-2*TRAFFIC_CAR.l;
+        if(gap>minimumGap+3*this.maxSpeed+40)break;
+        if(other===car)continue;
+        const overlap=shape.w+otherShape.w+.45;
+        const returningAhead=other.pass?.motion?.to===0&&(car.laneOffset??0)<overlap;
+        if(!returningAhead&&Math.abs((car.laneOffset??0)-(other.laneOffset??0))>overlap)continue;
+        ahead.set(car.id,{car:other,gap,minimumGap,speed:other.speed});
+        break;
+      }
     });
     return ahead;
   }
@@ -159,29 +216,35 @@ export class TrafficSimulation {
       if(cost<score){score=cost;closest=i;}
     }
     if(closest===undefined || score>115)return;
-    const ahead=this.cars.length?320+(this.nextId%3)*85:155;
-    const target=(path.starts[closest]+ahead)%path.total;
-    let lo=0,hi=lane.length;
-    while(lo+1<hi){const mid=(lo+hi)>>1;if(path.starts[mid]<=target)lo=mid;else hi=mid;}
-    const [x,,z]=lane[lo];
-    const onward=direction(lo);
-    let segment=lo;
-    if(this.nextId%2){
-      let nearest=32;
-      for(const i of nearby(x,z)){
-        const d=Math.hypot(x-lane[i][0],z-lane[i][2]);
-        if(d<nearest && Math.cos(direction(i)-onward)<-.85){nearest=d;segment=i;}
+    closest=spawnVisit(this.route,closest,this.nextId);
+    for(let attempt=0;attempt<soloSpawnOffsets.length;attempt++){
+      const ahead=!this.cars.length&&!attempt?155:soloSpawnOffsets[(this.nextId+attempt)%soloSpawnOffsets.length];
+      const target=(path.starts[closest]+ahead+path.total)%path.total;
+      let lo=0,hi=lane.length;
+      while(lo+1<hi){const mid=(lo+hi)>>1;if(path.starts[mid]<=target)lo=mid;else hi=mid;}
+      const [x,,z]=lane[lo];
+      const onward=direction(lo);
+      let segment=lo;
+      if(this.nextId%2){
+        let nearest=32;
+        for(const i of nearby(x,z)){
+          const d=Math.hypot(x-lane[i][0],z-lane[i][2]);
+          if(d<nearest && Math.cos(direction(i)-onward)<-.85){nearest=d;segment=i;}
+        }
       }
+      const [cx,y,cz]=lane[segment],candidate={x:cx,y,z:cz,segment};
+      if(!near(p,candidate,95)&&near(p,candidate,540)&&!this.cars.some(c=>near(c,candidate,70)))return candidate;
     }
-    const [cx,y,cz]=lane[segment],candidate={x:cx,y,z:cz,segment};
-    if(!near(p,candidate,95) && !this.cars.some(c=>near(c,candidate,70)))return candidate;
   }
   bikeBraking(car,bikes){
     const {lane,lengths}=this.route;
+    const shape=trafficShape(car.type);
+    const extraLength=shape.l-TRAFFIC_CAR.l;
     // Look far enough to stop at cruise speed, even while entering a bend.
     const horizon=this.maxSpeed*this.maxSpeed/(2*car.braking)+this.maxSpeed*3+12;
-    let speedLimit=Infinity,braking=car.braking;
-    for(const bike of bikes){
+    let speedLimit=Infinity,braking=car.braking,lead;
+    const lateral=car.laneOffset??0;
+    for(const [i,bike] of bikes.entries()){
       const prediction=2.3;
       if(!bike.vehicleId || !near(car,bike,horizon+3+Math.abs(bike.speed)*prediction))continue;
       const vx=bike.speed*Math.sin(bike.heading),vz=bike.speed*Math.cos(bike.heading);
@@ -189,12 +252,12 @@ export class TrafficSimulation {
       while(along<horizon){
         const next=(index+1)%lane.length,a=lane[index],b=lane[next];
         const dx=b[0]-a[0],dz=b[2]-a[2],len=Math.hypot(dx,dz);
-        const px=bike.x-a[0],pz=bike.z-a[2];
+        const px=bike.x-a[0]-lateral*dz/(len||1),pz=bike.z-a[2]+lateral*dx/(len||1);
         const t=Math.max(0,Math.min(1,(px*dx+pz*dz)/(len*len||1)));
         const distance=along+t*lengths[index];
         const alignment=(Math.sin(bike.heading)*dx+Math.cos(bike.heading)*dz)/(len||1);
         const across=Math.sqrt(Math.max(0,1-alignment*alignment));
-        const width=1.65+.8*across;
+        const width=1.65+.8*across+shape.w-TRAFFIC_CAR.w+(bike.trafficHalfWidth??0);
         const inLane=distance>0 && distance<=horizon && Math.hypot(px-t*dx,pz-t*dz)<width;
         let gap=distance,leadSpeed=bike.speed*alignment,heightAt=t;
         // For a crossing bike, check where both would be at the same instant.
@@ -216,7 +279,10 @@ export class TrafficSimulation {
           // the final standstill gap only when approaching a stopped rider.
           const stopped=1-Math.min(1,Math.abs(bike.speed)/2);
           const approach=Math.max(0,Math.min(1,(22-gap)/12));
-          const free=Math.max(0,gap-5-5*stopped*approach);
+          const free=Math.max(0,gap-5-extraLength-(bike.trafficHalfLength??0)-5*stopped*approach);
+          if(inLane&&alignment>.82&&!bike.walker&&!bike.fallen&&!bike.passengerOf&&!bike.trafficHalfLength&&(!lead||gap<lead.gap)){
+            lead={key:bikeKey(bike,i),gap,speed:leadSpeed,half:1.05};
+          }
           const reaction=car.braking*1.45;
           const safe=Math.max(0,leadSpeed+Math.sqrt(reaction*reaction+2*car.braking*free)-reaction);
           speedLimit=Math.min(speedLimit,safe<.08?0:safe);
@@ -229,7 +295,7 @@ export class TrafficSimulation {
         along+=lengths[index];index=next;
       }
     }
-    return {speedLimit,braking};
+    return {speedLimit,braking,lead};
   }
   setClosure(closure){
     if(this.closure===closure)return;
@@ -243,21 +309,41 @@ export class TrafficSimulation {
     this.last=now;
     this.setClosure(closures.find(event=>event.kind==='closure'));
     const following=this.following();
+    const yields=junctionStops(this,bikes,dt);
+    // Sense and reserve before moving anyone. The room is authoritative, and
+    // an earlier reservation is visible to the next driver's decision this tick.
+    const responses=new Map();
+    const passing=this.cars.filter(car=>car.pass);
+    for(const c of this.cars){
+      c.desiredSpeed=Math.max(this.minSpeed,this.maxSpeed*c.preference);
+      const opposing=passing.filter(other=>other!==c&&Math.cos(other.heading-c.heading)<-.55&&near(other,c,150));
+      const obstacles=opposing.length?bikes.concat(opposing.map(other=>({
+        ...other,vehicleId:'npc',trafficHalfLength:trafficShape(other.type).l,trafficHalfWidth:trafficShape(other.type).w,
+      }))):bikes;
+      const response=this.bikeBraking(c,obstacles);
+      responses.set(c.id,response);
+      decidePass(this,c,following.get(c.id),response.lead,players,bikes,closures,now);
+    }
     for(const c of this.cars){
       const {lane,lengths}=this.route;
-      const bendLimit=bendSpeed(this.route,c.segment,c.offset,c.acceleration);
-      let target=Math.min(Math.max(this.minSpeed,this.maxSpeed*c.preference),bendLimit);
+      const truck=c.type===TRUCK_TYPE,shape=trafficShape(c.type);
+      const bendLimit=bendSpeed(this.route,c.segment,c.offset,c.acceleration)*(truck ? .78 : 1);
+      let target=Math.min(c.pass?.speed??c.desiredSpeed,bendLimit);
       const leader=following.get(c.id);
       if(leader){
-        const spare=leader.gap-this.minGap-c.headway*c.speed;
+        const spare=leader.gap-leader.minimumGap-c.headway*c.speed;
         target=Math.min(target,Math.max(0,leader.speed+spare*.55));
       }
-      const response=this.bikeBraking(c,bikes);
+      const response=responses.get(c.id);
+      if(response.lead?.speed>.8){
+        const lead=response.lead;
+        target=Math.min(target,Math.max(0,lead.speed+.55*(lead.gap-this.minGap-c.headway*c.speed)));
+      }
       target=Math.min(target,response.speedLimit);
-      let closureSpace=Infinity;
+      let stopSpace=yields.get(c.id)??Infinity;
       const position=this.route.path.starts[c.segment]+c.offset;
       let humpGap=Infinity;
-      const clearHump=HUMP_HALF_LENGTH+axleHalf;
+      const clearHump=HUMP_HALF_LENGTH+Math.max(shape.frontAxle,shape.rearAxle);
       for(const stop of this.route.humpStops){
         const forward=(stop-position+this.route.path.total)%this.route.path.total;
         const gap=forward>this.route.path.total-clearHump?forward-this.route.path.total:forward;
@@ -269,11 +355,11 @@ export class TrafficSimulation {
       }
       for(const stop of this.closureStops){
         const gap=(stop-position+this.route.path.total)%this.route.path.total;
-        if(gap<180)closureSpace=Math.min(closureSpace,Math.max(0,gap-8));
+        if(gap<180)stopSpace=Math.min(stopSpace,Math.max(0,gap-8-(shape.l-TRAFFIC_CAR.l)));
       }
-      if(Number.isFinite(closureSpace)){
+      if(Number.isFinite(stopSpace)){
         const reaction=c.braking*1.45;
-        const safe=Math.sqrt(reaction*reaction+2*c.braking*closureSpace)-reaction;
+        const safe=Math.sqrt(reaction*reaction+2*c.braking*stopSpace)-reaction;
         target=Math.min(target,safe<.08?0:safe);
         if(leader&&leader.speed<.08&&target<.08)target=0;
       }
@@ -283,15 +369,15 @@ export class TrafficSimulation {
       let travel=dt*c.speed;
       if(change<0 && response.speedLimit===target)travel-=.5*dt*change;
       if(leader && dt>0){
-        const available=Math.max(0,leader.gap-this.minGap);
+        const available=Math.max(0,leader.gap-leader.minimumGap);
         if(travel>available){
           travel=available;
           c.speed=Math.min(c.speed,travel/dt);
         }
       }
-      if(dt>0&&travel>closureSpace){
-        travel=closureSpace;
-        c.speed=Math.min(c.speed,closureSpace/dt);
+      if(dt>0&&travel>stopSpace){
+        travel=stopSpace;
+        c.speed=Math.min(c.speed,stopSpace/dt);
       }
       if(dt>0)c.brakeLit=previousSpeed-c.speed>.22*dt||(c.speed<.10&&target<.10);
       c.offset+=travel;
@@ -303,12 +389,25 @@ export class TrafficSimulation {
       }
       const a=lane[c.segment],b=lane[next],t=c.offset/length;
       c.x=a[0]+(b[0]-a[0])*t;c.y=a[1]+(b[1]-a[1])*t;c.z=a[2]+(b[2]-a[2])*t;
+      const previousHeading=c.heading,wasPassing=!!c.pass;
       alignToLane(c,this.route);
+      advancePass(c,travel,now);
+      if(c.laneOffset){
+        c.x+=Math.cos(c.heading)*c.laneOffset;
+        c.z-=Math.sin(c.heading)*c.laneOffset;
+        c.y=passingHeight(this.route,c,c.y);
+        c.heading+=Math.atan(c.pass?.slope??0);
+      }
+      if(travel>.001&&(!truck||wasPassing)){
+        const turn=c.heading-previousHeading;
+        c.steer=Math.max(-.55,Math.min(.55,Math.atan((shape.frontAxle+shape.rearAxle)*Math.atan2(Math.sin(turn),Math.cos(turn))/travel)));
+      }
       if(Number.isFinite(humpGap)){
         const gap=humpGap-travel;
-        const front=humpProfile(gap-axleHalf),rear=humpProfile(gap+axleHalf);
-        c.y+=(front+rear)/2;
-        c.pitch-=Math.atan2(front-rear,axleHalf*2);
+        const front=humpProfile(gap-shape.frontAxle),rear=humpProfile(gap+shape.rearAxle);
+        const wheelbase=shape.frontAxle+shape.rearAxle;
+        c.y+=rear+(front-rear)*shape.rearAxle/wheelbase;
+        c.pitch-=Math.atan2(front-rear,wheelbase);
       }
       if(players.some(p=>near(p,c,1400)))c.seen=now;
     }
@@ -319,21 +418,34 @@ export class TrafficSimulation {
       const {cells,key,lane}=this.route;
       let best,score=Infinity;
       const preferred=710+((this.nextId*73)%210);
-      if(soloHeading!==undefined)best=this.soloEncounter(p,soloHeading);
-      else for(let dx=-3;dx<=3;dx++)for(let dz=-3;dz<=3;dz++){
+      if(soloHeading!==undefined){
+        if(now<(this.nextSoloSpawn??0))continue;
+        this.nextSoloSpawn=now+850;
+        best=this.soloEncounter(p,soloHeading);
+      }else{
+       const saturated=players.filter(player=>localCount(player)>=this.regionLimit);
+       for(let dx=-3;dx<=3;dx++)for(let dz=-3;dz<=3;dz++){
         for(const i of cells.get(key(p.x+400*dx,p.z+400*dz))??[]){
           const [x,y,z]=lane[i],candidate={x,y,z};
           const d=Math.hypot(x-p.x,z-p.z);
-          if(d<670||d>990||Math.abs(d-preferred)>=score)continue;
-          if(players.some(player=>near(player,candidate,670) || (near(player,candidate,1150) && localCount(player)>=this.regionLimit))||this.cars.some(car=>near(car,candidate,90)))continue;
+          if(d<670||d>1100||Math.abs(d-preferred)>=score)continue;
+          if(players.some(player=>near(player,candidate,670))||saturated.some(player=>near(player,candidate,1150))||this.cars.some(car=>near(car,candidate,90)))continue;
           score=Math.abs(d-preferred);best={...candidate,segment:i};
         }
+       }
       }
-      if(best&&(!this.closure||!near(best,this.closure,roadConfig.closureTrafficClearance))){
+      if(best&&!this.cars.some(c=>c.pass&&near(c,best,c.pass.remaining+40))&&
+        (!this.closure||!near(best,this.closure,roadConfig.closureTrafficClearance))){
         const id=this.nextId++;
-        const preference=.83+.04*(id%5);
-        const speed=Math.min(Math.max(this.minSpeed,this.maxSpeed*preference),this.route.path.limits[best.segment]);
-        const car={...best,id,offset:0,speed,preference,acceleration:1.1+.12*(id%4),braking:2.3+.15*(id%3),headway:1.3+.1*(id%5),seen:now,type:id%3,state:'moving'};
+        best.segment=spawnVisit(this.route,best.segment,id);
+        const truck=id%7===3;
+        const type=truck?TRUCK_TYPE:id%3,preference=cruisePreference(id,type);
+        const speed=Math.min(Math.max(this.minSpeed,this.maxSpeed*preference),this.route.path.limits[best.segment]*(truck ? .78 : 1));
+        const car={...best,id,offset:0,speed,preference,
+          acceleration:(1.1+.12*(id%4))*(truck ? .75 : 1),
+          braking:(2.3+.15*(id%3))*(truck ? .85 : 1),
+          headway:1.3+.1*(id%5)+(truck ? .25 : 0),seen:now,type,state:'CRUISING'};
+        if(truck)car.paint=Math.floor(Math.random()*TRUCK_PAINTS.length);
         alignToLane(car,this.route);
         this.cars.push(car);
       }
@@ -410,6 +522,10 @@ export class TrafficSimulation {
   }
   packet(){
     const round=n=>Math.round(n*100)/100;
-    return {type:'traffic',at:this.last,beams:this.cars.map(c=>c.beamMode??1),brakes:this.cars.map(c=>c.brakeLit===true),cars:this.cars.map(c=>[c.id,c.type,round(c.x),round(c.y),round(c.z),round(c.heading),round(c.pitch),round(c.speed)])};
+    return {type:'traffic',at:this.last,steers:this.cars.map(c=>round(c.steer??0)),beams:this.cars.map(c=>c.beamMode??1),brakes:this.cars.map(c=>c.brakeLit===true),cars:this.cars.map(c=>{
+      const pose=[c.id,c.type,round(c.x),round(c.y),round(c.z),round(c.heading),round(c.pitch),round(c.speed)];
+      if(c.type===TRUCK_TYPE)pose.push(round(c.steer??0),c.paint??0);
+      return pose;
+    })};
   }
 }

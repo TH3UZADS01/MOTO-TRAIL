@@ -1,3 +1,5 @@
+import {TRAFFIC_CAR,trafficShape} from './traffic-vehicles.mjs';
+
 const CELL = 40;
 const CRASH_SPEED = 35 / 3.6;
 const key = (x,z) => x + ',' + z;
@@ -6,7 +8,7 @@ const axes = h => [[Math.cos(h),-Math.sin(h)], [Math.sin(h),Math.cos(h)]];
 const dot = (x,z,axis) => x*axis[0]+z*axis[1];
 // Half-width, half-length and corner cutbacks (metres). The wheels of a
 // motorcycle are much narrower than its bars. Keep the nose and tail tapered.
-const CAR={w:.875,l:2,bw:.12,bl:.20}, BIKE={w:.32,l:1.02,bw:.23,bl:.54};
+const BIKE={w:.32,l:1.02,bw:.23,bl:.54};
 function extent(basis,shape,axis){
   const r=Math.abs(dot(...basis[0],axis)),f=Math.abs(dot(...basis[1],axis));
   return shape.w*r+shape.l*f-Math.min(shape.bw*r,shape.bl*f);
@@ -15,13 +17,13 @@ function faceAxes(basis,shape){
   const n=Math.hypot(shape.bl,shape.bw);
   return [...basis,...[-1,1].map(sign=>basis[0].map((v,k)=>(v*shape.bl+sign*basis[1][k]*shape.bw)/n))];
 }
-function sweep(start,end,from,car,dt) {
+function sweep(start,end,from,car,dt,shape) {
   const bikeAxes=axes(end.heading), carAxes=axes(car.heading);
   const x=start.x-from.x, z=start.z-from.z;
   const dx=end.x-car.x-x, dz=end.z-car.z-z;
   let enter=0, exit=1, face, nearest, clearance=Infinity;
-  for(const axis of [...faceAxes(carAxes,CAR),...faceAxes(bikeAxes,BIKE)]){
-    const radius=extent(carAxes,CAR,axis)+extent(bikeAxes,BIKE,axis);
+  for(const axis of [...faceAxes(carAxes,shape),...faceAxes(bikeAxes,BIKE)]){
+    const radius=extent(carAxes,shape,axis)+extent(bikeAxes,BIKE,axis);
     const initial=dot(x,z,axis), delta=dot(dx,dz,axis);
     const depth=radius-Math.abs(initial);
     if(depth<clearance){clearance=depth;nearest={axis,radius,sign:Math.sign(initial)||1};}
@@ -35,9 +37,9 @@ function sweep(start,end,from,car,dt) {
   // Heights are relative to the pavement; allow a bike to jump over the roof.
   const height=start.y-from.y, lift=end.y-car.y-height;
   if(Math.abs(lift)<1e-8){
-    if(height>1.20 || height < -1.35)return;
+    if(height>shape.height || height < -1.35)return;
   }else{
-    const bottom=(-1.35-height)/lift,top=(1.20-height)/lift;
+    const bottom=(-1.35-height)/lift,top=(shape.height-height)/lift;
     enter=Math.max(enter,Math.min(bottom,top));
     if(enter>Math.min(exit,Math.max(bottom,top)))return;
   }
@@ -73,17 +75,19 @@ function poseAt(a,b,t){
 export function trafficContact(start,end,from,car,dt){
   // Most indexed candidates are on a different part of the road.
   const x=start.x-from.x,z=start.z-from.z,ex=end.x-car.x,ez=end.z-car.z;
-  if(Math.min(x,ex)>3.3||Math.max(x,ex)<-3.3||Math.min(z,ez)>3.3||Math.max(z,ez)<-3.3)return;
+  const shape=trafficShape(car.type);
+  const range=shape===TRAFFIC_CAR?3.3:Math.hypot(shape.w,shape.l)+1.2;
+  if(Math.min(x,ex)>range||Math.max(x,ex)<-range||Math.min(z,ez)>range||Math.max(z,ez)<-range)return;
   const turn=Math.max(Math.abs(angleDelta(start.heading,end.heading)),Math.abs(angleDelta(from.heading,car.heading)));
   const steps=Math.max(1,Math.ceil(turn/.09));
-  if(steps===1)return sweep(start,end,from,car,dt);
+  if(steps===1)return sweep(start,end,from,car,dt,shape);
   for(let i=0;i<steps;i++){
     const t=i/steps,u=(i+1)/steps;
     const a=poseAt(start,end,t),b=poseAt(start,end,u),c=poseAt(from,car,t),d=poseAt(from,car,u);
-    const hit=sweep(a,b,c,d,dt/steps);
+    const hit=sweep(a,b,c,d,dt/steps,shape);
     if(!hit)continue;
     const normal=[hit.nx,hit.nz];
-    const radius=extent(axes(end.heading),BIKE,normal)+extent(axes(car.heading),CAR,normal);
+    const radius=extent(axes(end.heading),BIKE,normal)+extent(axes(car.heading),shape,normal);
     const correction=Math.max(0,radius+.025-dot(end.x-car.x,end.z-car.z,normal));
     return {...hit,enter:t+hit.enter/steps,x:end.x+hit.nx*correction,z:end.z+hit.nz*correction};
   }
@@ -95,7 +99,7 @@ export class TrafficContacts {
   cells=new Map();
   sequence=0;
   record(cars,now){
-    const carsById=new Map(cars.map(c=>[c.id,{id:c.id,x:c.x,y:c.y,z:c.z,heading:c.heading}]));
+    const carsById=new Map(cars.map(c=>[c.id,{id:c.id,type:c.type,x:c.x,y:c.y,z:c.z,heading:c.heading}]));
     this.frames.push({now,cars:carsById});
     while(this.frames.length>2 && this.frames[1].now<now-650)this.frames.shift();
     this.cells.clear();
@@ -117,7 +121,7 @@ export class TrafficContacts {
     if(!end || !start)return;
     const t=Math.max(0,Math.min(1,(time-a.now)/Math.max(1,b.now-a.now)));
     const angle=end.heading-start.heading;
-    return {x:lerp(start.x,end.x,t),y:lerp(start.y,end.y,t),z:lerp(start.z,end.z,t),
+    return {type:end.type,x:lerp(start.x,end.x,t),y:lerp(start.y,end.y,t),z:lerp(start.z,end.z,t),
       heading:start.heading+Math.atan2(Math.sin(angle),Math.cos(angle))*t};
   }
   detect(start,end,then,now){

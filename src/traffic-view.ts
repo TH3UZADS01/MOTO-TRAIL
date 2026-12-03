@@ -1,9 +1,12 @@
 import * as T from 'three';
 import {loadTrafficCar, type prepareTrafficCar} from './traffic-car';
+import {loadTrafficTruck,truckHeadlamps,type prepareTrafficTruck} from './traffic-truck';
+import {TRUCK_TYPE,TRUCK_PAINTS,trafficShape} from '../server/traffic-vehicles.mjs';
 import type {Obstacle} from './obstacle';
 import {qualityPresets,type Quality} from './graphics-quality';
-type Car = [number,number,number,number,number,number,number,number];
-type Frame = {at:number;cars:Car[];beams?:number[];brakes?:boolean[]};
+import {maxRoomTraffic} from './traffic-density.mjs';
+type Car = [number,number,number,number,number,number,number,number,number?,number?];
+type Frame = {at:number;cars:Car[];beams?:number[];brakes?:boolean[];steers?:number[]};
 const carRenderDistance=650;
 const highBeamGlareGain=5;
 const highBeamGlareDistance=575;
@@ -42,7 +45,10 @@ export class TrafficView {
  private pool:T.Group[]=[];
  private frames:Frame[]=[];
  private template?:ReturnType<typeof prepareTrafficCar>;
+ private truckTemplate?:ReturnType<typeof prepareTrafficTruck>;
+ private glowTexture?:T.DataTexture;
  private models:ReturnType<ReturnType<typeof prepareTrafficCar>['create']>[]=[];
+ private trucks:ReturnType<ReturnType<typeof prepareTrafficTruck>['create']>[]=[];
  private beams:T.SpotLight[]=[];
  private modelLoad?:Promise<void>;
  private modelLoadFailed=false;
@@ -75,24 +81,39 @@ export class TrafficView {
  async preload(renderer?:T.WebGLRenderer){
   if(!this.pool.length)this.prepare(renderer);
   if(typeof window==='undefined')return;
-  this.modelLoad??=loadTrafficCar().then(template=>{
+  this.modelLoad??=Promise.all([
+   this.template?undefined:loadTrafficCar().then(template=>{
    this.template=template;
-   this.models=this.pool.map((group,i)=>{
+   this.models=this.pool.slice(0,10).map((group,i)=>{
     const car=template.create();
     car.body.material=template.paints[i%template.paints.length];
     group.add(car.model);
     return car;
    });
-  }).catch(error=>{
+   }).catch(error=>{
    this.modelLoadFailed=true;
    console.error('Falha ao carregar o carro do tráfego',error);
-  });
+   }),
+   this.truckTemplate?undefined:loadTrafficTruck().then(template=>{
+    this.truckTemplate=template;
+    this.trucks=this.pool.slice(0,10).map((group,i)=>{
+     const truck=template.create();
+     truck.setPaint(i%TRUCK_PAINTS.length);
+     truck.model.visible=false;
+     group.add(truck.model);
+     return truck;
+    });
+   }).catch(error=>{
+    this.modelLoadFailed=true;
+    console.error('Falha ao carregar o caminhão do tráfego',error);
+   }),
+  ]).then(()=>{});
   await this.modelLoad;
  }
- private prepare(renderer?:T.WebGLRenderer){
-  const glowTexture=headlampGlowTexture();
-  renderer?.initTexture(glowTexture);
-  for(let i=0;i<10;i++){
+ private prepare(renderer?:T.WebGLRenderer,count=10){
+  const glowTexture=this.glowTexture??=headlampGlowTexture();
+  if(!this.pool.length){renderer?.initTexture(glowTexture);}
+  for(let i=this.pool.length;i<count;i++){
    const group=new T.Group();group.visible=false;this.pool.push(group);this.scene.add(group);
    const material=new T.SpriteMaterial({map:glowTexture,color:0xffe5bd,
     blending:T.AdditiveBlending,depthWrite:false,fog:false,toneMapped:false});
@@ -125,15 +146,19 @@ export class TrafficView {
   }
   this.configureBeams();
  }
- receive(packet:{at?:unknown;cars?:unknown;beams?:unknown;brakes?:unknown}){
-  if(typeof packet.at!=='number'||!Number.isFinite(packet.at)||!Array.isArray(packet.cars)||packet.cars.length>10)return;
+ receive(packet:{at?:unknown;cars?:unknown;beams?:unknown;brakes?:unknown;steers?:unknown}){
+  if(typeof packet.at!=='number'||!Number.isFinite(packet.at)||!Array.isArray(packet.cars)||packet.cars.length>maxRoomTraffic)return;
   const cars=packet.cars;
-  if(!cars.every(c=>Array.isArray(c)&&c.length===8&&c.every(Number.isFinite)&&Number.isSafeInteger(c[0])&&c[0]>0&&Number.isInteger(c[1])&&c[1]>=0&&c[1]<3))return;
+  if(!cars.every(c=>Array.isArray(c)&&c.every(Number.isFinite)&&Number.isSafeInteger(c[0])&&c[0]>0&&
+   (c[1]===TRUCK_TYPE?c.length===10&&Math.abs(c[8])<=.55&&Number.isInteger(c[9])&&c[9]>=0&&c[9]<TRUCK_PAINTS.length:
+    c.length===8&&Number.isInteger(c[1])&&c[1]>=0&&c[1]<TRUCK_TYPE)))return;
   if(new Set(cars.map(c=>c[0])).size!==cars.length)return;
   if(this.frames.length&&packet.at<=this.frames[this.frames.length-1].at)return;
   if(!this.modelLoad)void this.preload();
-  const {beams,brakes}=packet;
+  if(cars.length>this.pool.length)this.prepare(undefined,cars.length);
+  const {beams,brakes,steers}=packet;
   this.frames.push({at:packet.at,cars,
+   steers:Array.isArray(steers)&&steers.length===cars.length&&steers.every(v=>Number.isFinite(v)&&Math.abs(v)<=.55)?steers:undefined,
    beams:Array.isArray(beams)&&beams.length===cars.length&&beams.every(v=>v===0||v===1||v===2)?beams:undefined,
    brakes:Array.isArray(brakes)&&brakes.length===cars.length&&brakes.every(v=>typeof v==='boolean')?brakes:undefined,
   });
@@ -163,6 +188,8 @@ export class TrafficView {
    group.rotation.set(T.MathUtils.lerp(old[6],car[6],t),old[5]+Math.atan2(Math.sin(delta),Math.cos(delta))*t,0,'YXZ');
    const speed=T.MathUtils.lerp(old[7],car[7],t);
    group.userData.speed=speed;
+   group.userData.type=car[1];
+   const truck=car[1]===TRUCK_TYPE;
    const mode=b.beams?.[i]??0;
    group.userData.beamMode=mode;
    const difference=this.toEye.subVectors(eye,group.position);
@@ -176,6 +203,10 @@ export class TrafficView {
    if(glow.carId!==car[0]){
     glow.carId=car[0];
     glow.dazzle.material.opacity=0;
+    const mount=truck?truckHeadlamps:{x:.50,y:.56,z:1.975};
+    glow.sprites[0].position.set(-mount.x,mount.y,mount.z);
+    glow.sprites[1].position.set(mount.x,mount.y,mount.z);
+    glow.dazzle.position.set(0,mount.y,mount.z+.015);
    }
    const visibility=T.MathUtils.smoothstep(facing,.12,.62)
      *(1-T.MathUtils.smoothstep(distance,profile.glow*.8,profile.glow));
@@ -194,23 +225,43 @@ export class TrafficView {
     const haloSize=Math.max(4+T.MathUtils.clamp(distance,3,115)*.07,distance*.065);
     glow.dazzle.scale.set(haloSize,haloSize,1);
    }
-   const visual=this.models[i];
-   if(!visual || !this.template)return;
-   visual.model.visible=distance<carRenderDistance;
-   if(!visual.model.visible)return;
+   const inRange=distance<carRenderDistance;
+   // Keep the original ten warm slots. Extra slots need a mesh only when
+   // the corresponding vehicle is close enough for its body to be visible.
+   if(inRange&&truck&&!this.trucks[i]&&this.truckTemplate){
+    this.trucks[i]=this.truckTemplate.create();
+    group.add(this.trucks[i].model);
+   }else if(inRange&&!truck&&!this.models[i]&&this.template){
+    this.models[i]=this.template.create();
+    group.add(this.models[i].model);
+   }
+   const carVisual=this.models[i],truckVisual=this.trucks[i];
+   if(carVisual)carVisual.model.visible=!truck&&inRange;
+   if(truckVisual)truckVisual.model.visible=truck&&inRange;
+   const visual=truck?truckVisual:carVisual;
+   if(!visual||!inRange)return;
    visual.lamps.emissiveIntensity=mode===2?3+night*4:.03+night*(mode===1?4:1.5);
    visual.brakeLamps.emissiveIntensity=night*.4+(b.brakes?.[i]?4:0);
-   visual.body.material=this.template.paints[car[0]%this.template.paints.length];
-   const spin=speed*dt/visual.radius;
-   if(spin)for(const wheel of visual.wheels)wheel.rotateX(spin);
+   if(truck&&truckVisual){
+    truckVisual.setPaint(car[9]!);
+    truckVisual.animate(speed,dt,T.MathUtils.lerp(old[8]??0,car[8]??0,t));
+   }else if(carVisual&&this.template){
+    const steering=b.steers?.[i]??0;
+    const oldSteering=a.steers?.[a.cars.indexOf(old)]??steering;
+    for(const pivot of carVisual.frontWheels)pivot.rotation.y=T.MathUtils.lerp(oldSteering,steering,t);
+    carVisual.body.material=this.template.paints[car[0]%this.template.paints.length];
+    const spin=speed*dt/carVisual.radius;
+    if(spin)for(const wheel of carVisual.wheels)wheel.rotateX(spin);
+   }
   });
   if(beamCars.length>profile.groundBeams)beamCars.sort((a,b)=>a.userData.beamDistance-b.userData.beamDistance);
   const beamCount=Math.min(profile.groundBeams,beamCars.length);
   for(let i=0;i<beamCount;i++){
    const car=beamCars[i];
    const beam=this.beams[i];
-   beam.position.set(0,.52,1.98).applyQuaternion(car.quaternion).add(car.position);
-   beam.target.position.set(0,-.35,18).applyQuaternion(car.quaternion).add(car.position);
+   const truck=car.userData.type===TRUCK_TYPE;
+   beam.position.set(0,truck?truckHeadlamps.y:.52,truck?truckHeadlamps.z:1.98).applyQuaternion(car.quaternion).add(car.position);
+   beam.target.position.set(0,-.35,truck?22:18).applyQuaternion(car.quaternion).add(car.position);
    const high=car.userData.beamMode!==0;
    beam.distance=high?profile.high:profile.low;
    const fade=1-T.MathUtils.smoothstep(car.userData.beamDistance,profile.spot*.75,profile.spot);
@@ -224,8 +275,9 @@ export class TrafficView {
  crashObstacles():Obstacle[]{
   return this.pool.filter(g=>g.visible).map(g=>{
    const {x,y,z}=g.position,h=g.rotation.y,speed=g.userData.speed;
-   return {x,z,angle:h,r:2.2,halfX:.875,halfZ:2,moving:{
-    floor:y,roof:y+1.2,vx:Math.sin(h)*speed,vz:Math.cos(h)*speed
+   const shape=trafficShape(g.userData.type);
+   return {x,z,angle:h,r:g.userData.type===TRUCK_TYPE?Math.hypot(shape.w,shape.l):2.2,halfX:shape.w,halfZ:shape.l,moving:{
+    floor:y,roof:y+shape.height,vx:Math.sin(h)*speed,vz:Math.cos(h)*speed
    }};
   });
  }

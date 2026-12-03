@@ -1,12 +1,13 @@
 import {TrafficSimulation,buildTrafficRoute} from '../server/traffic-core.mjs';
 import {TrafficContacts} from '../server/traffic-contacts.mjs';
+import {defaultTrafficDensity,trafficDensities} from './traffic-density.mjs';
 
-export async function loadSoloTraffic(signal){
+export async function loadSoloTraffic(signal,density){
   const response=await fetch(new URL('../server/traffic-lanes.json',import.meta.url),{signal});
   if(!response.ok)throw Error('Falha ao carregar as faixas');
   const data=await response.json();
   if(signal.aborted)throw new DOMException("Aborted","AbortError");
-  return new SoloTraffic(buildTrafficRoute(data));
+  return new SoloTraffic(buildTrafficRoute(data),density);
 }
 
 export class SoloTraffic {
@@ -14,7 +15,11 @@ export class SoloTraffic {
   contacts=new TrafficContacts();
   previous;
   lastContactClock=0;
-  constructor(route){this.simulation=new TrafficSimulation(route);}
+  constructor(route,density=defaultTrafficDensity){
+    const {regionLimit}=trafficDensities[density];
+    // Leave room for cars that have just left the player's spawn region.
+    this.simulation=new TrafficSimulation(route,2*regionLimit,{regionLimit});
+  }
   update(dt,view,player,ride,riding,highBeam=false,closures=[]){
     this.clock+=dt*1000;
     const state={highBeam,x:ride.x,y:ride.y,z:ride.z,speed:ride.speed,heading:ride.heading,

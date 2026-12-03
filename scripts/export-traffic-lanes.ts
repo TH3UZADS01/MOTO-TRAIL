@@ -2,6 +2,7 @@ import { routes, groundOnRoute, nearest } from '../src/terrain';
 import { Vector3 } from 'three';
 import { writeFileSync } from 'node:fs';
 import {speedHumps} from '../src/speed-humps';
+import {BRISA_VIADUCT} from '../src/map-layout';
 
 // Split only at surveyed junctions. An endpoint can meet an interior sample of
 // another road. The camping road also passes through a surveyed main-road anchor.
@@ -25,26 +26,61 @@ for(const p of camp.points){
  if(main.points.some(q=>Math.abs(q.x-p.x)<2 && q.distanceTo(p)<2)){register(p);break;}
 }
 type Edge={road:string;dir:number;width:number;from:number;to:number;points:Vector3[]};
+const backwards=new Map<Edge,Edge>();
 const outgoing=junctions.map(()=>[] as Edge[]);
 for(const [r,road] of roads.entries()){
  const nodes=[...cuts[r]].sort(([a],[b])=>a-b);
  for(let i=1;i<nodes.length;i++){
   const [lo,from]=nodes[i-1],[hi,to]=nodes[i],points=road.points.slice(lo,hi+1);
   if(points.length<3)throw Error('Degenerate junction on '+road.id);
-  outgoing[from].push({road:road.id,dir:1,width:road.width,from,to,points});
-  outgoing[to].push({road:road.id,dir:-1,width:road.width,from:to,to:from,points:[...points].reverse()});
+  const forward={road:road.id,dir:1,width:road.width,from,to,points};
+  const backward={road:road.id,dir:-1,width:road.width,from:to,to:from,points:[...points].reverse()};
+  outgoing[from].push(forward);outgoing[to].push(backward);
+  backwards.set(forward,backward);backwards.set(backward,forward);
  }
 }
 // Pair arrivals and departures in angular order, so only a dead end requires
 // a U-turn. Merge the resulting loops via real junctions into one itinerary.
-const edges=outgoing.flat();
+// The three ends of the interchange are Y forks. Each outside approach
+// serves two legal movements. Visit it twice rather than joining the two
+// diverging arms with a hairpin just to complete an Euler circuit.
+const ramp=outgoing.flat().find(e=>e.road===BRISA_VIADUCT&&e.dir===1)!;
+const oldFork=outgoing[ramp.from].find(e=>e.road==='coast'&&e.dir===1)!.to;
+const trunkAt=new Map([[ramp.from,['coast',-1]],[ramp.to,['main',-1]],[oldFork,['main',1]]] as const);
+const shared=new Set<Vector3[]>();
+for(const [node,[road,dir]] of trunkAt){
+ const trunk=outgoing[node].find(e=>e.road===road&&e.dir===dir)!;
+ const back=backwards.get(trunk)!,a={...trunk},b={...back};
+ outgoing[node].push(a);outgoing[b.from].push(b);
+ backwards.set(a,b);backwards.set(b,a);
+ shared.add(a.points);shared.add(b.points);
+}
 const bearing=(e:Edge)=>Math.atan2(e.points[1].x-e.points[0].x,e.points[1].z-e.points[0].z);
-const reverse=(e:Edge)=>outgoing[e.to].find(n=>n.points[0]===e.points.at(-1) && n.points[1]===e.points.at(-2))!;
+const reverse=(e:Edge)=>backwards.get(e)!;
+function legal(a:Edge,b:Edge){
+ const trunk=trunkAt.get(a.to);
+ if(trunk){
+  const onTrunk=(out:Edge)=>out.road===trunk[0]&&out.dir===trunk[1];
+  return onTrunk(reverse(a))!==onTrunk(b);
+ }
+ return true;
+}
 const successor=new Map<Edge,Edge>();
 for(const branches of outgoing){
  branches.sort((a,b)=>bearing(a)-bearing(b));
- branches.forEach((branch,i)=>successor.set(reverse(branch),branches[(i+Math.max(1,Math.floor(branches.length/2)))%branches.length]));
+ const ordered=[...branches.slice(Math.floor(branches.length/2)),...branches.slice(0,Math.floor(branches.length/2))];
+ function pair(i:number,free:Edge[]):boolean{
+  if(i===branches.length)return true;
+  const incoming=reverse(branches[i]);
+  for(const exit of [ordered[i],...free]){
+   if(!free.includes(exit)||!legal(incoming,exit))continue;
+   if(pair(i+1,free.filter(e=>e!==exit))){successor.set(incoming,exit);return true;}
+  }
+  return false;
+ }
+ if(!pair(0,branches))throw Error('No legal lane pairing at '+branches[0].from);
 }
+const edges=outgoing.flat();
 function circuits(){
  const visited=new Set<Edge>(),cycles:Edge[][]=[];
  for(const start of edges){
@@ -61,7 +97,8 @@ while(cycles.length>1){
  for(const a of cycles[0])for(const cycle of cycles.slice(1))for(const b of cycle){
   if(a.to!==b.to)continue;
   const nextA=successor.get(b)!,nextB=successor.get(a)!;
-  const penalty=Number(reverse(a)===nextA)+Number(reverse(b)===nextB);
+  if(!legal(a,nextA)||!legal(b,nextB))continue;
+  const penalty=Number(reverse(a).points===nextA.points)+Number(reverse(b).points===nextB.points);
   if(penalty<score){score=penalty;pair=[a,b];}
  }
  if(!pair)throw Error('Disconnected traffic network');
@@ -132,7 +169,7 @@ function connect(index:number){
  return best;
 }
 const connections=tour.map((_,i)=>connect(i));
-const lane:number[][]=[],sections:{road:string;dir:number;start:number;end:number;width:number}[]=[];
+const lane:number[][]=[],sections:{road:string;dir:number;start:number;end:number;width:number;node:number;turn:number;sharedAt?:number}[]=[];
 function append(x:number,z:number,road:string){
  const p=[x,groundOnRoute(x,z,road),z].map(n=>Math.round(n*100)/100),prev=lane.at(-1);
  if(!prev || Math.hypot(p[0]-prev[0],p[2]-prev[2])>.02)lane.push(p);
@@ -144,8 +181,11 @@ for(const [index,edge] of tour.entries()){
   const p=lanePoints[index][i];
   append(p.x,p.z,edge.road);
  }
+ const turn=lane.length-1;
  for(const p of connection.points)append(p.x,p.z,edge.road);
- sections.push({road:edge.road,dir:edge.dir,start,end:lane.length-1,width:edge.width});
+ // A common interior sample identifies the same physical lane on either visit.
+ const sharedAt=shared.has(edge.points)?start+Math.floor(lanePoints[index].length/2)-previous.to:undefined;
+ sections.push({road:edge.road,dir:edge.dir,start,end:lane.length-1,width:edge.width,node:edge.to,turn,sharedAt});
 }
 const humps=speedHumps.map(({x,z,angle,width})=>({x,z,angle,width}));
 writeFileSync(new URL('../server/traffic-lanes.json',import.meta.url),JSON.stringify({lane,sections,humps}));

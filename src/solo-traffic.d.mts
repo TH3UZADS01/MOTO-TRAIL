@@ -5,4 +5,4 @@ export interface SoloTraffic {
   clock:number;
   update(dt:number,view:TrafficView,player:{x:number;y:number;z:number},ride:Ride,riding:boolean,highBeam?:boolean,closures?:readonly RoadNotice[]):void;
 }
-export function loadSoloTraffic(signal:AbortSignal):Promise<SoloTraffic>;
+export function loadSoloTraffic(signal:AbortSignal,density?:import('./traffic-density.mjs').TrafficDensity):Promise<SoloTraffic>;

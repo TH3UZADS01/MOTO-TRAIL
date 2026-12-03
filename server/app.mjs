@@ -1,4 +1,5 @@
 import {RoomTraffic} from './traffic.mjs';
+import {trafficDensities,defaultTrafficDensity,isTrafficDensity,maxRoomTraffic} from '../src/traffic-density.mjs';
 import {TrafficContacts} from './traffic-contacts.mjs';
 import roadConfig from "../src/road-event-config.json" with { type: "json" };
 import http from "node:http";
@@ -162,12 +163,12 @@ export function createGameServer({
   maxRooms = 50,
   trafficEnabled = process.env.TRAFFIC_ENABLED === undefined ? undefined : process.env.TRAFFIC_ENABLED === "1",
   trafficHz = Number(process.env.TRAFFIC_HZ)||10,
-  trafficLimit = Number(process.env.TRAFFIC_LIMIT??10),
+  trafficLimit = Number(process.env.TRAFFIC_LIMIT??maxRoomTraffic),
   trafficDriving = {
     minSpeed: Number(process.env.TRAFFIC_MIN_SPEED ?? 6),
     maxSpeed: Number(process.env.TRAFFIC_MAX_SPEED ?? 19),
     minGap: Number(process.env.TRAFFIC_MIN_GAP ?? 8),
-    regionLimit: Number(process.env.TRAFFIC_REGION_LIMIT ?? 3),
+    regionLimit: Number(process.env.TRAFFIC_REGION_LIMIT ?? trafficDensities.high.regionLimit),
   },
 } = {}) {
   mkdirSync(dataDir, { recursive: true });
@@ -185,7 +186,8 @@ export function createGameServer({
             { ...p, socket: null, offlineAt: Date.now() },
           ]),
         );
-        rooms.set(room.code, { ...room, trafficEnabled:room.trafficEnabled ?? (trafficEnabled===true), members });
+        rooms.set(room.code, { ...room, trafficEnabled:room.trafficEnabled ?? (trafficEnabled===true),
+          trafficDensity:isTrafficDensity(room.trafficDensity)?room.trafficDensity:'low', members });
       }
   }
   function persist() {
@@ -196,6 +198,7 @@ export function createGameServer({
         code: r.code,
         updated: r.updated,
         trafficEnabled: r.trafficEnabled,
+        trafficDensity: r.trafficDensity,
         members: [...r.members.values()].map(({ socket, passengerOf, ...p }) => p),
       })),
     };
@@ -329,9 +332,12 @@ export function createGameServer({
           } while (rooms.has(code));
           if(message.trafficEnabled!==undefined && typeof message.trafficEnabled!=="boolean")
             return fail("Escolha uma opção de tráfego válida.",true);
+          if(message.trafficDensity!==undefined&&!isTrafficDensity(message.trafficDensity))
+            return fail("Escolha uma densidade de tráfego válida.",true);
           if(message.trafficEnabled===true && trafficEnabled===false)
             return fail("O tráfego está desativado neste servidor. Crie uma sala sem tráfego.",true);
-          room = { code, updated: now, trafficEnabled:message.trafficEnabled ?? (trafficEnabled===true), members: new Map() };
+          room = { code, updated: now, trafficEnabled:message.trafficEnabled ?? (trafficEnabled===true),
+            trafficDensity:message.trafficDensity??defaultTrafficDensity, members: new Map() };
           rooms.set(code, room);
         } else {
           room = rooms.get(String(message.code || "").toUpperCase());
@@ -405,11 +411,16 @@ export function createGameServer({
           token,
           world: WORLD,
           trafficEnabled: room.trafficEnabled,
+          trafficDensity: room.trafficDensity,
           state: member.state,
         });
         if(room.trafficEnabled){
           activateTraffic(room);
-          room.traffic??=new RoomTraffic(Math.max(0,Math.min(10,Math.floor(trafficLimit)||0)),trafficDriving);
+          if(!room.traffic){
+            const preset=trafficDensities[room.trafficDensity].regionLimit;
+            const regionLimit=Math.min(preset,trafficDriving.regionLimit??preset);
+            room.traffic=new RoomTraffic(Math.max(0,Math.min(4*preset,Math.floor(trafficLimit)||0)),{...trafficDriving,regionLimit});
+          }
           room.contacts??=new TrafficContacts();
           send(ws,room.traffic.packet());
         }
@@ -655,7 +666,7 @@ export function createGameServer({
     for(const room of activeTrafficRooms){
       const online=[...room.members.values()].filter(p=>p.socket);
       if(!online.length)continue;
-      const now=Date.now(),players=online.map(p=>p.state);
+      const now=Date.now(),players=online.map(p=>({...p.state,trafficPlayerId:p.id}));
       room.traffic.step(players,now,undefined,players,roomRoads(room,now));
       room.contacts.record(room.traffic.cars,room.traffic.last);
       const packet=room.traffic.packet();

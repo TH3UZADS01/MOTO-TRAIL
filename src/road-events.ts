@@ -35,6 +35,7 @@ export class RoadEvents{
  readonly active:Event[]=[];
  readonly hits:Obstacle[]=[];
  readonly closures:RoadNotice[]=[];
+ readonly notices:RoadNotice[]=[];
  private elapsed=0;
  private next=nextInterval();
  private sequence=0;
@@ -81,6 +82,7 @@ export class RoadEvents{
  }
  private remove(index:number){
   const [e]=this.active.splice(index,1);this.scene.remove(e.group);
+  this.notices.splice(index,1);
   if(e.kind==='closure')this.closures.splice(this.closures.indexOf(e.notice),1);
   if(!this.pool.has(e.kind))this.pool.set(e.kind,[]);this.pool.get(e.kind)!.push(e.group);
   this.hits.length=0;for(const other of this.active)this.hits.push(...other.hits);
@@ -151,6 +153,7 @@ export class RoadEvents{
     else {hit(lateral,-1.8,.4);hit(lateral,1.8,.4)}
    }
    this.active.push({kind,group,hits,until,region,notice});
+   this.notices.push(notice);
    if(kind==='closure')this.closures.push(notice);
    this.hits.push(...hits);
  }

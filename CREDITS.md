@@ -39,6 +39,8 @@ Política do acervo: https://bigsoundbank.com/licenses.html . Os downloads origi
 
 ## Novos modelos visuais
 
+- Caminhão do tráfego: [Low Poly Truck](https://sketchfab.com/3d-models/low-poly-truck-ab82fa57315e46579d4f7e076b7f5b4f), de [lkopp](https://sketchfab.com/Lopo3D), sob [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). GLB fornecido pelo usuário. No jogo, o modelo recebe escala de estrada, pivôs animados, pintura da cabine e iluminação.
+
 Referências principais: três imagens fornecidas pelo usuário nesta conversa. Imagens não foram redistribuídas no build; a geometria foi construída no projeto.
 
 - Cub amarela: referência visual da foto; família Super Cub consultada em https://www.honda.co.jp/SUPERCUB/ . O ano e a cilindrada específicos da foto não foram certificados. Nenhuma ficha técnica moderna é apresentada como pertencente à foto.

@@ -105,8 +105,10 @@ header {
   );
 }
 #intro {
-  top: 100px;
   z-index: 1;
+}
+#app:has(> #intro:not(.hidden)) > header {
+  display: none;
 }
 .intro-content {
   max-width: 620px;
@@ -147,6 +149,21 @@ p {
 }
 .primary:hover {
   background: #ffe5b1;
+}
+.intro-actions {
+  display: grid;
+  width: fit-content;
+  max-width: 100%;
+  gap: 16px;
+  margin-top: 22px;
+}
+.intro-actions .primary {
+  margin-top: 0;
+}
+@media (max-width: 520px) {
+  .intro-actions {
+    width: 100%;
+  }
 }
 .intro-links {
   display: flex;
@@ -1737,4 +1754,13 @@ body {
 }
 #room-traffic-choice {
   flex-wrap: wrap;
+}
+.intro-ride-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+}
+.intro-ride-options select {
+  width: auto;
+  max-width: 100%;
 }

@@ -284,8 +284,13 @@ test('room traffic choice is immutable, isolated and survives server restart',as
  try{
   const {port}=await game.listen(0);
   const [off,wo]=await enter(port,'create','Solo',{trafficEnabled:false});
-  const [on,wi]=await enter(port,'create','Carros',{trafficEnabled:true});
+  const [on,wi]=await enter(port,'create','Carros',{trafficEnabled:true,trafficDensity:'high'});
   assert.equal(wo.trafficEnabled,false);assert.equal(wi.trafficEnabled,true);
+  assert.equal(wo.trafficDensity,'medium');assert.equal(wi.trafficDensity,'high');
+  const [visitor,joined]=await enter(port,'join','Convidado',{code:wi.code,trafficDensity:'low'});
+  assert.equal(joined.trafficDensity,'high');
+  const crowded=await visitor.wait(m=>m.type==='traffic'&&m.cars.length>=10);
+  assert.deepEqual(await on.wait(m=>m.type==='traffic'&&m.at===crowded.at),crowded);
   const [guest,wg]=await enter(port,'join','Visita',{code:wo.code,trafficEnabled:true});
   assert.equal(wg.trafficEnabled,false);
   guest.send({type:'state',state:{...state(0),trafficEnabled:true}});
@@ -299,6 +304,7 @@ test('room traffic choice is immutable, isolated and survives server restart',as
   for(const w of [wi,wo]){
    const [c,resumed]=await enter(address.port,'resume','Volta',{code:w.code,token:w.token,trafficEnabled:!w.trafficEnabled});
    assert.equal(resumed.trafficEnabled,w.trafficEnabled);
+   assert.equal(resumed.trafficDensity,w.trafficDensity);
    if(w.trafficEnabled)await c.wait(m=>m.type==='traffic');
   }
  }finally{for(const ws of sockets)ws.terminate();await game.close();rmSync(dir,{recursive:true,force:true})}
@@ -310,6 +316,9 @@ test('server rejects invalid traffic choices and honors the operator switch',asy
   for(const value of [true,'false']){
    const c=await client(port);try{c.send(hello('create','Teste',{trafficEnabled:value}));assert.ok((await c.wait(m=>m.type==='error')).fatal)}finally{c.ws.terminate()}
   }
+  const invalid=await client(port);
+  try{invalid.send(hello('create','Teste',{trafficDensity:'turbo'}));assert.ok((await invalid.wait(m=>m.type==='error')).fatal)}
+  finally{invalid.ws.terminate()}
  }finally{await game.close();rmSync(dir,{recursive:true,force:true})}
 });
 

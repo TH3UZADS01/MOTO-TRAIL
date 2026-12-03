@@ -216,7 +216,14 @@ test('all mapped roads have continuous lanes in both directions over the real pa
  for(const road of routes){
   const expected=road.points.slice(1).reduce((sum,p,i)=>sum+p.distanceTo(road.points[i]),0);
   for(const dir of [1,-1]){
-   const distance=sections.filter(s=>s.road===road.id && s.dir===dir)
+   const visited=new Set<string>();
+   const distance=sections.filter(s=>{
+    if(s.road!==road.id||s.dir!==dir)return false;
+    if(s.sharedAt===undefined)return true;
+    const sample=lane[s.sharedAt].join(',');
+    if(visited.has(sample))return false;
+    visited.add(sample);return true;
+   })
      .reduce((sum,s)=>sum+lengths.slice(s.start,s.end+1).reduce((a,b)=>a+b,0),0);
    // The inner lane of the short flyover is shorter than its centreline,
    // and each adjoining section owns one of the tapered transitions.
@@ -278,6 +285,28 @@ test('remote road regions spawn shared traffic outside view and retain cars near
  assert.ok(room.cars.every(c=>ids.includes(c.id)));
 });
 
+test('solo fills the three density targets on the rider’s road and the view accepts a crowded room',async()=>{
+ const {SoloTraffic}=await import('../src/solo-traffic.mjs');
+ const route=new RoomTraffic(0).route;
+ const i=route.sections.find(s=>s.road==='rodovia-poente').start+30;
+ const [x,y,z]=route.lane[i],q=route.lane[i+1],heading=Math.atan2(q[0]-x,q[2]-z);
+ for(const [density,count] of [['low',3],['medium',6],['high',10]] as const){
+  const sim=new SoloTraffic(route,density).simulation;
+  let peak=0;
+  for(let tick=0;tick<300;tick++){
+   sim.step([{x,y,z}],1000+tick*100,heading,[]);
+   peak=Math.max(peak,sim.cars.filter(c=>Math.hypot(c.x-x,c.z-z)<540).length);
+  }
+  assert.equal(peak,count,density);
+ }
+ const view=new TrafficView(new Scene());
+ const cars=Array.from({length:40},(_,i)=>[i+1,0,0,0,10+i*5,0,0,12]);
+ view.receive({at:1000,cars});view.render(1120,new Vector3());
+ assert.equal(view.crashObstacles().length,40);
+ view.receive({at:1100,cars:cars.slice(0,2)});view.render(1290,new Vector3());
+ assert.equal(view.crashObstacles().length,2);
+});
+
 test('muscle car uses its original wheels, body paint and headlamp mesh',async()=>{
  const {readFileSync}=await import('node:fs');
  const {GLTFLoader}=await import('three/addons/loaders/GLTFLoader.js');
@@ -290,6 +319,13 @@ test('muscle car uses its original wheels, body paint and headlamp mesh',async()
  const bounds=new Box3().setFromObject(a.model,true);
  assert.ok(Math.abs(bounds.min.y)<.001 && Math.abs(bounds.max.z-2)<.001);
  assert.equal(new Set(a.wheels).size,4);
+ assert.equal(a.frontWheels.length,2);
+ for(const pivot of a.frontWheels){
+  const hub=pivot.children[0],centre=hub.getWorldPosition(new Vector3());
+  assert.ok(a.wheels.includes(hub)&&centre.z>0);
+  pivot.rotation.y=.25;
+  assert.ok(hub.getWorldPosition(new Vector3()).distanceTo(centre)<.001);
+ }
  for(const wheel of a.wheels){
   const p=wheel.getWorldPosition(new Vector3());wheel.rotateX(1);
   assert.ok(wheel.getWorldPosition(new Vector3()).distanceTo(p)<.001);
