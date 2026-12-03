@@ -44,9 +44,10 @@ export class TrafficView {
  private template?:ReturnType<typeof prepareTrafficCar>;
  private models:ReturnType<ReturnType<typeof prepareTrafficCar>['create']>[]=[];
  private beams:T.SpotLight[]=[];
+ private modelLoad?:Promise<void>;
+ private modelLoadFailed=false;
  private beamCars:T.Group[]=[];
  private glows:{material:T.SpriteMaterial;sprites:T.Sprite[];dazzle:T.Sprite;carId:number}[]=[];
- private glowTexture?:T.DataTexture;
  private lightProfile:typeof qualityPresets[Exclude<Quality,'personalizado'>]['trafficLights']=qualityPresets.medio.trafficLights;
  private toEye=new T.Vector3();
  private forward=new T.Vector3();
@@ -54,12 +55,46 @@ export class TrafficView {
  constructor(private scene:T.Scene){}
  setQuality(quality:Quality){
   this.lightProfile=qualityPresets[quality==='personalizado'?'medio':quality].trafficLights;
+  if(this.pool.length)this.configureBeams();
  }
- private prepare(){
-  this.glowTexture=headlampGlowTexture();
+ private configureBeams(){
+  const count=this.lightProfile.groundBeams;
+  while(this.beams.length<count){
+   const beam=new T.SpotLight(0xffeed4,0,35,.45,.5,1);
+   beam.name='npc-ground-headlight';
+   this.beams.push(beam);
+   this.scene.add(beam,beam.target);
+  }
+  // Visibility changes Three.js's shader cache key for every lit material.
+  // Keep the count stable between graphics changes, even in daylight.
+  for(const [i,beam] of this.beams.entries()){
+   beam.visible=i<count;
+   if(!beam.visible)beam.intensity=0;
+  }
+ }
+ async preload(renderer?:T.WebGLRenderer){
+  if(!this.pool.length)this.prepare(renderer);
+  if(typeof window==='undefined')return;
+  this.modelLoad??=loadTrafficCar().then(template=>{
+   this.template=template;
+   this.models=this.pool.map((group,i)=>{
+    const car=template.create();
+    car.body.material=template.paints[i%template.paints.length];
+    group.add(car.model);
+    return car;
+   });
+  }).catch(error=>{
+   this.modelLoadFailed=true;
+   console.error('Falha ao carregar o carro do tráfego',error);
+  });
+  await this.modelLoad;
+ }
+ private prepare(renderer?:T.WebGLRenderer){
+  const glowTexture=headlampGlowTexture();
+  renderer?.initTexture(glowTexture);
   for(let i=0;i<10;i++){
    const group=new T.Group();group.visible=false;this.pool.push(group);this.scene.add(group);
-   const material=new T.SpriteMaterial({map:this.glowTexture,color:0xffe5bd,
+   const material=new T.SpriteMaterial({map:glowTexture,color:0xffe5bd,
     blending:T.AdditiveBlending,depthWrite:false,fog:false,toneMapped:false});
    material.onBeforeCompile=keepDistantGlowInView;
    const sprites=[-.50,.50].map(x=>{
@@ -88,12 +123,7 @@ export class TrafficView {
    group.add(dazzle);
    this.glows.push({material,sprites,dazzle,carId:0});
   }
-  const pool=this.pool;
-  if(typeof window!=='undefined')void loadTrafficCar().then(template=>{
-   if(this.pool!==pool)return;
-   this.template=template;
-   this.models=pool.map(group=>{const car=template.create();group.add(car.model);return car});
-  }).catch(error=>console.error('Falha ao carregar o carro do tráfego',error));
+  this.configureBeams();
  }
  receive(packet:{at?:unknown;cars?:unknown;beams?:unknown;brakes?:unknown}){
   if(typeof packet.at!=='number'||!Number.isFinite(packet.at)||!Array.isArray(packet.cars)||packet.cars.length>10)return;
@@ -101,7 +131,7 @@ export class TrafficView {
   if(!cars.every(c=>Array.isArray(c)&&c.length===8&&c.every(Number.isFinite)&&Number.isSafeInteger(c[0])&&c[0]>0&&Number.isInteger(c[1])&&c[1]>=0&&c[1]<3))return;
   if(new Set(cars.map(c=>c[0])).size!==cars.length)return;
   if(this.frames.length&&packet.at<=this.frames[this.frames.length-1].at)return;
-  if(!this.pool.length)this.prepare();
+  if(!this.modelLoad)void this.preload();
   const {beams,brakes}=packet;
   this.frames.push({at:packet.at,cars,
    beams:Array.isArray(beams)&&beams.length===cars.length&&beams.every(v=>v===0||v===1||v===2)?beams:undefined,
@@ -118,17 +148,21 @@ export class TrafficView {
   const dt=this.previousClock?Math.max(0,Math.min(.2,(clock-this.previousClock)/1000)):0;
   this.previousClock=clock;
   const profile=this.lightProfile;
+  const renderDistance=Math.max(carRenderDistance,profile.glow);
   const beamCars=this.beamCars;
   beamCars.length=0;
 
   this.pool.forEach((group,i)=>{
-   const car=b.cars[i];group.visible=!!car&&Math.hypot(car[2]-eye.x,car[4]-eye.z)<Math.max(carRenderDistance,profile.glow);
+   const car=b.cars[i];
+   const dx=car?car[2]-eye.x:0,dz=car?car[4]-eye.z:0;
+   group.visible=!!car&&dx*dx+dz*dz<renderDistance*renderDistance;
    if(!group.visible)return;
    const old=a.cars.find(c=>c[0]===car[0])??car;
    group.position.set(T.MathUtils.lerp(old[2],car[2],t),T.MathUtils.lerp(old[3],car[3],t),T.MathUtils.lerp(old[4],car[4],t));
    const delta=car[5]-old[5];
    group.rotation.set(T.MathUtils.lerp(old[6],car[6],t),old[5]+Math.atan2(Math.sin(delta),Math.cos(delta))*t,0,'YXZ');
-   group.userData.speed=T.MathUtils.lerp(old[7],car[7],t);
+   const speed=T.MathUtils.lerp(old[7],car[7],t);
+   group.userData.speed=speed;
    const mode=b.beams?.[i]??0;
    group.userData.beamMode=mode;
    const difference=this.toEye.subVectors(eye,group.position);
@@ -167,21 +201,14 @@ export class TrafficView {
    visual.lamps.emissiveIntensity=mode===2?3+night*4:.03+night*(mode===1?4:1.5);
    visual.brakeLamps.emissiveIntensity=night*.4+(b.brakes?.[i]?4:0);
    visual.body.material=this.template.paints[car[0]%this.template.paints.length];
-   const spin=T.MathUtils.lerp(old[7],car[7],t)*dt/visual.radius;
-   for(const wheel of visual.wheels)wheel.rotateX(spin);
+   const spin=speed*dt/visual.radius;
+   if(spin)for(const wheel of visual.wheels)wheel.rotateX(spin);
   });
-  beamCars.sort((a,b)=>a.userData.beamDistance-b.userData.beamDistance);
+  if(beamCars.length>profile.groundBeams)beamCars.sort((a,b)=>a.userData.beamDistance-b.userData.beamDistance);
   const beamCount=Math.min(profile.groundBeams,beamCars.length);
   for(let i=0;i<beamCount;i++){
    const car=beamCars[i];
-   let beam=this.beams[i];
-   if(!beam){
-    beam=new T.SpotLight(0xffeed4,0,35,.45,.5,1);
-    beam.name='npc-ground-headlight';
-    this.beams.push(beam);
-    this.scene.add(beam,beam.target);
-   }
-   beam.visible=true;
+   const beam=this.beams[i];
    beam.position.set(0,.52,1.98).applyQuaternion(car.quaternion).add(car.position);
    beam.target.position.set(0,-.35,18).applyQuaternion(car.quaternion).add(car.position);
    const high=car.userData.beamMode!==0;
@@ -189,7 +216,7 @@ export class TrafficView {
    const fade=1-T.MathUtils.smoothstep(car.userData.beamDistance,profile.spot*.75,profile.spot);
    beam.intensity=night*(high?74:25)*fade;
   }
-  for(let i=beamCount;i<this.beams.length;i++)this.beams[i].visible=false;
+  for(let i=beamCount;i<profile.groundBeams;i++)this.beams[i].intensity=0;
  }
  hasCarNear(x:number,z:number,range:number){
   return this.frames.at(-1)?.cars.some(car=>Math.hypot(car[2]-x,car[4]-z)<range)??false;
@@ -203,13 +230,15 @@ export class TrafficView {
   });
  }
  clear(){
-  for(const group of this.pool)this.scene.remove(group);
-  for(const beam of this.beams){this.scene.remove(beam,beam.target);beam.dispose()}
-  this.beams=[];this.beamCars.length=0;
-  for(const car of this.models){car.lamps.dispose();car.brakeLamps.dispose()}
-  for(const glow of this.glows){glow.material.dispose();glow.dazzle.material.dispose()}
-  this.glowTexture?.dispose();
-  this.glowTexture=undefined;this.glows=[];
-  this.pool=[];this.models=[];this.template=undefined;this.frames=[];this.previousClock=0;
+  for(const group of this.pool)group.visible=false;
+  for(const beam of this.beams)beam.intensity=0;
+  for(const glow of this.glows){glow.carId=0;glow.dazzle.material.opacity=0}
+  this.beamCars.length=0;
+  this.frames.length=0;
+  this.previousClock=0;
+  if(this.modelLoadFailed){
+   this.modelLoadFailed=false;
+   this.modelLoad=undefined;
+  }
  }
 }

@@ -1,17 +1,20 @@
 import {horizonRoads} from './horizon-roads';
+import {speedHumpMeshes} from './speed-hump-meshes';
 import {WorkQueue,STREAMING_TUNING,type ChunkState} from './streaming';
 import {terrainSteps} from './terrain';
 import {horizons} from './map-layout';
 import {scars} from './pavement';
 import {makePlaceLights} from './place-lights';
+import {serviceBuildings} from './service-buildings';
+import {buildBrisaViaduct} from './brisa-viaduct';
 import {makeSea} from './coast';
 import {vegetationFactory} from './vegetation';
 import {BIOME_TUNING} from './biomes';
 import {enableShadows,surfaceMaterial,worldUV} from './graphics';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import * as T from 'three';
-import {height,terrain,trailMaterial,ribbon,terrainPatch,road,nearest,pois,stations,villages,viewpoints,lakes,routes,nearestRoute,nearRoute,bridges,specials,deepWater,lakeRadius} from './terrain';
-import {river,riverWidth,waterY,riverX,riverStart,riverEnd,point} from './map-layout';
+import {height,terrain,trailMaterial,ribbon,terrainPatch,road,nearest,pois,stations,villages,viewpoints,lakes,routes,nearestRoute,nearRoute,bridges,specials,deepWater,lakeRadius,viaductRoadBed} from './terrain';
+import {river,riverWidth,waterY,riverX,riverStart,riverEnd,point,BRISA_VIADUCT,brisaBeachEntrance,brisaPortoEntrance} from './map-layout';
 import type {Obstacle} from './obstacle';
 export type {Obstacle} from './obstacle';
 export const obstacles:Obstacle[]=[];
@@ -34,13 +37,24 @@ export function* makeWorldSteps(scene:T.Scene){
  function sign(text:string,x:number,z:number,angle:number){const c=document.createElement('canvas');c.width=768;c.height=192;const ctx=c.getContext('2d')!;ctx.fillStyle='#304d40';ctx.fillRect(0,0,768,192);ctx.strokeStyle='#e5d8b4';ctx.lineWidth=8;ctx.strokeRect(8,8,752,176);ctx.fillStyle='#fff1cc';ctx.font='bold 40px sans-serif';ctx.textAlign='center';ctx.fillText(text,384,113,735);const texture=new T.CanvasTexture(c);texture.colorSpace=T.SRGBColorSpace;const mat=new T.MeshBasicMaterial({map:texture});const y=height(x,z);for(const side of [-1,1]){const m=new T.Mesh(new T.PlaneGeometry(5,1.25),mat);m.rotation.y=angle+(side<0?Math.PI:0);m.position.set(x+Math.sin(angle)*.04*side,y+2.5,z+Math.cos(angle)*.04*side);scene.add(m)}box(x,y+1.2,z,.18,2.4,.18,0x655744);block(x,z,.25)}
  // Paved and dirt routes share the exact geometry used by physics.
  const buildRoads=horizonRoads();
+ const buildSpeedHumps=speedHumpMeshes();
  const streamedIds=new Set([...horizons.roads,horizons.bypass].map(t=>t.id));
- for(const route of routes.filter(t=>!streamedIds.has(t.id))){for(let i=0;i<route.points.length-1;i+=100){yield;const section=route.points.slice(i,Math.min(i+101,route.points.length)),mesh=ribbon(section,route.width,route.surface==='terra'?0xb48a58:0x555d59,route.surface==='terra'?.065:.075);scene.add(mesh);
+ for(const route of routes.filter(t=>!streamedIds.has(t.id))){const bed=route.id===BRISA_VIADUCT?viaductRoadBed:undefined;
+  for(let i=0;i<route.points.length-1;i+=100){yield;const section=route.points.slice(i,Math.min(i+101,route.points.length)),mesh=ribbon(section,route.width,route.surface==='terra'?0xb48a58:0x555d59,route.surface==='terra'?.065:.075,bed);scene.add(mesh);
    if(route.surface==='terra'){const p=mesh.geometry.attributes.position,colors:number[]=[];for(let j=0;j<p.count;j++){const shade=.91+.06*Math.sin(p.getX(j)*.8+p.getZ(j)*.3)+.03*Math.cos(p.getZ(j)*1.7);const kind=trailMaterial(p.getX(j),p.getZ(j));const tint=kind==='lama'?[.43,.41,.38]:kind==='areia'?[1.32,1.27,1.10]:kind==='cascalho'?[.85,.94,1.08]:[1,1,1];colors.push(shade*tint[0],shade*tint[1],shade*tint[2])}mesh.geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));(mesh.material as T.MeshStandardMaterial).vertexColors=true;
     for(const side of [-1,1]){const tread=section.map((p,j)=>{const a=section[Math.max(0,j-1)],b=section[Math.min(section.length-1,j+1)],dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz);return new T.Vector3(p.x+dz/l*side*1.1,0,p.z-dx/l*side*1.1)});scene.add(ribbon(tread,.35,0xa47d51,.08))}
    }
   }
-  if(route.surface==='asfalto')for(let start=0;start<route.points.length-2;start+=100){yield;const parts:T.BufferGeometry[]=[];for(let i=start;i<Math.min(start+100,route.points.length-2);i+=5){const dash=ribbon(route.points.slice(i,i+2),.15,0xf0d9a0,.105);parts.push(dash.geometry);(dash.material as T.Material).dispose()}if(parts.length){scene.add(new T.Mesh(mergeGeometries(parts),material(0xf0d9a0)));parts.forEach(g=>g.dispose())}}
+  if(route.surface==='asfalto')for(let start=0;start<route.points.length-2;start+=100){yield;const parts:T.BufferGeometry[]=[];for(let i=start;i<Math.min(start+100,route.points.length-2);i+=bed?3:5){const dash=ribbon(route.points.slice(i,i+2),.15,0xf0d9a0,.105,bed);parts.push(dash.geometry);(dash.material as T.Material).dispose()}if(parts.length){scene.add(new T.Mesh(mergeGeometries(parts),material(0xf0d9a0)));parts.forEach(g=>g.dispose())}}
+ }
+ const brisaRoad=routes.find(t=>t.id==='coast')!,brisaViaduct=routes.find(t=>t.id===BRISA_VIADUCT)!;
+ scene.add(buildBrisaViaduct(brisaViaduct,brisaRoad,fixed));
+ for(const [points,index,dir,label] of [
+  [brisaRoad.points,brisaBeachEntrance-15,1,'PORTO DO SOL · VIADUTO'],
+  [road,brisaPortoEntrance-15,1,'PRAIA DA BRISA · VIADUTO'],
+ ] as const){
+  const p=points[index],q=points[index+dir],angle=Math.atan2(q.x-p.x,q.z-p.z);
+  sign(label,p.x-Math.cos(angle)*8,p.z+Math.sin(angle)*8,angle);
  }
  // River geometry follows its water level, never the road/bridge collision surface.
  for(let start=0;start<river.length-1;start+=80){yield;const pts=river.slice(start,start+81),positions:number[]=[],indices:number[]=[];pts.forEach((p,i)=>{positions.push(p.x-riverWidth/2,p.y,p.z,p.x+riverWidth/2,p.y,p.z);if(i)indices.push((i-1)*2,(i-1)*2+1,i*2,i*2,(i-1)*2+1,i*2+1)});const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(positions,3));g.setIndex(indices);g.computeVertexNormals();worldUV(g,7);scene.add(new T.Mesh(g,surfaceMaterial('water',0x73aaa5)))}
@@ -133,6 +147,7 @@ export function* makeWorldSteps(scene:T.Scene){
  const shops:{x:number;z:number;name:string}[]=[],depots:typeof shops=[];
  const pumps:{x:number;z:number;station:typeof stations[number]}[]=[];
  const washBays:{x:number;z:number;angle:number}[]=[];
+ const services=serviceBuildings(),serviceFixtures:T.Vector3[]=[];
  for(const s of stations){yield;access(s,22);const y=height(s.x,s.z),n=nearestRoute(s.x,s.z),angle=Math.atan2(s.x-n.x,s.z-n.z),at=(x:number,z:number)=>({x:s.x+Math.cos(angle)*x+Math.sin(angle)*z,z:s.z-Math.sin(angle)*x+Math.cos(angle)*z});
   const part=(x:number,h:number,z:number,w:number,t:number,d:number,color:number)=>{const p=at(x,z),m=box(p.x,h,p.z,w,t,d,color);m.rotation.y=angle;return m};
   part(0,y+4.6,0,20,.45,14,0xe9d8b3);part(0,y+4.85,0,20,.2,14,0x426d62);
@@ -140,10 +155,19 @@ export function* makeWorldSteps(scene:T.Scene){
   for(const dx of [-4,4]){const p=at(dx,0),h=height(p.x,p.z);pumps.push({...p,station:s});part(dx,h+.8,0,.85,1.6,.7,0xe2dcc5);part(dx,h+1.1,.36,.6,.4,.025,0x1e3936);block(p.x,p.z,.65)}const signPos=at(10,-10);sign(s.name+' · gasolina',signPos.x,signPos.z,angle);
   const shop=at(16,2),depot=at(0,16);
   shops.push({...shop,name:'Oficina · '+s.name});depots.push({...depot,name:'Fretes · '+s.name});
-  yield;for(const [point,label,color] of [[shop,'OFICINA',0x416b65],[depot,'FRETES',0xb78248]] as const){
-   const x=point.x+3.8*Math.cos(angle),z=point.z-3.8*Math.sin(angle),h=height(x,z);
-   const kiosk=box(x,h+1,z,2.4,2,2,color);kiosk.rotation.y=angle;wall(x,z,2.4,2,angle);
-   sign(label,x,z,angle);
+  yield;for(const [asset,center,yaw] of [
+   [services.workshop,at(20.5,2),angle-Math.PI/2],
+   [services.depot,at(0,20.7),angle+Math.PI],
+  ] as const){
+   const model=asset.model.clone();
+   model.position.set(center.x,height(center.x,center.z)+.08,center.z);
+   model.rotation.y=yaw;
+   scene.add(model);
+   serviceFixtures.push(model.localToWorld(asset.fixture.clone()));
+   for(const footprint of asset.footprints){
+    const p=model.localToWorld(new T.Vector3(footprint.x,0,footprint.z));
+    wall(p.x,p.z,footprint.width,footprint.depth,yaw);
+   }
   }
   const bay=at(-16,0);washBays.push({...bay,angle});
   const along=[-4,-2,0,2,4].map(z=>{const p=at(-16,z);return new T.Vector3(p.x,0,p.z)});
@@ -175,7 +199,7 @@ export function* makeWorldSteps(scene:T.Scene){
   }else{const x=p.x+28,z=p.z-20,y=height(x,z);if(safe(x,z,12)){for(let i=0;i<7;i++){const stone=new T.Mesh(rock,material(i%2?0x8c9184:0x7e887c));stone.scale.set(4+i%3,4+(i%2)*2,4);stone.position.set(x+(i-3)*2.4,y+3.5+(i%2),z-1-(i%3));stone.rotation.y=i*.8;stone.castShadow=true;scene.add(stone);fixed.push(rockObstacle(stone))}
     const fall=new T.Mesh(new T.PlaneGeometry(4.5,7),new T.MeshStandardMaterial({color:0x96cfc7,roughness:.25,transparent:true,opacity:.85,side:T.DoubleSide}));fall.position.set(x,y+4,z+3.4);scene.add(fall);box(x,y+.6,z+3.5,4.8,.2,.8,0xd6e7d9);scene.add(terrainPatch(x,z+10,7,0x7caaa0))}}
  }
- for(const route of routes.filter(t=>t.id!=='main')){for(const p of [route.points[8],route.points.at(-9)!]){const n=nearestRoute(p.x,p.z),a=n.track.points[n.index],b=n.track.points[n.index+1],angle=Math.atan2(b.x-a.x,b.z-a.z),x=p.x+Math.cos(angle)*9,z=p.z-Math.sin(angle)*9;if(!nearRoute(x,z,6))sign(route.name+(route.surface==='terra'?' · terra':' · asfalto'),x,z,angle)}}
+ for(const route of routes.filter(t=>t.id!=='main'&&t.id!==BRISA_VIADUCT)){for(const p of [route.points[8],route.points.at(-9)!]){const n=nearestRoute(p.x,p.z),a=n.track.points[n.index],b=n.track.points[n.index+1],angle=Math.atan2(b.x-a.x,b.z-a.z),x=p.x+Math.cos(angle)*9,z=p.z-Math.sin(angle)*9;if(!nearRoute(x,z,6))sign(route.name+(route.surface==='terra'?' · terra':' · asfalto'),x,z,angle)}}
  // Two separated, tapered access lanes let riders pull off the Poente in either direction.
  const posto=stations.find(p=>p.name==='Posto Trevo do Poente')!,axis=nearestRoute(posto.x,posto.z),pt=axis.track.points;
  for(const dir of [-1,1]){
@@ -274,7 +298,7 @@ export function* makeWorldSteps(scene:T.Scene){
  function* chunk(gx:number,gz:number){const group=new T.Group(),hits:Obstacle[]=[],cx=gx*256,cz=gz*256;let complete=false;
   try{
   const land=yield* terrainSteps(cx,cz);land.material.dispose();land.material=landMaterial;land.userData.sharedMaterial=true;group.add(land);yield;
-  yield* buildRoads(gx,gz,group,hits);yield;let seed=((gx*73856093)^(gz*19349663)^73129)>>>0;const rand=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296};const samples=[];
+  yield* buildRoads(gx,gz,group,hits);buildSpeedHumps(gx,gz,group);yield;let seed=((gx*73856093)^(gz*19349663)^73129)>>>0;const rand=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296};const samples=[];
   const rocks=new T.InstancedMesh(rock,material(0x929788),15);let rc=0;
   group.add(rocks);
   for(let i=0;i<150;i++){if(i%15===0)yield;const x=cx+(rand()-.5)*256,z=cz+(rand()-.5)*256;if(x<-1700&&Math.abs(height(x+4,z)-height(x-4,z))>3.5)continue;if(nearRoute(x,z,15)||deepWater(x,z)||(z>=riverStart&&z<=riverEnd&&Math.abs(x-riverX(z))<48)||pois.some(p=>Math.hypot(x-p.x,z-p.z)<(p.kind==='village'?85:45))||lakes.some(p=>Math.hypot(x-p.x,z-p.z)<p.r+20))continue;const y=height(x,z),s=.7+rand()*1.1;
@@ -300,7 +324,7 @@ export function* makeWorldSteps(scene:T.Scene){
  const coarseIndex=new T.Uint16BufferAttribute(coarse,1);
  let physicsCell='',lastPlan='';let ready=false;
  let cell='';const birds=new T.Group();for(let i=0;i<12;i++){const bird=new T.Mesh(new T.ConeGeometry(.5,2,3),material(0x55645c));bird.rotation.z=Math.PI/2;birds.add(bird)}scene.add(birds);
- const updatePlaceLights=makePlaceLights(scene,fixed);
+ const updatePlaceLights=makePlaceLights(scene,fixed,serviceFixtures);
  const fixedCells=new Map<string,Obstacle[]>();
  for(const obstacle of fixed){
   const key=Math.round(obstacle.x/256)+','+Math.round(obstacle.z/256);

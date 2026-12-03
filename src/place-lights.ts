@@ -3,7 +3,7 @@ import {height,nearRoute,deepWater,villages,stations,viewpoints,specials} from '
 type Site={x:number;z:number};
 type Block=Site & {r:number};
 
-export function makePlaceLights(scene:T.Scene,obstacles:Block[]){
+export function makePlaceLights(scene:T.Scene,obstacles:Block[],serviceFixtures:T.Vector3[]=[]){
  const bulbs:T.Vector3[]=[],poles:T.Vector3[]=[];
  function post(site:Site,dx:number,dz:number){
   // Try alternate sides when a building, the entrance or a stream occupies the first.
@@ -37,7 +37,7 @@ export function makePlaceLights(scene:T.Scene,obstacles:Block[]){
  batch(bulbs,new T.CylinderGeometry(.28,.49,.14,12),iron,.16);
  // Only nearby fixtures need to illuminate geometry. Distant lenses still glow.
  const pool=Array.from({length:3},()=>{const l=new T.PointLight(0xffcf98,0,26,2);scene.add(l);return l});
- const nearest=bulbs.slice();
+ const nearest=[...bulbs,...serviceFixtures];
  let lastX=Infinity,lastZ=Infinity;
  return (x:number,z:number,night:number)=>{
   glow.emissiveIntensity=night*2.8;

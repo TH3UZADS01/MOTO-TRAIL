@@ -1,4 +1,7 @@
-export interface Obstacle{x:number;z:number;r:number;halfX?:number;halfZ?:number;angle?:number;moving?:{floor:number;roof:number;vx:number;vz:number}}
+export interface Obstacle{x:number;z:number;r:number;halfX?:number;halfZ?:number;angle?:number;floor?:number;roof?:number;moving?:{floor:number;roof:number;vx:number;vz:number}}
+export function overlapsHeight(o:Obstacle,bottom:number,top:number){
+ return (o.floor===undefined||top>o.floor)&&(o.roof===undefined||bottom<o.roof);
+}
 // Sweep in wall-local coordinates. Return the normal component of travel at contact.
 export function wallImpact(o:Obstacle,x:number,z:number,dx:number,dz:number,r:number){
  const c=Math.cos(o.angle??0),s=Math.sin(o.angle??0),rx=x-o.x,rz=z-o.z;

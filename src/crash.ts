@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {ground,contactSurface} from './terrain';
-import {blocked,type Obstacle} from './obstacle';
+import {blocked,overlapsHeight,type Obstacle} from './obstacle';
 export type CrashKind='loop-out'|'collision'|'slide';
 export const CRASH_TUNING={gravity:9.81,step:1/120,maxTravel:.12,friction:{asfalto:.48,paralelepipedo:.46,terra:.38,cascalho:.32,areia:.55,lama:.24,grama:.30},sleepSpeed:.18};
 const v=new T.Vector3(),normal=new T.Vector3(),q=new T.Quaternion();
@@ -15,7 +15,7 @@ export class CrashBody {
   let gap=Infinity;
   for(const x of [-1,0,1])for(const z of [-1,0,1])for(const y of [-1,1]){
    v.set(x*this.half.x,y*this.half.y,z*this.half.z).applyQuaternion(this.orientation).add(this.position);
-   gap=Math.min(gap,v.y-floor(v.x,v.z));
+   gap=Math.min(gap,v.y-floor(v.x,v.z,this.position.y));
   }return gap;
  }
  origin(target=new T.Vector3()){return target.copy(this.center).applyQuaternion(this.orientation).negate().add(this.position)}
@@ -33,6 +33,7 @@ export class CrashBody {
    this.velocity.y-=CRASH_TUNING.gravity*h;
    const old=this.position.clone();this.position.addScaledVector(this.velocity,h);
    for(const o of obstacles){
+    if(!overlapsHeight(o,this.position.y-this.half.y,this.position.y+this.half.y))continue;
     if(o.moving && (this.position.y-this.half.y>=o.moving.roof || this.position.y+this.half.y<=o.moving.floor))continue;
     if(!blocked(o,this.position.x,this.position.z,r))continue;
     if(o.halfX!==undefined){
@@ -57,7 +58,8 @@ export class CrashBody {
    if(this.grounded){
     this.position.y-=Math.min(0,gap);
     const e=.15,x=this.position.x,z=this.position.z;
-    normal.set((floor(x-e,z)-floor(x+e,z))/(2*e),1,(floor(x,z-e)-floor(x,z+e))/(2*e)).normalize();
+    const y=this.position.y;
+    normal.set((floor(x-e,z,y)-floor(x+e,z,y))/(2*e),1,(floor(x,z-e,y)-floor(x,z+e,y))/(2*e)).normalize();
     const impact=this.velocity.dot(normal);
     if(impact<0)this.velocity.addScaledVector(normal,-impact*(impact<-2?1.08:1));
     const mu=friction(x,z);

@@ -9,6 +9,23 @@ import {steeringAngle} from '../src/riding';
 
 const end=(mesh:T.Mesh,y:number)=>new T.Vector3(0,y,0).multiply(mesh.scale).applyQuaternion(mesh.quaternion).add(mesh.position);
 
+test('a passenger tracks the host saddle and lean with their own bike parked',()=>{
+ const driver=createBike('africaTwin'),guest=createBike('pop');
+ try{
+  guest.root.position.set(-20,0,0);
+  driver.root.position.set(30,2,50);
+  driver.root.rotation.y=1.2;
+  driver.body.rotation.set(.1,0,.45);
+  guest.riderRig.onPassenger(driver.passengerSeat,true);
+  assert.ok(guest.rider.getWorldPosition(new T.Vector3()).distanceTo(driver.passengerSeat.getWorldPosition(new T.Vector3()))<1e-8);
+  assert.ok(guest.rider.getWorldQuaternion(new T.Quaternion()).angleTo(driver.body.getWorldQuaternion(new T.Quaternion()))<1e-7);
+  assert.equal(guest.riderRig.head.visible,false);
+  assert.equal(guest.root.position.x,-20);
+  guest.riderRig.onPassenger(driver.passengerSeat);
+  assert.equal(guest.riderRig.head.visible,true);
+ }finally{disposeBike(driver);disposeBike(guest)}
+});
+
 test('seated pelvis stays on the saddle in either turn on every bike',()=>{
  for(const spec of vehicles){
   const bike=createBike(spec.id),rig=bike.riderRig;

@@ -147,6 +147,7 @@ const publicMember = (p) => ({
   connected: !!p.socket,
   state: {
     ...p.state,
+    passengerOf:p.passengerOf,
     braking: !!(p.state.braking ?? (p.state.brake ?? 0) > 0.05),
   },
 });
@@ -195,7 +196,7 @@ export function createGameServer({
         code: r.code,
         updated: r.updated,
         trafficEnabled: r.trafficEnabled,
-        members: [...r.members.values()].map(({ socket, ...p }) => p),
+        members: [...r.members.values()].map(({ socket, passengerOf, ...p }) => p),
       })),
     };
     const temp = file + ".tmp";
@@ -252,6 +253,18 @@ export function createGameServer({
     };
     for (const p of r.members.values()) send(p.socket, message);
   };
+  function dropPassenger(passenger,driver){
+    if(!passenger.passengerOf)return;
+    passenger.passengerOf=undefined;
+    if(!driver)return;
+    const {x,y,z,heading}=driver.state,side=passenger.state.walker?.side===-1?-1:1;
+    passenger.state.walker={x:x+side*1.15*Math.cos(heading),y,z:z-side*1.15*Math.sin(heading),
+      heading,blend:1,side,phase:0,stride:0,hold:0};
+  }
+  function releaseCarpool(room,member){
+    dropPassenger(member,room.members.get(member.passengerOf));
+    for(const passenger of room.members.values())if(passenger.passengerOf===member.id)dropPassenger(passenger,member);
+  }
   wss.on("connection", (ws) => {
     let room,
       member,
@@ -404,6 +417,7 @@ export function createGameServer({
         return;
       }
       if (message.type === "leave") {
+        releaseCarpool(room,member);
         room.members.delete(member.id);
         member.socket = null;
         releaseTrafficIfEmpty(room);
@@ -411,6 +425,26 @@ export function createGameServer({
         dirty = true;
         broadcast(room);
         ws.close(1000, "Left room");
+        return;
+      }
+      if(message.type==='carpool'){
+        const answer=text=>send(ws,{type:'carpoolResult',message:text});
+        if(message.action==='leave'){
+          if(!member.passengerOf)return;
+          const driver=room.members.get(member.passengerOf);
+          if(driver&&Math.abs(driver.state.speed)>1)return answer('Espere a moto parar para descer da garupa.');
+          dropPassenger(member,driver);
+        }else if(message.action==='board'){
+          const driver=room.members.get(message.driverId),walker=member.state.walker;
+          if(member.passengerOf||member.state.fallen||!walker||walker.blend<.9||walker.hold>.1)return answer('Desça da sua moto para pegar carona.');
+          if(!driver?.socket||driver===member||driver.passengerOf||driver.state.walker||driver.state.fallen||
+            driver.state.vehicleId==='caloi'||Math.abs(driver.state.speed)>1||driver.state.burnoutSpeed>.2||
+            Math.hypot(driver.state.x-walker.x,driver.state.z-walker.z)>2.8||Math.abs(driver.state.y-walker.y)>1.5)
+            return answer('Chegue perto da moto parada do seu amigo.');
+          if([...room.members.values()].some(p=>p.passengerOf===driver.id))return answer('A garupa já está ocupada.');
+          member.passengerOf=driver.id;
+        }else return;
+        broadcast(room);
         return;
       }
       if (message.type === "roadEvent") {
@@ -500,6 +534,7 @@ export function createGameServer({
       }
       const state = message.state;
       if (state.sequence <= member.state.sequence) return;
+      if(member.passengerOf&&!state.walker)return;
       if(awaitFallUntil>now && !state.fallen)return;
       if(state.fallen)awaitFallUntil=0;
       // Compare against the car frame the rider actually saw, within the recent server history.
@@ -520,6 +555,11 @@ export function createGameServer({
         if(fall)awaitFallUntil=now+1500;
         lastContactAt=now;lastCarId=hit.carId;
       }
+      const previous=member.state;
+      const leftMotorcycle=state.walker||state.fallen||state.vehicleId!==previous.vehicleId||
+        Math.hypot(state.x-previous.x,state.z-previous.z)>35;
+      if(leftMotorcycle)for(const passenger of room.members.values())
+        if(passenger.passengerOf===member.id)dropPassenger(passenger,member);
       member.state = {
         crash: state.crash,
         pose: state.pose && {
@@ -576,6 +616,7 @@ export function createGameServer({
     ws.on("close", () => {
       clearTimeout(handshake);
       if (member?.socket === ws) {
+        releaseCarpool(room,member);
         member.socket = null;
         releaseTrafficIfEmpty(room);
         member.offlineAt = Date.now();

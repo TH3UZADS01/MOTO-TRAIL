@@ -52,13 +52,14 @@ import {
   road,
   roadLength,
   nearestRoute,
+  nearestTravelRoute,
   routes,
   bridges,
   specials,
 } from "./terrain";
 import { RideNetwork } from "./network";
 import { RemoteRiders } from "./remote-riders";
-import { horizons, river } from "./map-layout";
+import { horizons, river, BRISA_VIADUCT, brisaPortoEntrance } from "./map-layout";
 import { mountInterface } from "./interface";
 import {
   CarameloMission,
@@ -341,6 +342,10 @@ async function boot() {
   });
   const remoteRiders = new RemoteRiders(scene);
   const traffic=new TrafficView(scene);
+  const previewQuery=new URLSearchParams(location.search);
+  const trafficPreview=import.meta.env.DEV&&(previewQuery.get("inspect")==="trafego"||
+    (previewQuery.get("inspect")==="viaduto-brisa"&&previewQuery.get("traffic")==="on"));
+  let soloTrafficEnabled=settings.soloTraffic||trafficPreview;
   let soloTraffic:import('./solo-traffic.mjs').SoloTraffic|undefined;
   let soloLoad:AbortController|undefined;
   function clearTraffic(){
@@ -362,7 +367,20 @@ async function boot() {
     traffic:packet=>traffic.receive(packet),
     impact:event=>{if(foot.riding && !ride.fallen)ride.applyTrafficImpact(event);},
     clearTraffic,
-    roads: (events) => roadEvents.sync(events, ride, destination(career.state)),
+    carpoolNotice: notify,
+    carpool: (driverId, walker) => {
+      keys.clear();
+      clearTouchInputs();
+      camera.initialized = false;
+      if (driverId) {
+        foot.stride = 0;
+        notify("Você está na garupa. Pressione V para descer quando a moto parar.");
+      } else {
+        foot.disembark(walker?.x ?? foot.x, walker?.z ?? foot.z, walker?.heading ?? foot.heading, nearbyObstacles(),walker?.y ?? foot.y);
+        notify("Você desceu da garupa.");
+      }
+    },
+    roads: (events) => roadEvents.sync(events, person(), destination(career.state)),
     horn: (id) => {
       if (!document.hidden) sound.remoteHorn(id);
     },
@@ -376,6 +394,7 @@ async function boot() {
       network.horn(hornHeld);
       chooseVehicle(state.vehicleId);
       ride.x = state.x;
+      ride.y = state.y;
       ride.z = state.z;
       ride.heading = state.heading;
       ride.speed = 0;
@@ -506,8 +525,12 @@ async function boot() {
     }
     if (inspect === "fretes" || inspect === "oficina") {
       const site = (inspect === "fretes" ? world.depots : world.shops)[0];
+      const station = stations[0];
+      const road = nearestRoute(station.x, station.z);
       ride.x = site.x;
       ride.z = site.z;
+      ride.heading = Math.atan2(station.x - road.x, station.z - road.z)
+        + (inspect === "oficina" ? Math.PI / 2 : 0);
       ride.contact();
     }
     if (inspect === "lavagem") {
@@ -523,6 +546,13 @@ async function boot() {
       ride.heading = Math.PI;
       ride.contact();
     }
+    if (inspect === "trafego") {
+      const [start, next] = road;
+      ride.x = start.x;
+      ride.z = start.z;
+      ride.heading = Math.atan2(next.x - start.x, next.z - start.z);
+      ride.contact();
+    }
     if (inspect === "mirante") {
       ride.x = LOOKOUT.x;
       ride.z = LOOKOUT.z + 7;
@@ -534,6 +564,14 @@ async function boot() {
       ride.x = b.x - b.dx * 38;
       ride.z = b.z - b.dz * 38;
       ride.heading = Math.atan2(b.dx, b.dz);
+      ride.contact();
+    }
+    if (inspect === "viaduto-brisa" || inspect === "viaduto-brisa-baixo") {
+      const route=routes.find(t=>t.id===(inspect==="viaduto-brisa"?BRISA_VIADUCT:"main"))!;
+      const index=inspect==="viaduto-brisa"?2:brisaPortoEntrance+47;
+      const p=route.points[index],q=route.points[index+1];
+      ride.x=p.x;ride.z=p.z;ride.y=p.y;
+      ride.heading=Math.atan2(q.x-p.x,q.z-p.z);
       ride.contact();
     }
     if (inspect === "terra") {
@@ -755,6 +793,10 @@ async function boot() {
     }
   }
   function chooseVehicle(id: VehicleId, voluntary = false): boolean {
+    if (voluntary && (network.passengerOf || network.hasPassenger)) {
+      notify("Libere a garupa antes de trocar de moto.");
+      return false;
+    }
     deactivateCruise();
     if (voluntary) {
       if (!roadLife.isDealerInteractionActive()) {
@@ -1208,6 +1250,7 @@ async function boot() {
     adaptiveResolution.reset();
     renderer.setPixelRatio(pixelRatioFor(innerWidth,innerHeight,devicePixelRatio,preset.pixelRatio*(q==='personalizado'?settings.customPixelRatio:1)));
     configureShadows(renderer, sun, preset.shadow);
+    rearMirror.setViewDistance(preset.viewDistance);
     camera.camera.far = preset.viewDistance;
     camera.camera.updateProjectionMatrix();
     (scene.fog as T.Fog).far = Math.min(700,preset.viewDistance-50);
@@ -1338,9 +1381,9 @@ async function boot() {
   }
 
   const soloChoice=el("solo-traffic") as HTMLSelectElement;
-  soloChoice.value=settings.soloTraffic?"on":"off";
+  soloChoice.value=soloTrafficEnabled?"on":"off";
   soloChoice.onchange=()=>{
-    settings.soloTraffic=soloChoice.value==="on";
+    settings.soloTraffic=soloTrafficEnabled=soloChoice.value==="on";
     save(settings);
     if(!network.active)clearTraffic();
   };
@@ -1364,6 +1407,10 @@ async function boot() {
     helmetMenu.focus();
   };
   el("recover").onclick = () => {
+    if (network.passengerOf) {
+      notify("Desça da garupa para reposicionar sua moto.");
+      return;
+    }
     deactivateCruise();
     crashView.reset();
     foot.reset();
@@ -1415,6 +1462,10 @@ async function boot() {
       changeMount();
       return;
     }
+    if (playing && e.code === "KeyJ") {
+      changeCarpool();
+      return;
+    }
     if (playing && e.code === "KeyP") {
       changePush();
       return;
@@ -1450,7 +1501,7 @@ async function boot() {
       }
     }
     if (e.code === "KeyF" && playing) collectNearbyCaramelo();
-    if (e.code === "KeyR" && playing) {
+    if (e.code === "KeyR" && playing && !network.passengerOf) {
       deactivateCruise();
       crashView.reset();
       foot.reset();
@@ -1521,7 +1572,7 @@ async function boot() {
     world.dealers,
     () => settings.vehicle,
     () =>
-      playing &&
+      playing && !network.passengerOf &&
       (foot.riding || (foot.mode === "WALKING" && foot.near(ride))) &&
       !ride.burnoutSpeed &&
       Math.abs(ride.speed) < 0.5 &&
@@ -1585,8 +1636,9 @@ async function boot() {
     "[data-touch=refuel]",
   )!;
   const footButton = document.createElement("button"),
-    pushButton = document.createElement("button");
-  for (const btn of [footButton, pushButton]) {
+    pushButton = document.createElement("button"),
+    carpoolButton = document.createElement("button");
+  for (const btn of [footButton, pushButton, carpoolButton]) {
     btn.hidden = true;
     btn.type = "button";
     el("hud").append(btn);
@@ -1594,6 +1646,30 @@ async function boot() {
   }
   footButton.onclick = changeMount;
   pushButton.onclick = changePush;
+  carpoolButton.classList.add("carpool-action");
+  carpoolButton.onclick = changeCarpool;
+  const passengerPosition = new T.Vector3();
+  function nearbyDriver() {
+    if (!network.connected || foot.mode !== "WALKING" || ride.fallen) return;
+    let nearest = 2.8, driverId: string | undefined;
+    for (const [id, peer] of remoteRiders.peers) {
+      const rider = peer.frames.at(-1)?.state;
+      if (!peer.connected || !rider || rider.walker || rider.fallen || rider.passengerOf ||
+          rider.vehicleId === "caloi" || Math.abs(rider.speed) > 1 || (rider.burnoutSpeed ?? 0) > .2) continue;
+      const distance = Math.hypot(foot.x - rider.x, foot.z - rider.z);
+      if (Math.abs(foot.y - rider.y) <= 1.5 && distance <= nearest) {
+        nearest = distance;
+        driverId = id;
+      }
+    }
+    return driverId;
+  }
+  function changeCarpool() {
+    if (!playing || !network.connected) return;
+    if (network.passengerOf) return network.carpool();
+    const driver = nearbyDriver();
+    if (driver) network.carpool(driver);
+  }
   function nearbyObstacles() {
     const hits = obstacles.concat(ride.eventObstacles);
     if (npc.site) hits.push({ ...npc.site, r: 0.65 });
@@ -1610,6 +1686,10 @@ async function boot() {
   }
   function changeMount() {
     if (!playing || crashView.active) return;
+    if (network.passengerOf || (!foot.riding && !foot.near(ride))) {
+      changeCarpool();
+      return;
+    }
     deactivateCruise();
     if (ride.fallen) {
       if (foot.riding || !foot.near(ride) || !ride.crash?.bike.sleeping) return;
@@ -1630,7 +1710,7 @@ async function boot() {
     clearTouchInputs();
   }
   function changePush() {
-    if (playing && !ride.fallen) foot.push(ride, nearbyObstacles());
+    if (playing && !ride.fallen && !network.passengerOf) foot.push(ride, nearbyObstacles());
   }
   function crashPose() {
     if (!ride.fallen || !ride.crash) return;
@@ -1670,14 +1750,14 @@ async function boot() {
       );
   }
   const pumpInReach = () =>
-    foot.mode === "WALKING" &&
+    !network.passengerOf && foot.mode === "WALKING" &&
     world.pumps.some(
       (p) =>
         Math.hypot(p.x - foot.x, p.z - foot.z) <= 3 &&
         Math.hypot(p.x - ride.x, p.z - ride.z) <= 9,
     );
   const washInReach = () =>
-    foot.mode === "WALKING" &&
+    !network.passengerOf && foot.mode === "WALKING" &&
     world.washBays.some(
       (b) =>
         inWashBay(b, ride.x, ride.z) &&
@@ -1953,6 +2033,7 @@ async function boot() {
       camera.camera.far = far;
       camera.camera.updateProjectionMatrix();
     }
+    rearMirror.setViewDistance(far);
     world.update(
       avatar.x,
       avatar.z,
@@ -1986,7 +2067,7 @@ async function boot() {
     renderer.toneMappingExposure = 0.95 + coast * 0.05 * day.daylight;
     if(network.session?.trafficEnabled){
       traffic.render(network.clock,camera.camera.position,day.night);
-    }else if(playing && settings.soloTraffic && !network.active && !network.connecting){
+    }else if(playing && soloTrafficEnabled && !network.active && !network.connecting){
       if(!soloTraffic)startSoloTraffic();
       else{
         soloTraffic.update(dt,traffic,person(),ride,foot.riding,headlightOn && highBeam,roadEvents.closures);
@@ -2227,7 +2308,7 @@ async function boot() {
       while (accumulator >= 1 / 60 && world.ready) {
         if (washing) washSeconds += 1 / 60;
         const previousMetres = ride.distance;
-        if (!foot.riding)
+        if (!foot.riding && !network.passengerOf)
           foot.step(
             1 / 60,
             ride,
@@ -2395,17 +2476,17 @@ async function boot() {
         camera.firstPerson ? CAMERA_TUNING.minLookPitch : -0.65,
         CAMERA_TUNING.maxLookPitch,
       );
-      camera.recenter(dt, dragging || !!pad.lookX || !!pad.lookY, foot.riding);
+      camera.recenter(dt, dragging || !!pad.lookX || !!pad.lookY, foot.riding || !!network.passengerOf);
     }
     if (!ride.fallen) {
       bike.root.position.set(ride.x, ride.y, ride.z);
       bike.root.rotation.y = ride.heading;
     }
     bike.rider.visible = true;
-    bike.pet.setUnlocked(
-      career.state.pet && caramelosMission.petUnlocked && !ride.fallen,
-    );
-    if (career.state.pet && caramelosMission.petUnlocked && !ride.fallen)
+    const petOnBike=career.state.pet && caramelosMission.petUnlocked && !ride.fallen &&
+      !network.hasPassenger && !network.passengerOf;
+    bike.pet.setUnlocked(petOnBike);
+    if (petOnBike)
       bike.pet.update(ride.bodyLean, ride.brakeInput, dt);
     for (const [id, dog] of worldCaramelos) {
       dog.pet.update(0, 0, dt);
@@ -2486,7 +2567,16 @@ async function boot() {
         camera.camera.position.z - ride.z,
       ),
     );
-    if (crashView.active) {
+    remoteRiders.render(now,dt,day.night,camera.camera.position,network.session?.id,bike,network.passengerOf);
+    const passengerHost=network.passengerOf?remoteRiders.peers.get(network.passengerOf):undefined;
+    if(passengerHost){
+      const host=passengerHost.bike;
+      bike.riderRig.onPassenger(host.passengerSeat,camera.firstPerson);
+      host.passengerSeat.getWorldPosition(passengerPosition);
+      foot.x=passengerPosition.x;foot.y=host.root.position.y;foot.z=passengerPosition.z;
+      foot.heading=host.root.rotation.y;
+      camera.followWalker(foot.x,foot.y,foot.z,foot.heading,dt,bike.riderRig.head);
+    } else if (crashView.active) {
       const p = ride.crash!.rider!.position;
       camera.followWalker(
         p.x,
@@ -2609,7 +2699,6 @@ async function boot() {
       },
       now,
     );
-    remoteRiders.render(now, dt, day.night, camera.camera.position);
     camera.camera.updateMatrixWorld();
     sound.updateRemotes(
       camera.camera.position,
@@ -2647,11 +2736,12 @@ async function boot() {
       if (performancePanel.enabled)
         performancePanel.npcMs = performance.now() - npcStart;
       roadLife.update(playing);
-      petToggle.disabled = !caramelosMission.petUnlocked;
+      petToggle.disabled = !caramelosMission.petUnlocked || network.hasPassenger || !!network.passengerOf;
       petToggle.checked = caramelosMission.petUnlocked && career.state.pet;
       el("world-time").textContent =
         `${day.night > 0.5 ? "☾" : "☀"} ${String(Math.floor(day.hour)).padStart(2, "0")}:${String(Math.floor((day.hour % 1) * 60)).padStart(2, "0")}`;
-      el("speed").textContent = String(Math.round(Math.abs(ride.speed) * 3.6));
+      const passengerSpeed=passengerHost?.frames.at(-1)?.state.speed;
+      el("speed").textContent = String(Math.round(Math.abs(passengerSpeed??ride.speed) * 3.6));
       syncCruiseIndicator();
       el("gear").textContent =
         ride.speed < -0.02
@@ -2671,7 +2761,7 @@ async function boot() {
         station = stations.find(
           (s) => Math.hypot(ride.x - s.x, ride.z - s.z) < 12,
         ),
-        route = nearestRoute(ride.x, ride.z),
+        route = nearestTravelRoute(ride.x, ride.z, ride.y),
         progress = ((route.index / (road.length - 1)) * roadLength) / 1000;
       el("fuel-level").textContent =
         `${fuel.toFixed(1)} L · ${Math.round(ratio * 100)}%${ratio < 0.2 ? " · RESERVA" : ""}`;
@@ -2702,6 +2792,7 @@ async function boot() {
       footButton.hidden =
         !playing ||
         crashView.active ||
+        !!network.passengerOf ||
         (foot.riding
           ? Math.abs(ride.speed) > 0.12
           : foot.mode !== "WALKING" || !foot.near(ride));
@@ -2712,6 +2803,7 @@ async function boot() {
           : "Montar · V";
       pushButton.hidden =
         !playing ||
+        !!network.passengerOf ||
         !(
           foot.mode === "PUSHING" ||
           (foot.mode === "WALKING" && foot.near(ride))
@@ -2720,7 +2812,9 @@ async function boot() {
         foot.mode === "PUSHING" ? "Soltar moto · P" : "Empurrar moto · P";
       if (!foot.riding)
         el("gear").textContent =
-          foot.mode === "PUSHING" ? "EMPURRANDO" : "A PÉ";
+          network.passengerOf ? "GARUPA" : foot.mode === "PUSHING" ? "EMPURRANDO" : "A PÉ";
+      carpoolButton.hidden=!playing||(!network.passengerOf&&!nearbyDriver());
+      carpoolButton.textContent=network.passengerOf?"Descer da garupa · V":"Pegar carona · J";
       if (station || atWash || pumpInReach())
         el("fuel-hint").textContent = foot.riding
           ? "Desça da moto · V"
@@ -2788,7 +2882,9 @@ async function boot() {
     );
   }
   await npc.prepare(renderer, camera.camera);
+  await traffic.preload(renderer);
   await renderer.compileAsync(scene, camera.camera);
+  await rearMirror.prepare(scene);
   performancePanel.assetMs = performance.now() - assetStart;
   if (import.meta.env.DEV)
     (window as any).__motoTrail = {
@@ -2797,6 +2893,7 @@ async function boot() {
       scene,
       camera,
       renderer,
+      traffic,
       npc,
       performancePanel,
       stations,
@@ -2805,7 +2902,7 @@ async function boot() {
       pause,
     };
   (el("start") as HTMLButtonElement).disabled = false;
-  network.restore();
+  if(!trafficPreview)network.restore();
   requestAnimationFrame(frame);
   renderer.domElement.addEventListener("webglcontextlost", (e) => {
     e.preventDefault();

@@ -21,6 +21,10 @@ export function createBike(id:VehicleId='pop'){
   gsx750:[.9,-.65,.93,-.95],twister:[.905,-.68,.916,-1.055], africaTwin:[1.00,-.54,1.025,-.88],r1200gs:[1.077,-.70,1.107,-1.09]
  };
  const [passengerY,passengerZ,rackY,rackZ]=mounts[id];
+ const passengerSeat=new T.Object3D();
+ passengerSeat.name='passenger-seat';
+ passengerSeat.position.set(0,passengerY,passengerZ-(id==='africaTwin'?.13:.025));
+ bike.body.add(passengerSeat);
  passengerPetAnchor.position.set(0,passengerY,passengerZ);
  passengerPetAnchor.rotation.set(CARAMELO_PET_TUNING.rotation.x,CARAMELO_PET_TUNING.rotation.y,CARAMELO_PET_TUNING.rotation.z);
  passengerPetAnchor.scale.setScalar(CARAMELO_PET_TUNING.scale);bike.body.add(passengerPetAnchor);
@@ -74,7 +78,7 @@ export function createBike(id:VehicleId='pop'){
    rearAssembly.position.copy(pivot).applyAxisAngle(axis,angle).negate().add(pivot);
   }
  }
- return {...bike,setSuspension,headlight,brakeLight,passengerPetAnchor,pet,cargo,dirt,roll,setSteering:bindSteering(bike.steering,id)};
+ return {...bike,setSuspension,headlight,brakeLight,passengerSeat,passengerPetAnchor,pet,cargo,dirt,roll,setSteering:bindSteering(bike.steering,id)};
 }
 function createBrakeLight(body:T.Group,rearZ:number,glowScale=1){
  const imported=body.getObjectByName('Body_TailLens') as T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>|undefined;

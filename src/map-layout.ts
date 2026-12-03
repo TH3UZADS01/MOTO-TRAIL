@@ -17,8 +17,22 @@ const east=path('east','Estrada da Cachoeira','asfalto',[center,point(2700,-1650
 const south=path('south','Estrada do Lago','asfalto',[center,point(2050,-1050),point(2200,-700),point(1850,-300),anchor(36)]);
 const at=(t:Track,f:number)=>t.points[Math.round((t.points.length-1)*f)].clone();
 const farm=point(420,-1940),camp=point(2650,380),falls=point(3850,-1970);
+const coastJunction=anchor(32);
+const coast=path('coast','Estrada da Brisa','asfalto',[anchor(28),new T.Vector3(5500,0,-1100),new T.Vector3(6000,0,-800),new T.Vector3(6100,0,-300),new T.Vector3(6030,0,300),new T.Vector3(5500,0,600),coastJunction]);
+const brisaJunction=outer.findIndex(p=>p.equals(coastJunction));
+export const BRISA_VIADUCT='viaduto-da-brisa';
+export const brisaBeachEntrance=coast.points.length-91;
+export const brisaPortoEntrance=brisaJunction-99;
+const viaduct=path(BRISA_VIADUCT,'Viaduto da Brisa','asfalto',[
+ coast.points[brisaBeachEntrance].clone(),
+ new T.Vector3(4327,0,340),new T.Vector3(4307,0,321),
+ new T.Vector3(4260,0,288),new T.Vector3(4207,0,270),new T.Vector3(4173,0,257),
+ new T.Vector3(4161,0,230),new T.Vector3(4174,0,192),
+ new T.Vector3(4214,0,159),new T.Vector3(4274,0,139),
+ new T.Vector3(4330,0,135),outer[brisaPortoEntrance].clone()
+],8.6);
 export const tracks:Track[]=[{id:'main',name:'Estrada do Horizonte',surface:'asfalto',width:9.6,points:outer},north,west,east,south,
- path('coast','Estrada da Brisa','asfalto',[anchor(28),new T.Vector3(5500,0,-1100),new T.Vector3(6000,0,-800),new T.Vector3(6100,0,-300),new T.Vector3(6030,0,300),new T.Vector3(5500,0,600),anchor(32)]),
+ coast,viaduct,
  path('farm','Estrada dos Ipês','terra',[anchor(5),point(-220,-2070),point(50,-1830),farm,point(650,-1780),point(700,-1470),at(west,.45)]),
  path('fields','Trilha dos Pomares','terra',[farm,point(900,-1850),point(1030,-2050),point(1180,-1850),point(1000,-1650),at(west,.52)]),
  path('camp','Caminho do Camping','terra',[at(south,.55),point(2500,-600),point(2780,-390),point(2600,-170),anchor(35),camp]),

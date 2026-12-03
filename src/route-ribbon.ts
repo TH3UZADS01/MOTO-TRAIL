@@ -19,8 +19,8 @@ export function routeRibbon(scene:T.Scene){
    const a=p[i],b=p[i+1],dx=b.x-a.x,dz=b.z-a.z,d=Math.hypot(dx,dz);
    if(d<.01)continue;
    const rx=dz/d*.18,rz=-dx/d*.18;
-   positions.setXYZ(count*2,a.x-rx,ground(a.x-rx,a.z-rz)+.14,a.z-rz);
-   positions.setXYZ(count*2+1,a.x+rx,ground(a.x+rx,a.z+rz)+.14,a.z+rz);
+   positions.setXYZ(count*2,a.x-rx,ground(a.x-rx,a.z-rz,a.y)+.14,a.z-rz);
+   positions.setXYZ(count*2+1,a.x+rx,ground(a.x+rx,a.z+rz,a.y)+.14,a.z+rz);
    count++;metres+=d;
   }
   positions.needsUpdate=true;geometry.setDrawRange(0,Math.max(0,count-1)*6);mesh.frustumCulled=false;

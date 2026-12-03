@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Scene, SpotLight, Sprite, Vector3 } from 'three';
-import { routes, ground, nearest, nearestRoute } from '../src/terrain';
+import { Group, Scene, SpotLight, Sprite, Vector3 } from 'three';
+import { routes, groundOnRoute, nearest, nearestRoute } from '../src/terrain';
+import { BRISA_VIADUCT } from '../src/map-layout';
 import { TrafficView, trafficGlareTarget } from '../src/traffic-view';
 import { RoomTraffic } from '../server/traffic.mjs';
+import {HUMP_HEIGHT} from '../src/speed-hump-profile.mjs';
 
 function spawn(side: number) {
   const room = new RoomTraffic(1);
@@ -28,15 +30,21 @@ test('both directions slow before a bend, recover, and follow the 3D lane for a 
       const before = car.speed;
       room.step([car], 1000 + tick * 100);
       assert.equal(room.cars[0].id, car.id);
-      assert.ok(car.speed >= 6 && car.speed <= 19);
+      const {path,humpStops}=room.route;
+      const along=path.starts[car.segment]+car.offset;
+      const nearHump=humpStops.some(stop=>Math.min(Math.abs(stop-along),path.total-Math.abs(stop-along))<6);
+      assert.ok(car.speed > 0 && car.speed <= 19);
       assert.ok(car.speed - before <= car.acceleration * .1 + 1e-9);
       assert.ok(before - car.speed <= car.braking * .1 + 1e-9);
       slowed ||= car.speed < 12;
       recovered ||= slowed && car.speed > 15;
       const start = lane[car.segment], next = lane[(car.segment + dir + lane.length) % lane.length];
       const length = Math.hypot(next[0]-start[0], next[1]-start[1], next[2]-start[2]);
-      for (const [k,value] of [car.x,car.y,car.z].entries())
-        assert.ok(Math.abs(value - start[k] - (next[k]-start[k])*car.offset/length) < 1e-8);
+      for (const [k,value] of [car.x,car.y,car.z].entries()){
+        const base=start[k]+(next[k]-start[k])*car.offset/length;
+        const relief=nearHump&&k===1?HUMP_HEIGHT:0;
+        assert.ok(value>=base-1e-8&&value<=base+relief+1e-8);
+      }
       assert.ok(Math.sin(car.heading)*(next[0]-start[0]) + Math.cos(car.heading)*(next[2]-start[2]) > 0);
       if (before > car.speed && car.speed > 12) {
         const limits = room.route.path.limits;
@@ -52,9 +60,11 @@ test('both directions slow before a bend, recover, and follow the 3D lane for a 
 test('following works across the loop seam and ignores the opposite lane', () => {
   for (const side of [0,1]) {
     const room = spawn(side);
-    const follower = room.cars[0], lane = room.route.lane;
-    const dir = 1;
-    Object.assign(follower,{segment:(lane.length-dir*6)%lane.length,offset:0,speed:16});
+    const follower = room.cars[0], {lane,path}=room.route;
+    let segment=lane.length-1;
+    while(path.total-path.starts[segment]<24)segment--;
+    const [x,y,z]=lane[segment];
+    Object.assign(follower,{segment,x,y,z,offset:0,speed:16});
     const leader = {...follower,id:10,segment:0,speed:7,preference:.4};
     const opposite = {...leader,id:11,segment:room.route.sections.find(s=>s.road===room.route.sections[0].road && s.dir!==room.route.sections[0].dir).end-10};
     room.cars.push(leader,opposite);
@@ -68,7 +78,8 @@ test('following works across the loop seam and ignores the opposite lane', () =>
     room.cars=[follower];
     const before=follower.speed;
     room.step([follower],21100);
-    assert.ok(follower.speed >= before && follower.speed <= before+follower.acceleration*.1+1e-9);
+    assert.ok(!room.following().has(follower.id));
+    assert.ok(follower.speed >= before-follower.braking*.1-1e-9 && follower.speed <= before+follower.acceleration*.1+1e-9);
   }
 });
 
@@ -81,7 +92,7 @@ test('the existing Three.js view interpolates successive authoritative positions
   const second=room.packet();
   view.receive(second);
   view.render(1170,new Vector3(car.x,car.y,car.z));
-  const visible=scene.children.filter(group=>group.visible);
+  const visible=scene.children.filter(group=>group instanceof Group&&group.visible);
   assert.equal(visible.length,1);
   const expected=first.cars[0].slice(2,5).map((n:number,i:number)=>(n+second.cars[0][i+2])/2);
   assert.ok(visible[0].position.distanceTo(new Vector3(...expected))<1e-8);
@@ -117,7 +128,7 @@ test('distant headlight glows respect the graphics setting, facing and flash mod
  view.render(1320,eye,0);
  assert.ok(glows.every(glow=>glow.visible));
  view.clear();
- assert.equal(scene.children.length,0);
+ assert.ok(scene.children.filter(node=>node instanceof Group).every(node=>!node.visible));
 });
 
 test('direct high beam glare fades in and out and is strongest close up at night',()=>{
@@ -158,18 +169,29 @@ test('multiple NPCs project independent beams and respect the quality budget',()
  const scene=new Scene(),view=new TrafficView(scene),eye=new Vector3(0,1,0);
  const cars=Array.from({length:7},(_,i)=>[i+1,0,i*4,0,25+i,0,0,12]);
  view.receive({at:1000,cars,beams:cars.map((_,i)=>i%2)});
- const lit=()=>scene.children.filter(node=>node instanceof SpotLight&&node.visible);
+ const lights=()=>scene.children.filter((node):node is SpotLight=>node instanceof SpotLight&&node.visible);
+ const lit=()=>lights().filter(beam=>beam.intensity>0);
  view.setQuality('alto');view.render(1120,eye,1);
+ assert.equal(lights().length,10);
  assert.equal(lit().length,7);
  assert.equal(new Set(lit().map(beam=>beam.position.x)).size,7);
  assert.ok(lit().every(beam=>beam.intensity>0));
  view.setQuality('ultra-baixo');view.render(1120,eye,1);
+ const pool=lights();
+ assert.equal(pool.length,3);
  assert.equal(lit().length,3);
  assert.deepEqual(lit().map(beam=>beam.position.x),[0,4,8]);
  view.render(1120,eye,0);
  assert.equal(lit().length,0);
+ assert.deepEqual(lights(),pool);
+ view.render(1120,eye.set(0,1,-1000),1);
+ assert.equal(lit().length,0);
+ assert.deepEqual(lights(),pool);
  view.clear();
- assert.equal(scene.children.length,0);
+ view.receive({at:1200,cars,beams:[1,1,1,1,1,1,1]});
+ view.render(1320,eye.set(0,1,0),1);
+ assert.equal(lit().length,3);
+ assert.deepEqual(lights(),pool);
 });
 
 test('all mapped roads have continuous lanes in both directions over the real pavement',()=>{
@@ -178,14 +200,16 @@ test('all mapped roads have continuous lanes in both directions over the real pa
  const signatures=new Set(sections.map(s=>s.road+':'+s.dir));
  for(const road of routes)for(const dir of [-1,1])assert.ok(signatures.has(road.id+':'+dir));
  assert.equal(signatures.size,2*routes.length);
+ let section=0;
  for(let i=0;i<lane.length;i++){
+  if(i>sections[section].end)section++;
   const [x,y,z]=lane[i];
   const pavement=nearestRoute(x,z,15);
   if(pavement.distance+.88>pavement.track.width/2+.05){
    // At junctions a narrower branch can be nearest while the car is on the wider deck.
    assert.ok(routes.some(r=>nearest(x,z,r.points).distance+.88<=r.width/2+.05),'outside pavement at '+i);
   }
-  assert.ok(Math.abs(ground(x,z)-y)<.06);
+  assert.ok(Math.abs(groundOnRoute(x,z,sections[section].road)-y)<.06);
   assert.ok(lengths[i]>0 && lengths[i]<9,'disconnected at '+i);
  }
  // Compare kilometres in each direction to the source, including interior branches.
@@ -194,9 +218,45 @@ test('all mapped roads have continuous lanes in both directions over the real pa
   for(const dir of [1,-1]){
    const distance=sections.filter(s=>s.road===road.id && s.dir===dir)
      .reduce((sum,s)=>sum+lengths.slice(s.start,s.end+1).reduce((a,b)=>a+b,0),0);
-   assert.ok(Math.abs(distance-expected)<.015*expected,road.id);
+   // The inner lane of the short flyover is shorter than its centreline,
+   // and each adjoining section owns one of the tapered transitions.
+   const tolerance=.015*expected+(road.id===BRISA_VIADUCT?3*road.width:0);
+   assert.ok(Math.abs(distance-expected)<tolerance,road.id);
   }
  }
+});
+
+test('each mapped junction advances continuously and slows tight turns below cruising speed',()=>{
+ const route=new RoomTraffic(1).route;
+ const {lane,lengths,path,sections}=route;
+ const turn=(a:number,b:number)=>Math.abs(Math.atan2(Math.sin(a-b),Math.cos(a-b)));
+ let slowTurns=0;
+ for(const section of sections){
+  const room=new RoomTraffic(1);
+  let segment=section.end,approach=0;
+  while(approach<40){segment=(segment+lane.length-1)%lane.length;approach+=lengths[segment];}
+  const [x,y,z]=lane[segment],next=lane[(segment+1)%lane.length];
+  const car={id:1,type:1,segment,offset:0,x,y,z,
+   heading:Math.atan2(next[0]-x,next[2]-z),pitch:0,speed:Math.min(19,path.limits[segment]),
+   preference:1,braking:2.5,acceleration:1.4,headway:1.4,seen:1000};
+  room.cars=[car];
+  room.last=1000;
+  const start=path.starts[segment];
+  let progress=0,lowestSpeed=car.speed;
+  for(let tick=1;tick<=350&&progress<approach+12;tick++){
+   const {heading,x:beforeX,z:beforeZ}=car;
+   room.step([{x,z}],1000+tick*100,undefined,[]);
+   const updated=(path.starts[car.segment]+car.offset-start+path.total)%path.total;
+   assert.ok(updated>progress,section.road+' stalled in a junction');
+   assert.ok(tick===1||turn(car.heading,heading)<Math.PI/6,section.road+' snapped its heading');
+   assert.ok(turn(car.heading,Math.atan2(car.x-beforeX,car.z-beforeZ))<Math.PI/4,section.road+' moved sideways');
+   progress=updated;
+   lowestSpeed=Math.min(lowestSpeed,car.speed);
+  }
+  assert.ok(progress>=approach+12,section.road+' did not finish crossing');
+  if(lowestSpeed<room.minSpeed)slowTurns++;
+ }
+ assert.ok(slowTurns>0);
 });
 
 test('remote road regions spawn shared traffic outside view and retain cars near either player',()=>{
@@ -257,7 +317,7 @@ test('solo starts with an approaching car on the road ahead, including at the st
   const dx=car.x-p.x,dz=car.z-p.z;
   assert.ok(Math.hypot(dx,dz)<210 && dx*Math.sin(heading)+dz*Math.cos(heading)>65,id);
   assert.ok(dx*Math.sin(car.heading)+dz*Math.cos(car.heading)<0,id);
-  assert.ok(scene.children.some(g=>g.visible),id);
+  assert.ok(scene.children.some(g=>g instanceof Group&&g.visible&&g.getObjectByName('npc-headlight-glow')),id);
   view.clear();
  }
 });

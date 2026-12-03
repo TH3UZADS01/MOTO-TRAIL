@@ -5,7 +5,7 @@ import {SteeringInstability} from './steering-instability';
 import {RiderPosture,ergonomics,sportBankRelief,seatedCornerLean} from './rider-posture';
 import {WheelContact,surfaces,touringAssist} from './traction';
 import {pavementRelief} from './pavement';
-import {wallImpact} from './obstacle';
+import {overlapsHeight,wallImpact} from './obstacle';
 import {Suspension,loadTuning} from './suspension';
 import {adventure} from './adventure-tuning';
 import {conditionFactor,criticalCondition,factory,tyreResponse} from './career';
@@ -14,8 +14,9 @@ import {Drift} from './drift';
 import {BODY_TUNING,bodyDragMultiplier,clamp,counterweightBlend} from './body-control';
 import {Fuel} from './fuel';
 import {getVehicle,type VehicleSpec} from './vehicles';
-import {ground,nearestRoute,contactSurface,surface,SIZE,cliffAt,deepWater} from './terrain';
+import {nearestTravelRoute,groundOnRoute,contactSurface,surface,SIZE,cliffAt,deepWater} from './terrain';
 import {AIR_WHEEL_TUNING,VerticalPhysics} from './vertical-physics';
+import {groundWithSpeedHumps} from './speed-humps';
 import type {Obstacle} from './world';
 const flatTyreKmh={gsx750:48,twister:48,africaTwin:50,r1200gs:50,caloi:30,urban:35,cub:38,pop:42,cg150:46,sahara:50};
 const CRASH_SPEED=35/3.6; // Closing speed perpendicular to the obstacle, in m/s.
@@ -158,9 +159,10 @@ export class Ride {
       this.rearWheelSpeed=clamp(this.rearWheelSpeed,-limit,limit);
     }
   }
-  constructor(private readonly sampleGround:(x:number,z:number)=>number=ground){this.recover()}
-  contact(){const dx=Math.sin(this.heading),dz=Math.cos(this.heading),front=this.sampleGround(this.x+dx*this.spec.wheelbase/2,this.z+dz*this.spec.wheelbase/2),rear=this.sampleGround(this.x-dx*this.spec.wheelbase/2,this.z-dz*this.spec.wheelbase/2);this.vertical.align(front,rear,this.spec.wheelbase);this.frontWheelSpeed=this.rearWheelSpeed=this.speed;}
-  recover(){const n=nearestRoute(this.x,this.z),p=n.track.points[n.index],q=n.track.points[n.index+1];this.x=p.x;this.z=p.z;this.heading=Math.atan2(q.x-p.x,q.z-p.z);this.speed=0;this.lean=0;this.steer=0;this.fallen=false;this.crash=undefined;this.resetBody();this.engine.reset(this.spec.idleRpm);this.contact()}
+  constructor(private readonly sampleGround:(x:number,z:number,y?:number)=>number=groundWithSpeedHumps){this.recover()}
+  private groundAt=(x:number,z:number)=>this.sampleGround(x,z,this.y);
+  contact(){const dx=Math.sin(this.heading),dz=Math.cos(this.heading),front=this.groundAt(this.x+dx*this.spec.wheelbase/2,this.z+dz*this.spec.wheelbase/2),rear=this.groundAt(this.x-dx*this.spec.wheelbase/2,this.z-dz*this.spec.wheelbase/2);this.vertical.align(front,rear,this.spec.wheelbase);this.frontWheelSpeed=this.rearWheelSpeed=this.speed;}
+  recover(){const n=nearestTravelRoute(this.x,this.z,this.y),p=n.track.points[n.index],q=n.track.points[n.index+1];this.x=p.x;this.z=p.z;this.y=groundOnRoute(p.x,p.z,n.track.id);this.heading=Math.atan2(q.x-p.x,q.z-p.z);this.speed=0;this.lean=0;this.steer=0;this.fallen=false;this.crash=undefined;this.resetBody();this.engine.reset(this.spec.idleRpm);this.contact()}
   beginCrash(kind:CrashKind,travelHeading=this.heading){
     if(this.crash&&this.fallen)return;
     const terrain=new T.Quaternion().setFromEuler(new T.Euler(-this.pitch,0,this.lean));
@@ -413,6 +415,7 @@ export class Ride {
     const dx=x-this.x,dz=z-this.z,travelSq=dx*dx+dz*dz;
     let hitObject=false,closingSpeed=0;const impactNormal=new T.Vector3();
     const checkObstacle=(o:Obstacle)=>{
+      if(!overlapsHeight(o,this.y,this.y+1.6))return;
       const ox=o.x-this.x,oz=o.z-this.z,radius=o.r+.35;
       if(Math.abs(ox)>radius+Math.abs(dx)||Math.abs(oz)>radius+Math.abs(dz))return;
       if(o.halfX!==undefined){
@@ -443,7 +446,7 @@ export class Ride {
       }
     };
     obstacles.forEach(checkObstacle);this.eventObstacles.forEach(checkObstacle);
-    const terrainObstacle=(cliffAt(x,z)||deepWater(x,z))&&this.y<=this.sampleGround(x,z)+.35;
+    const terrainObstacle=(cliffAt(x,z)||deepWater(x,z))&&this.y<=this.groundAt(x,z)+.35;
     const hit=hitObject||terrainObstacle||Math.abs(x)>SIZE/2-30||Math.abs(z)>SIZE/2-30;
     if(hit){
       if(burnout)this.heading=previousHeading;
@@ -497,7 +500,7 @@ export class Ride {
     if(this.wheelie>BODY_TUNING.loopOutAngle&&this.wheelieAngularVelocity>0){this.beginCrash('loop-out',travelHeading);return}
     this.fuel.consume(this.spec.id,this.distance-before,dt,this.engineThrottle,this.speed,this.pitch,push||!this.engine.running||servicing,this.engine.rpm,this.cargoLoad);
     if(dt>0){
-     const verticalImpact=this.vertical.step(dt,verticalStartX,verticalStartZ,this.x,this.z,this.heading,this.spec.wheelbase,this.wheelie,simcade?'simcade':'arcade',this.sampleGround);
+     const verticalImpact=this.vertical.step(dt,verticalStartX,verticalStartZ,this.x,this.z,this.heading,this.spec.wheelbase,this.wheelie,simcade?'simcade':'arcade',this.groundAt);
      // Ground contact can change at the end of this very step (ramp crest,
      // rear-first or front-first landing). Restore yaw immediately instead
      // of waiting for a later input or reduced speed.
@@ -514,7 +517,7 @@ export class Ride {
      const bump=(x:number,z:number)=>pavementRelief(x,z)+relief*(.58*Math.sin(2.3*x+1.7*z)+.42*Math.sin(3.1*z-1.2*x));
      const frontRelief=bump(this.x+dx,this.z+dz);
      const suspensionLift=this.airborne?Math.max(this.wheelie,.20):this.wheelie;
-     this.suspension.step(dt,this.spec,this.sampleGround(this.x+dx,this.z+dz)+frontRelief,this.sampleGround(this.x-dx,this.z-dz)+bump(this.x-dx,this.z-dz),(this.speed-initialSpeed)/dt,this.cargoLoad,suspensionLift,suspension.travel,suspension.frequency,simcade,this.pitch,this.posture.rise);
+     this.suspension.step(dt,this.spec,this.groundAt(this.x+dx,this.z+dz)+frontRelief,this.groundAt(this.x-dx,this.z-dz)+bump(this.x-dx,this.z-dz),(this.speed-initialSpeed)/dt,this.cargoLoad,suspensionLift,suspension.travel,suspension.frequency,simcade,this.pitch,this.posture.rise);
      if(!this.frontWheelGrounded)this.suspension.front.normalLoad=0;
      if(!this.rearWheelGrounded)this.suspension.rear.normalLoad=0;
      if(push||this.fallen||servicing)this.instability.reset();

@@ -16,6 +16,53 @@ test('network accepts each engine at its own cutoff',()=>{
 });
 async function client(port){const ws=new WebSocket(`ws://127.0.0.1:${port}/ws`,{origin});const messages=[];ws.on('message',data=>messages.push(JSON.parse(data.toString())));await new Promise((resolve,reject)=>{ws.once('open',resolve);ws.once('error',reject)});return {ws,messages,send:m=>ws.send(JSON.stringify(m)),wait:async predicate=>{const deadline=Date.now()+5000;while(Date.now()<deadline){const index=messages.findIndex(predicate);if(index>=0)return messages.splice(index,1)[0];await new Promise(r=>setTimeout(r,10))}throw new Error('Timed out waiting for server message')}}}
 const hello=(type,name,extra={})=>({type,name,world:WORLD,vehicleId:'pop',...extra});
+test('carpool shares one seat, keeps the parked bike and releases the passenger beside the driver',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'mototrail-carpool-')),game=createGameServer({dataDir:dir,origins:[origin]}),sockets=[];
+ try{
+  const {port}=await game.listen(0);
+  const driver=await client(port),guest=await client(port),observer=await client(port);
+  sockets.push(driver.ws,guest.ws,observer.ws);
+  driver.send(hello('create','Motorista',{trafficEnabled:false}));
+  const d=await driver.wait(m=>m.type==='welcome');
+  guest.send(hello('join','Garupa',{code:d.code}));
+  const g=await guest.wait(m=>m.type==='welcome');
+  observer.send(hello('join','Amigo',{code:d.code}));
+  const o=await observer.wait(m=>m.type==='welcome');
+  const sendState=(client,x,sequence,extra)=>client.send({type:'state',state:{...state(x,sequence),heading:0,speed:0,...extra}});
+  const walker={x:-308,y:12,z:0,heading:0,blend:1,side:1,phase:0,stride:0,hold:0};
+  sendState(driver,-310,1,{petUnlocked:true});
+  sendState(guest,-307,1,{walker});
+  sendState(observer,-309,1,{walker:{...walker,x:-330}});
+  await observer.wait(m=>m.type==='snapshot'&&m.players.every(p=>p.state.sequence===1));
+  observer.send({type:'carpool',action:'board',driverId:d.id});
+  assert.match((await observer.wait(m=>m.type==='carpoolResult')).message,/perto/);
+  guest.send({type:'carpool',action:'board',driverId:d.id});
+  const boarded=m=>m.type==='snapshot'&&m.players.some(p=>p.id===g.id&&p.state.passengerOf===d.id);
+  const frame=await driver.wait(boarded);
+  assert.equal(frame.players.find(p=>p.id===g.id).state.x,-307);
+  assert.equal(frame.players.find(p=>p.id===d.id).state.petUnlocked,true);
+  await observer.wait(boarded);
+  sendState(observer,-309,2,{walker});
+  await observer.wait(m=>boarded(m)&&m.players.some(p=>p.id===o.id&&p.state.sequence===2));
+  observer.send({type:'carpool',action:'board',driverId:d.id});
+  assert.match((await observer.wait(m=>m.type==='carpoolResult')).message,/ocupada/);
+  sendState(driver,-310,2,{z:10,speed:12,petUnlocked:true});
+  await guest.wait(m=>boarded(m)&&m.players.some(p=>p.id===d.id&&p.state.sequence===2));
+  guest.send({type:'carpool',action:'leave'});
+  assert.match((await guest.wait(m=>m.type==='carpoolResult')).message,/parar/);
+  sendState(driver,-310,3,{z:14,petUnlocked:true});
+  await guest.wait(m=>boarded(m)&&m.players.some(p=>p.id===d.id&&p.state.sequence===3));
+  guest.send({type:'carpool',action:'leave'});
+  const departed=await observer.wait(m=>m.type==='snapshot'&&m.players.some(p=>p.id===g.id&&!p.state.passengerOf&&p.state.walker?.z===14));
+  const passenger=departed.players.find(p=>p.id===g.id).state;
+  assert.equal(passenger.x,-307);
+  assert.ok(Math.abs(passenger.walker.x-(-310+1.15))<.001);
+  guest.send({type:'carpool',action:'board',driverId:d.id});
+  await guest.wait(m=>boarded(m)&&m.at>=departed.at);
+  driver.ws.terminate();
+  await guest.wait(m=>m.type==='snapshot'&&m.players.some(p=>p.id===d.id&&!p.connected)&&m.players.some(p=>p.id===g.id&&!p.state.passengerOf));
+ }finally{for(const ws of sockets)ws.terminate();await game.close();rmSync(dir,{recursive:true,force:true})}
+});
 test('a shared road closure brakes the same NPC for both players and expires for both',async()=>{
  const dir=mkdtempSync(join(tmpdir(),'mototrail-closure-'));
  const game=createGameServer({dataDir:dir,origins:[origin],trafficEnabled:true}),sockets=[];

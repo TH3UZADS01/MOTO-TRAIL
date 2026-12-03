@@ -1,6 +1,7 @@
-import { routes, ground } from '../src/terrain';
+import { routes, groundOnRoute, nearest } from '../src/terrain';
 import { Vector3 } from 'three';
 import { writeFileSync } from 'node:fs';
+import {speedHumps} from '../src/speed-humps';
 
 // Split only at surveyed junctions. An endpoint can meet an interior sample of
 // another road. The camping road also passes through a surveyed main-road anchor.
@@ -69,37 +70,83 @@ while(cycles.length>1){
  cycles=circuits();
 }
 const tour=cycles[0];
+const centerLines=new Map(roads.map(road=>[road.id,road]));
+const direction=(a:Vector3,b:Vector3)=>b.clone().sub(a).setY(0).normalize();
+const cross=(a:Vector3,b:Vector3)=>a.x*b.z-a.z*b.x;
+const lanePoints=tour.map(edge=>edge.points.slice(1,-1).map((p,j)=>{
+ const tangent=direction(edge.points[j],edge.points[j+2]);
+ return p.clone().setY(0).addScaledVector(new Vector3(-tangent.z,0,tangent.x),edge.width*.245);
+}));
+
+function connect(index:number){
+ const edge=tour[index],nextIndex=(index+1)%tour.length,next=tour[nextIndex];
+ if(edge.to!==next.from)throw Error('Invalid road connection');
+ const incoming=lanePoints[index],departure=lanePoints[nextIndex];
+ const nearbyRoads=[...new Set(outgoing[edge.to].map(e=>centerLines.get(e.road)!))];
+ function onPavement(p:Vector3){
+  return nearbyRoads.some(road=>nearest(p.x,p.z,road.points).distance+.88<=road.width/2+.045);
+ }
+ let best:{from:number;to:number;points:Vector3[];score:number}|undefined;
+ for(let trimIn=1;trimIn<=Math.min(5,Math.max(1,Math.floor(incoming.length/3)));trimIn++){
+  const from=incoming.length-trimIn,start=incoming[from];
+  const approach=from>0?direction(incoming[from-1],start):direction(edge.points[0],edge.points[1]);
+  for(let to=0;to<Math.min(5,Math.max(1,Math.floor(departure.length/3)));to++){
+   const end=departure[to];
+   const exit=to+1<departure.length?direction(end,departure[to+1]):direction(next.points[1],next.points[2]);
+   const chord=end.clone().sub(start),distance=chord.length();
+   const sweep=Math.atan2(cross(approach,exit),approach.dot(exit));
+   const arms=[[.25,.25],[.42,.42],[.65,.65],[.35,.6],[.6,.35]].map(pair=>pair.map(k=>distance*k));
+   if(Math.abs(Math.sin(sweep))>.01){
+    // The tangent intersection gives the control lengths of a circular fillet.
+    const ratio=(4/3)*Math.tan(sweep/4)/Math.tan(sweep/2);
+    arms.push([ratio*cross(chord,exit)/Math.sin(sweep),ratio*cross(approach,chord)/Math.sin(sweep)]);
+   }
+   for(const [lead,tail] of arms){
+    if(lead<.15||tail<.15||Math.max(lead,tail)>distance*1.5)continue;
+    const a=start.clone().addScaledVector(approach,lead),b=end.clone().addScaledVector(exit,-tail);
+    const points=[];
+    const steps=Math.max(8,Math.ceil((lead+a.distanceTo(b)+tail)/.55));
+    let previous=start,tangent=approach,maxBend=0,totalTurn=0,valid=true;
+    for(let i=1;i<=steps;i++){
+     const t=i/steps,u=1-t;
+     const p=start.clone().multiplyScalar(u**3).addScaledVector(a,3*u*u*t)
+      .addScaledVector(b,3*u*t*t).addScaledVector(end,t**3);
+     const delta=p.clone().sub(previous),length=delta.length();
+     const turn=Math.abs(Math.atan2(cross(tangent,delta),tangent.dot(delta)));
+     if(length<.04||turn>.65||!onPavement(p)){valid=false;break;}
+     maxBend=Math.max(maxBend,turn/length);
+     totalTurn+=turn;
+     tangent=delta;
+     previous=p;
+     if(i<steps)points.push(p);
+    }
+    if(!valid)continue;
+    totalTurn+=Math.abs(Math.atan2(cross(tangent,exit),tangent.dot(exit)));
+    // Prefer a broad turn, penalizing an S-bend or overshoot on the way in.
+    const score=maxBend+.23*(totalTurn-Math.abs(sweep))+.007*(trimIn+to);
+    if(!best||score<best.score)best={from,to,points,score};
+   }
+  }
+ }
+ if(!best)throw Error(`No paved turn from ${edge.road} to ${next.road} at junction ${edge.to}`);
+ return best;
+}
+const connections=tour.map((_,i)=>connect(i));
 const lane:number[][]=[],sections:{road:string;dir:number;start:number;end:number;width:number}[]=[];
-function append(x:number,z:number){
- const p=[x,ground(x,z),z].map(n=>Math.round(n*100)/100),prev=lane.at(-1);
+function append(x:number,z:number,road:string){
+ const p=[x,groundOnRoute(x,z,road),z].map(n=>Math.round(n*100)/100),prev=lane.at(-1);
  if(!prev || Math.hypot(p[0]-prev[0],p[2]-prev[2])>.02)lane.push(p);
 }
 for(const [index,edge] of tour.entries()){
  const start=lane.length;
- // Leave one sample of pavement on either side of each junction for the turn.
- for(let i=1;i<edge.points.length-1;i++){
-  const p=edge.points[i],a=edge.points[i-1],b=edge.points[i+1],dx=b.x-a.x,dz=b.z-a.z;
-  const offset=edge.width*.245/Math.hypot(dx,dz);
-  append(p.x-dz*offset,p.z+dx*offset);
+ const connection=connections[index],previous=connections.at(index-1)!;
+ for(let i=previous.to;i<=connection.from;i++){
+  const p=lanePoints[index][i];
+  append(p.x,p.z,edge.road);
  }
- // Round the turn between the two lane centres inside the junction. At a
- // terminus the handles approach the road end, then turn onto the return lane.
- const next=tour[(index+1)%tour.length];
- if(edge.to!==next.from)throw Error('Invalid road connection');
- const incoming=edge.points.at(-1)!.clone().sub(edge.points.at(-2)!).setY(0).normalize();
- const forward=next.points[1].clone().sub(next.points[0]).setY(0).normalize();
- const tangent=next.points[2].clone().sub(next.points[0]).setY(0).normalize();
- const startPoint=lane.at(-1)!;
- const end=next.points[1].clone().add(new Vector3(-tangent.z,0,tangent.x).multiplyScalar(next.width*.245));
- const endDistance=next.points[1].distanceTo(next.points[0]);
- const startDistance=edge.points.at(-1)!.distanceTo(edge.points.at(-2)!);
- const x0=startPoint[0],z0=startPoint[2];
- for(const t of [.2,.4,.6,.8]){
-  const u=1-t;
-  const curve=(a:number,b:number,v:number,w:number)=>u*u*u*a+3*u*u*t*(a+v*startDistance*.8)+3*u*t*t*(b-w*endDistance*.8)+t*t*t*b;
-  append(curve(x0,end.x,incoming.x,forward.x),curve(z0,end.z,incoming.z,forward.z));
- }
+ for(const p of connection.points)append(p.x,p.z,edge.road);
  sections.push({road:edge.road,dir:edge.dir,start,end:lane.length-1,width:edge.width});
 }
-writeFileSync(new URL('../server/traffic-lanes.json',import.meta.url),JSON.stringify({lane,sections}));
+const humps=speedHumps.map(({x,z,angle,width})=>({x,z,angle,width}));
+writeFileSync(new URL('../server/traffic-lanes.json',import.meta.url),JSON.stringify({lane,sections,humps}));
 console.log(roads.length,'roads,',tour.length,'directed sections,',lane.length,'lane samples');

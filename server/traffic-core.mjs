@@ -1,6 +1,37 @@
 import roadConfig from "../src/road-event-config.json" with { type: "json" };
 
-export function buildTrafficRoute({lane,sections}) {
+import {HUMP_HALF_LENGTH,HUMP_PASS_SPEED,humpProfile} from "../src/speed-hump-profile.mjs";
+
+function sampleLane(lane,lengths,index,offset){
+  while(offset<0){
+    index=(index+lane.length-1)%lane.length;
+    offset+=lengths[index];
+  }
+  while(offset>=lengths[index]){
+    offset-=lengths[index];
+    index=(index+1)%lane.length;
+  }
+  const a=lane[index],b=lane[(index+1)%lane.length],t=offset/lengths[index];
+  return [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
+}
+
+const axleHalf=1.28;
+function alignToLane(car,{lane,lengths}){
+  const rear=sampleLane(lane,lengths,car.segment,car.offset-axleHalf);
+  const front=sampleLane(lane,lengths,car.segment,car.offset+axleHalf);
+  const dx=front[0]-rear[0],dz=front[2]-rear[2];
+  car.heading=Math.atan2(dx,dz);
+  car.pitch=-Math.atan2(front[1]-rear[1],Math.hypot(dx,dz));
+}
+
+function bendSpeed(route,segment,offset,acceleration){
+  const {lane,path,lengths}=route;
+  const here=path.limits[segment],next=path.limits[(segment+1)%lane.length];
+  // On a long straight, a slow corner at either end only limits its approach.
+  return Math.sqrt(Math.min(here**2+2*acceleration*offset,next**2+3.2*(lengths[segment]-offset)));
+}
+
+export function buildTrafficRoute({lane,sections,humps=[]}) {
   const cells = new Map();
   const key = (x,z) => Math.floor(x/400)+','+Math.floor(z/400);
   const lengths = lane.map(([x,y,z],i) => {
@@ -15,16 +46,18 @@ export function buildTrafficRoute({lane,sections}) {
   });
   // The exported circuit visits every road segment once per direction.
   const path = (() => {
-    const point = i => lane[(i + lane.length) % lane.length];
     const starts = [];
     let total = 0;
     const bends = lane.map((p, i) => {
       starts.push(total);
       total += lengths[i];
-      const a = point(i - 3), b = point(i + 3);
+      const a=sampleLane(lane,lengths,i,-axleHalf),b=sampleLane(lane,lengths,i,axleHalf);
       const angle = Math.atan2(p[0]-a[0], p[2]-a[2]) - Math.atan2(b[0]-p[0], b[2]-p[2]);
-      const distance = Math.hypot(b[0]-a[0], b[2]-a[2]) / 2;
-      return Math.abs(Math.atan2(Math.sin(angle), Math.cos(angle))) / Math.max(1, distance);
+      const prev=lane[(i+lane.length-1)%lane.length],next=lane[(i+1)%lane.length];
+      const corner=Math.atan2(p[0]-prev[0],p[2]-prev[2])-Math.atan2(next[0]-p[0],next[2]-p[2]);
+      const spacing=(lengths[(i+lane.length-1)%lane.length]+lengths[i])/2;
+      return Math.max(Math.abs(Math.atan2(Math.sin(angle),Math.cos(angle)))/axleHalf,
+        Math.abs(Math.atan2(Math.sin(corner),Math.cos(corner)))/Math.max(.25,spacing));
     });
     const limits = bends.map((bend,i) => {
       let speed = Math.sqrt(2.1 / Math.max(.001,bend)), ahead = i, distance = 0;
@@ -41,8 +74,35 @@ export function buildTrafficRoute({lane,sections}) {
   })();
   const roadWidths=new Float32Array(lane.length);
   for(const {start,end,width} of sections)if(width>0)roadWidths.fill(width,start,end+1);
-  return {lane,lengths,cells,key,path,sections,roadWidths};
+  const route={lane,lengths,cells,key,path,sections,roadWidths};
+  const humpStops=humps.flatMap(hump=>laneCrossings(route,hump,hump.width/2));
+  return {...route,humpStops};
 }
+function laneCrossings(route,crossing,halfWidth){
+  const {lane,lengths,cells,key,path}=route;
+  const fx=Math.sin(crossing.angle),fz=Math.cos(crossing.angle);
+  const nearest=[undefined,undefined];
+  // The lane grid stores every eighth point. Project the crossbar onto
+  // each nearby directed lane once.
+  for(let gx=-1;gx<=1;gx++)for(let gz=-1;gz<=1;gz++){
+    const anchors=cells.get(key(crossing.x+400*gx,crossing.z+400*gz))??[];
+    for(const anchor of anchors)for(let j=0;j<8&&anchor+j<lane.length;j++){
+      const index=anchor+j,a=lane[index],b=lane[(index+1)%lane.length];
+      const dx=b[0]-a[0],dz=b[2]-a[2],along=dx*fx+dz*fz;
+      if(Math.abs(along)<Math.hypot(dx,dz)*.7||Math.abs(along)<.001)continue;
+      const x=a[0]-crossing.x,z=a[2]-crossing.z;
+      const t=-(x*fx+z*fz)/along;
+      if(t<0||t>1)continue;
+      const lateral=Math.abs((x+t*dx)*fz-(z+t*dz)*fx);
+      const direction=along<0?0:1;
+      if(lateral<=halfWidth&&lateral<(nearest[direction]?.lateral??Infinity)){
+        nearest[direction]={lateral,distance:path.starts[index]+t*lengths[index]};
+      }
+    }
+  }
+  return nearest.filter(Boolean).map(stop=>stop.distance);
+}
+
 const near=(a,b,r)=>Math.hypot(a.x-b.x,a.z-b.z)<r;
 function driverTemperament(id){
   const score=(Math.imul(id,73)>>>0)%100;
@@ -176,29 +236,7 @@ export class TrafficSimulation {
     this.closure=closure;
     this.closureStops=[];
     if(!closure)return;
-    const {lane,lengths,cells,key,path}=this.route;
-    const fx=Math.sin(closure.angle),fz=Math.cos(closure.angle);
-    const halfWidth=((closure.width??9.6)+1)/2;
-    const nearest=[undefined,undefined];
-    // The lane grid stores every eighth point. Project the crossbar onto
-    // each nearby directed lane once for the lifetime of the event.
-    for(let gx=-1;gx<=1;gx++)for(let gz=-1;gz<=1;gz++){
-      const anchors=cells.get(key(closure.x+400*gx,closure.z+400*gz))??[];
-      for(const anchor of anchors)for(let j=0;j<8&&anchor+j<lane.length;j++){
-        const index=anchor+j,a=lane[index],b=lane[(index+1)%lane.length];
-        const dx=b[0]-a[0],dz=b[2]-a[2],along=dx*fx+dz*fz;
-        if(Math.abs(along)<Math.hypot(dx,dz)*.7||Math.abs(along)<.001)continue;
-        const x=a[0]-closure.x,z=a[2]-closure.z;
-        const t=-(x*fx+z*fz)/along;
-        if(t<0||t>1)continue;
-        const lateral=Math.abs((x+t*dx)*fz-(z+t*dz)*fx);
-        const direction=along<0?0:1;
-        if(lateral<=halfWidth&&lateral<(nearest[direction]?.lateral??Infinity)){
-          nearest[direction]={lateral,distance:path.starts[index]+t*lengths[index]};
-        }
-      }
-    }
-    this.closureStops=nearest.filter(Boolean).map(stop=>stop.distance);
+    this.closureStops=laneCrossings(this.route,closure,((closure.width??9.6)+1)/2);
   }
   step(players,now,soloHeading,bikes=players,closures=[]){
     const dt=this.last?Math.min(1,Math.max(0,(now-this.last)/1000)):0;
@@ -207,8 +245,8 @@ export class TrafficSimulation {
     const following=this.following();
     for(const c of this.cars){
       const {lane,lengths}=this.route;
-      const bendLimit=this.route.path.limits[c.segment];
-      let target=Math.max(this.minSpeed,Math.min(this.maxSpeed*c.preference,bendLimit));
+      const bendLimit=bendSpeed(this.route,c.segment,c.offset,c.acceleration);
+      let target=Math.min(Math.max(this.minSpeed,this.maxSpeed*c.preference),bendLimit);
       const leader=following.get(c.id);
       if(leader){
         const spare=leader.gap-this.minGap-c.headway*c.speed;
@@ -218,6 +256,17 @@ export class TrafficSimulation {
       target=Math.min(target,response.speedLimit);
       let closureSpace=Infinity;
       const position=this.route.path.starts[c.segment]+c.offset;
+      let humpGap=Infinity;
+      const clearHump=HUMP_HALF_LENGTH+axleHalf;
+      for(const stop of this.route.humpStops){
+        const forward=(stop-position+this.route.path.total)%this.route.path.total;
+        const gap=forward>this.route.path.total-clearHump?forward-this.route.path.total:forward;
+        if(gap<humpGap&&gap<115)humpGap=gap;
+      }
+      if(Number.isFinite(humpGap)){
+        const approach=Math.max(0,humpGap-clearHump-1);
+        target=Math.min(target,Math.sqrt(HUMP_PASS_SPEED**2+2*1.65*approach));
+      }
       for(const stop of this.closureStops){
         const gap=(stop-position+this.route.path.total)%this.route.path.total;
         if(gap<180)closureSpace=Math.min(closureSpace,Math.max(0,gap-8));
@@ -254,11 +303,13 @@ export class TrafficSimulation {
       }
       const a=lane[c.segment],b=lane[next],t=c.offset/length;
       c.x=a[0]+(b[0]-a[0])*t;c.y=a[1]+(b[1]-a[1])*t;c.z=a[2]+(b[2]-a[2])*t;
-      const prev=lane[(c.segment-1+lane.length)%lane.length],after=lane[(next+1)%lane.length];
-      const tangent=k=>(b[k]-prev[k])*(1-t)+(after[k]-a[k])*t;
-      const dx=tangent(0),dz=tangent(2);
-      c.heading=Math.atan2(dx,dz);
-      c.pitch=-Math.atan2(tangent(1),Math.hypot(dx,dz));
+      alignToLane(c,this.route);
+      if(Number.isFinite(humpGap)){
+        const gap=humpGap-travel;
+        const front=humpProfile(gap-axleHalf),rear=humpProfile(gap+axleHalf);
+        c.y+=(front+rear)/2;
+        c.pitch-=Math.atan2(front-rear,axleHalf*2);
+      }
       if(players.some(p=>near(p,c,1400)))c.seen=now;
     }
     this.cars=this.cars.filter(c=>now-c.seen<15000);
@@ -279,11 +330,12 @@ export class TrafficSimulation {
         }
       }
       if(best&&(!this.closure||!near(best,this.closure,roadConfig.closureTrafficClearance))){
-        const next=lane[(best.segment+1)%lane.length];
         const id=this.nextId++;
         const preference=.83+.04*(id%5);
-        const speed=Math.max(this.minSpeed,Math.min(this.maxSpeed*preference,this.route.path.limits[best.segment]));
-        this.cars.push({...best,id,offset:0,speed,preference,acceleration:1.1+.12*(id%4),braking:2.3+.15*(id%3),headway:1.3+.1*(id%5),heading:Math.atan2(next[0]-best.x,next[2]-best.z),pitch:0,seen:now,type:id%3,state:'moving'});
+        const speed=Math.min(Math.max(this.minSpeed,this.maxSpeed*preference),this.route.path.limits[best.segment]);
+        const car={...best,id,offset:0,speed,preference,acceleration:1.1+.12*(id%4),braking:2.3+.15*(id%3),headway:1.3+.1*(id%5),seen:now,type:id%3,state:'moving'};
+        alignToLane(car,this.route);
+        this.cars.push(car);
       }
     }
     this.updateBeams(bikes,now);

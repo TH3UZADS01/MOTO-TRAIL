@@ -1,5 +1,5 @@
 import {cliffAt,deepWater,ground,SIZE} from './terrain';
-import {blocked, type Obstacle} from './obstacle';
+import {blocked,overlapsHeight,type Obstacle} from './obstacle';
 import type {Ride} from './riding';
 
 export type TravelMode='RIDING'|'DISMOUNTING'|'WALKING'|'PUSHING'|'MOUNTING';
@@ -12,22 +12,22 @@ export class OnFoot {
  mode:TravelMode='RIDING';x=0;y=0;z=0;heading=0;side=1;phase=0;stride=0;blend=0;hold=0;
  private clock=0;private velocity=0;private vertical=0;private anchor={x:0,z:0};
  get riding(){return this.mode==='RIDING'}
- private clear(x:number,z:number,r:number,obs:readonly Obstacle[]){
-  return Math.max(Math.abs(x),Math.abs(z))<SIZE/2-30&&!cliffAt(x,z)&&!deepWater(x,z)&&!obs.some(o=>blocked(o,x,z,r));
+ private clear(x:number,z:number,r:number,obs:readonly Obstacle[],y=this.y){
+  return Math.max(Math.abs(x),Math.abs(z))<SIZE/2-30&&!cliffAt(x,z)&&!deepWater(x,z)&&!obs.some(o=>overlapsHeight(o,y,y+1.7)&&blocked(o,x,z,r));
  }
  private beside(b:Ride,side=this.side,heading=b.heading,x=b.x,z=b.z,pushing=false){
   const lateral=pushing?.47:.72,forward=pushing?-.06:b.spec.wheelbase*.09;
   return {x:x+side*lateral*Math.cos(heading)+forward*Math.sin(heading),z:z-side*lateral*Math.sin(heading)+forward*Math.cos(heading)};
  }
- near(b:Ride){return Math.hypot(this.x-b.x,this.z-b.z)<1.55}
+ near(b:Ride){return Math.abs(this.y-b.y)<.8&&Math.hypot(this.x-b.x,this.z-b.z)<1.55}
  private passage(b:Ride,end:Point,obs:readonly Obstacle[]){
-  for(let i=1;i<=6;i++){const t=i/6;if(!this.clear(approach(b.x,end.x,t),approach(b.z,end.z,t),.23,obs))return false}return true;
+  for(let i=1;i<=6;i++){const t=i/6;if(!this.clear(approach(b.x,end.x,t),approach(b.z,end.z,t),.23,obs,b.y))return false}return true;
  }
  mount(b:Ride,obs:readonly Obstacle[]){
   if(this.riding){
    if(Math.abs(b.speed)>.12||b.fallen||b.burnoutSpeed>.2)return false;
    for(const side of [1,-1]){
-    const p=this.beside(b,side);if(!this.passage(b,p,obs)||Math.abs(ground(p.x,p.z)-b.y)>.5)continue;
+    const p=this.beside(b,side);if(!this.passage(b,p,obs)||Math.abs(ground(p.x,p.z,b.y)-b.y)>.5)continue;
     this.side=side;this.anchor=p;this.mode='DISMOUNTING';this.clock=0;this.x=b.x;this.z=b.z;this.y=b.y;this.heading=b.heading;
     b.speed=0;b.lean=0;b.brakeInput=0;b.resetBody();return true;
    }
@@ -49,7 +49,7 @@ export class OnFoot {
   if(this.riding)return;
   if(this.mode==='DISMOUNTING'||this.mode==='MOUNTING'){
    this.clock=clamp(this.clock+dt/1.35*(this.mode==='DISMOUNTING'?1:-1),0,1);this.blend=smooth(this.clock);this.heading=face(this.heading,b.heading,dt);
-   this.x=approach(b.x,this.anchor.x,this.blend);this.z=approach(b.z,this.anchor.z,this.blend);this.y=ground(this.x,this.z);
+   this.x=approach(b.x,this.anchor.x,this.blend);this.z=approach(b.z,this.anchor.z,this.blend);this.y=ground(this.x,this.z,b.y);
    if(this.clock===1)this.mode='WALKING';if(this.clock===0){this.mode='RIDING';this.hold=0}return;
   }
   let travel=0;
@@ -75,22 +75,33 @@ export class OnFoot {
    const dx=(Math.sin(h)*forward+Math.cos(h)*turn)*2.25*dt/norm,dz=(Math.cos(h)*forward-Math.sin(h)*turn)*2.25*dt/norm;
    const can=(x:number,z:number)=>{const rx=x-b.x,rz=z-b.z;
     const side=rx*Math.cos(b.heading)-rz*Math.sin(b.heading),along=rx*Math.sin(b.heading)+rz*Math.cos(b.heading);
-    return (Math.abs(side)>.40||Math.abs(along)>b.spec.wheelbase*.72)&&this.clear(x,z,.23,obs)&&ground(x,z)<this.y+.28};
+    return (Math.abs(side)>.40||Math.abs(along)>b.spec.wheelbase*.72)&&this.clear(x,z,.23,obs)&&ground(x,z,this.y)<this.y+.28};
    const prevX=this.x,prevZ=this.z;if(can(this.x+dx,this.z))this.x+=dx;if(can(this.x,this.z+dz))this.z+=dz;
    travel=Math.hypot(this.x-prevX,this.z-prevZ);
    if(firstPerson)this.heading=h;
    else if(travel>.0001)this.heading=face(this.heading,Math.atan2(dx,dz),dt);
   }
-  const floor=ground(this.x,this.z);this.vertical-=9.81*dt;this.y=Math.max(floor,this.y+this.vertical*dt);if(this.y===floor)this.vertical=0;
+  const floor=ground(this.x,this.z,this.y);this.vertical-=9.81*dt;this.y=Math.max(floor,this.y+this.vertical*dt);if(this.y===floor)this.vertical=0;
   this.phase+=travel*6;this.stride=approach(this.stride,Math.min(1,Math.abs(travel)/dt),1-Math.exp(-12*dt));
  }
  reset(){this.mode='RIDING';this.blend=this.hold=this.velocity=this.stride=this.clock=0}
- snapshot(b:Ride){return {engineRunning:b.engine.running,id:b.spec.id,bx:b.x,bz:b.z,bh:b.heading,x:this.x,z:this.z,side:this.side,walking:!this.riding}}
- restore(b:Ride,s:Omit<ReturnType<OnFoot['snapshot']>,'engineRunning'>&{engineRunning?:boolean},obs:readonly Obstacle[]){
-  if(!s||s.id!==b.spec.id||![s.bx,s.bz,s.bh,s.x,s.z].every(Number.isFinite)||!this.clear(s.bx,s.bz,.25,obs))return;
+ disembark(x:number,z:number,heading:number,obstacles:readonly Obstacle[],y?:number){
+  const candidates=[{x,z},{x:x+Math.cos(heading)*.65,z:z-Math.sin(heading)*.65},
+   {x:x-Math.sin(heading)*1.2,z:z-Math.cos(heading)*1.2}];
+  const level=ground(x,z,y);
+  const point=candidates.find(p=>this.clear(p.x,p.z,.23,obstacles,level))??candidates[0];
+  this.reset();this.mode='WALKING';this.blend=1;this.vertical=0;
+  this.x=point.x;this.z=point.z;this.y=ground(point.x,point.z,level);this.heading=heading;
+ }
+ snapshot(b:Ride){return {engineRunning:b.engine.running,id:b.spec.id,bx:b.x,by:b.y,bz:b.z,bh:b.heading,x:this.x,y:this.y,z:this.z,side:this.side,walking:!this.riding}}
+ restore(b:Ride,s:Omit<ReturnType<OnFoot['snapshot']>,'engineRunning'|'by'|'y'>&{engineRunning?:boolean;by?:number;y?:number},obs:readonly Obstacle[]){
+  if(!s||s.id!==b.spec.id||![s.bx,s.bz,s.bh,s.x,s.z].every(Number.isFinite))return;
+  const bikeY=ground(s.bx,s.bz,Number.isFinite(s.by)?s.by:undefined);
+  if(!this.clear(s.bx,s.bz,.25,obs,bikeY))return;
   b.engine.stop();if(s.engineRunning!==false&&b.equipment.motor>0&&b.fuel.get(b.spec.id)>0){b.engine.ignition='running';b.engine.rpm=b.spec.idleRpm}
-  this.reset();b.x=s.bx;b.z=s.bz;b.heading=s.bh;b.speed=0;b.contact();this.side=s.side===-1?-1:1;
-  if(s.walking){const p=this.clear(s.x,s.z,.23,obs)&&Math.hypot(s.x-b.x,s.z-b.z)>.45?s:this.beside(b);
-   if(this.clear(p.x,p.z,.23,obs)){this.mode='WALKING';this.blend=1;this.x=p.x;this.z=p.z;this.y=ground(p.x,p.z);this.heading=b.heading}}
+  this.reset();b.x=s.bx;b.y=bikeY;b.z=s.bz;b.heading=s.bh;b.speed=0;b.contact();this.side=s.side===-1?-1:1;
+  if(s.walking){const y=Number.isFinite(s.y)?s.y!:bikeY;
+   const p=this.clear(s.x,s.z,.23,obs,y)&&Math.hypot(s.x-b.x,s.z-b.z)>.45?s:this.beside(b);
+   if(this.clear(p.x,p.z,.23,obs,y)){this.mode='WALKING';this.blend=1;this.x=p.x;this.z=p.z;this.y=ground(p.x,p.z,y);this.heading=b.heading}}
  }
 }

@@ -312,6 +312,28 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   }
  }
  // The crash body owns the root transform; only local joints animate here.
+ function onPassenger(seat:T.Object3D,firstPerson=false){
+  if(!root.parent)return;
+  seat.getWorldPosition(worldOffset);
+  root.parent.worldToLocal(worldOffset);
+  root.position.copy(worldOffset);
+  root.parent.getWorldQuaternion(bodyQ).invert();
+  seat.getWorldQuaternion(standingQ);
+  root.quaternion.copy(bodyQ.multiply(standingQ));
+  hips.position.set(0,.065,0);hips.quaternion.identity();
+  torso.rotation.set(.14,0,0);
+  head.rotation.set(0,0,0);headRollPivot.rotation.set(0,0,0);
+  head.visible=neck.visible=!firstPerson;
+  placeChest();placeHead();
+  for(const limb of limbs){
+   limb.knee.set(limb.side*.275,-.12,.24);
+   ankle.set(limb.side*.235,-.48,.15);
+   placeLeg(limb);
+   limb.hand.position.set(limb.side*.19,.24,.32);
+   limb.hand.quaternion.identity();
+   placeArm(limb,0);
+  }
+ }
  function accident(dt:number,grounded:boolean){
   const blend=1-Math.exp(-7*dt);
   headRollCompensation=0;headRollPivot.rotation.z=0;
@@ -328,5 +350,5 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
    placeArm(l,0);
   }
  }
- update(0,0,0);return {anatomy:{pelvis:hips,spine,chest,neck:neckJoint,head:skull},accident,onFoot,root,head,headRollPivot,setFullFace,neck,neckPivot,hips,torso,limbs,eye,update,get lean(){return lean},get foreAft(){return foreAft},get stopPose(){return stopPose}};
+ update(0,0,0);return {anatomy:{pelvis:hips,spine,chest,neck:neckJoint,head:skull},accident,onFoot,onPassenger,root,head,headRollPivot,setFullFace,neck,neckPivot,hips,torso,limbs,eye,update,get lean(){return lean},get foreAft(){return foreAft},get stopPose(){return stopPose}};
 }

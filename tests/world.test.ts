@@ -6,7 +6,11 @@ import {blocked,wallImpact} from '../src/obstacle';
 import {Ride} from '../src/riding';
 import {road,lakes,nearest,nearestRoute,stations} from '../src/terrain';
 // Canvas drawing is irrelevant to the geometry/collision test; no browser is emulated.
-const context={fillStyle:'',strokeStyle:'',lineWidth:0,font:'',textAlign:'',fillRect(){},strokeRect(){},fillText(){}};
+const context={
+ fillStyle:'',strokeStyle:'',lineWidth:0,font:'',textAlign:'',
+ fillRect(){},strokeRect(){},fillText(){},beginPath(){},moveTo(){},lineTo(){},
+ closePath(){},fill(){},stroke(){},quadraticCurveTo(){},translate(){},rotate(){},
+};
 (globalThis as any).document={createElement:()=>({width:0,height:0,getContext:()=>context})};
 function settle(world:ReturnType<typeof makeWorld>,x:number,z:number){world.update(x,z,0);for(let i=1;i<3000&&world.queue.pending;i++)world.update(x,z,i*1000/60);assert.ok(world.ready)}
 test('fixed and streamed rocks block walkers and crossing motorcycle paths at their visible ends',()=>{
@@ -49,4 +53,26 @@ test('expanded circuit can be completed with actual world obstacles',()=>{
 
 test('station approaches have a collision-free stopping point within refueling reach',()=>{
  const world=makeWorld(new T.Scene());for(const s of stations){world.update(s.x,s.z,0);const n=nearestRoute(s.x,s.z),d=Math.hypot(n.x-s.x,n.z-s.z),target={x:s.x+(n.x-s.x)/d*8,z:s.z+(n.z-s.z)/d*8};assert.ok(Math.hypot(target.x-s.x,target.z-s.z)<12);for(let i=0;i<=40;i++){const x=n.x+(target.x-n.x)*i/40,z=n.z+(target.z-n.z)*i/40;assert.ok(!obstacles.some(o=>Math.hypot(x-o.x,z-o.z)<o.r+.4),s.name+' has a blocked driveway: '+JSON.stringify(obstacles.filter(o=>Math.hypot(x-o.x,z-o.z)<o.r+.4)))}}
+});
+
+test('the new service buildings keep their existing interaction points clear',()=>{
+ const scene=new T.Scene(),world=makeWorld(scene);
+ for(const [name,sites] of [
+  ['Oficina de motos',world.shops],
+  ['Entreposto de fretes',world.depots],
+ ] as const){
+  const models=scene.getObjectsByProperty('name',name);
+  assert.equal(models.length,stations.length);
+  for(const site of sites){
+   world.update(site.x,site.z,0);
+   const model=models.find(model=>Math.hypot(model.position.x-site.x,model.position.z-site.z)<5);
+   assert.ok(model,site.name+' is missing its building');
+   const forward=new T.Vector3(0,0,1).applyQuaternion(model.quaternion);
+   const offset=new T.Vector3(site.x-model.position.x,0,site.z-model.position.z);
+   assert.ok(offset.dot(forward)>4,site.name+' should face the interaction point');
+   assert.ok(!obstacles.some(o=>blocked(o,site.x,site.z,.55)),site.name+' has a blocked interaction point');
+   const rear=model.localToWorld(new T.Vector3(0,0,-2.8));
+   assert.ok(obstacles.some(o=>blocked(o,rear.x,rear.z,.2)),site.name+' is missing a rear wall collider');
+  }
+ }
 });

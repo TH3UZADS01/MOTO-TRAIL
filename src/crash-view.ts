@@ -23,7 +23,7 @@ function riderClearance(root:T.Object3D){
   }
   for(const vertex of vertices){
    const p=contactPoint.copy(vertex).applyMatrix4(part.matrixWorld);
-   gap=Math.min(gap,p.y-ground(p.x,p.z));
+   gap=Math.min(gap,p.y-ground(p.x,p.z,p.y));
   }
  });
  return gap;
@@ -69,7 +69,7 @@ export class CrashView {
    const t=this.stand*this.stand*(3-2*this.stand),upright=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),r.heading);
    b.rider.quaternion.slerp(upright,t);
    // Raise the body while getting up so rotated limbs cannot sink through the floor.
-   const target=new T.Vector3(pilot.position.x,ground(pilot.position.x,pilot.position.z),pilot.position.z);
+   const target=new T.Vector3(pilot.position.x,ground(pilot.position.x,pilot.position.z,pilot.position.y),pilot.position.z);
    b.rider.position.lerp(target,t);
    if(this.stand===1){
     foot.mode='WALKING';foot.blend=1;foot.hold=0;foot.x=target.x;foot.y=target.y;foot.z=target.z;foot.heading=r.heading;

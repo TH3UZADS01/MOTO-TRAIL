@@ -27,6 +27,7 @@ const keyboard:CommandGroup[] = [
  ]],
  ['Interação', [
   [['V'], 'Montar, descer ou levantar a moto depois de uma queda'],
+  [['J'], 'Pegar carona ou descer da garupa com a moto parada'],
   [['P'], 'Pegar ou soltar a moto para empurrar a pé'],
   [['E'], 'Abrir abastecimento na bomba ou segurar para lavar, a pé'],
   [['F'], 'Encontrar caramelo próximo'],

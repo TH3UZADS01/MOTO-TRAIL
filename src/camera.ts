@@ -2,7 +2,7 @@ import * as T from 'three';
 import {height} from './terrain';
 import type {Ride} from './riding';
 import {cameraValue,type CameraPreferences} from './camera-preferences';
-import {blocked,wallImpact,type Obstacle} from './obstacle';
+import {blocked,overlapsHeight,wallImpact,type Obstacle} from './obstacle';
 // FOV in degrees; distances in metres. Set shakeIntensity=0 to disable shaking.
 export const CAMERA_TUNING={minLookPitch:-1.05,maxLookPitch:.65,baseFov:70,maxFov:95,fovResponse:4,brakeFov:5,brakePitch:.10,brakeAdvance:.075,brakeResponse:8,eyeOffsetZ:0,lookDown:.23,wheelieLookDown:.04,wheelieEyeLift:.24,wheelieEyeAdvance:.32,wheelieLookResponse:6,roll:.25,shakeIntensity:.045,shakeDuration:.28,impactReference:22,impactMinimum:1.5,recoil:.12};
 export class FollowCamera {
@@ -54,6 +54,7 @@ export class FollowCamera {
   const lengthSquared=dx*dx+dz*dz, padding=.2;
   for(const obstacle of this.obstacles){
    if(Math.abs(obstacle.x-x)>obstacle.r+1+padding||Math.abs(obstacle.z-z)>obstacle.r+1+padding)continue;
+   if(!overlapsHeight(obstacle,Math.min(y,nextY)-padding,Math.max(y,nextY)+padding))continue;
    if(obstacle.moving&&(Math.min(y,nextY)>obstacle.moving.roof+padding||
      Math.max(y,nextY)<obstacle.moving.floor-padding))continue;
    const fraction=lengthSquared ? T.MathUtils.clamp(((obstacle.x-x)*dx+(obstacle.z-z)*dz)/lengthSquared,0,1):0;

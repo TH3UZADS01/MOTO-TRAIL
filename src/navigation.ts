@@ -1,7 +1,7 @@
-import {routes,nearestRoute,deepWater,cliffAt} from './terrain';
+import {routes,nearestTravelRoute,deepWater,cliffAt} from './terrain';
 import type {Vector3} from 'three';
 
-export type MapPoint={x:number;z:number};
+export type MapPoint={x:number;z:number;y?:number};
 export type Destination=MapPoint&{name:string};
 export type RoadPath={points:MapPoint[];metres:number};
 const distance=(a:MapPoint,b:MapPoint)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -29,7 +29,7 @@ function makeGraph(){
 }
 let graph:ReturnType<typeof makeGraph>;
 export function roadPath(from:MapPoint,to:MapPoint):RoadPath|null{
- const a=nearestRoute(from.x,from.z,220),b=nearestRoute(to.x,to.z,220);
+ const a=nearestTravelRoute(from.x,from.z,from.y,220),b=nearestTravelRoute(to.x,to.z,to.y,220);
  if(a.distance>=220||b.distance>=220||deepWater(to.x,to.z)||cliffAt(to.x,to.z))return null;
  // Check the short approach from pavement to the selected point as well.
  const steps=Math.ceil(b.distance/5);
@@ -91,16 +91,18 @@ export class Navigation{
   const dest=this.manual??(this.suppressed!==key?mission:null)??null;
   if(!dest){this.goal=null;this.path=null;this.remaining=0;return}
   const changed=this.goal?.x!==dest.x||this.goal?.z!==dest.z;
-  if(!changed&&this.previous&&distance(here,this.previous)<3)return;
-  this.previous={x:here.x,z:here.z};
-  let best=Infinity,nearest=this.index;
+  if(!changed&&this.previous&&distance(here,this.previous)<3&&Math.abs((here.y??0)-(this.previous.y??0))<3)return;
+  this.previous={x:here.x,z:here.z,y:here.y};
+  let best=Infinity,nearest=this.index,onOtherLevel=false;
   if(!changed&&this.path){
    const p=this.path.points;
    for(let i=Math.max(0,this.index-6);i<Math.min(p.length,this.index+85);i++){
-    const d=distance(here,p[i]);if(d<best){best=d;nearest=i}
+    const dy=here.y!==undefined&&p[i].y!==undefined?here.y-p[i].y!:0;
+    const horizontal=distance(here,p[i]),d=Math.hypot(horizontal,dy);
+    if(d<best){best=d;nearest=i;onOtherLevel=horizontal<8&&Math.abs(dy)>3.5}
    }
   }
-  if(changed||best>35&&(!this.lastSearch||distance(here,this.lastSearch)>22)){
+  if(changed||onOtherLevel||best>35&&(!this.lastSearch||distance(here,this.lastSearch)>22)){
    this.goal=dest;this.path=roadPath(here,dest);this.lastSearch={x:here.x,z:here.z};
    this.suffix=[];nearest=0;
    if(this.path){const p=this.path.points;this.suffix[p.length-1]=0;

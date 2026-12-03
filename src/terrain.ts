@@ -3,7 +3,7 @@ import {coastalHeight,shoreline} from './coast';
 import {biomeColor} from './biomes';
 import {surfaceMaterial,worldUV} from './graphics';
 import * as T from 'three';
-import {horizons,tracks,mainPlan,places,villages,stations,viewpoints,specials,lake,bridges,riverX,riverStart,riverEnd,riverWidth,waterY,original,MAP_SCALE,type Track} from './map-layout';
+import {horizons,tracks,mainPlan,places,villages,stations,viewpoints,specials,lake,bridges,riverX,riverStart,riverEnd,riverWidth,waterY,original,MAP_SCALE,BRISA_VIADUCT,type Track} from './map-layout';
 export {villages,stations,viewpoints,specials,bridges};
 export const SIZE=80000,STEP=8;
 export const LOOKOUT={...viewpoints[0],radius:18};
@@ -14,10 +14,13 @@ type Segment={a:T.Vector3;b:T.Vector3;index:number;track:Track};
 const allSegments=new WeakMap<Map<string,Segment[]>,Segment[]>();
 function makeIndex(routes:Track[]){const grid=new Map<string,Segment[]>(),list:Segment[]=[];allSegments.set(grid,list);for(const track of routes)for(let i=0;i<track.points.length-1;i++){const a=track.points[i],b=track.points[i+1],s={a,b,index:i,track};list.push(s);for(let x=Math.floor(Math.min(a.x,b.x)/64);x<=Math.floor(Math.max(a.x,b.x)/64);x++)for(let z=Math.floor(Math.min(a.z,b.z)/64);z<=Math.floor(Math.max(a.z,b.z)/64);z++){const key=x+','+z;if(!grid.has(key))grid.set(key,[]);grid.get(key)!.push(s)}}return grid}
 const networkIndex=makeIndex(tracks),indexes=new WeakMap<T.Vector3[],ReturnType<typeof makeIndex>>();
-function query(x:number,z:number,grid:ReturnType<typeof makeIndex>,radius=Infinity){
+const viaduct=tracks.find(t=>t.id===BRISA_VIADUCT)!;
+const viaductIndex=makeIndex([viaduct]);
+const viaductBounds=new T.Box3().setFromPoints(viaduct.points).expandByScalar(viaduct.width/2+1);
+function query(x:number,z:number,grid:ReturnType<typeof makeIndex>,radius=Infinity,skipViaduct=false){
  let d=radius*radius,index=0,px=x,pz=z,track=tracks[0];
  const cx=Math.floor(x/64),cz=Math.floor(z/64);
- function visit(s:Segment){const {a,b}=s,dx=b.x-a.x,dz=b.z-a.z,t=T.MathUtils.clamp(((x-a.x)*dx+(z-a.z)*dz)/Math.max(1e-12,dx*dx+dz*dz),0,1),nx=a.x+dx*t,nz=a.z+dz*t,dd=(x-nx)**2+(z-nz)**2;if(dd<d){d=dd;index=s.index;px=nx;pz=nz;track=s.track}}
+ function visit(s:Segment){if(skipViaduct&&s.track===viaduct)return;const {a,b}=s,dx=b.x-a.x,dz=b.z-a.z,t=T.MathUtils.clamp(((x-a.x)*dx+(z-a.z)*dz)/Math.max(1e-12,dx*dx+dz*dz),0,1),nx=a.x+dx*t,nz=a.z+dz*t,dd=(x-nx)**2+(z-nz)**2;if(dd<d){d=dd;index=s.index;px=nx;pz=nz;track=s.track}}
  for(let ring=0;ring<=Math.ceil(radius/64)+1;ring++){
   if(ring===5&&!Number.isFinite(radius)){for(const s of allSegments.get(grid)!)visit(s);break}
   for(let gx=cx-ring;gx<=cx+ring;gx++)for(let gz=cz-ring;gz<=cz+ring;gz++){
@@ -30,6 +33,24 @@ function query(x:number,z:number,grid:ReturnType<typeof makeIndex>,radius=Infini
  return {distance:Math.sqrt(d),index,x:px,z:pz,track};
 }
 export const nearestRoute=(x:number,z:number,radius=Infinity)=>query(x,z,networkIndex,radius);
+// The approaches share the lower road grade until both pavements are clear.
+const viaductMergeClearance=1;
+const viaductStartRoad=tracks.find(t=>t.id==='coast')!;
+function firstDetached(points:readonly T.Vector3[],host:Track){
+ const clearance=(host.width+viaduct.width)/2+viaductMergeClearance;
+ return points.findIndex(p=>nearest(p.x,p.z,host.points).distance>=clearance);
+}
+const viaductCount=viaduct.points.length-1;
+const viaductRiseStart=firstDetached(viaduct.points,viaductStartRoad)/viaductCount;
+const viaductRiseEnd=1-firstDetached(viaduct.points.slice().reverse(),tracks[0])/viaductCount;
+export function nearestTravelRoute(x:number,z:number,y:number|undefined,radius=Infinity){
+ const ramp=viaductPosition(x,z);
+ if(ramp && ramp.lift>.35 && y!==undefined){
+  if(y>=height(x,z)+ramp.lift-1.15)return ramp.nearest;
+  return query(x,z,networkIndex,radius,true);
+ }
+ return nearestRoute(x,z,radius);
+}
 export {freightDistance} from './navigation';
 export const nearRoute=(x:number,z:number,radius:number)=>nearestRoute(x,z,radius).distance<radius;
 export function nearest(x:number,z:number,points=road){let grid=indexes.get(points);if(!grid){grid=makeIndex([{...tracks[0],points}]);indexes.set(points,grid)}return query(x,z,grid)}
@@ -124,8 +145,19 @@ export function height(x:number,z:number):number{const a=Math.floor(x/STEP)*STEP
 export function bridgeAt(x:number,z:number){return bridges.find(b=>Math.abs((x-b.x)*b.dx+(z-b.z)*b.dz)<=b.halfLength&&Math.abs((x-b.x)*b.dz-(z-b.z)*b.dx)<=b.width/2)}
 export function onCreekDeck(x:number,z:number){return Math.abs(x-creek.x)<=30&&Math.abs(z-creek.z)<=4.4}
 export function roadBed(x:number,z:number){return onCreekDeck(x,z)?44:bridgeAt(x,z)?waterY(z)+7:height(x,z)}
+function viaductPosition(x:number,z:number){
+ if(x<viaductBounds.min.x||x>viaductBounds.max.x||z<viaductBounds.min.z||z>viaductBounds.max.z)return;
+ const n=query(x,z,viaductIndex,viaduct.width/2+1);
+ if(n.track!==viaduct)return;
+ const a=viaduct.points[n.index],b=viaduct.points[n.index+1];
+ const t=(n.index+Math.hypot(n.x-a.x,n.z-a.z)/Math.hypot(b.x-a.x,b.z-a.z))/(viaduct.points.length-1);
+ const lift=7.6*smooth(t,viaductRiseStart,.42)*(1-smooth(t,.48,viaductRiseEnd));
+ return {lift,nearest:n};
+}
+export function viaductRoadBed(x:number,z:number){return roadBed(x,z)+(viaductPosition(x,z)?.lift??0)}
+export const groundOnRoute=(x:number,z:number,track:string)=>(track===BRISA_VIADUCT?viaductRoadBed(x,z):roadBed(x,z))+.06;
 export const road=mainPlan.map(p=>new T.Vector3(p.x,roadBed(p.x,p.z),p.z));
-export const routes=tracks.map(t=>({...t,points:t.id==='main'?road:t.points.map(p=>new T.Vector3(p.x,roadBed(p.x,p.z),p.z))}));
+export const routes=tracks.map(t=>({...t,points:t.id==='main'?road:t.points.map(p=>new T.Vector3(p.x,groundOnRoute(p.x,p.z,t.id)-.06,p.z))}));
 export const roadLength=road.slice(1).reduce((sum,p,i)=>sum+p.distanceTo(road[i]),0);
 export const dirtLength=routes.filter(t=>t.surface==='terra').reduce((sum,t)=>sum+t.points.slice(1).reduce((d,p,i)=>d+p.distanceTo(t.points[i]),0),0);
 export function surface(x:number,z:number){const n=nearestRoute(x,z,12);return bridgeAt(x,z)||onCobbles(x,z)?'asfalto':n.distance<n.track.width/2?n.track.surface:pads.some(p=>Math.hypot(x-p.x,z-p.z)<p.r)?'terra':'grama'}
@@ -143,15 +175,20 @@ export function contactSurface(x:number,z:number){
  return x>shoreline(z)-28?'areia':'grama';
 }
 export function cliffAt(x:number,z:number){return highlands(x)>.2&&Math.hypot(height(x+1,z)-height(x-1,z),height(x,z+1)-height(x,z-1))>2.4}
-export function ground(x:number,z:number){return roadBed(x,z)+.06}
+export function ground(x:number,z:number,referenceY?:number){
+ const base=roadBed(x,z)+.06;
+ if(referenceY===undefined)return base;
+ const ramp=viaductPosition(x,z);
+ return ramp&&ramp.nearest.distance<=viaduct.width/2&&referenceY>=base+ramp.lift-1.15?base+ramp.lift:base;
+}
 export function deepWater(x:number,z:number){if(onCreekDeck(x,z))return false;if(creekBlend(z)>.6&&Math.abs(x-creekX(z))<14&&height(x,z)<42)return true;if(x>shoreline(z)+8)return true;if(bridgeAt(x,z))return false;if(lakes.some(l=>Math.abs(x-l.x)<l.r+10&&Math.abs(z-l.z)<l.r+10&&height(x,z)<12))return true;return z>=riverStart&&z<=riverEnd&&Math.abs(x-riverX(z))<riverWidth/2+3&&height(x,z)<waterY(z)-.4}
 export function* terrainSteps(cx=0,cz=0,size=256){const g=new T.PlaneGeometry(size,size,size/STEP,size/STEP);g.rotateX(-Math.PI/2);g.translate(cx,0,cz);let complete=false;try{const p=g.attributes.position,colors=[];for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i),h=height(x,z);p.setY(i,h);const c=biomeColor(x,z);if(lakes.some(l=>Math.abs(x-l.x)<l.r+35&&Math.abs(z-l.z)<l.r+35)&&h<17)c.setHex(0xc8b782);else if(highlands(x)>.2&&Math.abs(height(x+8,z)-h)+Math.abs(height(x,z+8)-h)>3)c.setHex(0xaa735a);else if(h>145)c.lerp(new T.Color(0x898982),.53);colors.push(c.r,c.g,c.b);if(i%64===63)yield}g.setAttribute('color',new T.Float32BufferAttribute(colors,3));g.computeVertexNormals();worldUV(g,6);const mesh=new T.Mesh(g,surfaceMaterial('grass',0xffffff,true));mesh.receiveShadow=true;complete=true;return mesh}finally{if(!complete)g.dispose()}}
 export function terrain(cx=0,cz=0,size=256){const work=terrainSteps(cx,cz,size);let step=work.next();while(!step.done)step=work.next();return step.value}
-export function ribbon(points:T.Vector3[],width:number,color:number,offset=.055){
+export function ribbon(points:T.Vector3[],width:number,color:number,offset=.055,bed=roadBed){
   points=points.filter((p,i)=>i===0||p.distanceToSquared(points[i-1])>1e-10);
   const vertices:number[]=[],indices:number[]=[],columns=Math.max(2,Math.ceil(width/.5));
   for(let i=0;i<points.length;i++){const p=points[i],a=points[Math.max(0,i-1)],b=points[Math.min(points.length-1,i+1)],dx=b.x-a.x,dz=b.z-a.z,len=Math.max(1e-8,Math.hypot(dx,dz));
-    for(let j=0;j<=columns;j++){const side=(j/columns-.5)*width,x=p.x+dz/len*side,z=p.z-dx/len*side;vertices.push(x,roadBed(x,z)+offset,z)}
+    for(let j=0;j<=columns;j++){const side=(j/columns-.5)*width,x=p.x+dz/len*side,z=p.z-dx/len*side;vertices.push(x,bed(x,z)+offset,z)}
     if(i<points.length-1)for(let j=0;j<columns;j++){const n=i*(columns+1)+j;indices.push(n,n+columns+1,n+1,n+1,n+columns+1,n+columns+2)}
   }
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(vertices,3));g.setIndex(indices);g.computeVertexNormals();worldUV(g,4);const kind=color===0x555d59?'asphalt':'dirt';const material=(color===0xe8d5a0||color===0xf0d9a0)?new T.MeshStandardMaterial({color,roughness:1}):surfaceMaterial(kind,color);const mesh=new T.Mesh(g,material);mesh.receiveShadow=true;return mesh;

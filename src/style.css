@@ -1348,6 +1348,9 @@ select {
 .travel-action + .travel-action {
   margin-top: 3rem;
 }
+.travel-action.carpool-action {
+  margin-top: 6rem;
+}
 .travel-action[hidden] {
   display: none;
 }
