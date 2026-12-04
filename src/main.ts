@@ -11,7 +11,7 @@ import { OnFoot } from "./on-foot";
 import { GAS_PRICE, capacities } from "./fuel";
 import { RoadEvents } from "./road-events";
 import { destination } from "./adventures";
-import { criticalCondition, carriedKg, recordJobFall } from "./career";
+import { criticalCondition, carriedKg, recordJobFall, freightSessionNotice } from "./career";
 import { makeDeliveryMarker } from "./delivery-marker";
 import { openCareer, equipment, target, awardCub, canUseOwnedVehicle } from "./career";
 import { careerUI } from "./career-ui";
@@ -58,7 +58,8 @@ import {
   bridges,
   specials,
 } from "./terrain";
-import { RideNetwork } from "./network";
+import { RideNetwork, type RideCheckpoint } from "./network";
+import { reconnectDialog } from "./reconnect-dialog";
 import { RemoteRiders } from "./remote-riders";
 import { horizons, river, BRISA_VIADUCT, brisaPortoEntrance } from "./map-layout";
 import { mountInterface } from "./interface";
@@ -364,7 +365,37 @@ async function boot() {
       if(!request.signal.aborted)notify("Não foi possível carregar o tráfego. Volte ao menu para tentar novamente.");
     });
   }
-  const network = new RideNetwork({
+  function clearCanceledFreight(canceled:typeof career.state.job) {
+    if (!canceled) return;
+    ride.cargoLoad = 0;
+    const site = target(canceled);
+    if (gps.manual?.x === site.x && gps.manual.z === site.z) gps.cancel();
+    syncGps();
+    chart.clearDestination(site);
+    updateDeliveryMarker(null, performance.now());
+    roadLife.clearFreight();
+    notify(freightSessionNotice);
+  }
+  const network:RideNetwork = new RideNetwork({
+    sessionChanged: scope => clearCanceledFreight(career.switchFreightSession(scope)),
+    checkpoint: ():RideCheckpoint => {
+      const id=settings.vehicle, gear=equipment(career.state,id), wear=pendingWear.get(id);
+      const job=career.state.job;
+      return {fuel:ride.fuel.get(id),condition:{
+        motor:Math.max(0,gear.motor-(wear?.motor??0)),freios:Math.max(0,gear.freios-(wear?.freios??0)),
+        pneus:Math.max(0,gear.pneus-(wear?.pneus??0)),forkCondition:Math.max(0,(gear.forkCondition??100)-(wear?.fork??0)),
+      },job:job?{id:job.id,pickup:job.pickup,kg:carriedKg(job,id)}:null};
+    },
+    recovery: value => {
+      if(value){
+        career.interruptFreight();
+        if(playing)pause();
+        sound.update(0,ride.gear,0,true);
+        // Close underlying purchase/map dialogs. Their resume callbacks are gated below.
+        document.querySelectorAll<HTMLDialogElement>('dialog[open]:not([aria-labelledby="recovery-title"])').forEach(dialog=>dialog.close());
+      }
+      showRecovery();
+    },
     traffic:packet=>traffic.receive(packet),
     impact:event=>{if(foot.riding && !ride.fallen)ride.applyTrafficImpact(event);},
     clearTraffic,
@@ -378,7 +409,8 @@ async function boot() {
         notify("Você está na garupa. Pressione V para descer quando a moto parar.");
       } else {
         foot.disembark(walker?.x ?? foot.x, walker?.z ?? foot.z, walker?.heading ?? foot.heading, nearbyObstacles(),walker?.y ?? foot.y);
-        notify("Você desceu da garupa.");
+        if (performance.now() >= notifyUntil || el("notification").textContent !== freightSessionNotice)
+          notify("Você desceu da garupa.");
       }
     },
     roads: (events) => roadEvents.sync(events, person(), destination(career.state)),
@@ -389,21 +421,44 @@ async function boot() {
       el("online-status").textContent = text;
       if (network.active) el("connection-badge").textContent = text;
     },
-    welcome: (state, code) => {
+    welcome: (state, code, _member, checkpoint, resumed) => {
+      if(resumed)clearCanceledFreight(career.verifyResumedFreight(checkpoint?.job,state.vehicleId));
       foot.reset();
       roadEvents.clear();
       network.horn(hornHeld);
-      chooseVehicle(state.vehicleId);
+      if(!resumed || settings.vehicle!==state.vehicleId)chooseVehicle(state.vehicleId);
+      if(resumed && checkpoint){
+        // A stale checkpoint must never refund consumed fuel, wear, or purchases.
+        ride.fuel.saveNow();saveWear(state.vehicleId,true);
+        const fuel=Math.min(ride.fuel.get(state.vehicleId),checkpoint.fuel);
+        career.changeNow(s=>{
+          (s.tanks??={})[state.vehicleId]=fuel;
+          const gear=equipment(s,state.vehicleId);
+          for(const key of ['motor','freios','pneus','forkCondition'] as const)
+            gear[key]=Math.min(gear[key]??100,checkpoint.condition[key]);
+        });
+        refreshCareer();
+      }
+      network.passengerOf=undefined;network.hasPassenger=false;
       ride.x = state.x;
       ride.y = state.y;
       ride.z = state.z;
       ride.heading = state.heading;
       ride.speed = 0;
+      ride.steer=state.steer;ride.lean=state.lean;
       ride.fallen = !!state.fallen;
+      if(!ride.fallen){ride.crash=undefined;crashView.reset();fallEventHandled=false}
       ride.wheelie = ride.fallen
         ? (state.wheelie ?? BODY_TUNING.loopOutAngle)
         : 0;
       ride.contact();
+      if(resumed){
+        if(state.gear!==undefined)ride.gear=state.gear;
+        if(ride.fallen || !state.rpm || ride.fuel.get(ride.spec.id)<=0 || ride.equipment.motor<=0)
+          ride.engine.stop();
+        else {ride.engine.ignition='running';ride.engine.rpm=ride.spec.idleRpm}
+        ride.cargoLoad=carriedKg(career.state.job,ride.spec.id);
+      }
       camera.initialized = false;
       if (state.walker) {
         const w = state.walker;
@@ -412,16 +467,19 @@ async function boot() {
           {
             id: ride.spec.id,
             bx: ride.x,
+            by: ride.y,
             bz: ride.z,
             bh: ride.heading,
             engineRunning: !state.fallen && (state.rpm ?? 0) > 0,
             walking: true,
             x: w.x,
+            y: w.y,
             z: w.z,
             side: w.side,
           },
           obstacles,
         );
+        foot.heading=w.heading;
       }
       const invite = new URL(location.href);
       invite.search = "";
@@ -432,7 +490,8 @@ async function boot() {
       el("invite-area").classList.remove("hidden");
       el("online").classList.add("hidden");
       resume();
-      notify(`Você entrou na sala ${code}. Boa viagem!`);
+      if (performance.now() >= notifyUntil || el("notification").textContent !== freightSessionNotice)
+        notify(resumed?`Reconectado à sala ${code}.`:`Você entrou na sala ${code}. Boa viagem!`);
     },
     players: (players) => {
       remoteRiders.update(players);
@@ -449,6 +508,8 @@ async function boot() {
       el("connection-badge").textContent = "Solo";
     },
   });
+  const showRecovery=reconnectDialog(network,()=>!!career.state.job,()=>{network.leave();resume()});
+  career.onFreightChange(()=>network.syncCheckpoint());
   const inviteCode = new URLSearchParams(location.search).get("room");
   if (inviteCode) {
     (el("room-code") as HTMLInputElement).value = inviteCode
@@ -514,12 +575,6 @@ async function boot() {
     const inspect = new URLSearchParams(location.search).get("inspect");
     if (inspect === "concessionaria") {
       const site = world.dealers[0];
-      ride.x = site.x;
-      ride.z = site.z;
-      ride.contact();
-    }
-    if (inspect === "trabalho" && career.state.job) {
-      const site = target(career.state.job);
       ride.x = site.x;
       ride.z = site.z;
       ride.contact();
@@ -1354,7 +1409,7 @@ async function boot() {
     el("panel").classList.remove("hidden");
   }
   function resume() {
-    if (fuelDialog.open) return;
+    if (network.recovery || fuelDialog.open) return;
     started = true;
     playing = true;
     rearMirror.setActive(true);
@@ -1377,6 +1432,7 @@ async function boot() {
   }
   function notify(text: string) {
     el("notification").textContent = text;
+    el("notification").classList.toggle("freight-session-notice", text === freightSessionNotice);
     el("notification").classList.add("visible");
     notifyUntil = performance.now() + 4500;
   }
@@ -1394,9 +1450,10 @@ async function boot() {
     };
   }
   el("start").onclick = () => {
+    const cancelingFreight = network.active && !!career.state.job;
     if(network.active || network.connecting)network.leave();
     resume();
-    if (!ride.engine.running)
+    if (!ride.engine.running && !cancelingFreight)
       notify("Segure B ou o botão de partida do controle para ligar");
   };
   el("resume").onclick = resume;
@@ -1434,7 +1491,7 @@ async function boot() {
   el("credits-open").onclick = () => el("credits").classList.remove("hidden");
   el("credits-close").onclick = () => el("credits").classList.add("hidden");
   window.addEventListener("keydown", (e) => {
-    if (roadLife.dialog.open || fuelDialog.open || chart.dialog.open) return;
+    if (network.recovery || roadLife.dialog.open || fuelDialog.open || chart.dialog.open) return;
     if (
       [
         "ArrowUp",
@@ -1598,6 +1655,7 @@ async function boot() {
         pneus: Math.max(0, current.pneus - (wear?.pneus ?? 0)),
       };
     },
+    () => !network.connecting && (!network.active || network.connected),
   );
   const petToggle = el("pet-active") as HTMLInputElement;
   petToggle.onchange = () => {
@@ -2025,7 +2083,7 @@ async function boot() {
     const elapsed = Math.max(0, (now - last) / 1000),
       dt = Math.min(elapsed, 0.1);
     last = now;
-    if (chart.dialog.open) return;
+    if (network.recovery || chart.dialog.open) return;
     const worldStart = performancePanel.enabled ? performance.now() : 0;
     const avatar = person();
     const far =
@@ -2903,6 +2961,7 @@ async function boot() {
       pause,
     };
   (el("start") as HTMLButtonElement).disabled = false;
+  if (career.canceledOnLoad) notify(freightSessionNotice);
   if(!trafficPreview)network.restore();
   requestAnimationFrame(frame);
   renderer.domElement.addEventListener("webglcontextlost", (e) => {

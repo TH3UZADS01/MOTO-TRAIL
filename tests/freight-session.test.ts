@@ -1,0 +1,252 @@
+import assert from 'node:assert/strict';
+import {test,type TestContext} from 'node:test';
+import {acceptJob,arrive,carriedKg,loadCareer,offer,openCareer} from '../src/career';
+import {destination} from '../src/adventures';
+import {RideNetwork,WORLD} from '../src/network';
+import {specials,villages} from '../src/map-layout';
+import {Navigation} from '../src/navigation';
+
+const home=villages[0],farm=specials.find(site=>site.name==='Sítio do Milharal')!;
+const saveKey='moto-trail-career-v2';
+function browser(t:TestContext,locks?:unknown){
+ const storage=()=>{
+  const entries=new Map<string,string>();
+  return {getItem:(key:string)=>entries.get(key)??null,setItem:(key:string,value:string)=>entries.set(key,value),removeItem:(key:string)=>entries.delete(key)};
+ };
+ class Socket {
+  static OPEN=1;
+  readyState=1;
+  onmessage?: (e:{data:string})=>void;
+  onclose?:()=>void;
+  onopen?:()=>void;
+  sent:Record<string,unknown>[]=[];
+  constructor(readonly url:string){}
+  send(data:string){this.sent.push(JSON.parse(data))}
+  close(){if(this.readyState===3)return;this.readyState=3;this.onclose?.()}
+  receive(data:object){this.onmessage?.({data:JSON.stringify(data)})}
+ }
+ function set(name:string,value:unknown){
+  const previous=Object.getOwnPropertyDescriptor(globalThis,name);
+  Object.defineProperty(globalThis,name,{configurable:true,value});
+  t.after(()=>{if(previous)Object.defineProperty(globalThis,name,previous);else Reflect.deleteProperty(globalThis,name)});
+ }
+ const windowEvents=new EventTarget();
+ set('window',windowEvents);set('localStorage',storage());set('sessionStorage',storage());
+ const connection={locks,onLine:true};
+ set('navigator',connection);set('WebSocket',Socket);set('location',{protocol:'http:'});
+ const socket=(network:RideNetwork)=>network.socket as unknown as Socket;
+ const welcome=(network:RideNetwork,code:string,place=home)=>{
+  const resuming=!!network.recovery;
+  socket(network).onopen?.();
+  socket(network).receive({type:'welcome',world:WORLD,code,instance:code+'-instance',reservationMs:300000,id:'rider',token:'session-token',
+   trafficEnabled:true,trafficDensity:'medium',state:{x:place.x,z:place.z}});
+  if(resuming)socket(network).receive({type:'resumed'});
+ };
+ return {socket,welcome,offline:()=>{connection.onLine=false;windowEvents.dispatchEvent(new Event('offline'))},
+  storageEvent:()=>windowEvents.dispatchEvent(Object.assign(new Event('storage'),{key:saveKey}))};
+}
+
+type Store=ReturnType<typeof openCareer>;
+function contract(store:Store,from=home,to=farm){
+ const job=offer('Documentos',from,to,1,'pop');
+ store.changeNow(state=>acceptJob(state,job,store.freightSession));
+ return job;
+}
+function pay(store:Store,id:string,at=home){
+ let msg='';
+ store.changeNow(state=>{msg=arrive(state,id,at,store.freightSession)});
+ return msg;
+}
+const makeNetwork=(store:Store,welcome:()=>void=()=>{},url='ws://trail.test/ws')=>new RideNetwork({
+ sessionChanged:scope=>{store.switchFreightSession(scope)},recovery:value=>{if(value)store.interruptFreight()},
+ welcome,ended:()=>{},players:()=>{},status:()=>{},horn:()=>{},
+},url);
+
+test('Vila do Ipê and Sítio do Milharal pay for regular trips but cancel at both session boundaries',t=>{
+ const {welcome}=browser(t),store=openCareer();
+ const out=contract(store);
+ assert.equal(pay(store,out.id,home),'');
+ assert.match(pay(store,out.id,farm),/Serviço concluído/);
+ const balance=store.state.money;
+ const returning=contract(store,farm,home);
+ const gps=new Navigation();
+ gps.update(farm,destination(store.state),returning.id);
+ assert.deepEqual(gps.goal,home);
+ assert.ok(gps.path);
+ const online=makeNetwork(store,()=>{
+  assert.equal(store.state.job,null);
+  assert.equal(carriedKg(store.state.job,'pop'),0);
+  assert.equal(destination(store.state),undefined);
+  gps.update(home,destination(store.state));
+  assert.equal(gps.goal,null);
+  assert.equal(gps.path,null);
+  assert.equal(pay(store,returning.id,home),'');
+ });
+ online.connect('create','Ana','pop');welcome(online,'PORTO001');
+ assert.equal(store.state.money,balance);
+ const onlineOut=contract(store);
+ assert.equal(pay(store,onlineOut.id,home),'');
+ assert.match(pay(store,onlineOut.id,farm),/Serviço concluído/);
+ const onlineBalance=store.state.money;
+ const pending=contract(store,home,farm);
+ online.leave();
+ assert.equal(pay(store,pending.id,farm),'');
+ assert.equal(store.state.money,onlineBalance);
+ assert.equal(loadCareer().job,null);
+});
+
+test('joining a room and changing servers invalidate the previous contract before welcome',t=>{
+ const {welcome}=browser(t),store=openCareer();
+ const solo=contract(store,farm,home),first=makeNetwork(store);
+ first.connect('join','Ana','pop','PORTO001');welcome(first,'PORTO001');
+ assert.equal(pay(store,solo.id),'');
+ const online=contract(store,farm,home),oldSession=store.freightSession;
+ const second=makeNetwork(store,()=>assert.equal(store.state.job,null),'ws://other-trail.test/ws');
+ second.connect('join','Ana','pop','PORTO001');welcome(second,'PORTO001');
+ assert.notEqual(store.freightSession,oldSession);
+ assert.equal(pay(store,online.id),'');
+ first.leave();second.leave();
+});
+
+test('manual retries preserve the contract until the room closes; only the player returns to solo',t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ const {socket,welcome}=browser(t),store=openCareer(),network=makeNetwork(store);
+ network.connect('create','Ana','pop');welcome(network,'PORTO001');
+ const job=contract(store),original=store.freightSession;
+ socket(network).close();
+ const deadline=network.recovery!.deadline;
+ network.retry();const attempt=socket(network);
+ network.retry();assert.equal(socket(network),attempt);
+ attempt.close();
+ assert.equal(network.recovery!.deadline,deadline);
+ assert.equal(network.connected,false);
+ assert.equal(store.state.job?.id,job.id);
+ network.retry();
+ welcome(network,'PORTO001');
+ assert.equal(store.freightSession,original);
+ assert.equal(store.state.job?.id,job.id);
+ socket(network).close();
+ network.retry();
+ socket(network).receive({type:'error',fatal:true,reason:'closed',message:'Sala encerrada'});
+ assert.equal(network.recovery?.end,'closed');
+ assert.equal(network.active,true);
+ network.leave();assert.equal(network.active,false);
+ assert.equal(store.state.job,null);
+ assert.equal(pay(store,job.id,farm),'');
+});
+
+test('reload purges saved freight and storage events cannot restore it',t=>{
+ const {storageEvent,welcome}=browser(t),old=openCareer(),network=makeNetwork(old);
+ network.connect('create','Ana','pop');welcome(network,'PORTO001');
+ const job=contract(old,farm,home);
+ const stale=localStorage.getItem(saveKey)!;
+ const store=openCareer();
+ assert.equal(store.canceledOnLoad,true);
+ assert.equal(loadCareer().job,null);
+ const restored=makeNetwork(store,()=>assert.equal(store.state.job,null));
+ restored.restore();welcome(restored,'PORTO001');
+ localStorage.setItem(saveKey,stale);storageEvent();
+ assert.equal(store.state.job,null);
+ assert.equal(pay(store,job.id),'');
+ const saved=JSON.parse(stale);
+ delete saved.job.session;
+ localStorage.setItem(saveKey,JSON.stringify(saved));
+ assert.equal(openCareer().canceledOnLoad,true);
+ assert.equal(loadCareer().job,null);
+ restored.leave();network.leave();
+});
+
+test('internet loss suspends rewards, keeps the vacancy, and cancels the freight exactly once at expiry',async t=>{
+ t.mock.timers.enable({apis:['setTimeout','Date'],now:1_000_000});
+ const queued:(()=>void)[]=[];
+ const {welcome,offline}=browser(t,{request:(_key:string,fn:()=>void)=>new Promise<void>(resolve=>queued.push(()=>{fn();resolve()}))});
+ const store=openCareer(),network=makeNetwork(store);
+ network.connect('join','Ana','pop','PORTO001');welcome(network,'PORTO001');
+ const job=contract(store,home,farm),session=store.freightSession;
+ const pending=store.changeFreight(session,s=>{arrive(s,job.id,farm,session)},()=>network.connected);
+ offline();
+ assert.equal(network.recovery?.cause,'offline');
+ assert.equal(network.recovery?.deadline,1_300_000);
+ assert.equal(network.active,true);
+ assert.equal(network.connected,false);
+ const suspended=store.changeFreight(session,s=>{arrive(s,job.id,farm,session)},()=>network.connected);
+ queued.shift()!();queued.shift()!();
+ assert.deepEqual(await Promise.all([pending,suspended]),[false,false]);
+ t.mock.timers.tick(299999);
+ assert.equal(store.state.job?.id,job.id);
+ t.mock.timers.tick(1);
+ assert.equal(network.recovery?.end,'expired');
+ assert.equal(store.state.job,null);
+ assert.equal(store.state.money,0);
+ network.retry();assert.equal(network.socket,undefined);
+ network.leave();
+});
+
+test('an unresponsive room pauses a rider without freight; a queued payment cannot survive even a successful reconnect',async t=>{
+ const queued:(()=>void)[]=[];
+ const {socket,welcome}=browser(t,{request:(_key:string,fn:()=>void)=>new Promise<void>(resolve=>queued.push(()=>{fn();resolve()}))});
+ const clock=t.mock.method(performance,'now',()=>now);
+ let now=100;
+ t.mock.timers.enable({apis:['setTimeout']});
+ const store=openCareer(),network=makeNetwork(store);
+ network.connect('join','Ana','pop','PORTO001');welcome(network,'PORTO001');
+ now+=15000;t.mock.timers.tick(15000);
+ assert.equal(network.recovery?.cause,'timeout');
+ assert.equal(store.state.job,null);
+ network.retry();welcome(network,'PORTO001');
+ const job=contract(store),session=store.freightSession;
+ const pending=store.changeFreight(session,s=>{arrive(s,job.id,farm,session)},()=>network.connected);
+ socket(network).close();network.retry();welcome(network,'PORTO001');
+ queued.shift()!();
+ assert.equal(await pending,false);
+ assert.equal(pay(store,job.id,farm).startsWith('Serviço concluído'),true);
+ assert.equal(pay(store,job.id,farm),'');
+ network.leave();clock.mock.restore();
+});
+
+test('queued acceptance and payment cannot cross a session change or pay twice',async t=>{
+ const queued:(()=>void)[]=[];
+ browser(t,{request:(_key:string,fn:()=>void)=>new Promise<void>(resolve=>queued.push(()=>{fn();resolve()}))});
+ const store=openCareer(),job=contract(store,farm,home),session=store.freightSession;
+ const stale=structuredClone(store.state);
+ assert.equal(arrive(stale,job.id,home,'different-session'),'');
+ const pending=store.changeFreight(session,state=>{arrive(state,job.id,home,session)});
+ store.switchFreightSession('room-a');
+ queued.shift()!();
+ assert.equal(await pending,false);
+ const unaccepted=offer('Documentos',home,farm,1,'pop');
+ const acceptance=store.changeFreight(store.freightSession,state=>acceptJob(state,unaccepted,store.freightSession));
+ store.switchFreightSession('solo');queued.shift()!();
+ assert.equal(await acceptance,false);
+ assert.equal(store.state.money,0);
+ const valid=contract(store,farm,home),current=store.freightSession;
+ const staleSave=localStorage.getItem(saveKey)!;
+ const messages:string[]=[];
+ const complete=()=>store.changeFreight(current,state=>{messages.push(arrive(state,valid.id,home,current))});
+ const first=complete(),second=complete();
+ queued.shift()!();
+ const balance=store.state.money;
+ localStorage.setItem(saveKey,JSON.stringify({...JSON.parse(staleSave),money:balance}));
+ queued.shift()!();
+ await Promise.all([first,second]);
+ assert.equal(messages.filter(Boolean).length,1);
+ assert.equal(store.state.money,balance);
+});
+
+test('the room checkpoint validates live cargo and cannot bring back a paid or canceled contract',t=>{
+ browser(t);
+ const store=openCareer();
+ store.switchFreightSession('room');
+ const job=contract(store);
+ const checkpoint={id:job.id,pickup:false,kg:carriedKg(store.state.job,'pop')};
+ assert.equal(store.verifyResumedFreight(checkpoint,'pop'),null);
+ assert.match(pay(store,job.id,farm),/Serviço concluído/);
+ const balance=store.state.money;
+ assert.equal(store.verifyResumedFreight(checkpoint,'pop'),null);
+ assert.equal(store.state.job,null);
+ assert.equal(pay(store,job.id,farm),'');
+ const next=contract(store);
+ assert.equal(store.verifyResumedFreight(checkpoint,'pop')?.id,next.id);
+ assert.equal(store.state.job,null);
+ assert.equal(store.state.money,balance);
+});

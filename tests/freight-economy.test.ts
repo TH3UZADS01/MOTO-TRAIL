@@ -21,21 +21,21 @@ test('road-distance freight rates keep short work worthwhile without favoring re
 test('clean difficult deliveries earn capped quality bonuses and falls or damage remove eligibility',()=>{
  const first=fresh(),clean=offer('Documentos',villages[0],villages[1],1,'pop',false,true);
  clean.deadline=Date.now()+60_000;
- acceptJob(first,clean);
- arrive(first,clean.id,clean.to);
+ acceptJob(first,clean,'solo');
+ arrive(first,clean.id,clean.to,'solo');
  assert.equal(first.money,Math.round(clean.pay*(1+freightEconomy.maxQualityBonus)));
 
  const second=fresh(),damaged=offer('Peças',villages[0],villages[1],1,'pop');
  damaged.deadline=Date.now()+60_000;
- acceptJob(second,damaged);
+ acceptJob(second,damaged,'solo');
  recordJobFall(second);
  second.garage.pop!.motor-=freightEconomy.significantDamageThreshold;
- arrive(second,damaged.id,damaged.to);
+ arrive(second,damaged.id,damaged.to,'solo');
  assert.equal(second.money,Math.round(damaged.pay*(1+freightEconomy.qualityBonuses.onTime)));
 
  const current=fresh(),job=offer('Carga',villages[0],villages[1],1,'pop');
- acceptJob(current,job);
- arrive(current,job.id,job.to,{motor:89,freios:100,pneus:100});
+ acceptJob(current,job,'solo');
+ arrive(current,job.id,job.to,'solo',{motor:89,freios:100,pneus:100});
  assert.equal(current.money,Math.round(job.pay*(1+freightEconomy.qualityBonuses.noFalls)));
 });
 

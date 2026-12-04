@@ -10,7 +10,8 @@ export type Condition='motor'|'freios'|'pneus';
 export type Equipment={forkCondition?:number;km?:number;prep?:Prep;box:boolean;tyre:Tyre;color?:string}&Record<Condition,number>;
 export const factory=():Equipment=>({box:false,tyre:'original',motor:100,freios:100,pneus:100});
 export type Site={x:number;z:number;name:string};
-export type Job={id:string;name:string;from:Site;to:Site;returning:boolean;pickup:boolean;referenceKm?:number;kg?:number;load:number;pay:number;vehicle:VehicleId;difficultyBonus?:number;falls?:number;conditionAtStart?:Partial<Record<Condition,number>>;deadline?:number};
+export type Job={id:string;name:string;from:Site;to:Site;returning:boolean;pickup:boolean;referenceKm?:number;kg?:number;load:number;pay:number;vehicle:VehicleId;difficultyBonus?:number;falls?:number;conditionAtStart?:Partial<Record<Condition,number>>;deadline?:number;session?:string};
+export const freightSessionNotice='Frete cancelado devido à mudança de sessão.';
 export type RegionCooldown={x:number;z:number;until:number};
 export type Career={market?:Market;expedition?:TripProgress;completedTrips?:string[];tanks?:Partial<Record<VehicleId,number>>;cubUnlocked?:boolean;money:number;owned:VehicleId[];garage:Partial<Record<VehicleId,Equipment>>;pet:boolean;job:Job|null;cooldowns:RegionCooldown[]};
 const key='moto-trail-career-v2';
@@ -141,13 +142,12 @@ export function offer(name:string,from:Site,to:Site,load:number,vehicle:VehicleI
  if(!Number.isFinite(km))throw Error("Destino sem acesso rodoviário");
  return {id:crypto.randomUUID(),name,from,to,load,vehicle,returning,pickup:returning,kg:load*adventure.cargo.density,referenceKm:km,pay:freightPay(km,load,vehicle),difficultyBonus:difficult?freightEconomy.difficultyBonus:0};
 }
-export function acceptJob(state:Career,job:Job){
+export function acceptJob(state:Career,job:Job,session:string){
+ if(!session)throw Error('Sessão de frete indisponível');
  if(state.job||state.expedition&&!state.expedition.paused)throw Error('Pause a expedição ou conclua a viagem atual');
  const gear=equipment(state,job.vehicle);
  if(job.load>capacity(gear,job.vehicle)||jobKg(job)>weightLimit(gear,job.vehicle))throw Error('Instale um baú para esta carga');
- job.falls=0;
- job.conditionAtStart={motor:gear.motor,freios:gear.freios,pneus:gear.pneus};
- state.job=job;
+ state.job={...job,session,falls:0,conditionAtStart:{motor:gear.motor,freios:gear.freios,pneus:gear.pneus}};
 }
 export function recordJobFall(state:Career){
  if(state.job)state.job.falls=(state.job.falls??0)+1;
@@ -156,9 +156,9 @@ export function cancelJob(state:Career,id:string){
  if(state.job?.id!==id)throw Error('Entrega indisponível');
  state.job=null;
 }
-export function arrive(state:Career,id:string,at:Site,conditionAtFinish?:Partial<Record<Condition,number>>){
+export function arrive(state:Career,id:string,at:Site,session:string,conditionAtFinish?:Partial<Record<Condition,number>>){
  const j=state.job;
- if(!j||j.id!==id||distance(at,target(j))>DELIVERY_RADIUS)return '';
+ if(!session||!j||j.session!==session||j.id!==id||distance(at,target(j))>DELIVERY_RADIUS)return '';
  if(j.pickup){j.pickup=false;return 'Item retirado. Volte ao motociclista.'}
  let bonus=j.difficultyBonus??0;
  if(j.falls===0)bonus+=freightEconomy.qualityBonuses.noFalls;
@@ -202,15 +202,67 @@ export function openCareer(){
  }
  sessionStorage.removeItem('ride-room');
  let current=loadCareer();
- if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(current));
- window.addEventListener('storage',e=>{if(e.key===key)current=loadCareer()});
- function changeNow(edit:(s:Career)=>void,done?:()=>void){
-  const next=loadCareer();edit(next);localStorage.setItem(key,JSON.stringify(next));current=next;done?.();
+ const canceledOnLoad=current.job!==null;
+ current.job=null;
+ if(canceledOnLoad||!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(current));
+ let scope='solo',session=crypto.randomUUID();
+ let freightEpoch=0;
+ let onFreightChange:(()=>void)|undefined;
+ // The save records whether a reload should report a cancellation. Only this
+ // page's live contract can be used by gameplay or by a pending transaction.
+ function readCurrent():Career {
+  return {...loadCareer(),job:current.job?.session===session?current.job:null};
  }
- return {get state(){return current},changeNow,async change(edit:(s:Career)=>void,done?:()=>void){
-  const commit=()=>changeNow(edit,done);
+ window.addEventListener('storage',e=>{if(e.key===key)current=readCurrent()});
+ function changeNow(edit:(s:Career)=>void,done?:()=>void){
+  const next=readCurrent();
+  if(next.job)next.job=structuredClone(next.job);
+  edit(next);
+  const changed=current.job?.id!==next.job?.id||current.job?.pickup!==next.job?.pickup;
+  localStorage.setItem(key,JSON.stringify(next));current=next;done?.();
+  if(changed)onFreightChange?.();
+ }
+ async function withSaveLock(commit:()=>void){
   if(navigator.locks)await navigator.locks.request(key,commit);else commit();
- }};
+ }
+ async function change(edit:(s:Career)=>void,done?:()=>void){
+  await withSaveLock(()=>changeNow(edit,done));
+ }
+ return {
+  get state(){return current},get freightSession(){return session},canceledOnLoad,changeNow,change,
+  onFreightChange(listener:()=>void){onFreightChange=listener},
+  interruptFreight(){freightEpoch++},
+  verifyResumedFreight(checkpoint:{id:string;pickup:boolean;kg:number}|null|undefined,vehicle:VehicleId){
+   const job=current.job;
+   if(!job || (job.session===session && job.vehicle===vehicle && checkpoint?.id===job.id &&
+     checkpoint.pickup===job.pickup && checkpoint.kg===carriedKg(job,vehicle)))return null;
+   changeNow(state=>{state.job=null});
+   return job;
+  },
+  switchFreightSession(nextScope:string){
+   if(scope===nextScope)return null;
+   scope=nextScope;
+   session=crypto.randomUUID();
+   const canceled=current.job;
+   if(canceled){
+    current={...current,job:null};
+    changeNow(s=>{s.job=null});
+   }
+   return canceled;
+  },
+  async changeFreight(expected:string,edit:(s:Career)=>void,available=()=>true){
+   // Check after acquiring the write lock, before using coordinates captured
+   // by the old session to collect cargo or credit a delivery.
+   let applied=false;
+   const epoch=freightEpoch;
+   await withSaveLock(()=>{
+    if(expected!==session||epoch!==freightEpoch||!available())return;
+    changeNow(edit);
+    applied=true;
+   });
+   return applied&&expected===session;
+  },
+ };
 }
 export function equipment(s:Career,id:VehicleId){return s.garage[id]??=factory()}
 // Above the workshop warning, preserve the normal wear curve. Below it,

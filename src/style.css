@@ -339,6 +339,9 @@ kbd {
   opacity: 1;
   transform: translateX(-50%);
 }
+#notification.freight-session-notice {
+  z-index: 7;
+}
 .hidden {
   display: none !important;
 }
@@ -1291,6 +1294,15 @@ select {
 }
 .career-dialog::backdrop {
   background: #122b25a8;
+}
+.career-dialog[aria-labelledby="recovery-title"] progress {
+  display: block;
+  width: 100%;
+  margin: .5rem 0 1rem;
+  accent-color: #edce91;
+}
+.career-dialog[aria-labelledby="recovery-title"] strong {
+  font-variant-numeric: tabular-nums;
 }
 .career-dialog h2,
 .career-dialog h3 {

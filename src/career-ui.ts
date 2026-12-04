@@ -8,7 +8,7 @@ import {freightDistance,villages,specials,stations} from './terrain';
 import {getVehicle,type VehicleId} from './vehicles';
 import type {Roadside} from './roadside';
 
-export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:Site[],depots:Site[],dealers:Site[],id:()=>VehicleId,parked:()=>boolean,position:()=>Site,pause:()=>void,resume:()=>void,notify:(s:string)=>void,refresh:()=>void,paint:(color:string)=>void,currentColor:()=>string,useVehicle:(id:VehicleId)=>boolean,deliveryCondition?:(id:VehicleId)=>Partial<Record<Condition,number>>|undefined){
+export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:Site[],depots:Site[],dealers:Site[],id:()=>VehicleId,parked:()=>boolean,position:()=>Site,pause:()=>void,resume:()=>void,notify:(s:string)=>void,refresh:()=>void,paint:(color:string)=>void,currentColor:()=>string,useVehicle:(id:VehicleId)=>boolean,deliveryCondition:(id:VehicleId)=>Partial<Record<Condition,number>>|undefined,freightAvailable:()=>boolean){
  const dialog=document.createElement('dialog');dialog.className='career-dialog';document.body.append(dialog);
  const prompt=document.createElement('button');prompt.className='career-action';prompt.hidden=true;document.querySelector('#hud')!.append(prompt);
  const wallet=document.getElementById('wallet')!,mission=document.getElementById('job-target')!;
@@ -22,18 +22,24 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
   const b=document.createElement('button');b.textContent=text;b.onclick=fn;parent.append(b);return b;
  }
  function line(tag:string,text:string){const e=document.createElement(tag);e.textContent=text;dialog.append(e)}
- async function transaction(fn:(s:Career)=>void,msg:string,finish=true){
+ async function transaction(fn:(s:Career)=>void,msg:string,finish=true,session?:string){
   if(busy)return;busy=true;
-  try{await store.change(fn);refresh();wallet.textContent='👛 '+cash(store.state.money);notify(msg);if(finish)close()}
+  try{
+   if(session!==undefined){
+    if(!await store.changeFreight(session,fn,freightAvailable))return;
+   }else await store.change(fn);
+   refresh();wallet.textContent='👛 '+cash(store.state.money);notify(msg);if(finish)close();
+  }
   catch(e){notify((e as Error).message);const feedback=dialog.querySelector('output');if(feedback)feedback.textContent=(e as Error).message}
   finally{busy=false}
  }
- function accept(j:Job){
-  void transaction(s=>acceptJob(s,j),'Entrega aceita · consulte a rota no mapa (M) e pare no marcador dourado');
- }
  function showJob(j:Job){
+  const session=store.freightSession;
   line('h3',j.name);line('p',j.from.name+' → '+j.to.name+(j.returning?' → retorno':'')+' · '+(j.referenceKm??freightDistance(j.from,j.to)*(j.returning?2:1)/1000).toFixed(1)+' km aprox.');
-  const b=button('Aceitar · '+j.load+' L · '+jobKg(j)+' kg · '+cash(j.pay)+' base + até '+Math.round(freightEconomy.maxQualityBonus*100)+'%',()=>accept(j));b.disabled=j.load>capacity(gear(),id())||jobKg(j)>weightLimit(gear(),id())||!!store.state.expedition&&!store.state.expedition.paused;
+  const b=button('Aceitar · '+j.load+' L · '+jobKg(j)+' kg · '+cash(j.pay)+' base + até '+Math.round(freightEconomy.maxQualityBonus*100)+'%',()=>{
+   void transaction(s=>acceptJob(s,j,session),'Entrega aceita · consulte a rota no mapa (M) e pare no marcador dourado',true,session);
+  });
+  b.disabled=j.load>capacity(gear(),id())||jobKg(j)>weightLimit(gear(),id())||!!store.state.expedition&&!store.state.expedition.paused;
  }
  function open(){
   if(!site||!mode||!parked()||dialog.open)return;
@@ -161,7 +167,12 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
  }
  prompt.onclick=open;
  window.addEventListener('keydown',e=>{if(e.code==='KeyG'&&!e.repeat&&!prompt.hidden&&document.querySelector('#hud')?.classList.contains('hidden')===false)open()});
- return {dialog,open,manage,isDealerInteractionActive:()=>dealerInteractionActive&&dialog.open&&mode==='Concessionária',update(active:boolean){
+ return {dialog,open,manage,isDealerInteractionActive:()=>dealerInteractionActive&&dialog.open&&mode==='Concessionária',clearFreight(){
+  mission.textContent='';
+  guidance.textContent='';
+  guidance.hidden=true;
+  if(dialog.open&&mode==='Viagens e carga')render('trips');
+ },update(active:boolean){
   if(dialog.open)return;
   const s=store.state,j=s.job,p=position();
   wallet.textContent='👛 '+cash(s.money);
@@ -193,8 +204,13 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
   mode=dealer?'Concessionária':shop?'Oficina':!j&&nearNpc?'Ajudar motociclista':!j&&depot?'Fretes':'';
   site=dealer||shop||(nearNpc?npc.site:null)||depot||null;
   prompt.hidden=!active||!parked()||!mode||inside;prompt.textContent=mode+' · G / A';
-  if(active&&parked()&&j&&id()===j.vehicle&&inside&&!busy){
-   busy=true;let message='';const condition=deliveryCondition?.(j.vehicle);void store.change(state=>{message=arrive(state,j.id,p,condition)}).then(()=>{if(message)notify(message);refresh()}).catch(()=>notify('Falha ao salvar trabalho')).finally(()=>{busy=false});
+  if(active&&parked()&&j&&id()===j.vehicle&&inside&&!busy&&freightAvailable()){
+   busy=true;
+   let message='';
+   const session=store.freightSession,condition=deliveryCondition(j.vehicle);
+   void store.changeFreight(session,state=>{message=arrive(state,j.id,p,session,condition)},freightAvailable)
+    .then(applied=>{if(applied&&message){notify(message);refresh()}})
+    .catch(()=>notify('Falha ao salvar trabalho')).finally(()=>{busy=false});
   }
  }};
 }

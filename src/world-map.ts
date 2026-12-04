@@ -63,5 +63,11 @@ export function worldMap(roads:Track[],sites:Destination[],gps:Navigation,player
  action('go',()=>{if(selected){gps.mark(selected);sync();dialog.close()}});
  action('clear',()=>{gps.cancel();sync();selected=null;preview=null;select.value='';info.textContent='GPS cancelado';dialog.querySelector<HTMLButtonElement>('[data-go]')!.disabled=true;draw()});
  new ResizeObserver(draw).observe(canvas);
- return {dialog,open(){sync();dialog.showModal();preview=null;selected=gps.goal;select.value='';if(selected)pick(selected);else{info.textContent='Selecione um local ou toque perto de uma estrada.';dialog.querySelector<HTMLButtonElement>('[data-go]')!.disabled=true}draw()}};
+ return {dialog,clearDestination(site:Destination){
+  if(selected?.x===site.x&&selected.z===site.z){
+   selected=null;preview=null;select.value='';info.textContent='Selecione um local ou toque perto de uma estrada.';
+   dialog.querySelector<HTMLButtonElement>('[data-go]')!.disabled=true;
+  }
+  draw();
+ },open(){sync();dialog.showModal();preview=null;selected=gps.goal;select.value='';if(selected)pick(selected);else{info.textContent='Selecione um local ou toque perto de uma estrada.';dialog.querySelector<HTMLButtonElement>('[data-go]')!.disabled=true}draw()}};
 }

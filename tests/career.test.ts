@@ -14,11 +14,11 @@ test('dealership charges once and only unlocks an affordable bike',()=>{
  assert.equal(s.money,27);
  assert.equal(s.garage.cg150?.km,0);
 });
-test('assistance survives reload and pays once after pickup and return',()=>{
- const s=fresh(),job=offer('Gasolina',home,station,2,'pop',true);s.job=job;
- assert.equal(arrive(s,job.id,home),'');arrive(s,job.id,station);assert.equal(s.money,0);
- const restored=JSON.parse(JSON.stringify(s));arrive(restored,job.id,home);arrive(restored,job.id,home);
- assert.equal(restored.money,job.pay);assert.equal(restored.job,null);
+test('assistance pays once on return after pickup in the same session',()=>{
+ const s=fresh(),job=offer('Gasolina',home,station,2,'pop',true);s.job={...job,session:'solo'};
+ assert.equal(arrive(s,job.id,home,'solo'),'');arrive(s,job.id,station,'solo');assert.equal(s.money,0);
+ arrive(s,job.id,home,'solo');arrive(s,job.id,home,'solo');
+ assert.equal(s.money,job.pay);assert.equal(s.job,null);
 });
 test('equipment spending and storage are isolated by vehicle',()=>{
  const s=fresh(),g=equipment(s,'pop');assert.equal(capacity(g),2);

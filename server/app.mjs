@@ -1,4 +1,5 @@
 import {RoomTraffic} from './traffic.mjs';
+import {reservationMs, trackReturnPoint, parkedState, checkpoint} from './ride-reservation.mjs';
 import {trafficDensities,defaultTrafficDensity,isTrafficDensity,maxRoomTraffic} from '../src/traffic-density.mjs';
 import {TrafficContacts} from './traffic-contacts.mjs';
 import roadConfig from "../src/road-event-config.json" with { type: "json" };
@@ -145,7 +146,7 @@ export function validState(s) {
 const publicMember = (p) => ({
   id: p.id,
   name: p.name,
-  connected: !!p.socket,
+  connected: !!p.socket && !p.offlineAt,
   state: {
     ...p.state,
     passengerOf:p.passengerOf,
@@ -159,7 +160,6 @@ export function createGameServer({
     "http://127.0.0.1:5174",
     "http://localhost:5173",
   ],
-  graceMs = 120000,
   maxRooms = 50,
   trafficEnabled = process.env.TRAFFIC_ENABLED === undefined ? undefined : process.env.TRAFFIC_ENABLED === "1",
   trafficHz = Number(process.env.TRAFFIC_HZ)||10,
@@ -174,19 +174,20 @@ export function createGameServer({
   mkdirSync(dataDir, { recursive: true });
   const file = resolve(dataDir, "rooms.json"),
     rooms = new Map();
+  const expiredTokens=new Map();
   let dirty = false;
   if (existsSync(file)) {
     const saved = JSON.parse(readFileSync(file, "utf8"));
     if (saved.world === WORLD || saved.world === "vale-horizonte-v9")
       for (const room of saved.rooms) {
-        if (Date.now() - room.updated > 2 * 60 * 60 * 1000) continue;
         const members = new Map(
-          room.members.map((p) => [
+          room.members.map(p => ({...p, offlineAt:p.offlineAt || p.lastSeen || room.updated}))
+          .filter(p => Date.now() < p.offlineAt + reservationMs).map((p) => [
             p.id,
-            { ...p, socket: null, offlineAt: Date.now() },
+            { ...p, socket: null, state:parkedState(p) },
           ]),
         );
-        rooms.set(room.code, { ...room, trafficEnabled:room.trafficEnabled ?? (trafficEnabled===true),
+        if (members.size) rooms.set(room.code, { ...room, instance:room.instance ?? randomBytes(16).toString('hex'), trafficEnabled:room.trafficEnabled ?? (trafficEnabled===true),
           trafficDensity:isTrafficDensity(room.trafficDensity)?room.trafficDensity:'low', members });
       }
   }
@@ -196,6 +197,7 @@ export function createGameServer({
       world: WORLD,
       rooms: [...rooms.values()].map((r) => ({
         code: r.code,
+        instance: r.instance,
         updated: r.updated,
         trafficEnabled: r.trafficEnabled,
         trafficDensity: r.trafficDensity,
@@ -206,6 +208,11 @@ export function createGameServer({
     writeFileSync(temp, JSON.stringify(data), { mode: 0o600 });
     renameSync(temp, file);
     dirty = false;
+  }
+  function persistDeparture() {
+    dirty = true;
+    try { persist(); }
+    catch (error) { console.error("Room checkpoint failed:", error.message); }
   }
   const server = http.createServer((req, res) => {
     res.setHeader("Content-Type", "application/json");
@@ -263,6 +270,9 @@ export function createGameServer({
     const {x,y,z,heading}=driver.state,side=passenger.state.walker?.side===-1?-1:1;
     passenger.state.walker={x:x+side*1.15*Math.cos(heading),y,z:z-side*1.15*Math.sin(heading),
       heading,blend:1,side,phase:0,stride:0,hold:0};
+    const anchor=driver.returnState ?? driver.state;
+    passenger.returnState={...(passenger.returnState ?? passenger.state),walker:{...passenger.state.walker,
+      x:anchor.x+side*1.15*Math.cos(anchor.heading),y:anchor.y,z:anchor.z-side*1.15*Math.sin(anchor.heading)}};
   }
   function releaseCarpool(room,member){
     dropPassenger(member,room.members.get(member.passengerOf));
@@ -275,14 +285,16 @@ export function createGameServer({
       windowStart = Date.now(),
       joined = false,
       lastHorn = 0;
+    let pendingResume;
     ws.alive = true;
     let lastRideAt=0, lastContactAt=0, lastCarId=0, awaitFallUntil=0;
-    const fail = (message, fatal = false) => {
-      send(ws, { type: "error", message, fatal });
+    const fail = (message, fatal = false, reason) => {
+      send(ws, { type: "error", message, fatal, reason });
       if (fatal) ws.close(1008, "Invalid request");
     };
     ws.on("pong", () => {
       ws.alive = true;
+      if(member?.socket===ws){member.lastSeen=Date.now();dirty=true}
     });
     const handshake = setTimeout(() => {
       if (!joined) ws.close(1008, "Handshake timeout");
@@ -306,8 +318,10 @@ export function createGameServer({
       if (!message || typeof message !== "object")
         return fail("Mensagem inválida.", true);
       if (!joined) {
+        const confirming = message.type === "resumeConfirm" && pendingResume;
+        if(confirming) message = pendingResume;
         if (
-          !["create", "join", "resume"].includes(message.type) ||
+          !["create", "join", "resume", "abandon"].includes(message.type) ||
           message.world !== WORLD
         )
           return fail(
@@ -336,27 +350,63 @@ export function createGameServer({
             return fail("Escolha uma densidade de tráfego válida.",true);
           if(message.trafficEnabled===true && trafficEnabled===false)
             return fail("O tráfego está desativado neste servidor. Crie uma sala sem tráfego.",true);
-          room = { code, updated: now, trafficEnabled:message.trafficEnabled ?? (trafficEnabled===true),
+          room = { code, instance:randomBytes(16).toString('hex'), updated: now, trafficEnabled:message.trafficEnabled ?? (trafficEnabled===true),
             trafficDensity:message.trafficDensity??defaultTrafficDensity, members: new Map() };
           rooms.set(code, room);
         } else {
           room = rooms.get(String(message.code || "").toUpperCase());
-          if (!room) return fail("Sala não encontrada ou encerrada.", true);
+          if(message.type==='resume' && typeof message.token==='string' && expiredTokens.has(hash(message.token)))
+            return fail("O prazo para reconexão expirou.",true,"expired");
+          if (!room || (["abandon","resume"].includes(message.type) && message.instance !== room.instance))
+            return fail("A sala não está mais disponível.", true, "closed");
           if(room.trafficEnabled && trafficEnabled===false)return fail("O tráfego desta sala está indisponível no servidor.",true);
         }
-        let token;
-        if (message.type === "resume") {
+        let token, previousCredentials;
+        if (message.type === "resume" || message.type === "abandon") {
           if (typeof message.token !== "string" || message.token.length !== 64)
-            return fail("Sessão expirada. Entre novamente.", true);
+            return fail("Reserva de reconexão inválida.", true, "invalid");
           const digest = hash(message.token);
           member = [...room.members.values()].find(
-            (p) => p.tokenHash === digest,
+            (p) => p.id===message.id && (p.tokenHash === digest || p.offeredHash === digest),
           );
-          if (!member) return fail("Sessão expirada. Entre novamente.", true);
+          if (!member)
+            return fail("Reserva de reconexão inválida.", true, "invalid");
+          if (message.type === "abandon") {
+            releaseCarpool(room,member);
+            const previousSocket=member.socket;
+            member.socket=null;
+            room.members.delete(member.id);
+            if (!room.members.size) rooms.delete(room.code);
+            releaseTrafficIfEmpty(room);
+            persistDeparture(); broadcast(room);
+            previousSocket?.close(1000,"Left room");
+            ws.close(1000,"Left room");return;
+          }
           if (member.socket)
-            return fail("Esta sessão já está conectada.", true);
+            return fail("A conexão anterior ainda está encerrando. Tente novamente.", true, "busy");
+          if (now >= member.offlineAt + reservationMs)
+            return fail("O prazo para reconexão expirou.", true, "expired");
+          if(!confirming){
+            // Keep the old credential usable until the client receives its replacement.
+            token=randomBytes(32).toString("hex");
+            const {tokenHash,offeredHash}=member;
+            member.tokenHash=digest;member.offeredHash=hash(token);
+            pendingResume={...message,token};
+            dirty=true;
+            try { persist(); }
+            catch {
+              Object.assign(member,{tokenHash,offeredHash});
+              return fail("Não foi possível registrar a tentativa. Tente novamente.",true,"busy");
+            }
+            send(ws,{type:"reservation",instance:room.instance,id:member.id,token,at:now,
+              expiresAt:member.offlineAt+reservationMs});
+            return;
+          }
           token = message.token;
-          member.state.sequence = -1;
+          previousCredentials={tokenHash:member.tokenHash,offeredHash:member.offeredHash};
+          member.tokenHash = hash(token);
+          delete member.offeredHash;
+          member.state = parkedState(member);
         } else {
           if (room.members.size >= 4)
             return fail("Esta sala já tem quatro viajantes.", true);
@@ -389,9 +439,12 @@ export function createGameServer({
           room.members.set(member.id, member);
         }
         member.state.hornHeld = false;
+        member.returnState = member.state;
+        member.trackedAt = member.lastSeen = now;
+        member.travelBudget = 22;
+        member.walkBudget = 3;
         member.socket = ws;
-        member.offlineAt = 0;
-        member.name = name;
+        if(!confirming)member.offlineAt = 0;
         room.updated = now;
         joined = true;
         clearTimeout(handshake);
@@ -401,12 +454,17 @@ export function createGameServer({
           persist();
         } catch {
           member.socket = null;
-          room.members.delete(member.id);
+          if (previousCredentials) Object.assign(member,previousCredentials);
+          else room.members.delete(member.id);
           return fail("Não foi possível salvar a sala.", true);
         }
         send(ws, {
           type: "welcome",
           code: room.code,
+          instance: room.instance,
+          at: now,
+          reservationMs,
+          checkpoint: message.type==='resume' ? member.checkpoint : undefined,
           id: member.id,
           token,
           world: WORLD,
@@ -427,13 +485,33 @@ export function createGameServer({
         broadcast(room);
         return;
       }
+      if (member.socket !== ws) return;
+      if (member.offlineAt && message.type !== "leave") {
+        if (now >= member.offlineAt + reservationMs)
+          return fail("O prazo para reconexão expirou.",true,"expired");
+        if (message.type !== "resumeReady") return;
+        const offlineAt=member.offlineAt;
+        member.offlineAt=0;dirty=true;
+        try {persist()} catch {
+          member.offlineAt=offlineAt;
+          return fail("Não foi possível confirmar a reconexão. Tente novamente.",true,"busy");
+        }
+        send(ws,{type:"resumed"});return;
+      }
+      if (message.type === "rideCheckpoint") {
+        if(member.state===member.returnState){
+          const value=checkpoint(message.checkpoint);
+          if(value){member.checkpoint=value;dirty=true}
+        }
+        return;
+      }
       if (message.type === "leave") {
         releaseCarpool(room,member);
         room.members.delete(member.id);
         member.socket = null;
         releaseTrafficIfEmpty(room);
         if (!room.members.size) rooms.delete(room.code);
-        dirty = true;
+        persistDeparture();
         broadcast(room);
         ws.close(1000, "Left room");
         return;
@@ -622,6 +700,10 @@ export function createGameServer({
         sequence: state.sequence,
       };
       room.updated = now;
+      member.lastSeen = now;
+      trackReturnPoint(member, member.state, now);
+      if (message.checkpoint !== undefined && member.returnState === member.state)
+        member.checkpoint = checkpoint(message.checkpoint);
       dirty = true;
     });
     ws.on("close", () => {
@@ -630,7 +712,8 @@ export function createGameServer({
         releaseCarpool(room,member);
         member.socket = null;
         releaseTrafficIfEmpty(room);
-        member.offlineAt = Date.now();
+        member.offlineAt ||= Date.now();
+        member.state = parkedState(member);
         member.state.speed = 0;
         member.state.bodyLean = 0;
         member.state.wheelie = 0;
@@ -664,7 +747,7 @@ export function createGameServer({
   }
   function updateTraffic(){
     for(const room of activeTrafficRooms){
-      const online=[...room.members.values()].filter(p=>p.socket);
+      const online=[...room.members.values()].filter(p=>p.socket&&!p.offlineAt);
       if(!online.length)continue;
       const now=Date.now(),players=online.map(p=>({...p.state,trafficPlayerId:p.id}));
       room.traffic.step(players,now,undefined,players,roomRoads(room,now));
@@ -675,10 +758,17 @@ export function createGameServer({
   }
   const maintenance = setInterval(() => {
     const now = Date.now();
+    for(const [digest,until] of expiredTokens)if(now>=until)expiredTokens.delete(digest);
     for (const room of rooms.values()) {
       for (const p of room.members.values())
-        if (!p.socket && now - p.offlineAt > graceMs) {
+        if (p.offlineAt && now >= p.offlineAt + reservationMs) {
+          for(const digest of [p.tokenHash,p.offeredHash])if(digest)expiredTokens.set(digest,now+reservationMs);
+          if(p.socket){
+            send(p.socket,{type:"error",fatal:true,reason:"expired",message:"O prazo para reconexão expirou."});
+            p.socket.close(1008,"Reservation expired");p.socket=null;
+          }
           room.members.delete(p.id);
+          releaseTrafficIfEmpty(room);
           dirty = true;
         }
       if (!room.members.size) {
@@ -686,11 +776,7 @@ export function createGameServer({
         dirty = true;
       }
     }
-    try {
-      persist();
-    } catch (error) {
-      console.error("Room checkpoint failed:", error.message);
-    }
+    if(dirty)persistDeparture();
   }, 1000);
   maintenance.unref();
   const heartbeat = setInterval(() => {
@@ -708,6 +794,18 @@ export function createGameServer({
     server,
     wss,
     rooms,
+    closeRoom(code) {
+      const room=rooms.get(code);
+      if (!room) return;
+      rooms.delete(code);
+      for (const p of room.members.values()) {
+        send(p.socket,{type:"error",fatal:true,reason:"closed",message:"A sala não está mais disponível."});
+        p.socket?.close(1000,"Room closed");
+        p.socket=null;
+      }
+      releaseTrafficIfEmpty(room);
+      persistDeparture();
+    },
     listen: (port = 8787, host = "127.0.0.1") =>
       new Promise((resolve) =>
         server.listen(port, host, () => resolve(server.address())),
@@ -717,6 +815,8 @@ export function createGameServer({
       clearInterval(trafficTick);
       clearInterval(maintenance);
       clearInterval(heartbeat);
+      for (const room of rooms.values()) for (const p of room.members.values())
+        if (p.socket) {releaseCarpool(room,p);p.offlineAt ||= Date.now();p.state=parkedState(p);p.socket=null}
       for (const ws of wss.clients) ws.terminate();
       dirty = true;
       persist();

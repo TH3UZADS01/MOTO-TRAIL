@@ -14,14 +14,14 @@ import {RoomTraffic} from '../server/traffic.mjs';
 const fresh=():Career=>({money:3000,owned:['pop','sahara'],garage:{},pet:true,job:null,cooldowns:[]});
 const saved=(s:Career):Career=>JSON.parse(JSON.stringify(s));
 
-test('legacy deliveries reconstruct one load only; pickup, completion and cancellation release it',()=>{
+test('pickup, completion and cancellation handle a single load within a session',()=>{
  const s=fresh(),a=trips[0].stops[0],b=trips[0].stops[1];
- s.job=offer('Peças',a,b,2,'pop',true);delete s.job.kg;
- assert.equal(carriedKg(s.job,'pop'),0);arrive(s,s.job.id,b);
+ acceptJob(s,offer('Peças',a,b,2,'pop',true),'solo');delete s.job!.kg;
+ assert.equal(carriedKg(s.job,'pop'),0);arrive(s,s.job!.id,b,'solo');
  assert.equal(carriedKg(saved(s).job,'pop'),2);assert.equal(carriedKg(s.job,'sahara'),0);
- arrive(s,s.job.id,a);assert.equal(carriedKg(s.job,'pop'),0);
- const box=offer('Caixa',a,b,8,'pop');assert.throws(()=>acceptJob(s,box));
- equipment(s,'pop').box=true;acceptJob(s,box);assert.equal(carriedKg(s.job,'pop'),8);assert.throws(()=>acceptJob(s,box));
+ arrive(s,s.job!.id,a,'solo');assert.equal(carriedKg(s.job,'pop'),0);
+ const box=offer('Caixa',a,b,8,'pop');assert.throws(()=>acceptJob(s,box,'solo'));
+ equipment(s,'pop').box=true;acceptJob(s,box,'solo');assert.equal(carriedKg(s.job,'pop'),8);assert.throws(()=>acceptJob(s,box,'solo'));
  cancelJob(s,box.id);assert.equal(carriedKg(s.job,'pop'),0);
  assert.equal(weightLimit(factory()),2);assert.equal(weightLimit({...factory(),box:true}),12);
 });

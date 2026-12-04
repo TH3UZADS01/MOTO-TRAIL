@@ -7,10 +7,15 @@ export type CrashPose={bike:{p:number[];q:number[]};rider:{p:number[];q:number[]
 export interface RiderState {passengerOf?:string;crash?:CrashPose;pose?:import("./rider-posture").RiderPose;walker?:WalkerPose;frontCompression?:number;rearCompression?:number;frontWheelSpeed?:number;rearWheelSpeed?:number;airborne?:boolean;verticalVelocity?:number;landingImpact?:number;hornHeld?:boolean;cargo?:boolean;dirt?:number;fullFace?:boolean;vehicleId:VehicleId;color?:string;bodyLean?:number;wheelie?:number;fallen?:boolean;headlightOn?:boolean;highBeam?:boolean;braking?:boolean;drifting?:boolean;burnoutSpeed?:number;petUnlocked?:boolean;revMatchSequence?:number;gear?:number;rpm?:number;x:number;y:number;z:number;heading:number;speed:number;pitch:number;lean:number;steer:number;sequence:number}
 export interface RemotePlayer {id:string;name:string;connected:boolean;state:RiderState}
 export type TrafficImpact={id:number;playerId:string;carId:number;kind:'front'|'rear'|'side';fallen:boolean;intensity:number;x:number;z:number;nx:number;nz:number;vx:number;vz:number;speed:number};
-interface Session {trafficEnabled:boolean;trafficDensity:TrafficDensity;code:string;id:string;token:string;name:string;vehicleId:VehicleId}
-interface Events {carpool?:(driverId:string|undefined,walker?:WalkerPose)=>void;carpoolNotice?:(message:string)=>void;impact?:(event:TrafficImpact)=>void;traffic?:(packet:{at?:unknown;cars?:unknown})=>void;clearTraffic?:()=>void;roads?:(notices:RoadNotice[])=>void;horn:(id:string)=>void;status:(text:string)=>void;welcome:(state:RiderState,code:string,id:string)=>void;players:(players:RemotePlayer[])=>void;ended:()=>void}
+export interface RideCheckpoint {fuel:number;condition:Record<'motor'|'freios'|'pneus'|'forkCondition',number>;job:{id:string;pickup:boolean;kg:number}|null}
+export interface Recovery {cause:'offline'|'timeout'|'interrupted';end?:'closed'|'expired'|'invalid';deadline:number;attemptFailed?:boolean}
+interface Session {trafficEnabled:boolean;trafficDensity:TrafficDensity;code:string;instance:string;id:string;token:string;name:string;vehicleId:VehicleId;url:string;deadline?:number;serverDeadline?:number;reservationMs:number}
+interface Events {recovery?:(value:Recovery|null)=>void;checkpoint?:()=>RideCheckpoint;sessionChanged?:(scope:string)=>void;carpool?:(driverId:string|undefined,walker?:WalkerPose)=>void;carpoolNotice?:(message:string)=>void;impact?:(event:TrafficImpact)=>void;traffic?:(packet:{at?:unknown;cars?:unknown})=>void;clearTraffic?:()=>void;roads?:(notices:RoadNotice[])=>void;horn:(id:string)=>void;status:(text:string)=>void;welcome:(state:RiderState,code:string,id:string,checkpoint?:RideCheckpoint,resumed?:boolean)=>void;players:(players:RemotePlayer[])=>void;ended:()=>void}
 export class RideNetwork {
- socket?:WebSocket;session?:Session;connecting=false;private wanted=false;private timer?:ReturnType<typeof setTimeout>;private attempt=0;private sequence=0;private lastSent=0;private lastBraking?:boolean;private generation=0;private name='';private vehicleId:VehicleId='pop';
+ socket?:WebSocket;session?:Session;connecting=false;recovery?:Recovery;private wanted=false;private timer?:ReturnType<typeof setTimeout>;private expiry?:ReturnType<typeof setTimeout>;private sequence=0;private lastSent=0;private lastBraking?:boolean;private generation=0;private name='';private vehicleId:VehicleId='pop';
+ private lastMessage=0;
+ private endsAt=0;
+ get remaining(){return Math.max(0,this.endsAt-performance.now())}
  passengerOf?:string;
  hasPassenger=false;
  private clockOffset=0;
@@ -20,31 +25,105 @@ export class RideNetwork {
   this.events.carpool?.(driverId,walker);
  }
  get clock(){return Date.now()+this.clockOffset}
- readonly url=import.meta.env.VITE_MULTIPLAYER_URL||(import.meta.env.DEV?'ws://127.0.0.1:8787/ws':'');
- constructor(private events:Events){}
+ constructor(private events:Events,readonly url=import.meta.env?.VITE_MULTIPLAYER_URL||(import.meta.env?.DEV?'ws://127.0.0.1:8787/ws':'')){
+  window.addEventListener('offline',()=>{if(this.session&&!this.recovery)this.interrupt('offline')});
+ }
  get active(){return !!this.session}
- get connected(){return this.socket?.readyState===WebSocket.OPEN&&!!this.session&&!this.connecting}
+ get connected(){return this.socket?.readyState===WebSocket.OPEN&&!!this.session&&!this.connecting&&!this.recovery}
  private store(){try{if(this.session)sessionStorage.setItem('ride-room-v2',JSON.stringify(this.session));else sessionStorage.removeItem('ride-room-v2')}catch{}}
- restore(){try{const s=JSON.parse(sessionStorage.getItem('ride-room-v2')||'null');if(s?.token&&s?.code){this.session=s;this.name=s.name;this.vehicleId=s.vehicleId;this.wanted=true;this.open('resume',s.code)}}catch{}}
+ restore(){try{const s=JSON.parse(sessionStorage.getItem('ride-room-v2')||'null');if(s?.token&&s?.code&&s.instance&&s.url===this.url){const pending=!!s.deadline;this.session=s;this.name=s.name;this.vehicleId=s.vehicleId;this.wanted=true;this.interrupt('interrupted');if(!pending)this.retry()}}catch{}}
  connect(type:'create'|'join',name:string,vehicleId:VehicleId,code='',trafficEnabled=true,trafficDensity=defaultTrafficDensity){
   this.leave();if(!this.url){this.events.status('Online não configurado neste site. Consulte as instruções de publicação.');return}
-  this.name=name.trim();this.vehicleId=vehicleId;this.wanted=true;this.attempt=0;this.open(type,code.trim().toUpperCase(),trafficEnabled,trafficDensity);
+  this.name=name.trim();this.vehicleId=vehicleId;this.wanted=true;this.open(type,code.trim().toUpperCase(),trafficEnabled,trafficDensity);
+ }
+ private detach(){
+  ++this.generation;clearTimeout(this.timer);this.connecting=false;
+  const ws=this.socket;this.socket=undefined;ws?.close();
+ }
+ private interrupt(cause:Recovery['cause']){
+  if(!this.session)return;
+  this.detach();
+  if(!this.recovery){
+   const duration=this.session.reservationMs;
+   const deadline=this.session.deadline??Date.now()+duration;
+   this.session.deadline=deadline;this.store();
+   this.recovery={cause,deadline};
+   this.endsAt=performance.now()+Math.max(0,Math.min(duration,deadline-Date.now()));
+   this.expiry=setTimeout(()=>this.finishRecovery('expired'),this.remaining);
+   this.events.clearTraffic?.();this.events.players([]);
+  }
+  else this.recovery.attemptFailed=true;
+  this.events.recovery?.(this.recovery);
+ }
+ private finishRecovery(end:NonNullable<Recovery['end']>){
+  if(!this.session||this.recovery?.end)return;
+  if(!this.recovery)this.interrupt('interrupted');
+  this.detach();clearTimeout(this.expiry);
+  this.recovery!.end=end;this.wanted=false;
+  this.session.token='';this.store();this.events.sessionChanged?.('unavailable');
+  this.events.recovery?.(this.recovery!);
+ }
+ retry(){
+  if(!this.session||!this.recovery||this.recovery.end||this.connecting)return;
+  if(this.remaining<=0){this.finishRecovery('expired');return}
+  this.open('resume',this.session.code);
+ }
+ private watch(){
+  clearTimeout(this.timer);
+  const remaining=15000-(performance.now()-this.lastMessage);
+  if(remaining<=0)this.interrupt('timeout');
+  else this.timer=setTimeout(()=>this.watch(),remaining);
  }
  private open(type:'create'|'join'|'resume',code:string,trafficEnabled?:boolean,trafficDensity?:TrafficDensity){
   if(!this.wanted)return;this.connecting=true;const generation=++this.generation;this.events.status(type==='resume'?'Reconectando à sala…':'Conectando…');
+  if(this.recovery){this.recovery.attemptFailed=false;this.events.recovery?.(this.recovery)}
   let ws:WebSocket;try{const url=new URL(this.url);if(!['ws:','wss:'].includes(url.protocol)||(location.protocol==='https:'&&url.protocol!=='wss:'))throw new Error();ws=new WebSocket(url)}catch{this.fail('Endereço do servidor inválido. HTTPS exige wss://.');return}this.socket=ws;
-  const timeout=setTimeout(()=>ws.close(),60000);
-  ws.onopen=()=>ws.send(JSON.stringify({type,trafficEnabled:type==='create'?trafficEnabled:undefined,trafficDensity:type==='create'?trafficDensity:undefined,world:WORLD,name:this.name,vehicleId:this.vehicleId,code,token:type==='resume'?this.session?.token:undefined}));
+  this.timer=setTimeout(()=>{if(type==='resume')this.interrupt('timeout');else this.fail('O servidor não respondeu a tempo.')},type==='resume'?10000:60000);
+  ws.onopen=()=>{if(generation===this.generation)ws.send(JSON.stringify({type,trafficEnabled:type==='create'?trafficEnabled:undefined,trafficDensity:type==='create'?trafficDensity:undefined,world:WORLD,name:this.name,vehicleId:this.vehicleId,code,token:type==='resume'?this.session?.token:undefined,instance:this.session?.instance,id:this.session?.id}))};
   let lastImpact=0;
+  let welcomeAfterConfirm:Record<string,any>|undefined;
   ws.onmessage=event=>{if(generation!==this.generation)return;let m;try{m=JSON.parse(event.data)}catch{return}
-   if(m.type==='error'){this.events.status(m.message);if(m.fatal){this.wanted=false;this.session=undefined;this.store();this.events.clearTraffic?.();this.setCarpool();this.hasPassenger=false;this.events.players([]);this.events.ended();}return}
+   this.lastMessage=performance.now();
+   if(m.type==='reservation' && type==='resume' && this.connecting && this.session && this.recovery){
+    if(m.instance!==this.session.instance||m.id!==this.session.id||typeof m.token!=='string'||
+       !/^[a-f0-9]{64}$/.test(m.token)||!Number.isFinite(m.expiresAt)||!Number.isFinite(m.at))return;
+    const reported=Math.min(this.session.reservationMs,Math.max(0,m.expiresAt-m.at));
+    const remaining=this.session.serverDeadline===undefined?reported:Math.min(this.remaining,reported);
+    this.session.serverDeadline=m.expiresAt;
+    this.endsAt=performance.now()+remaining;
+    this.recovery.deadline=this.session.deadline=Date.now()+remaining;
+    this.session.token=m.token;this.store();
+    clearTimeout(this.expiry);this.expiry=setTimeout(()=>this.finishRecovery('expired'),remaining);
+    ws.send(JSON.stringify({type:'resumeConfirm'}));return;
+   }
+   if(m.type==='error'){
+    if(m.fatal&&this.session){
+     if(['expired','closed','invalid'].includes(m.reason))this.finishRecovery(m.reason);
+     else this.interrupt('interrupted');
+    }else if(m.fatal)this.fail(m.message);else this.events.status(m.message);
+    return;
+   }
+   if(type==='resume' && m.type==='welcome'){
+    if(!this.connecting||welcomeAfterConfirm)return;
+    if(this.session?.instance!==m.instance||this.session?.id!==m.id||this.session?.code!==m.code){
+     this.finishRecovery('closed');return;
+    }
+    welcomeAfterConfirm=m;ws.send(JSON.stringify({type:'resumeReady'}));return;
+   }
+   if(m.type==='resumed' && welcomeAfterConfirm){m=welcomeAfterConfirm;welcomeAfterConfirm=undefined}
+   if(this.connecting&&m.type!=='welcome')return;
    if(m.type==='welcome'){
-    clearTimeout(timeout);if(m.world!==WORLD){this.fail('Versão diferente do servidor. Recarregue o jogo.');return}
+    if(!this.connecting)return;
+    clearTimeout(this.timer);if(m.world!==WORLD||!m.instance||m.reservationMs!==300000){this.fail('Versão diferente do servidor. Recarregue o jogo.');return}
+    if(type==='resume'&&(this.session?.instance!==m.instance||this.session?.id!==m.id||this.session?.code!==m.code)){this.finishRecovery('closed');return}
     const density=m.trafficDensity??'low';
     if(!isTrafficDensity(density)||typeof m.trafficEnabled!=='boolean'||(type==='create'&&(m.trafficEnabled!==trafficEnabled||(trafficEnabled&&density!==trafficDensity)))){
      this.fail('O servidor não confirmou a configuração de tráfego. Confira a versão do servidor.');return;
     }
-    this.session={trafficEnabled:m.trafficEnabled,trafficDensity:density,code:m.code,id:m.id,token:m.token,name:this.name,vehicleId:this.vehicleId};this.connecting=false;this.attempt=0;this.sequence=0;this.lastBraking=undefined;this.store();this.events.welcome(m.state,m.code,m.id);this.events.status(`Sala ${m.code} · ${this.session.trafficEnabled?"Densidade "+trafficDensities[density].label.toLowerCase():"sem tráfego"}`);
+    this.session={trafficEnabled:m.trafficEnabled,trafficDensity:density,code:m.code,instance:m.instance,id:m.id,token:m.token,name:this.name,vehicleId:m.state.vehicleId??this.vehicleId,url:this.url,reservationMs:m.reservationMs};this.connecting=false;this.sequence=0;this.lastBraking=undefined;this.store();
+    clearTimeout(this.expiry);this.recovery=undefined;this.events.recovery?.(null);this.watch();
+    this.events.sessionChanged?.(JSON.stringify([ws.url,m.instance,m.id]));
+    this.events.welcome(m.state,m.code,m.id,m.checkpoint,type==='resume');this.events.status(`Sala ${m.code} · ${this.session.trafficEnabled?"Densidade "+trafficDensities[density].label.toLowerCase():"sem tráfego"}`);
    }
    if(m.type==='carpoolResult'&&typeof m.message==='string')this.events.carpoolNotice?.(m.message);
    if(m.type==='horn'&&typeof m.id==='string')this.events.horn(m.id);
@@ -63,17 +142,36 @@ export class RideNetwork {
    }
   };
   ws.onerror=()=>{};
-  ws.onclose=()=>{clearTimeout(timeout);if(generation!==this.generation)return;this.connecting=false;this.events.clearTraffic?.();this.setCarpool();this.hasPassenger=false;this.events.players([]);
-   if(this.wanted&&this.session&&this.attempt<8){const delay=Math.min(1000*2**this.attempt++,12000);this.events.status(`Conexão perdida. Reconectando em ${Math.round(delay/1000)} s…`);this.timer=setTimeout(()=>this.open('resume',this.session!.code),delay)}
-   else if(this.wanted)this.fail('Servidor indisponível ou sessão encerrada. Tente entrar novamente.');
+  ws.onclose=()=>{if(generation!==this.generation)return;
+   if(this.session)this.interrupt(navigator.onLine===false?'offline':'interrupted');
+   else if(this.wanted)this.fail('Servidor indisponível. Tente entrar novamente.');
   };
  }
- private fail(message:string){this.wanted=false;this.connecting=false;this.session=undefined;this.store();this.socket?.close();this.events.clearTraffic?.();this.setCarpool();this.hasPassenger=false;this.events.players([]);this.events.status(message);this.events.ended()}
+ private fail(message:string){
+  if(this.session){this.interrupt('interrupted');this.events.status(message);return}
+  this.leave();this.events.status(message);
+ }
  carpool(driverId?:string){
   if(this.connected)this.socket!.send(JSON.stringify({type:'carpool',action:driverId?'board':'leave',driverId}));
  }
  proposeRoad(e:RoadNotice){if(this.connected)this.socket!.send(JSON.stringify({type:'roadEvent',event:e}))}
+ syncCheckpoint(){if(this.connected)this.socket!.send(JSON.stringify({type:'rideCheckpoint',checkpoint:this.events.checkpoint?.()}))}
  horn(active:boolean){if(this.connected)this.socket!.send(JSON.stringify({type:'horn',active}))}
- send(state:Omit<RiderState,'sequence'>,now:number,force=false){if(!this.connected||(!force&&now-this.lastSent<100)||this.socket!.bufferedAmount>16384)return;this.lastSent=now;const {braking,...rest}=state,update:{sequence:number;braking?:boolean}={sequence:this.sequence++};if(braking!==undefined&&braking!==this.lastBraking){update.braking=braking;this.lastBraking=braking}this.socket!.send(JSON.stringify({type:'state',at:this.session?.trafficEnabled?this.clock:undefined,state:{...rest,...update}}));}
- leave(){this.wanted=false;this.generation++;clearTimeout(this.timer);if(this.socket?.readyState===WebSocket.OPEN)this.socket.send(JSON.stringify({type:'leave'}));this.socket?.close();this.socket=undefined;this.session=undefined;this.connecting=false;this.lastBraking=undefined;this.store();this.events.clearTraffic?.();this.setCarpool();this.hasPassenger=false;this.events.players([]);this.events.ended()}
+ send(state:Omit<RiderState,'sequence'>,now:number,force=false){if(!this.connected||(!force&&now-this.lastSent<100)||this.socket!.bufferedAmount>16384)return;this.lastSent=now;const {braking,...rest}=state,update:{sequence:number;braking?:boolean}={sequence:this.sequence++};if(braking!==undefined&&braking!==this.lastBraking){update.braking=braking;this.lastBraking=braking}this.socket!.send(JSON.stringify({type:'state',at:this.session?.trafficEnabled?this.clock:undefined,checkpoint:this.events.checkpoint?.(),state:{...rest,...update}}));}
+ leave(){
+  const reservation=this.session;
+  if(this.connected)this.socket!.send(JSON.stringify({type:'leave'}));
+  else if(reservation?.token&&navigator.onLine!==false){
+   // Best effort if the old transport is gone. Offline reservations also expire server-side.
+   try{
+    const ws=new WebSocket(this.url),timer=setTimeout(()=>ws.close(),5000);
+    ws.onopen=()=>ws.send(JSON.stringify({type:'abandon',world:WORLD,name:this.name,vehicleId:this.vehicleId,
+      code:reservation.code,instance:reservation.instance,id:reservation.id,token:reservation.token}));
+    ws.onclose=()=>clearTimeout(timer);ws.onerror=()=>{};
+   }catch{}
+  }
+  this.wanted=false;this.detach();clearTimeout(this.expiry);this.recovery=undefined;
+  this.session=undefined;this.lastBraking=undefined;this.store();this.events.sessionChanged?.('solo');
+  this.events.recovery?.(null);this.events.clearTraffic?.();this.setCarpool();this.hasPassenger=false;this.events.players([]);this.events.ended();
+ }
 }

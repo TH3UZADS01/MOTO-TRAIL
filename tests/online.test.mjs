@@ -14,8 +14,77 @@ test('network accepts each engine at its own cutoff',()=>{
   assert.equal(validState({...state(0),vehicleId,rpm:rpm+1}),false);
  }
 });
-async function client(port){const ws=new WebSocket(`ws://127.0.0.1:${port}/ws`,{origin});const messages=[];ws.on('message',data=>messages.push(JSON.parse(data.toString())));await new Promise((resolve,reject)=>{ws.once('open',resolve);ws.once('error',reject)});return {ws,messages,send:m=>ws.send(JSON.stringify(m)),wait:async predicate=>{const deadline=Date.now()+5000;while(Date.now()<deadline){const index=messages.findIndex(predicate);if(index>=0)return messages.splice(index,1)[0];await new Promise(r=>setTimeout(r,10))}throw new Error('Timed out waiting for server message')}}}
+async function client(port, autoConfirm=true){const ws=new WebSocket(`ws://127.0.0.1:${port}/ws`,{origin});const messages=[];let resuming=false;ws.on('message',data=>{const m=JSON.parse(data.toString());if(autoConfirm&&m.type==='reservation'){resuming=true;ws.send(JSON.stringify({type:'resumeConfirm'}))}if(autoConfirm&&resuming&&m.type==='welcome')ws.send(JSON.stringify({type:'resumeReady'}));messages.push(m)});await new Promise((resolve,reject)=>{ws.once('open',resolve);ws.once('error',reject)});return {ws,messages,send:m=>ws.send(JSON.stringify(m)),wait:async predicate=>{const deadline=Date.now()+5000;while(Date.now()<deadline){const index=messages.findIndex(predicate);if(index>=0)return messages.splice(index,1)[0];await new Promise(r=>setTimeout(r,10))}throw new Error('Timed out waiting for server message')}}}
 const hello=(type,name,extra={})=>({type,name,world:WORLD,vehicleId:'pop',...extra});
+test('a reserved rider resumes at the validated frame, at rest, with private freight and a new credential',async t=>{
+ const dir=mkdtempSync(join(tmpdir(),'mototrail-reservation-'));
+ const game=createGameServer({dataDir:dir,origins:[origin]});
+ const {port}=await game.listen(0),connections=[];
+ async function open(auto=true){const c=await client(port,auto);connections.push(c.ws);return c}
+ t.after(async()=>{for(const ws of connections)ws.terminate();await game.close();rmSync(dir,{recursive:true,force:true})});
+ const rider=await open(),friend=await open();
+ rider.send(hello('create','Ana',{trafficEnabled:false}));
+ const w=await rider.wait(m=>m.type==='welcome');
+ assert.equal(w.reservationMs,300000);
+ friend.send(hello('join','Beto',{code:w.code}));const guest=await friend.wait(m=>m.type==='welcome');
+ const walker={x:-305,y:12,z:0,heading:1.1,blend:1,side:1,phase:0,stride:0,hold:0};
+ const checkpoint={fuel:2.3,condition:{motor:88,pneus:84,freios:81,forkCondition:90},job:{id:'delivery-1',pickup:false,kg:2}};
+ rider.send({type:'state',state:{...state(-306),frontWheelSpeed:9,rearWheelSpeed:9},checkpoint});
+ const frame=await friend.wait(m=>m.type==='snapshot'&&m.players.some(p=>p.state.sequence===0));
+ assert.ok(!JSON.stringify(frame).includes('delivery-1'));
+ rider.ws.terminate();await friend.wait(m=>m.type==='snapshot'&&m.players.some(p=>!p.connected));
+ const reservation={instance:w.instance,id:w.id,code:w.code,token:w.token};
+ const room=game.rooms.get(w.code),member=room.members.get(w.id);
+ const deadline=member.offlineAt+300000;
+ const trial=await open(false);
+ trial.send(hello('resume','Ana',reservation));
+ const first=await trial.wait(m=>m.type==='reservation');
+ assert.equal(first.expiresAt,deadline);
+ trial.send({type:'resumeConfirm'});
+ await trial.wait(m=>m.type==='welcome');
+ trial.ws.terminate();
+ await friend.wait(m=>m.type==='snapshot'&&!member.socket);
+ const back=await open();
+ back.send(hello('resume','Ana',{...reservation,token:first.token}));
+ const second=await back.wait(m=>m.type==='reservation');
+ assert.equal(second.expiresAt,deadline);
+ const welcome=await back.wait(m=>m.type==='welcome');
+ await back.wait(m=>m.type==='resumed');
+ assert.equal(welcome.instance,w.instance);
+ assert.equal(welcome.id,w.id);
+ assert.notEqual(welcome.token,w.token);
+ assert.deepEqual(welcome.checkpoint,checkpoint);
+ assert.equal(welcome.state.x,-306);assert.equal(welcome.state.walker,undefined);
+ assert.equal(welcome.state.speed,0);assert.equal(welcome.state.frontWheelSpeed,0);
+ assert.equal(room.members.size,2);
+ const stale=await open();stale.send(hello('resume','Ana',reservation));
+ assert.equal((await stale.wait(m=>m.type==='error')).reason,'invalid');
+ back.send({type:'state',state:{...state(-306),speed:0,walker},checkpoint:{...checkpoint,job:null}});
+ await friend.wait(m=>m.type==='snapshot'&&m.players.some(p=>p.id===w.id&&p.state.walker));
+ back.ws.close();await friend.wait(m=>m.type==='snapshot'&&m.players.some(p=>p.id===w.id&&!p.connected)&&!member.socket);
+ assert.equal(member.checkpoint.job,null);
+ const onFoot=await open();
+ onFoot.send(hello('resume','Ana',{...reservation,token:welcome.token}));
+ const grounded=await onFoot.wait(m=>m.type==='welcome');
+ assert.deepEqual(grounded.state.walker,walker);
+ assert.equal(grounded.checkpoint.job,null);
+ onFoot.send({type:'leave'});
+ await friend.wait(m=>m.type==='snapshot'&&m.players.every(p=>p.id!==w.id));
+ const volunteer=await open();
+ volunteer.send(hello('join','Clara',{code:w.code}));
+ const leaving=await volunteer.wait(m=>m.type==='welcome');
+ volunteer.ws.terminate();await friend.wait(m=>m.type==='snapshot'&&m.players.some(p=>p.id===leaving.id&&!p.connected));
+ const expiring=room.members.get(leaving.id);
+ expiring.offlineAt=Date.now()-300000;
+ const expired=await open();
+ expired.send(hello('resume','Clara',{...reservation,id:leaving.id,token:leaving.token}));
+ assert.equal((await expired.wait(m=>m.type==='error')).reason,'expired');
+ game.closeRoom(w.code);
+ assert.equal((await friend.wait(m=>m.type==='error')).reason,'closed');
+ const closed=await open();
+ closed.send(hello('resume','Beto',{...reservation,id:guest.id,token:guest.token}));
+ assert.equal((await closed.wait(m=>m.type==='error')).reason,'closed');
+});
 test('carpool shares one seat, keeps the parked bike and releases the passenger beside the driver',async()=>{
  const dir=mkdtempSync(join(tmpdir(),'mototrail-carpool-')),game=createGameServer({dataDir:dir,origins:[origin]}),sockets=[];
  try{
@@ -116,7 +185,7 @@ test('real separate WebSocket sessions: rooms, movement, bikes, capacity, leave 
   const bad=await client(address.port);sockets.push(bad.ws);bad.send(hello('join','Invalid',{code:welcome.code}));await bad.wait(m=>m.type==='welcome');bad.send({type:'state',state:{...state(-200),speed:99999}});assert.match((await bad.wait(m=>m.type==='error')).message,/inválido/);
   // Same persistent session on a brand-new server instance, no shared room memory.
   await game.close();game=createGameServer({dataDir:dir,origins:[origin]});address=await game.listen(0);
-  const resumed=await client(address.port);sockets.push(resumed.ws);resumed.send(hello('resume','Ana',{code:welcome.code,token:welcome.token}));const wr=await resumed.wait(m=>m.type==='welcome');assert.equal(wr.id,welcome.id);assert.equal(wr.state.x,-300);
+  const resumed=await client(address.port);sockets.push(resumed.ws);resumed.send(hello('resume','Ana',{code:welcome.code,instance:welcome.instance,id:welcome.id,token:welcome.token}));const wr=await resumed.wait(m=>m.type==='welcome');assert.equal(wr.id,welcome.id);assert.equal(wr.state.x,-300);
   resumed.send({type:'state',state:state(-299,0)});await resumed.wait(m=>m.type==='snapshot'&&m.players.some(p=>p.id===welcome.id&&p.state.x===-299));
  }finally{for(const socket of sockets)socket.terminate();await game.close();if(dir.startsWith(join(tmpdir(),'mototrail-online-')))rmSync(dir,{recursive:true,force:true});}
 });
@@ -200,7 +269,7 @@ test('shared traffic survives late joins and reconnects with identical room fram
   assert.notDeepEqual(following.cars[0].slice(2,5),shared.cars[0].slice(2,5));
   assert.ok(shared.cars.some(c=>c[0]===first.cars[0][0]));
   b.ws.terminate();await new Promise(r=>setTimeout(r,50));
-  const {c:resumed}=await connect('resume','Bruno',{code:welcome.code,token:second.token});
+  const {c:resumed}=await connect('resume','Bruno',{code:welcome.code,instance:second.instance,id:second.id,token:second.token});
   const next=await resumed.wait(traffic);
   assert.ok(next.cars.some(c=>c[0]===first.cars[0][0]));
   assert.ok(next.cars.length<=5);
@@ -302,7 +371,7 @@ test('room traffic choice is immutable, isolated and survives server restart',as
   game=createGameServer({dataDir:dir,trafficEnabled:true,origins:[origin]});
   const address=await game.listen(0);
   for(const w of [wi,wo]){
-   const [c,resumed]=await enter(address.port,'resume','Volta',{code:w.code,token:w.token,trafficEnabled:!w.trafficEnabled});
+   const [c,resumed]=await enter(address.port,'resume','Volta',{code:w.code,instance:w.instance,id:w.id,token:w.token,trafficEnabled:!w.trafficEnabled});
    assert.equal(resumed.trafficEnabled,w.trafficEnabled);
    assert.equal(resumed.trafficDensity,w.trafficDensity);
    if(w.trafficEnabled)await c.wait(m=>m.type==='traffic');

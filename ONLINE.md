@@ -49,13 +49,15 @@ Marque os ambientes desejados e faça novo deploy. Variáveis VITE são incorpor
 
 ## 5. Validação na internet
 
-Abra a URL da Vercel em dois dispositivos. Crie uma sala, envie o convite e entre pelo segundo dispositivo. Confira apelidos, movimento, troca de moto e saída. Desconecte temporariamente a rede e restaure em menos de dois minutos. Só considere a hospedagem validada após esse teste externo; os testes executados neste projeto foram locais.
+Abra a URL da Vercel em dois dispositivos. Crie uma sala, envie o convite e entre pelo segundo dispositivo. Confira apelidos, movimento, troca de moto e saída. Desconecte temporariamente a rede e restaure em menos de cinco minutos e selecione **Reconectar ao servidor**. Só considere a hospedagem validada após esse teste externo; os testes executados neste projeto foram locais.
 
 ## Comportamento e limites
 
 Até 4 jogadores por sala. Estado enviado a 10 Hz e interpolado no cliente. Motos remotas mostram o modelo escolhido e apelido; sem colisão entre jogadores. Todos usam o mesmo mundo e ciclo de dia/noite, identificados pela versão do protocolo. Menu/aba fora de foco para apenas o próprio jogador.
 
-Sessões são gravadas antes da confirmação de entrada, com checkpoints de posição a cada segundo. Um crash pode perder até aproximadamente um segundo de posição. Reconexão automática com espera progressiva; vaga reservada por 120 segundos após desconexão detectada. Depois disso, entre novamente. Reiniciar o servidor exige o mesmo DATA_DIR durável; não se deve usar disco efêmero para prometer continuidade.
+Sessões são gravadas antes da confirmação de entrada, com checkpoints de posição a cada segundo. Um crash pode perder até aproximadamente um segundo de posição. A sala reserva a vaga por 300 segundos após detectar a desconexão. O piloto pode tentar novamente pelo painel ou voltar ao solo. Uma reconexão confirmada recupera a posição com velocidade zero e troca a credencial. Recarregar a página cancela o frete ativo. Reiniciar o servidor exige o mesmo DATA_DIR durável; não se deve usar disco efêmero para prometer continuidade.
+
+Publique a reconexão no frontend e no servidor a partir do mesmo commit. O servidor mantém a sala enquanto houver viajantes conectados ou vagas reservadas. Em uma reconexão à mesma sala, o frete continua se o contrato ativo na página corresponder ao registrado pelo servidor.
 
 Servidor valida tipos, limites, versão, origem e frequência. Payload máximo de 4 KB, limite de mensagens por conexão, limite global de conexões/salas e heartbeat. Posições são informadas pelos clientes: não há simulação autoritativa ou anticheat completo. Salas são acessíveis a quem tem o código; não há contas nem lista de amigos. Acessórios ainda não existem no jogo e portanto não são sincronizados.
 

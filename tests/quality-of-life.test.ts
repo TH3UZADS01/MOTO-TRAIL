@@ -35,9 +35,9 @@ test('road-distance pay scales steadily and accepted pay survives detours and re
  assert.ok((samples[3]-samples[2])/25<(samples[1]-samples[0])/6*1.2);
  const job=offer('Peça',villages[0],viewpoints[4],1,'pop'),pay=job.pay;
  const state:Career={money:0,garage:{},owned:['pop'],pet:true,job:null,cooldowns:[]};
- acceptJob(state,job);assert.equal(arrive(state,job.id,villages[3]),'');assert.equal(state.job?.pay,pay);
+ acceptJob(state,job,'solo');assert.equal(arrive(state,job.id,villages[3],'solo'),'');assert.equal(state.job?.pay,pay);
  const bonus=freightEconomy.qualityBonuses.noFalls+freightEconomy.qualityBonuses.noSignificantDamage;
- arrive(state,job.id,job.to);arrive(state,job.id,job.to);assert.equal(state.money,Math.round(pay*(1+bonus)));
+ arrive(state,job.id,job.to,'solo');arrive(state,job.id,job.to,'solo');assert.equal(state.money,Math.round(pay*(1+bonus)));
 });
 
 test('80 km of touring versus severe use and a stopped engine',()=>{
