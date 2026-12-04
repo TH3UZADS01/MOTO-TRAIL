@@ -71,6 +71,10 @@ export interface VehicleSpec {
 // All values are gameplay tuning, not manufacturer dyno specifications.
 const saharaTwisterCutHz = 9;
 
+export function isVehicleId(value:unknown):value is VehicleId {
+  return vehicles.some(vehicle=>vehicle.id===value);
+}
+
 export const vehicles: VehicleSpec[] = [
   // XRE300 Sahara: Honda gasoline torque and power peaks; intermediate points and gearing are game estimates.
   // Mass includes fuel and fluids.

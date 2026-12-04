@@ -5,9 +5,9 @@ import {destination} from '../src/adventures';
 import {RideNetwork,WORLD} from '../src/network';
 import {specials,villages} from '../src/map-layout';
 import {Navigation} from '../src/navigation';
+import {progressKey as saveKey} from '../src/save-store';
 
 const home=villages[0],farm=specials.find(site=>site.name==='Sítio do Milharal')!;
-const saveKey='moto-trail-career-v2';
 function browser(t:TestContext,locks?:unknown){
  const storage=()=>{
   const entries=new Map<string,string>();
@@ -149,9 +149,9 @@ test('reload purges saved freight and storage events cannot restore it',t=>{
  assert.equal(store.state.job,null);
  assert.equal(pay(store,job.id),'');
  const saved=JSON.parse(stale);
- delete saved.job.session;
- localStorage.setItem(saveKey,JSON.stringify(saved));
- assert.equal(openCareer().canceledOnLoad,true);
+ saved.data.career.job={...job,session:'old-session'};
+ localStorage.setItem(saveKey,JSON.stringify(saved));storageEvent();
+ assert.equal(openCareer().canceledOnLoad,false);
  assert.equal(loadCareer().job,null);
  restored.leave();network.leave();
 });
@@ -226,7 +226,10 @@ test('queued acceptance and payment cannot cross a session change or pay twice',
  const first=complete(),second=complete();
  queued.shift()!();
  const balance=store.state.money;
- localStorage.setItem(saveKey,JSON.stringify({...JSON.parse(staleSave),money:balance}));
+ const replay=JSON.parse(staleSave);
+ replay.data.career.money=balance;
+ replay.data.career.job=valid;
+ localStorage.setItem(saveKey,JSON.stringify(replay));
  queued.shift()!();
  await Promise.all([first,second]);
  assert.equal(messages.filter(Boolean).length,1);

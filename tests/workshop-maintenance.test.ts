@@ -31,8 +31,8 @@ test('quoted price equals charge, partial and full repairs preserve upgrades and
 });
 test('existing saves retain wallet, vehicles, equipment and wear across repeated loads',t=>{
  const old=state(),raw=JSON.stringify(old),descriptor=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
- Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:()=>raw}});
- try{for(let i=0;i<3;i++)assert.deepEqual(loadCareer(),old)}
+ Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:(key:string)=>key==='moto-trail-career-v2'?raw:null}});
+ try{for(let i=0;i<3;i++)assert.deepEqual(loadCareer(),{...old,cubUnlocked:false})}
  finally{if(descriptor)Object.defineProperty(globalThis,'localStorage',descriptor);else Reflect.deleteProperty(globalThis,'localStorage')}
 
 });

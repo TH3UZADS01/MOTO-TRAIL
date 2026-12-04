@@ -14,10 +14,6 @@ export class Fuel {
  constructor(private scale=CONSUMPTION_MULTIPLIER){}
  bind(store:ReturnType<typeof openCareer>){
   this.store=store;
-  try{
-   const old=JSON.parse(localStorage.getItem('ride-fuel-v2')||'{}');
-   for(const {id} of vehicles)if(Number.isFinite(old?.[id]))this.initial[id]=bounded(old[id],id);
-  }catch{}
  }
  private level(id:VehicleId,state?:Career){
   const saved=state?.tanks?.[id];

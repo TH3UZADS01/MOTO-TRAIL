@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {vehicles,type VehicleId} from './vehicles';
+import {localProgress} from './save-store';
 
 const metresToFull={asfalto:144000,paralelepipedo:144000,grama:12000,terra:6500,cascalho:7200,areia:5500,lama:3200};
 export function nextDirt(level:number,surface:keyof typeof metresToFull,metres:number,washSeconds:number){
@@ -7,14 +8,10 @@ export function nextDirt(level:number,surface:keyof typeof metresToFull,metres:n
 }
 export function loadDirt(){
  const levels=Object.fromEntries(vehicles.map(v=>[v.id,0])) as Record<VehicleId,number>;
- try{
-  const saved=JSON.parse(localStorage.getItem('bike-dirt-v2')||'{}');
-  for(const {id} of vehicles)if(Number.isFinite(saved?.[id]))levels[id]=T.MathUtils.clamp(saved[id],0,1);
- }catch{}
- return levels;
+ return {...levels,...localProgress().read().data.dirt};
 }
 export function saveDirt(levels:Record<VehicleId,number>){
- try{localStorage.setItem('bike-dirt-v2',JSON.stringify(levels))}catch{}
+ try{localProgress().update(data=>{data.dirt=levels})}catch{}
 }
 
 export function inWashBay(bay:{x:number;z:number;angle:number},x:number,z:number){

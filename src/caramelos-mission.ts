@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {bridges,stations,villages,specials,viewpoints} from './map-layout';
+import {localProgress} from './save-store';
 
 export type CarameloSpot = {
   id: string;
@@ -94,15 +95,13 @@ export class CarameloMission {
   reset() {
     this.found.clear();
     this.discovered.clear();
-    this.save();
+    this.save(true);
   }
 
   private load() {
-    const storage = this.storage ?? (typeof localStorage !== 'undefined' ? localStorage : undefined);
-    if (!storage) return;
     try {
-      const current = storage.getItem(STORAGE_KEY);
-      const parsed: unknown = JSON.parse(current ?? '[]');
+      const parsed: unknown = this.storage?JSON.parse(this.storage.getItem(STORAGE_KEY)??'[]'):
+        localProgress().read().data.caramelos;
       const values = Array.isArray(parsed)
         ? parsed
         : parsed && typeof parsed === 'object' && 'found' in parsed && Array.isArray(parsed.found)
@@ -123,17 +122,23 @@ export class CarameloMission {
         ? parsed.petUnlocked
         : undefined;
       const version=parsed&&typeof parsed==='object'&&'version' in parsed&&typeof parsed.version==='number'?parsed.version:0;
-      if (savedUnlock !== this.petUnlocked || version<3) this.save();
+      if (this.storage&&(savedUnlock !== this.petUnlocked || version<3)) this.save();
     } catch (error) {
       console.warn('Não foi possível carregar a missão de caramelos.', error);
     }
   }
 
-  private save() {
-    const storage = this.storage ?? (typeof localStorage !== 'undefined' ? localStorage : undefined);
-    if (!storage) return;
+  private save(reset=false) {
     try {
-      storage.setItem(STORAGE_KEY, JSON.stringify({
+      if(!this.storage){
+        localProgress().update(data=>{
+          const previous=reset?{found:[],discovered:[]}:data.caramelos;
+          data.caramelos={found:[...new Set([...previous.found,...this.found])],
+            discovered:[...new Set([...previous.discovered,...this.discovered])]};
+        });
+        return;
+      }
+      this.storage.setItem(STORAGE_KEY, JSON.stringify({
         version: 3,
         found: [...this.found],
         discovered: [...this.discovered],

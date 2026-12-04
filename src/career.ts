@@ -4,6 +4,7 @@ import {freightEconomy,resaleEconomy} from './economy-tuning';
 import type {TripProgress,Market} from './adventures';
 import {vehicles,type VehicleId} from './vehicles';
 import {CONSUMPTION_MULTIPLIER,GAS_PRICE,kmPerLiter} from './fuel';
+import {consumeFreightNotice,localProgress,progressKey,readFreightCooldowns,rememberActiveFreight,saveFreightCooldowns} from './save-store';
 
 export type Tyre='original'|'pista'|'trilha';
 export type Condition='motor'|'freios'|'pneus';
@@ -14,7 +15,6 @@ export type Job={id:string;name:string;from:Site;to:Site;returning:boolean;picku
 export const freightSessionNotice='Frete cancelado devido à mudança de sessão.';
 export type RegionCooldown={x:number;z:number;until:number};
 export type Career={market?:Market;expedition?:TripProgress;completedTrips?:string[];tanks?:Partial<Record<VehicleId,number>>;cubUnlocked?:boolean;money:number;owned:VehicleId[];garage:Partial<Record<VehicleId,Equipment>>;pet:boolean;job:Job|null;cooldowns:RegionCooldown[]};
-const key='moto-trail-career-v2';
 export const payment=(base:number)=>base*19.5;
 export const baseBikePrices:Record<Exclude<VehicleId,'cub'>,number>={gsx750:42000,twister:18000,africaTwin:63000,r1200gs:65000,pop:0,caloi:100*21,urban:350*21,cg150:650*21,sahara:1250*21};
 export const cubBikePrice=12000;
@@ -186,47 +186,47 @@ export function purchase(state:Career,price:number,install:()=>void){
  state.money-=price;install();
 }
 export function loadCareer():Career{
- const defaults:Career={money:0,owned:['pop'],garage:{pop:{...factory(),km:0}},cubUnlocked:false,pet:true,job:null,cooldowns:[]};
- const raw=localStorage.getItem(key);
- if(!raw)return defaults;
- try{
-  const saved=JSON.parse(raw);
-  if(!saved||typeof saved!=='object')return defaults;
-  const owned=vehicles.filter(v=>Array.isArray(saved.owned)&&saved.owned.includes(v.id)).map(v=>v.id);
-  return {...defaults,...saved,owned:owned.length?owned:defaults.owned,cubUnlocked:saved.cubUnlocked===true||owned.includes('cub'),garage:saved.garage??{},cooldowns:Array.isArray(saved.cooldowns)?saved.cooldowns:[]};
- }catch{return defaults}
+ return {...localProgress().read().data.career,job:null,cooldowns:readFreightCooldowns()};
 }
 export function openCareer(){
- for(const obsolete of ['moto-trail-career-v1','ride-fuel-v1','bike-colors-v1','bike-dirt-v1','explored-places-v1','caramelos-mission-v1','caramelos-mission-v2']){
-  localStorage.removeItem(obsolete);
- }
- sessionStorage.removeItem('ride-room');
  let current=loadCareer();
- const canceledOnLoad=current.job!==null;
- current.job=null;
- if(canceledOnLoad||!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(current));
+ const canceledOnLoad=consumeFreightNotice();
  let scope='solo',session=crypto.randomUUID();
  let freightEpoch=0;
  let onFreightChange:(()=>void)|undefined;
- // The save records whether a reload should report a cancellation. Only this
- // page's live contract can be used by gameplay or by a pending transaction.
  function readCurrent():Career {
   return {...loadCareer(),job:current.job?.session===session?current.job:null};
  }
- window.addEventListener('storage',e=>{if(e.key===key)current=readCurrent()});
+ window.addEventListener('storage',e=>{if(e.key===progressKey)current=readCurrent()});
  function changeNow(edit:(s:Career)=>void,done?:()=>void){
-  const next=readCurrent();
-  if(next.job)next.job=structuredClone(next.job);
-  edit(next);
-  const changed=current.job?.id!==next.job?.id||current.job?.pickup!==next.job?.pickup;
-  localStorage.setItem(key,JSON.stringify(next));current=next;done?.();
+  const liveJob=current.job?.session===session?structuredClone(current.job):null;
+  const temporary={job:liveJob,cooldowns:readFreightCooldowns()};
+  const saved=localProgress().update(data=>{
+   const next={...data.career,...temporary};
+   edit(next);
+   const {job,cooldowns,...career}=next;
+   data.career=career;
+   temporary.job=job;
+   temporary.cooldowns=cooldowns;
+  });
+  const changed=current.job?.id!==temporary.job?.id||current.job?.pickup!==temporary.job?.pickup;
+  current={...saved.data.career,...temporary};
+  saveFreightCooldowns(temporary.cooldowns);
+  rememberActiveFreight(!!temporary.job);
+  done?.();
   if(changed)onFreightChange?.();
  }
  async function withSaveLock(commit:()=>void){
-  if(navigator.locks)await navigator.locks.request(key,commit);else commit();
+  if(navigator.locks)await navigator.locks.request(progressKey,commit);else commit();
  }
  async function change(edit:(s:Career)=>void,done?:()=>void){
   await withSaveLock(()=>changeNow(edit,done));
+ }
+ function discardFreight(){
+  const job=current.job;
+  current={...current,job:null};
+  rememberActiveFreight(false);
+  return job;
  }
  return {
   get state(){return current},get freightSession(){return session},canceledOnLoad,changeNow,change,
@@ -236,19 +236,15 @@ export function openCareer(){
    const job=current.job;
    if(!job || (job.session===session && job.vehicle===vehicle && checkpoint?.id===job.id &&
      checkpoint.pickup===job.pickup && checkpoint.kg===carriedKg(job,vehicle)))return null;
-   changeNow(state=>{state.job=null});
+   discardFreight();
+   onFreightChange?.();
    return job;
   },
   switchFreightSession(nextScope:string){
    if(scope===nextScope)return null;
    scope=nextScope;
    session=crypto.randomUUID();
-   const canceled=current.job;
-   if(canceled){
-    current={...current,job:null};
-    changeNow(s=>{s.job=null});
-   }
-   return canceled;
+   return discardFreight();
   },
   async changeFreight(expected:string,edit:(s:Career)=>void,available=()=>true){
    // Check after acquiring the write lock, before using coordinates captured

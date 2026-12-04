@@ -1,0 +1,148 @@
+import type {Career,Equipment,RegionCooldown} from './career';
+import type {Market,TripProgress} from './adventures';
+import {originalPrep,parts,type Part} from './adventure-tuning';
+import {capacities} from './fuel';
+import {normalizeSettings,type Settings} from './settings';
+import {isVehicleId,vehicles,type VehicleId} from './vehicles';
+
+export const SAVE_VERSION=1;
+export type SoloPosition={id:VehicleId;bx:number;by?:number;bz:number;bh:number;x:number;y?:number;z:number;side:1|-1;walking:boolean;engineRunning?:boolean};
+export type PersistentCareer=Omit<Career,'job'|'cooldowns'>;
+export type ProgressData={
+ career:PersistentCareer;
+ settings?:Partial<Settings>;
+ colors:Partial<Record<VehicleId,string>>;
+ dirt:Partial<Record<VehicleId,number>>;
+ explored:string[];
+ caramelos:{found:string[];discovered:string[]};
+ soloPosition?:SoloPosition;
+ nickname?:string;
+};
+export type ProgressSave={
+ version:typeof SAVE_VERSION;
+ progressId:string;
+ updatedAt:string;
+ revision:number;
+ data:ProgressData;
+};
+
+export const object=(value:unknown):Record<string,unknown> =>
+ value!==null&&typeof value==='object'&&!Array.isArray(value)?value as Record<string,unknown>:{};
+const finite=(value:unknown):value is number=>typeof value==='number'&&Number.isFinite(value);
+const bounded=(value:unknown,min:number,max:number)=>finite(value)?Math.min(max,Math.max(min,value)):undefined;
+const list=(value:unknown):unknown[]=>Array.isArray(value)?value:[];
+const ids=(value:unknown)=>[...new Set(list(value).filter((id):id is string=>typeof id==='string'&&id.length>0&&id.length<=160))];
+export const validColor=(value:unknown):value is string=>typeof value==='string'&&/^#[0-9a-fA-F]{6}$/.test(value);
+const nonnegative=(value:unknown)=>bounded(value,0,Number.MAX_SAFE_INTEGER);
+const condition=(value:unknown)=>bounded(value,0,100);
+
+function byVehicle<T>(value:unknown,parse:(value:unknown,id:VehicleId)=>T|undefined){
+ const result:Partial<Record<VehicleId,T>>={};
+ for(const [id,entry] of Object.entries(object(value))){
+  if(!isVehicleId(id))continue;
+  const validated=parse(entry,id);
+  if(validated!==undefined)result[id]=validated;
+ }
+ return result;
+}
+
+function validateEquipment(value:unknown):Equipment|undefined {
+ const saved=object(value);
+ if(!Object.keys(saved).length)return;
+ const {box,tyre,color,prep}=saved;
+ const gear:Equipment={
+  box:box===true,tyre:tyre==='pista'||tyre==='trilha'?tyre:'original',
+  motor:condition(saved.motor)??100,freios:condition(saved.freios)??100,pneus:condition(saved.pneus)??100,
+ };
+ if(validColor(color))gear.color=color;
+ if(finite(saved.km))gear.km=nonnegative(saved.km);
+ if(finite(saved.forkCondition))gear.forkCondition=condition(saved.forkCondition);
+ if(prep&&typeof prep==='object'&&!Array.isArray(prep)){
+  const value=object(prep),validated=originalPrep();
+  delete validated.engine;
+  const known=(part:unknown):part is Part=>typeof part==='string'&&Object.hasOwn(parts,part);
+  for(const slot of ['damper','engine','gearing','suspension','brakes'] as const){
+   const part=value[slot];
+   if(part==='original'||known(part)&&parts[part].slot===slot)Object.assign(validated,{[slot]:part});
+  }
+  validated.bought=[...new Set(list(value.bought).filter(known))];
+  gear.prep=validated;
+ }
+ return gear;
+}
+
+function validateMarket(value:unknown):Market|undefined {
+ const saved=object(value);
+ if(!finite(saved.until)||saved.until<0||!Array.isArray(saved.list))return;
+ const listings:Market['list']=[];
+ for(const row of saved.list){
+  const {id,vehicle,km,motor,freios,pneus,color,price}=object(row);
+  if(typeof id!=='string'||!id||!isVehicleId(vehicle)||vehicle==='cub'||!validColor(color)||
+     !finite(km)||km<0||!finite(price)||price<0||
+     !finite(motor)||motor<0||motor>100||!finite(freios)||freios<0||freios>100||!finite(pneus)||pneus<0||pneus>100)continue;
+  listings.push({id,vehicle,km,motor,freios,pneus,color,price});
+ }
+ return {until:saved.until,list:listings,...(finite(saved.pricing)?{pricing:saved.pricing}:{})};
+}
+
+const tripStages={vila:3,interior:5,travessia:8};
+const isTrip=(id:unknown):id is keyof typeof tripStages=>typeof id==='string'&&Object.hasOwn(tripStages,id);
+function validateTrip(value:unknown):TripProgress|undefined {
+ const {id,next,paused,expanded}=object(value);
+ if(!isTrip(id)||!finite(next)||!Number.isInteger(next)||next<0||next>=tripStages[id])return;
+ return {id,next,paused:paused===true,...(typeof expanded==='boolean'?{expanded}:{})};
+}
+
+export function validateCareer(value:unknown):PersistentCareer {
+ const saved=object(value),purchased=new Set(list(saved.owned));
+ const owned=vehicles.filter(vehicle=>purchased.has(vehicle.id)).map(vehicle=>vehicle.id);
+ const garage=byVehicle(saved.garage,validateEquipment);
+ if(!owned.length)owned.push('pop');
+ if(!Object.keys(saved).length)garage.pop={box:false,tyre:'original',motor:100,freios:100,pneus:100,km:0};
+ const career:PersistentCareer={
+  money:nonnegative(saved.money)??0,owned,garage,
+  pet:saved.pet!==false,cubUnlocked:saved.cubUnlocked===true||owned.includes('cub'),
+ };
+ if(saved.tanks!==undefined)career.tanks=byVehicle(saved.tanks,(litres,id)=>bounded(litres,0,capacities[id]));
+ if(Array.isArray(saved.completedTrips))career.completedTrips=ids(saved.completedTrips).filter(isTrip);
+ const expedition=validateTrip(saved.expedition),market=validateMarket(saved.market);
+ if(expedition)career.expedition=expedition;
+ if(market)career.market=market;
+ return career;
+}
+
+export function validateCooldowns(value:unknown):RegionCooldown[]{
+ return list(value).flatMap(entry=>{
+  const {x,z,until}=object(entry);
+  return finite(x)&&finite(z)&&finite(until)&&until>Date.now()?[{x,z,until}]:[];
+ });
+}
+
+const coordinate=(value:unknown):value is number=>finite(value)&&Math.abs(value)<40000-30;
+export function validateSoloPosition(value:unknown):SoloPosition|undefined {
+ const {id,bx,by,bz,bh,x,y,z,side,walking,engineRunning}=object(value);
+ if(!isVehicleId(id)||!coordinate(bx)||!coordinate(bz)||!finite(bh)||!coordinate(x)||!coordinate(z))return;
+ return {id,bx,bz,bh,x,z,side:side===-1?-1:1,walking:walking===true,
+  ...(finite(by)?{by}:{}),...(finite(y)?{y}:{}),...(typeof engineRunning==='boolean'?{engineRunning}:{})};
+}
+
+export function validateProgress(value:unknown):ProgressData {
+ const saved=object(value),caramelos=object(saved.caramelos),career=validateCareer(saved.career);
+ const found=ids(Array.isArray(saved.caramelos)?saved.caramelos:caramelos.found);
+ const data:ProgressData={
+  career,colors:byVehicle(saved.colors,value=>validColor(value)?value:undefined),
+  dirt:byVehicle(saved.dirt,value=>bounded(value,0,1)),explored:ids(saved.explored),
+  caramelos:{found,discovered:[...new Set([...ids(caramelos.discovered),...found])]},
+ };
+ if(saved.settings&&typeof saved.settings==='object'&&!Array.isArray(saved.settings)){
+  const savedSettings=object(saved.settings) as Partial<Settings>;
+  const settings:Partial<Settings>=normalizeSettings(savedSettings,'medio');
+  if(savedSettings.quality!==settings.quality)delete settings.quality;
+  if(!career.owned.includes(settings.vehicle!))settings.vehicle=career.owned[0];
+  data.settings=settings;
+ }
+ const solo=validateSoloPosition(saved.soloPosition);
+ if(solo)data.soloPosition=solo;
+ if(typeof saved.nickname==='string')data.nickname=saved.nickname.slice(0,20);
+ return data;
+}

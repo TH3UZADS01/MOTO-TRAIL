@@ -1,4 +1,5 @@
 import type {Place} from './map-layout';
+import {localProgress} from './save-store';
 
 const STORAGE_KEY='explored-places-v2';
 type StorageAdapter=Pick<Storage,'getItem'|'setItem'>;
@@ -32,8 +33,7 @@ export class ExplorationProgress {
 
  private load(){
   try{
-   const storage=this.storage??window.localStorage;
-   const parsed:unknown=JSON.parse(storage.getItem(STORAGE_KEY)||'[]');
+   const parsed:unknown=this.storage?JSON.parse(this.storage.getItem(STORAGE_KEY)||'[]'):localProgress().read().data.explored;
    if(!Array.isArray(parsed))return new Set<string>();
    return new Set(parsed.filter((name):name is string=>typeof name==='string'&&this.knownNames.has(name)));
   }catch(error){
@@ -44,8 +44,8 @@ export class ExplorationProgress {
 
  private save(){
   try{
-   const storage=this.storage??window.localStorage;
-   storage.setItem(STORAGE_KEY,JSON.stringify([...this.discoveredNames]));
+   if(this.storage)this.storage.setItem(STORAGE_KEY,JSON.stringify([...this.discoveredNames]));
+   else localProgress().update(data=>{data.explored=[...new Set([...data.explored,...this.discoveredNames])]});
   }catch(error){
    console.warn('Não foi possível salvar os locais explorados.',error);
   }

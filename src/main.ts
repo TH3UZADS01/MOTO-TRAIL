@@ -44,7 +44,6 @@ import { Sound } from "./audio";
 import { ExplorationProgress, mountExplorationPanel } from "./exploration";
 import { load, save } from "./persistence";
 import {
-  SIZE,
   pois,
   surface,
   ground,
@@ -59,6 +58,8 @@ import {
   specials,
 } from "./terrain";
 import { RideNetwork, type RideCheckpoint } from "./network";
+import { localProgress } from "./save-store";
+import { validateSoloPosition } from "./save-schema";
 import { reconnectDialog } from "./reconnect-dialog";
 import { RemoteRiders } from "./remote-riders";
 import { horizons, river, BRISA_VIADUCT, brisaPortoEntrance } from "./map-layout";
@@ -376,6 +377,8 @@ async function boot() {
     roadLife.clearFreight();
     notify(freightSessionNotice);
   }
+  let onlinePosition=false;
+  let lastOnlinePosition:ReturnType<OnFoot['snapshot']>|undefined;
   const network:RideNetwork = new RideNetwork({
     sessionChanged: scope => clearCanceledFreight(career.switchFreightSession(scope)),
     checkpoint: ():RideCheckpoint => {
@@ -422,6 +425,7 @@ async function boot() {
       if (network.active) el("connection-badge").textContent = text;
     },
     welcome: (state, code, _member, checkpoint, resumed) => {
+      onlinePosition=true;
       if(resumed)clearCanceledFreight(career.verifyResumedFreight(checkpoint?.job,state.vehicleId));
       foot.reset();
       roadEvents.clear();
@@ -501,6 +505,10 @@ async function boot() {
         : "";
     },
     ended: () => {
+      if(onlinePosition){
+        lastOnlinePosition=foot.snapshot(ride);
+        onlinePosition=false;
+      }
       roadEvents.clear();
       remoteRiders.clear();
       sound.setRemotePlayers([]);
@@ -519,7 +527,7 @@ async function boot() {
   }
   try {
     (el("nickname") as HTMLInputElement).value =
-      localStorage.getItem("ride-nickname") || "";
+      localProgress().read().data.nickname ?? "";
   } catch {}
   function openOnline() {
     if (playing) pause();
@@ -544,7 +552,7 @@ async function boot() {
         return;
       }
       try {
-        localStorage.setItem("ride-nickname", name);
+        localProgress().update(data=>{data.nickname=name});
       } catch {}
       void sound.start().catch(() => {});
       const choice=(el("room-traffic") as HTMLSelectElement).value;
@@ -1802,11 +1810,20 @@ async function boot() {
       };
   }
   function saveTravel() {
-    if (started && !network.active)
-      localStorage.setItem(
-        "moto-trail-travel-v1",
-        JSON.stringify(foot.snapshot(ride)),
-      );
+    if(!started||network.active||network.connecting||ride.fallen||ride.airborne)return;
+    const position=validateSoloPosition(foot.snapshot(ride));
+    if(!position)return;
+    if(lastOnlinePosition){
+      const before=lastOnlinePosition;
+      const displacement=position.walking
+        ?Math.hypot(position.x-(before.walking?before.x:before.bx),position.z-(before.walking?before.z:before.bz))
+        :Math.hypot(position.bx-before.bx,position.bz-before.bz);
+      if(displacement<1)return;
+    }
+    try{
+      localProgress().update(data=>{data.soloPosition=position});
+      lastOnlinePosition=undefined;
+    }catch{}
   }
   const pumpInReach = () =>
     !network.passengerOf && foot.mode === "WALKING" &&
@@ -2920,16 +2937,10 @@ async function boot() {
     !new URLSearchParams(location.search).has("room")
   )
     try {
-      const saved = JSON.parse(
-        localStorage.getItem("moto-trail-travel-v1") || "null",
-      );
-      if (
-        saved?.id === settings.vehicle &&
-        Math.abs(saved.bx) < SIZE / 2 - 30 &&
-        Math.abs(saved.bz) < SIZE / 2 - 30
-      ) {
+      const saved=localProgress().read().data.soloPosition;
+      if (saved) {
         world.update(saved.bx, saved.bz, 0);
-        foot.restore(ride, saved, obstacles);
+        foot.restore(ride,{...saved,id:settings.vehicle,engineRunning:saved.id===settings.vehicle&&saved.engineRunning!==false},obstacles);
       }
     } catch {}
   // Prepare the initial neighbourhood before handing control to the rider.
