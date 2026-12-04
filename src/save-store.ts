@@ -30,24 +30,24 @@ export class SaveConflict extends Error {
  constructor(){super('O progresso foi alterado desde a última leitura.');this.name='SaveConflict'}
 }
 
-function decode(raw:string|null):ProgressSave|undefined {
+export function decodeSave(raw:string|null):ProgressSave|undefined {
  const saved=object(parse(raw));
  if(saved.version!==SAVE_VERSION||typeof saved.progressId!=='string'||!saved.progressId||
     typeof saved.updatedAt!=='string'||!Number.isFinite(Date.parse(saved.updatedAt))||
     typeof saved.revision!=='number'||!Number.isSafeInteger(saved.revision)||saved.revision<0||
-    !saved.data||typeof saved.data!=='object'||Array.isArray(saved.data))return;
+    !Object.keys(object(object(saved.data).career)).length)return;
  return {version:SAVE_VERSION,progressId:saved.progressId,updatedAt:saved.updatedAt,
   revision:saved.revision,data:validateProgress(saved.data)};
 }
 
 export class LocalProgressStore {
- constructor(private readonly storage:SaveStorage){}
+ constructor(private readonly storage:SaveStorage,private readonly committed?:(old:ProgressSave,next:ProgressSave)=>void){}
 
  read():ProgressSave {
   const raw=this.storage.getItem(progressKey);
-  const saved=decode(raw);
+  const saved=decodeSave(raw);
   if(saved)return saved;
-  const previous=decode(this.storage.getItem(previousSaveKey));
+  const previous=decodeSave(this.storage.getItem(previousSaveKey));
   if(previous)return previous;
   const originals:Record<string,string>={};
   for(const key of Object.values(legacyKeys).flat()){
@@ -95,7 +95,7 @@ export class LocalProgressStore {
   const validated=validateProgress(data);
   const raw=this.storage.getItem(progressKey);
   if(this.newerVersion(raw))throw new Error('Este progresso requer uma versão mais recente do jogo.');
-  const latest=decode(raw);
+  const latest=decodeSave(raw);
   if(latest&&(latest.progressId!==current.progressId||latest.revision!==current.revision))throw new SaveConflict();
   if(latest&&JSON.stringify(validated)===JSON.stringify(current.data))return current;
   const next:ProgressSave={...current,revision:current.revision+1,updatedAt:new Date().toISOString(),data:validated};
@@ -108,6 +108,8 @@ export class LocalProgressStore {
   }
   if(this.storage.getItem(progressKey)!==raw)throw new SaveConflict();
   this.storage.setItem(progressKey,JSON.stringify(next));
+  // A notification failure must never turn an already committed purchase or payout into a failed transaction.
+  try{this.committed?.(current,next)}catch{console.warn('Progresso local salvo. Consulte o status da sincronização.')}
   return next;
  }
 
@@ -123,33 +125,46 @@ export class LocalProgressStore {
 
 const memory=new Map<string,string>();
 const memoryStorage:SaveStorage={getItem:key=>memory.get(key)??null,setItem:(key,value)=>{memory.set(key,value)}};
+// Fixed for the lifetime of the running game, including its final pagehide writes.
+let gameOwner:string|null=null;
+let observer:((old:ProgressSave,next:ProgressSave)=>void)|undefined;
+export function observeLocalCommits(listener?:typeof observer){observer=listener}
+export function setBootOwner(owner:string|null){gameOwner=owner}
+export function currentOwner(){return gameOwner}
+export function profileKey(key:string,owner=gameOwner){return owner?`moto-trail-account:${owner}:${key}`:key}
+export function profileStore(storage:SaveStorage,owner:string|null){
+ return new LocalProgressStore({
+  getItem:key=>storage.getItem(profileKey(key,owner)),
+  setItem:(key,value)=>storage.setItem(profileKey(key,owner),value),
+ },owner && owner===gameOwner?observer:undefined);
+}
 export function localProgress(){
- try{if(typeof localStorage!=='undefined')return new LocalProgressStore(localStorage)}catch{}
- return new LocalProgressStore(memoryStorage);
+ try{if(typeof localStorage!=='undefined')return profileStore(localStorage,gameOwner)}catch{}
+ return profileStore(memoryStorage,gameOwner);
 }
 
 export function readFreightCooldowns(){
- try{return validateCooldowns(parse(localStorage.getItem(cooldownKey)))}catch{return []}
+ try{return validateCooldowns(parse(localStorage.getItem(profileKey(cooldownKey))))}catch{return []}
 }
 
 export function saveFreightCooldowns(cooldowns:ReturnType<typeof readFreightCooldowns>){
  try{
   const value=JSON.stringify(cooldowns);
-  if(localStorage.getItem(cooldownKey)!==value)localStorage.setItem(cooldownKey,value);
+  if(localStorage.getItem(profileKey(cooldownKey))!==value)localStorage.setItem(profileKey(cooldownKey),value);
  }catch{}
 }
 
 export function consumeFreightNotice(){
  try{
-  const canceled=sessionStorage.getItem(sessionFreightKey)==='1'||localStorage.getItem(migratedFreightKey)==='1';
-  sessionStorage.removeItem(sessionFreightKey);
-  if(localStorage.getItem(migratedFreightKey)==='1')localStorage.removeItem(migratedFreightKey);
+  const canceled=sessionStorage.getItem(profileKey(sessionFreightKey))==='1'||localStorage.getItem(profileKey(migratedFreightKey))==='1';
+  sessionStorage.removeItem(profileKey(sessionFreightKey));
+  if(localStorage.getItem(profileKey(migratedFreightKey))==='1')localStorage.removeItem(profileKey(migratedFreightKey));
   return canceled;
  }catch{return false}
 }
 export function rememberActiveFreight(active:boolean){
  try{
-  if(active)sessionStorage.setItem(sessionFreightKey,'1');
-  else sessionStorage.removeItem(sessionFreightKey);
+  if(active)sessionStorage.setItem(profileKey(sessionFreightKey),'1');
+  else sessionStorage.removeItem(profileKey(sessionFreightKey));
  }catch{}
 }

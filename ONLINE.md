@@ -59,7 +59,7 @@ Sessões são gravadas antes da confirmação de entrada, com checkpoints de pos
 
 Publique a reconexão no frontend e no servidor a partir do mesmo commit. O servidor mantém a sala enquanto houver viajantes conectados ou vagas reservadas. Em uma reconexão à mesma sala, o frete continua se o contrato ativo na página corresponder ao registrado pelo servidor.
 
-Servidor valida tipos, limites, versão, origem e frequência. Payload máximo de 4 KB, limite de mensagens por conexão, limite global de conexões/salas e heartbeat. Posições são informadas pelos clientes: não há simulação autoritativa ou anticheat completo. Salas são acessíveis a quem tem o código; não há contas nem lista de amigos. Acessórios ainda não existem no jogo e portanto não são sincronizados.
+Servidor valida tipos, limites, versão, origem e frequência. Payload máximo de 4 KB, limite de mensagens por conexão, limite global de conexões/salas e heartbeat. Posições são informadas pelos clientes: não há simulação autoritativa ou anticheat completo. As salas continuam acessíveis por código, inclusive para visitantes. As contas opcionais usam um serviço próprio de autenticação. [Configuração do Moto Trail Cloud](CLOUD.md)
 
 A Vercel atualmente suporta WebSockets, mas funções com múltiplas instâncias precisam de armazenamento/coordenação externos para salas compartilhadas. Este backend foi deliberadamente implementado como serviço Node de instância única com disco persistente; não coloque server/index.mjs em uma Function esperando compartilhar o Map de salas.
 

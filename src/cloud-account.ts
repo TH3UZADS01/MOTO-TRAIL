@@ -1,0 +1,114 @@
+import {createClient,type SupabaseClient,type User} from '@supabase/supabase-js';
+import {decodeSave} from './save-store';
+import type {InitialProgressBackend,Snapshot} from './cloud-progress';
+import {RejectedProgress} from './cloud-progress';
+
+export function cloudClient(url?:string,key?:string){
+ if(!url||!key)return;
+ try{
+  const endpoint=new URL(url);
+  if(endpoint.protocol!=='https:' && !['localhost','127.0.0.1'].includes(endpoint.hostname))return;
+  if(key.startsWith('sb_secret_'))return;
+  return createClient(url,key,{
+   auth:{flowType:'pkce',persistSession:true,autoRefreshToken:true,detectSessionInUrl:false},
+   global:{fetch:async(input,init)=>{
+    const controller=new AbortController();
+    const abort=()=>controller.abort();
+    const source=init?.signal;
+    if(source?.aborted)abort();else source?.addEventListener('abort',abort,{once:true});
+    const timeout=setTimeout(abort,15000);
+    try{return await fetch(input,{...init,signal:controller.signal})}
+    finally{clearTimeout(timeout);source?.removeEventListener('abort',abort)}
+   }},
+  });
+ }catch{return}
+}
+
+export function validCredentials(email:string,password?:string,confirmation?:string,name?:string){
+ if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>254)throw new Error('Informe um e-mail válido.');
+ if(password!==undefined && (!password || (confirmation!==undefined && password.length<8)))
+  throw new Error('Use uma senha de pelo menos oito caracteres.');
+ if(confirmation!==undefined && password!==confirmation)throw new Error('As senhas precisam ser iguais.');
+ if(name!==undefined && !/^[\p{L}\p{N} _.-]{3,24}$/u.test(name.trim()))
+  throw new Error('Use de 3 a 24 letras, números, espaços, pontos, hífens ou sublinhados no nome.');
+}
+
+function checked<R extends {data:unknown;error:{code?:string;message:string}|null}>({data,error}:R):R['data'] {
+ if(error){
+  const errors:Record<string,string>={
+   invalid_credentials:'E-mail ou senha incorretos.',email_not_confirmed:'Confirme o e-mail com o código de cadastro.',
+   user_already_exists:'Confira seu e-mail. Se você já tem conta, use Entrar ou recupere a senha.',
+   email_exists:'Esse e-mail já foi cadastrado. Entre na conta ou recupere a senha.',
+   weak_password:'Escolha uma senha mais forte.',otp_expired:'Código inválido ou expirado. Solicite um novo código.',
+   over_email_send_rate_limit:'Aguarde antes de solicitar outro e-mail.',over_request_rate_limit:'Aguarde um momento e tente novamente.',
+   refresh_token_not_found:'Sua sessão expirou. Entre novamente.',session_not_found:'Sua sessão encerrou. Entre novamente.',
+   session_expired:'Sua sessão expirou. Entre novamente.',bad_jwt:'Sua sessão é inválida. Entre novamente.',
+   same_password:'Escolha uma senha diferente da anterior.',
+   '23505':'Já existe uma vinculação para esta conta ou progresso. Consulte a nuvem novamente.',
+   '42501':'A sessão não tem acesso a esse progresso. Entre novamente.',
+   '23514':'O servidor não aceitou o formato do save. O original continua no dispositivo.',
+  };
+  throw new Error(errors[error.code??'']??'Não foi possível concluir a operação. Verifique a conexão e tente novamente.');
+ }
+ return data;
+}
+
+export class CloudAccount implements InitialProgressBackend {
+ constructor(readonly client:SupabaseClient){}
+ async user():Promise<User|null>{
+  const cached=checked(await this.client.auth.getSession());
+  if(!cached.session)return null;
+  return checked(await this.client.auth.getUser()).user;
+ }
+ async signUp(email:string,password:string,confirmation:string,name:string){
+  validCredentials(email,password,confirmation,name);
+  return checked(await this.client.auth.signUp({email,password,options:{data:{username:name.trim()}}}));
+ }
+ async login(email:string,password:string){
+  validCredentials(email,password);
+  const {user}=checked(await this.client.auth.signInWithPassword({email,password}));
+  if(!user)throw new Error('Não foi possível validar a conta.');
+  return user;
+ }
+ async recover(email:string){
+  validCredentials(email);
+  checked(await this.client.auth.resetPasswordForEmail(email));
+ }
+ async resend(email:string){
+  validCredentials(email);
+  checked(await this.client.auth.resend({type:'signup',email}));
+ }
+ async verify(email:string,token:string,type:'email'|'recovery'){
+  if(!/^\d{6,10}$/.test(token))throw new Error('Informe o código numérico recebido por e-mail.');
+  return checked(await this.client.auth.verifyOtp({email,token,type})).user;
+ }
+ async reset(email:string,token:string,password:string,confirmation:string){
+  validCredentials(email,password,confirmation);
+  await this.verify(email,token,'recovery');
+  return checked(await this.client.auth.updateUser({password})).user;
+ }
+ async logout(){checked({data:null,...await this.client.auth.signOut({scope:'local'})})}
+ private snapshot(row:{document:unknown;saved_at:string;cloud_revision:number}):Snapshot {
+  const document=decodeSave(JSON.stringify(row.document));
+  if(!document||!Number.isFinite(Date.parse(row.saved_at))||!Number.isSafeInteger(row.cloud_revision)||row.cloud_revision<1)
+   throw new Error('A cópia remota não pôde ser lida com segurança.');
+  return {document,linkedAt:row.saved_at,cloudRevision:row.cloud_revision};
+ }
+ async read(owner:string){
+  const row=checked(await this.client.from('moto_progress').select('document,saved_at,cloud_revision').eq('owner_id',owner).maybeSingle());
+  return row?this.snapshot(row):null;
+ }
+ async insert(owner:string,document:Snapshot['document']){
+  const row=checked(await this.client.from('moto_progress').insert({owner_id:owner,document}).select('document,saved_at,cloud_revision').single());
+  return this.snapshot(row!);
+ }
+ async commit(owner:string,expected:number,document:Snapshot['document'],preferencesOnly:boolean){
+  const result=await this.client.rpc('save_moto_progress',{
+   p_owner:owner,p_expected:expected,p_document:document,p_preferences_only:preferencesOnly,
+  }).single();
+  if(result.error?.code==='40001')return null;
+  if(result.error?.code==='23514')throw new RejectedProgress('O servidor recusou esta alteração. A cópia local foi preservada.');
+  const row=checked(result) as {document:unknown;saved_at:string;cloud_revision:number};
+  return this.snapshot(row);
+ }
+}

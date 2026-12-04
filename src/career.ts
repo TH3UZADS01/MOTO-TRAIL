@@ -4,7 +4,7 @@ import {freightEconomy,resaleEconomy} from './economy-tuning';
 import type {TripProgress,Market} from './adventures';
 import {vehicles,type VehicleId} from './vehicles';
 import {CONSUMPTION_MULTIPLIER,GAS_PRICE,kmPerLiter} from './fuel';
-import {consumeFreightNotice,localProgress,progressKey,readFreightCooldowns,rememberActiveFreight,saveFreightCooldowns} from './save-store';
+import {consumeFreightNotice,localProgress,profileKey,progressKey,readFreightCooldowns,rememberActiveFreight,saveFreightCooldowns} from './save-store';
 
 export type Tyre='original'|'pista'|'trilha';
 export type Condition='motor'|'freios'|'pneus';
@@ -14,7 +14,7 @@ export type Site={x:number;z:number;name:string};
 export type Job={id:string;name:string;from:Site;to:Site;returning:boolean;pickup:boolean;referenceKm?:number;kg?:number;load:number;pay:number;vehicle:VehicleId;difficultyBonus?:number;falls?:number;conditionAtStart?:Partial<Record<Condition,number>>;deadline?:number;session?:string};
 export const freightSessionNotice='Frete cancelado devido à mudança de sessão.';
 export type RegionCooldown={x:number;z:number;until:number};
-export type Career={market?:Market;expedition?:TripProgress;completedTrips?:string[];tanks?:Partial<Record<VehicleId,number>>;cubUnlocked?:boolean;money:number;owned:VehicleId[];garage:Partial<Record<VehicleId,Equipment>>;pet:boolean;job:Job|null;cooldowns:RegionCooldown[]};
+export type Career={completedFreights?:number;market?:Market;expedition?:TripProgress;completedTrips?:string[];tanks?:Partial<Record<VehicleId,number>>;cubUnlocked?:boolean;money:number;owned:VehicleId[];garage:Partial<Record<VehicleId,Equipment>>;pet:boolean;job:Job|null;cooldowns:RegionCooldown[]};
 export const payment=(base:number)=>base*19.5;
 export const baseBikePrices:Record<Exclude<VehicleId,'cub'>,number>={gsx750:42000,twister:18000,africaTwin:63000,r1200gs:65000,pop:0,caloi:100*21,urban:350*21,cg150:650*21,sahara:1250*21};
 export const cubBikePrice=12000;
@@ -172,7 +172,7 @@ export function arrive(state:Career,id:string,at:Site,session:string,conditionAt
  if(j.deadline!==undefined&&Date.now()<=j.deadline)bonus+=freightEconomy.qualityBonuses.onTime;
  bonus=Math.min(freightEconomy.maxQualityBonus,bonus);
  const earned=Math.round(j.pay*(1+bonus));
- state.money+=earned;state.job=null;
+ state.money+=earned;state.job=null;state.completedFreights=(state.completedFreights??0)+1;
  if(j.from.name==='Motociclista')suppressRegion(state,j.from);
  return 'Serviço concluído · +'+cash(earned);
 }
@@ -197,7 +197,7 @@ export function openCareer(){
  function readCurrent():Career {
   return {...loadCareer(),job:current.job?.session===session?current.job:null};
  }
- window.addEventListener('storage',e=>{if(e.key===progressKey)current=readCurrent()});
+ window.addEventListener('storage',e=>{if(e.key===profileKey(progressKey))current=readCurrent()});
  function changeNow(edit:(s:Career)=>void,done?:()=>void){
   const liveJob=current.job?.session===session?structuredClone(current.job):null;
   const temporary={job:liveJob,cooldowns:readFreightCooldowns()};
@@ -217,7 +217,7 @@ export function openCareer(){
   if(changed)onFreightChange?.();
  }
  async function withSaveLock(commit:()=>void){
-  if(navigator.locks)await navigator.locks.request(progressKey,commit);else commit();
+  if(navigator.locks)await navigator.locks.request(profileKey(progressKey),commit);else commit();
  }
  async function change(edit:(s:Career)=>void,done?:()=>void){
   await withSaveLock(()=>changeNow(edit,done));

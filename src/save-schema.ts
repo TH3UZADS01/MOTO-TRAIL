@@ -104,6 +104,8 @@ export function validateCareer(value:unknown):PersistentCareer {
   pet:saved.pet!==false,cubUnlocked:saved.cubUnlocked===true||owned.includes('cub'),
  };
  if(saved.tanks!==undefined)career.tanks=byVehicle(saved.tanks,(litres,id)=>bounded(litres,0,capacities[id]));
+ if(typeof saved.completedFreights==='number' && Number.isSafeInteger(saved.completedFreights) && saved.completedFreights>=0)
+  career.completedFreights=saved.completedFreights;
  if(Array.isArray(saved.completedTrips))career.completedTrips=ids(saved.completedTrips).filter(isTrip);
  const expedition=validateTrip(saved.expedition),market=validateMarket(saved.market);
  if(expedition)career.expedition=expedition;

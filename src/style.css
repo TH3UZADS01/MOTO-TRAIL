@@ -1295,6 +1295,23 @@ select {
 .career-dialog::backdrop {
   background: #122b25a8;
 }
+.cloud-dialog label {
+  display: grid;
+  gap: .25rem;
+  margin: .65rem 0;
+}
+.cloud-dialog input {
+  padding: .6rem;
+  font: inherit;
+  color: inherit;
+  background: #173b34;
+  border: 1px solid #fff4;
+  border-radius: 4px;
+}
+.cloud-dialog [role=status]:empty { display: none; }
+.cloud-dialog [role=status] { color: #edce92; }
+.cloud-dialog p { overflow-wrap: anywhere; }
+.cloud-dialog[aria-busy=true] { cursor: progress; }
 .career-dialog[aria-labelledby="recovery-title"] progress {
   display: block;
   width: 100%;

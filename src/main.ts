@@ -64,6 +64,8 @@ import { reconnectDialog } from "./reconnect-dialog";
 import { RemoteRiders } from "./remote-riders";
 import { horizons, river, BRISA_VIADUCT, brisaPortoEntrance } from "./map-layout";
 import { mountInterface } from "./interface";
+import { mountCloudMenu, prepareCloudProfile } from "./cloud-menu";
+import { accountChangeBlock } from "./cloud-progress";
 import {
   CarameloMission,
   CARAMELOS_POSITIONS,
@@ -133,6 +135,7 @@ async function boot() {
       }
     }
   }
+  await prepareCloudProfile();
   const settings=load();
   const scene = new T.Scene();
   scene.background = new T.Color(0xd2ded3);
@@ -337,12 +340,13 @@ async function boot() {
     if (q === "baixo" || q === "medio" || q === "alto") settings.quality = q;
   }
   ride.fuel.bind(career);
-  window.addEventListener("pagehide", () => {
+  function flushLocalProgress(){
     saveTravel();
     ride.fuel.saveNow();
     saveDirt(dirtLevels);
     for (const id of pendingWear.keys()) saveWear(id, true);
-  });
+  }
+  window.addEventListener("pagehide", flushLocalProgress);
   const remoteRiders = new RemoteRiders(scene);
   const traffic=new TrafficView(scene);
   const previewQuery=new URLSearchParams(location.search);
@@ -517,6 +521,9 @@ async function boot() {
     },
   });
   const showRecovery=reconnectDialog(network,()=>!!career.state.job,()=>{network.leave();resume()});
+  const cloudMenu=mountCloudMenu(()=>accountChangeBlock(network,!!career.state.job),()=>{
+    if(started)flushLocalProgress();
+  });
   career.onFreightChange(()=>network.syncCheckpoint());
   const inviteCode = new URLSearchParams(location.search).get("room");
   if (inviteCode) {
@@ -1485,6 +1492,8 @@ async function boot() {
     resume();
   };
   el("home").onclick = () => {
+    flushLocalProgress();
+    cloudMenu.saveSoon();
     if(!network.active)clearTraffic();
     playing = false;
     updateHorn();
@@ -1499,7 +1508,7 @@ async function boot() {
   el("credits-open").onclick = () => el("credits").classList.remove("hidden");
   el("credits-close").onclick = () => el("credits").classList.add("hidden");
   window.addEventListener("keydown", (e) => {
-    if (network.recovery || roadLife.dialog.open || fuelDialog.open || chart.dialog.open) return;
+    if (cloudMenu.dialog.open || network.recovery || roadLife.dialog.open || fuelDialog.open || chart.dialog.open) return;
     if (
       [
         "ArrowUp",
@@ -2160,6 +2169,17 @@ async function boot() {
       undefined,
       settings.postureButton,
     );
+    if(cloudMenu.dialog.open){
+      cloudMenu.pad(pad.next||pad.shiftDown,pad.previous||pad.shiftUp,pad.start,pad.pause);
+      renderer.render(scene,camera.camera);
+      return;
+    }
+    if(!playing && pad.camera && !document.querySelector('dialog[open]') &&
+       el('online').classList.contains('hidden') && el('credits').classList.contains('hidden') &&
+       (!el('intro').classList.contains('hidden')||!el('panel').classList.contains('hidden'))){
+      cloudMenu.open();
+      return;
+    }
     if (fuelDialog.open) {
       if (pad.pause || pad.push) fuelDialog.close();
       else if (pad.start) fuelDialog.querySelector("form")!.requestSubmit();

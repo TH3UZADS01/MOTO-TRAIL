@@ -1,0 +1,292 @@
+import {CloudAccount,cloudClient,validCredentials} from './cloud-account';
+import {bootProfile,InitialLink,preferredProfile,roomProfile} from './cloud-progress';
+import {currentOwner,setBootOwner,observeLocalCommits,profileKey} from './save-store';
+import {ProgressSync,preferencesOnly,syncText} from './cloud-sync';
+import type {ProgressSave} from './save-schema';
+import type {User} from '@supabase/supabase-js';
+
+const client=cloudClient(import.meta.env.VITE_SUPABASE_URL,import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY);
+const cloud=client?new CloudAccount(client):undefined;
+let sync:ProgressSync|undefined;
+let drawSync=()=>{};
+let releaseProfile:(()=>void)|undefined;
+function bootNotice(text:string){
+ let notice=document.getElementById('cloud-boot-status');
+ if(!notice){
+  notice=document.createElement('p');notice.id='cloud-boot-status';notice.setAttribute('role','status');
+  document.querySelector('.intro-actions')?.before(notice);
+ }
+ notice.textContent=text;notice.hidden=!text;
+}
+async function reserveProfile(owner:string){
+ if(!navigator.locks)return true;
+ return new Promise<boolean>((resolve,reject)=>{
+  void navigator.locks.request(profileKey('game-writer',owner),{ifAvailable:true},async lock=>{
+   resolve(!!lock);
+   if(lock)await new Promise<void>(done=>{
+    releaseProfile=done;window.addEventListener('pagehide',()=>done(),{once:true});
+   });
+  }).catch(reject);
+ });
+}
+
+export async function prepareCloudProfile(){
+ try{
+  const owner=await bootProfile(localStorage,sessionStorage,async()=>{
+   if(!client)return;
+   bootNotice(syncText.loading);
+   const result=await client.auth.getSession();
+   if(result.data.session)return result.data.session.user.id;
+   if(!navigator.onLine && result.error)return localStorage.getItem(preferredProfile)??undefined;
+   return undefined;
+  });
+  if(!owner||!cloud){
+   bootNotice(localStorage.getItem(preferredProfile)?'Perfil de visitante. Abra Moto Trail Cloud para entrar novamente.':'');return;
+  }
+  if(!await reserveProfile(owner)){bootNotice('Esta conta está aberta em outra aba. Aqui você pode jogar como visitante.');return}
+  const reserved=!!sessionStorage.getItem('ride-room-v2');
+  const service=new ProgressSync(owner,localStorage,cloud,()=>navigator.onLine,()=>drawSync());
+  bootNotice(syncText.loading);
+  await service.sync({boot:!reserved,inspect:true});
+  if(!service.local){
+   service.stop();bootNotice('O progresso da conta ainda não foi carregado. Abra Moto Trail Cloud para tentar novamente. O visitante continua disponível.');return;
+  }
+  setBootOwner(owner);sync=service;
+  observeLocalCommits((old,next)=>service.record(old,next));
+  service.start();
+  window.addEventListener('online',()=>void service.sync({inspect:true}));
+  window.addEventListener('offline',()=>service.offline());
+  window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
+  window.addEventListener('pagehide',()=>service.stop(),{once:true});
+  bootNotice(['clean','pending'].includes(service.state)?'':syncText[service.state]+'. Abra Moto Trail Cloud para conferir.');
+ }catch{bootNotice('O progresso da conta está indisponível. Você pode tentar novamente pelo Moto Trail Cloud.')}
+ finally{
+  if(!currentOwner())releaseProfile?.();
+  try{if(!currentOwner()&&!sessionStorage.getItem('ride-room-v2'))sessionStorage.removeItem(roomProfile)}catch{}
+ }
+}
+
+function describe(save:ProgressSave){
+ const {money,owned,garage}=save.data.career;
+ const km=Object.values(garage).reduce((sum,bike)=>sum+(bike?.km??0),0);
+ return [money.toLocaleString('pt-BR',{style:'currency',currency:'BRL'}),owned.length+' moto(s)',
+  km.toLocaleString('pt-BR',{maximumFractionDigits:1})+' km',
+  save.data.career.completedFreights===undefined?'Sem histórico de fretes':save.data.career.completedFreights+' fretes registrados',
+  new Date(save.updatedAt).toLocaleString('pt-BR')].join(' · ');
+}
+
+export function mountCloudMenu(blocked:()=>string,flush:()=>void){
+ const dialog=document.createElement('dialog');
+ dialog.className='career-dialog cloud-dialog';
+ dialog.setAttribute('aria-labelledby','cloud-title');
+ dialog.innerHTML='<h2 id="cloud-title">Moto Trail Cloud</h2><div class="cloud-body"></div><p role="status" aria-live="polite"></p><button type="button" data-close>Voltar</button>';
+ document.body.append(dialog);
+ const body=dialog.querySelector<HTMLElement>('.cloud-body')!,status=dialog.querySelector<HTMLElement>('[role=status]')!;
+ let busy=false;
+ const close=()=>{if(!busy)dialog.close()};
+ dialog.querySelector<HTMLButtonElement>('[data-close]')!.onclick=close;
+ dialog.oncancel=e=>{if(busy)e.preventDefault()};
+ dialog.onclose=()=>{drawSync=()=>{};body.replaceChildren();status.textContent=''};
+
+ function requireSolo(){
+  const reason=blocked();if(reason)throw new Error(reason);
+ }
+ async function run(task:()=>void|Promise<void>,needsSolo=true){
+  if(busy)return;
+  busy=true;dialog.setAttribute('aria-busy','true');status.textContent='';
+  try{if(needsSolo)requireSolo();await task()}
+  catch(error){status.textContent=error instanceof Error?error.message:'Falha de conexão. Tente de novo.'}
+  finally{busy=false;dialog.removeAttribute('aria-busy')}
+ }
+ function clear(){drawSync=()=>{};body.replaceChildren();status.textContent=''}
+ function line(value:string,tag:'p'|'h3'='p'){
+  const element=document.createElement(tag);element.textContent=value;body.append(element);
+ }
+ function button(text:string,action:()=>void|Promise<void>,parent:HTMLElement=body,needsSolo=true){
+  const el=document.createElement('button');el.type='button';el.textContent=text;
+  el.onclick=()=>void run(action,needsSolo);parent.append(el);return el;
+ }
+ function useGuest(){
+  try{localStorage.removeItem(preferredProfile)}catch{ /* Guest can run without storage. */ }
+  if(currentOwner())location.reload();else dialog.close();
+ }
+ function guest(){
+  clear();
+  line('Entre para salvar e recuperar seu progresso. Você também pode jogar como visitante.');
+  for(const [label,mode] of [['Entrar','login'],['Criar conta','signup'],['Esqueci minha senha','recover']] as const)
+   button(label,()=>form(mode)).disabled=!cloud;
+  button('Continuar como visitante',useGuest);
+  if(!cloud)status.textContent='O serviço de contas ainda não foi configurado nesta versão.';
+ }
+ async function verifyOwner(owner:string){
+  requireSolo();
+  if((await cloud!.user())?.id!==owner)throw new Error('A sessão mudou. Abra o painel novamente.');
+  requireSolo();
+ }
+ async function profile(user:User,initial=false){
+  clear();
+  line(typeof user.user_metadata.username==='string'?user.user_metadata.username:'Minha conta','h3');
+  line(user.email??'');
+  button('Sair da conta',async()=>{
+   if(sync?.owner===user.id){
+    flush();await sync.sync();
+    if(sync.state==='pending')await sync.sync();
+   }
+   await cloud!.logout();localStorage.removeItem(preferredProfile);
+   if(currentOwner())location.reload();else guest();
+  });
+  const active=sync?.owner===user.id?sync:undefined;
+  if(active && active.state!=='unlinked'){
+   const details=document.createElement('div');details.setAttribute('aria-live','polite');body.append(details);
+   const manual=button('Sincronizar agora',async()=>{
+    flush();await active.sync({inspect:true});
+    if(active.state==='unlinked')await profile(user);
+   },body,false);
+   drawSync=()=>{
+    details.replaceChildren();
+    const p=document.createElement('p'),last=active.confirmed;
+    p.textContent=[navigator.onLine?'Online':'Offline',syncText[active.state],active.message,
+     last?'Último salvamento confirmado em '+new Date(last.linkedAt).toLocaleString('pt-BR'):''].filter(Boolean).join(' · ');
+    details.append(p);manual.disabled=active.state==='saving'||active.state==='loading';
+    const local=active.local,remote=active.remote;
+    if(!remote||!local||!['conflict','incoming'].includes(active.state))return;
+    for(const [name,doc] of [['Neste dispositivo',local],['Na conta',remote.document]] as const){
+     const info=document.createElement('p');info.textContent=name+' · '+describe(doc);details.append(info);
+    }
+    if(active.canRestore)button('Usar o progresso da nuvem',async()=>{
+     await verifyOwner(user.id);flush();active.requestRestore();location.reload();
+    },details);
+    else {const note=document.createElement('p');note.textContent='As versões contêm operações econômicas diferentes. Ambas ficam preservadas.';details.append(note)}
+    if(preferencesOnly(local,remote.document))
+     button('Manter minhas preferências locais',async()=>{await verifyOwner(user.id);await active.sync({resolvePreferences:true})},details);
+    else button('Continuar com a cópia local pendente',()=>dialog.close(),details);
+   };
+   drawSync();return;
+  }
+  line(syncText.loading);
+  button('Tentar novamente',()=>profile(user));
+  const link=new InitialLink(localStorage,cloud!);
+  const {local,remote}=await link.inspect(user.id);
+  Array.from(body.querySelectorAll('p')).find(p=>p.textContent===syncText.loading)?.remove();
+  async function activate(snapshot:NonNullable<typeof remote>,chooseRemote=false){
+   await verifyOwner(user.id);
+   link.activate(user.id,local,snapshot,chooseRemote);
+   if(currentOwner()!==user.id){location.reload();return}
+   await active?.sync({inspect:true});
+   await profile(user);
+  }
+  if(!remote){
+   line('Progresso ainda sem cópia confirmada.');line(describe(local.document));
+   const upload=async()=>{
+    await verifyOwner(user.id);
+    const snapshot=await link.upload(user.id,local);
+    await activate(snapshot);
+   };
+   button('Vincular e guardar cópia',upload);
+   if(initial)await upload();
+   return;
+  }
+  const same=local.document.progressId===remote.document.progressId;
+  line('Último salvamento confirmado em '+new Date(remote.linkedAt).toLocaleString('pt-BR')+'.');
+  if(local.owner===user.id && !active){
+   button('Carregar progresso da conta',async()=>{await verifyOwner(user.id);localStorage.setItem(preferredProfile,user.id);location.reload()});
+   return;
+  }
+  if(local.owner===null && !local.document.data.soloPosition && !local.document.data.explored.length &&
+     !local.document.data.career.money && local.document.data.career.owned.length===1 && local.document.revision===0){
+   await activate(remote,true);return;
+  }
+  if(currentOwner()===user.id && same){
+   line('Revisão na nuvem '+remote.document.revision+' · revisão local '+local.document.revision);
+   return;
+  }
+  line('Neste dispositivo','h3');line(describe(local.document));
+  line('Na conta','h3');line(describe(remote.document));
+  if(local.owner===null){
+   button('Usar a cópia da conta',()=>activate(remote,true));
+   if(same && local.document.revision===remote.document.revision && preferencesOnly(local.document,remote.document))
+    button('Usar a versão deste dispositivo',()=>activate(remote));
+   else button('Continuar com o save de visitante',useGuest);
+  }else if(same)button('Usar o progresso local desta conta',()=>activate(remote));
+  else line('As duas versões estão preservadas. Abra o progresso da conta para comparar.');
+ }
+
+ type Mode='login'|'signup'|'recover'|'confirm'|'reset';
+ function form(mode:Mode,address='',signupHere=false){
+  clear();
+  const titles={login:'Entrar',signup:'Criar conta',recover:'Esqueci minha senha',confirm:'Confirmar cadastro',reset:'Redefinir senha'};
+  line(titles[mode],'h3');
+  const fields=document.createElement('form');body.append(fields);
+  function input(label:string,type:string,autocomplete:string){
+   const wrap=document.createElement('label'),el=document.createElement('input');
+   wrap.textContent=label;el.type=type;el.setAttribute('autocomplete',autocomplete);el.required=true;
+   wrap.append(el);fields.append(wrap);return el;
+  }
+  const name=mode==='signup'?input('Nome de usuário','text','nickname'):null;
+  if(name){name.minLength=3;name.maxLength=24}
+  const email=input('E-mail','email','email');email.value=address;email.maxLength=254;
+  const token=mode==='confirm'||mode==='reset'?input('Código recebido por e-mail','text','one-time-code'):null;
+  if(token){token.inputMode='numeric';token.pattern='[0-9]{6,10}'}
+  const password=['login','signup','reset'].includes(mode)?input(mode==='reset'?'Nova senha':'Senha','password',mode==='login'?'current-password':'new-password'):null;
+  const confirmation=mode==='signup'||mode==='reset'?input('Confirmar senha','password','new-password'):null;
+  if(password){
+   const show=button('Mostrar senha',()=>{
+    const visible=password.type==='password';
+    password.type=visible?'text':'password';if(confirmation)confirmation.type=password.type;
+    show.textContent=visible?'Ocultar senha':'Mostrar senha';
+   },fields);
+  }
+  const submit=document.createElement('button');submit.type='submit';submit.className='primary';
+  submit.textContent=mode==='recover'?'Enviar código':titles[mode];fields.append(submit);
+  fields.onsubmit=e=>{e.preventDefault();void run(async()=>{
+   const mail=email.value.trim();
+   if(mode==='signup'){
+    const data=await cloud!.signUp(mail,password!.value,confirmation!.value,name!.value);
+    if(data.session && data.user?.email_confirmed_at)await profile(data.user,true);
+    else{form('confirm',mail,true);status.textContent='Confira seu e-mail. Se já tem uma conta, entre ou recupere sua senha.'}
+   }else if(mode==='login'){await profile(await cloud!.login(mail,password!.value))}
+   else if(mode==='recover'){
+    await cloud!.recover(mail);form('reset',mail);status.textContent='Se o e-mail estiver cadastrado, você receberá um código.';
+   }else if(mode==='confirm'){
+    const user=await cloud!.verify(mail,token!.value,'email');
+    if(user)await profile(user,signupHere && mail===address);
+   }else{
+    const user=await cloud!.reset(mail,token!.value,password!.value,confirmation!.value);
+    if(user)await profile(user);
+   }
+  })};
+  if(mode==='login')button('Já recebi um código de cadastro',()=>form('confirm',email.value.trim()));
+  if(mode==='recover')button('Já recebi um código de recuperação',()=>form('reset',email.value.trim()));
+  if(mode==='confirm'||mode==='reset')button('Reenviar código',async()=>{
+   validCredentials(email.value.trim());
+   if(mode==='confirm')await cloud!.resend(email.value.trim());else await cloud!.recover(email.value.trim());
+   status.textContent='Confira seu e-mail.';
+  });
+  button('Voltar às opções',guest);
+  (name??(address&&token?token:email)).focus();
+ }
+ function open(){
+  if(dialog.open)return;
+  dialog.showModal();const reason=blocked();
+  if(reason && !sync){clear();line(reason);return}
+  guest();
+  if(cloud)void run(async()=>{
+   flush();status.textContent=syncText.loading;
+   const cached=(await client!.auth.getSession()).data.session?.user;
+   if(reason && (!cached||cached.id!==sync?.owner)){clear();line(reason);return}
+   const user=cached && cached.id===sync?.owner?cached:await cloud.user();if(user)await profile(user);
+   else if(currentOwner())status.textContent='Sua sessão expirou. Entre novamente ou continue como visitante.';
+   else status.textContent='';
+  },!sync);
+ }
+ for(const id of ['cloud-home','cloud-pause'])document.getElementById(id)!.onclick=open;
+ function pad(next:boolean,prev:boolean,confirm:boolean,back:boolean){
+  if(busy)return;
+  if(back){close();return}
+  const fields=Array.from(dialog.querySelectorAll<HTMLElement>('button:enabled,input'));
+  const index=fields.indexOf(document.activeElement as HTMLElement);
+  if(next||prev)fields[(index+fields.length+(next?1:-1))%fields.length]?.focus();
+  else if(confirm)fields[index]?.click();
+ }
+ return {dialog,open,pad,saveSoon:()=>sync?.requestSoon()};
+}

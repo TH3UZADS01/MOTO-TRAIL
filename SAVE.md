@@ -1,5 +1,7 @@
 # Moto Trail Cloud · Fase 1
 
+A Fase 2 reutiliza este formato para a primeira cópia vinculada à conta. A configuração do Supabase, a separação de perfis no navegador e os limites da vinculação estão no [guia de contas](CLOUD.md).
+
 O progresso é compartilhado entre solo e multiplayer dentro do mesmo navegador. O navegador carrega o progresso ao abrir o jogo e atualiza o save ao concluir operações de carreira, mudar preferências, descobrir lugares ou gravar a viagem. Combustível, sujeira, posição solo e desgaste têm checkpoints periódicos. Saldo e abastecimento são gravados na mesma revisão.
 
 Antes desta fase, a carreira, as preferências, a pintura, a sujeira, a exploração, os caramelos, o apelido e a posição solo eram gravados em chaves separadas. Versões antigas também mantinham combustível em uma chave própria. A migração copia os valores originais para `moto-trail-progress-legacy-backup` e grava a estrutura consolidada somente depois do backup. O tanque da carreira tem precedência sobre o valor legado da mesma moto.
