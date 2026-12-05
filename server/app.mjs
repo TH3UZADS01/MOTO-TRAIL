@@ -165,9 +165,9 @@ export function createGameServer({
   trafficHz = Number(process.env.TRAFFIC_HZ)||10,
   trafficLimit = Number(process.env.TRAFFIC_LIMIT??maxRoomTraffic),
   trafficDriving = {
-    minSpeed: Number(process.env.TRAFFIC_MIN_SPEED ?? 6),
-    maxSpeed: Number(process.env.TRAFFIC_MAX_SPEED ?? 19),
-    minGap: Number(process.env.TRAFFIC_MIN_GAP ?? 8),
+    minSpeed: Number(process.env.TRAFFIC_MIN_SPEED),
+    maxSpeed: Number(process.env.TRAFFIC_MAX_SPEED),
+    minGap: Number(process.env.TRAFFIC_MIN_GAP),
     regionLimit: Number(process.env.TRAFFIC_REGION_LIMIT ?? trafficDensities.high.regionLimit),
   },
 } = {}) {

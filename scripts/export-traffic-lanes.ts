@@ -1,4 +1,4 @@
-import { routes, groundOnRoute, nearest } from '../src/terrain';
+import { routes, groundOnRoute, nearest, villages } from '../src/terrain';
 import { Vector3 } from 'three';
 import { writeFileSync } from 'node:fs';
 import {speedHumps} from '../src/speed-humps';
@@ -188,5 +188,7 @@ for(const [index,edge] of tour.entries()){
  sections.push({road:edge.road,dir:edge.dir,start,end:lane.length-1,width:edge.width,node:edge.to,turn,sharedAt});
 }
 const humps=speedHumps.map(({x,z,angle,width})=>({x,z,angle,width}));
-writeFileSync(new URL('../server/traffic-lanes.json',import.meta.url),JSON.stringify({lane,sections,humps}));
+const towns=villages.map(({x,z})=>({x,z}));
+const dirtRoads=roads.filter(road=>road.surface==='terra').map(road=>road.id);
+writeFileSync(new URL('../server/traffic-lanes.json',import.meta.url),JSON.stringify({lane,sections,humps,towns,dirtRoads}));
 console.log(roads.length,'roads,',tour.length,'directed sections,',lane.length,'lane samples');

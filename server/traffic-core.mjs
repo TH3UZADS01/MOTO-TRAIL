@@ -2,7 +2,7 @@ import roadConfig from "../src/road-event-config.json" with { type: "json" };
 
 import {HUMP_HALF_LENGTH,HUMP_PASS_SPEED,humpProfile} from "../src/speed-hump-profile.mjs";
 import {TRAFFIC_CAR,TRUCK_TYPE,TRUCK_PAINTS,trafficShape} from "./traffic-vehicles.mjs";
-import {advancePass,bikeKey,cruisePreference,decidePass,passingHeight} from './traffic-overtaking.mjs';
+import {advancePass,bikeKey,cruisePreference,decidePass,leavingLane,overtaking,passAcceleration,passApproachGap,passingHeight,townIntervals,trafficSpeeds} from './traffic-overtaking.mjs';
 import {buildJunctions,junctionStops} from './traffic-junctions.mjs';
 
 function sampleLane(lane,lengths,index,offset){
@@ -43,7 +43,7 @@ function bendSpeed(route,segment,offset,acceleration){
   return Math.sqrt(Math.min(here**2+2*acceleration*offset,next**2+3.2*(lengths[segment]-offset)));
 }
 
-export function buildTrafficRoute({lane,sections,humps=[]}) {
+export function buildTrafficRoute({lane,sections,humps=[],towns=[],dirtRoads=[]}) {
   const cells = new Map();
   const key = (x,z) => Math.floor(x/400)+','+Math.floor(z/400);
   const lengths = lane.map(([x,y,z],i) => {
@@ -56,41 +56,56 @@ export function buildTrafficRoute({lane,sections,humps=[]}) {
     if (!cells.has(k)) cells.set(k,[]);
     cells.get(k).push(i);
   });
-  // Stations along the exported traffic itinerary.
-  const path = (() => {
-    const starts = [];
-    let total = 0;
-    const bends = lane.map((p, i) => {
-      starts.push(total);
-      total += lengths[i];
-      const a=sampleLane(lane,lengths,i,-axleHalf),b=sampleLane(lane,lengths,i,axleHalf);
-      const angle = Math.atan2(p[0]-a[0], p[2]-a[2]) - Math.atan2(b[0]-p[0], b[2]-p[2]);
-      const prev=lane[(i+lane.length-1)%lane.length],next=lane[(i+1)%lane.length];
-      const corner=Math.atan2(p[0]-prev[0],p[2]-prev[2])-Math.atan2(next[0]-p[0],next[2]-p[2]);
-      const spacing=(lengths[(i+lane.length-1)%lane.length]+lengths[i])/2;
-      return Math.max(Math.abs(Math.atan2(Math.sin(angle),Math.cos(angle)))/axleHalf,
-        Math.abs(Math.atan2(Math.sin(corner),Math.cos(corner)))/Math.max(.25,spacing));
-    });
-    const limits = bends.map((bend,i) => {
-      let speed = Math.sqrt(2.1 / Math.max(.001,bend)), ahead = i, distance = 0;
-      // Brake early enough to reach a slower bend within the next 100 metres.
-      while(distance < 100){
-        const next = (ahead + 1) % lane.length;
-        distance += lengths[ahead];
-        ahead = next;
-        speed = Math.min(speed, Math.sqrt(2.1/Math.max(.001,bends[ahead]) + 3.2*distance));
-      }
-      return speed;
-    });
-    return {starts,total,limits,bends};
-  })();
   const roadWidths=new Float32Array(lane.length);
+  const dirtSections=new Set(dirtRoads);
   const sectionIndex=new Int16Array(lane.length).fill(-1);
   sections.forEach(({start,end,width},i)=>{
     sectionIndex.fill(i,start,end+1);
     if(width>0)roadWidths.fill(width,start,end+1);
   });
-  const route={lane,lengths,cells,key,path,sections,roadWidths,sectionIndex};
+  // Stations along the exported traffic itinerary.
+  const path = (() => {
+    const starts = [];
+    let total = 0;
+    lane.forEach((_, i) => {
+      starts.push(total);
+      total += lengths[i];
+    });
+    const bends = lane.map((p, i) => {
+      const section=sections[sectionIndex[i]];
+      const turn=section?.turn??section?.end??i;
+      const junction=starts[i]-starts[section?.start??i]<12||starts[turn]-starts[i]<12;
+      // Keep the detail at junctions. On the open road, use longer chords
+      // so centimetre rounding of the lane samples cannot look like a turn.
+      const span=junction?axleHalf:10;
+      const a=sampleLane(lane,lengths,i,-span),b=sampleLane(lane,lengths,i,span);
+      const angle = Math.atan2(p[0]-a[0], p[2]-a[2]) - Math.atan2(b[0]-p[0], b[2]-p[2]);
+      const curvature=Math.abs(Math.atan2(Math.sin(angle),Math.cos(angle)))/span;
+      if(!junction)return curvature;
+      const prev=lane[(i+lane.length-1)%lane.length],next=lane[(i+1)%lane.length];
+      const corner=Math.atan2(p[0]-prev[0],p[2]-prev[2])-Math.atan2(next[0]-p[0],next[2]-p[2]);
+      const spacing=(lengths[(i+lane.length-1)%lane.length]+lengths[i])/2;
+      return Math.max(curvature,
+        Math.abs(Math.atan2(Math.sin(corner),Math.cos(corner)))/Math.max(.25,spacing));
+    });
+    const localLimits=bends.map((bend,i)=>{
+      const roadSpeed=dirtSections.has(sections[sectionIndex[i]]?.road)?overtaking.dirtRoadSpeed:Infinity;
+      return Math.min(roadSpeed,Math.sqrt(2.1/Math.max(.001,bend)));
+    });
+    const limits = localLimits.map((localSpeed,i) => {
+      let speed=localSpeed,ahead=i,distance=0;
+      // Brake early enough to reach a slower bend within the next 100 metres.
+      while(distance < 100){
+        const next = (ahead + 1) % lane.length;
+        distance += lengths[ahead];
+        ahead = next;
+        speed = Math.min(speed, Math.sqrt(localLimits[ahead]**2 + 3.2*distance));
+      }
+      return speed;
+    });
+    return {starts,total,limits,bends};
+  })();
+  const route={lane,lengths,cells,key,path,sections,roadWidths,sectionIndex,dirtSections};
   // The outside approaches of the Brisa interchange occur on two itineraries.
   // Align their stations at a common pavement sample so they share one queue.
   const twins=new Map(),otherStation=[];
@@ -103,7 +118,7 @@ export function buildTrafficRoute({lane,sections,humps=[]}) {
     }else twins.set(key,i);
   });
   const humpStops=humps.flatMap(hump=>laneCrossings(route,hump,hump.width/2));
-  return {...route,humpStops,otherStation,junctions:buildJunctions(route)};
+  return {...route,humpStops,otherStation,townZones:townIntervals(route,towns),junctions:buildJunctions(route)};
 }
 function laneCrossings(route,crossing,halfWidth){
   const {lane,lengths,cells,key,path}=route;
@@ -158,12 +173,12 @@ export class TrafficSimulation {
   last=0;
   closure=undefined;
   closureStops=[];
-  constructor(route,limit=10, {minSpeed=6,maxSpeed=19,minGap=8,regionLimit=3}={}){
+  constructor(route,limit=10, {minSpeed=6,maxSpeed=overtaking.carCruise[1],minGap=overtaking.followGap,regionLimit=3}={}){
     this.limit=limit;
     this.regionLimit=Math.max(1,Math.min(10,Math.floor(regionLimit)||3));
     this.minSpeed=Math.max(0,Number.isFinite(minSpeed)?minSpeed:6);
-    this.maxSpeed=Math.max(this.minSpeed,Number.isFinite(maxSpeed)?maxSpeed:19);
-    this.minGap=Math.max(4.5,Number.isFinite(minGap)?minGap:8); // centre-to-centre metres for 3.95 m cars
+    this.maxSpeed=Math.max(0,Math.min(overtaking.carCruise[1],Number.isFinite(maxSpeed)?maxSpeed:overtaking.carCruise[1]));
+    this.minGap=Math.max(4.5,Number.isFinite(minGap)?minGap:overtaking.followGap); // centre-to-centre metres for 3.95 m cars
     this.route=route;
   }
   following(){
@@ -183,8 +198,10 @@ export class TrafficSimulation {
       for(let j=1;j<line.length;j++){
         const leader=line[(i+j)%line.length],other=leader.car,otherShape=trafficShape(other.type);
         const gap=(leader.distance-distance+path.total)%path.total;
-        const minimumGap=this.minGap+shape.l+otherShape.l-2*TRAFFIC_CAR.l;
-        if(gap>minimumGap+3*this.maxSpeed+40)break;
+        // Leave room to steer around a stopped vehicle from a standstill.
+        const standstillGap=overtaking.standstillGapBonus*(1-Math.min(1,other.speed/6));
+        const minimumGap=this.minGap+standstillGap+shape.l+otherShape.l-2*TRAFFIC_CAR.l;
+        if(gap>minimumGap+3*car.speed+car.speed**2/(2*car.braking)+40)break;
         if(other===car)continue;
         const overlap=shape.w+otherShape.w+.45;
         const returningAhead=other.pass?.motion?.to===0&&(car.laneOffset??0)<overlap;
@@ -241,7 +258,8 @@ export class TrafficSimulation {
     const shape=trafficShape(car.type);
     const extraLength=shape.l-TRAFFIC_CAR.l;
     // Look far enough to stop at cruise speed, even while entering a bend.
-    const horizon=this.maxSpeed*this.maxSpeed/(2*car.braking)+this.maxSpeed*3+12;
+    const approachSpeed=Math.max(car.speed,car.speedLimit??this.maxSpeed);
+    const horizon=approachSpeed**2/(2*car.braking)+approachSpeed*3+12;
     let speedLimit=Infinity,braking=car.braking,lead;
     const lateral=car.laneOffset??0;
     for(const [i,bike] of bikes.entries()){
@@ -253,12 +271,13 @@ export class TrafficSimulation {
         const next=(index+1)%lane.length,a=lane[index],b=lane[next];
         const dx=b[0]-a[0],dz=b[2]-a[2],len=Math.hypot(dx,dz);
         const px=bike.x-a[0]-lateral*dz/(len||1),pz=bike.z-a[2]+lateral*dx/(len||1);
-        const t=Math.max(0,Math.min(1,(px*dx+pz*dz)/(len*len||1)));
+        const projection=(px*dx+pz*dz)/(len*len||1);
+        const t=Math.max(0,Math.min(1,projection));
         const distance=along+t*lengths[index];
         const alignment=(Math.sin(bike.heading)*dx+Math.cos(bike.heading)*dz)/(len||1);
         const across=Math.sqrt(Math.max(0,1-alignment*alignment));
         const width=1.65+.8*across+shape.w-TRAFFIC_CAR.w+(bike.trafficHalfWidth??0);
-        const inLane=distance>0 && distance<=horizon && Math.hypot(px-t*dx,pz-t*dz)<width;
+        const inLane=projection>=0&&projection<=1&&distance>0&&distance<=horizon&&Math.hypot(px-t*dx,pz-t*dz)<width;
         let gap=distance,leadSpeed=bike.speed*alignment,heightAt=t;
         // For a crossing bike, check where both would be at the same instant.
         // A bike passing across the road long before the car arrives is harmless.
@@ -275,20 +294,31 @@ export class TrafficSimulation {
         }else if(!inLane)gap=-1;
         if(gap>0 && Math.abs(bike.y-a[1]-heightAt*(b[1]-a[1]))<1.6){
           const closing=Math.max(0,car.speed-leadSpeed);
+          // Keep moving to clear the opposing lane while there is time to
+          // return. Braking too early can trap the car next to its target.
+          if(inLane&&car.pass&&lateral>1.3&&leadSpeed< -1&&
+            (gap-shape.l-(bike.trafficHalfLength??1.05))/Math.max(1,closing)>car.pass.escapeSeconds+1)break;
           // Keep the approach unchanged until the last 22 metres. Open up
           // the final standstill gap only when approaching a stopped rider.
           const stopped=1-Math.min(1,Math.abs(bike.speed)/2);
           const approach=Math.max(0,Math.min(1,(22-gap)/12));
-          const free=Math.max(0,gap-5-extraLength-(bike.trafficHalfLength??0)-5*stopped*approach);
-          if(inLane&&alignment>.82&&!bike.walker&&!bike.fallen&&!bike.passengerOf&&!bike.trafficHalfLength&&(!lead||gap<lead.gap)){
-            lead={key:bikeKey(bike,i),gap,speed:leadSpeed,half:1.05};
+          const key=bikeKey(bike,i);
+          const candidate=inLane&&(alignment>.82&&bike.speed>=0||stopped>.9)&&
+            !bike.walker&&!bike.fallen&&!bike.passengerOf&&!bike.trafficHalfLength;
+          const departing=candidate&&leavingLane(car,key);
+          const stopGap=departing?shape.l+1.05+.8:5+extraLength+(bike.trafficHalfLength??0)+5*stopped*approach;
+          const free=Math.max(0,gap-stopGap);
+          if(candidate&&(!lead||gap<lead.gap)){
+            lead={key,gap,speed:Math.max(0,leadSpeed),half:1.05,width:.45};
           }
           const reaction=car.braking*1.45;
           const safe=Math.max(0,leadSpeed+Math.sqrt(reaction*reaction+2*car.braking*free)-reaction);
           speedLimit=Math.min(speedLimit,safe<.08?0:safe);
           // Required deceleration rises with closing speed squared and remaining
           // stopping distance. Even a last-second cut-in is limited by tyre grip.
-          const available=Math.max(.25,free-.65*closing);
+          const finalGap=5+extraLength+(bike.trafficHalfLength??0)+5*stopped;
+          const available=Math.max(.25,Math.min(free-.65*closing,
+            gap-(departing?stopGap:finalGap)-.12*closing));
           braking=Math.max(braking,Math.min(9.5,closing*closing/(2*available)));
           break;
         }
@@ -315,29 +345,48 @@ export class TrafficSimulation {
     const responses=new Map();
     const passing=this.cars.filter(car=>car.pass);
     for(const c of this.cars){
-      c.desiredSpeed=Math.max(this.minSpeed,this.maxSpeed*c.preference);
-      const opposing=passing.filter(other=>other!==c&&Math.cos(other.heading-c.heading)<-.55&&near(other,c,150));
+      const speeds=trafficSpeeds(this,c,c.speed*dt);
+      c.desiredSpeed=speeds.desired;
+      c.speedLimit=speeds.limit;
+      const reach=c.speed**2/(2*c.braking)+90;
+      const opposing=(c.pass?this.cars:passing).filter(other=>other!==c&&Math.cos(other.heading-c.heading)<-.55&&near(other,c,reach));
       const obstacles=opposing.length?bikes.concat(opposing.map(other=>({
         ...other,vehicleId:'npc',trafficHalfLength:trafficShape(other.type).l,trafficHalfWidth:trafficShape(other.type).w,
       }))):bikes;
       const response=this.bikeBraking(c,obstacles);
-      responses.set(c.id,response);
-      decidePass(this,c,following.get(c.id),response.lead,players,bikes,closures,now);
+      const priorPass=c.pass;
+      const escapeSeconds=priorPass?.escapeSeconds;
+      if(c.pass||response.braking<=c.braking)
+        decidePass(this,c,following.get(c.id),response.lead,players,bikes,closures,now);
+      const departureStarted=!priorPass&&c.pass&&response.lead;
+      const escapeChanged=priorPass&&c.pass&&c.pass.escapeSeconds!==escapeSeconds;
+      responses.set(c.id,departureStarted||escapeChanged?this.bikeBraking(c,obstacles):response);
     }
     for(const c of this.cars){
       const {lane,lengths}=this.route;
       const truck=c.type===TRUCK_TYPE,shape=trafficShape(c.type);
       const bendLimit=bendSpeed(this.route,c.segment,c.offset,c.acceleration)*(truck ? .78 : 1);
-      let target=Math.min(c.pass?.speed??c.desiredSpeed,bendLimit);
+      let target=Math.min(c.pass?.speed??c.desiredSpeed,bendLimit,c.speedLimit);
       const leader=following.get(c.id);
+      let minimumGap=leader?.minimumGap;
       if(leader){
-        const spare=leader.gap-leader.minimumGap-c.headway*c.speed;
-        target=Math.min(target,Math.max(0,leader.speed+spare*.55));
+        const leaving=leavingLane(c,leader.car.id);
+        const approaching=c.approachKey===leader.car.id&&leader.speed>=overtaking.minRollingSpeed;
+        const passingRolling=leaving&&!c.pass.stopped;
+        if(approaching||passingRolling){
+          minimumGap=shape.l+trafficShape(leader.car.type).l+passApproachGap(leader.car.type);
+          if(approaching)target=Math.min(bendLimit,c.speedLimit,Math.max(target,leader.speed+overtaking.approachBoost));
+        }else if(leaving)minimumGap=shape.l+trafficShape(leader.car.type).l+.8;
+        const headway=approaching||passingRolling ? 0 : leaving ? .35 : c.headway*overtaking.followHeadwayScale;
+        const spare=leader.gap-minimumGap-headway*leader.speed;
+        const reaction=c.braking*headway;
+        const delta=spare>0?Math.sqrt(reaction**2+2*c.braking*spare)-reaction:spare*.55;
+        target=Math.min(target,Math.max(0,leader.speed+delta));
       }
       const response=responses.get(c.id);
-      if(response.lead?.speed>.8){
+      if(response.lead?.speed>.8&&!leavingLane(c,response.lead.key)){
         const lead=response.lead;
-        target=Math.min(target,Math.max(0,lead.speed+.55*(lead.gap-this.minGap-c.headway*c.speed)));
+        target=Math.min(target,Math.max(0,lead.speed+.55*(lead.gap-Math.max(8,this.minGap)-c.headway*c.speed)));
       }
       target=Math.min(target,response.speedLimit);
       let stopSpace=yields.get(c.id)??Infinity;
@@ -363,13 +412,18 @@ export class TrafficSimulation {
         target=Math.min(target,safe<.08?0:safe);
         if(leader&&leader.speed<.08&&target<.08)target=0;
       }
+      const emergency=response.braking>c.braking&&target<c.speed;
+      if(!c.pass&&emergency)c.state='EMERGENCY_BRAKING';
+      else if(c.state==='EMERGENCY_BRAKING')c.state=leader||response.lead?'FOLLOWING':'CRUISING';
       const previousSpeed=c.speed;
-      const change=Math.max(-response.braking*dt,Math.min(c.acceleration*dt,target-c.speed));
+      const passingVehicle=c.state==='OVERTAKING'&&c.pass&&!c.pass.stopped&&typeof c.pass.key==='number';
+      const acceleration=passingVehicle?passAcceleration(c):c.acceleration;
+      const change=Math.max(-response.braking*dt,Math.min(acceleration*dt,target-c.speed));
       c.speed+=change;
       let travel=dt*c.speed;
       if(change<0 && response.speedLimit===target)travel-=.5*dt*change;
       if(leader && dt>0){
-        const available=Math.max(0,leader.gap-leader.minimumGap);
+        const available=Math.max(0,leader.gap-minimumGap+Math.min(leader.speed,target)*dt);
         if(travel>available){
           travel=available;
           c.speed=Math.min(c.speed,travel/dt);
@@ -424,13 +478,27 @@ export class TrafficSimulation {
         best=this.soloEncounter(p,soloHeading);
       }else{
        const saturated=players.filter(player=>localCount(player)>=this.regionLimit);
+       const hasHeading=Number.isFinite(p.heading);
+       const forwardX=hasHeading?Math.sin(p.heading):0,forwardZ=hasHeading?Math.cos(p.heading):0;
+       const desiredDirection=this.nextId%2===0?1:-1;
+       const desiredSide=Math.floor((this.nextId-1)/2)%2===0?-1:1;
        for(let dx=-3;dx<=3;dx++)for(let dz=-3;dz<=3;dz++){
         for(const i of cells.get(key(p.x+400*dx,p.z+400*dz))??[]){
           const [x,y,z]=lane[i],candidate={x,y,z};
           const d=Math.hypot(x-p.x,z-p.z);
-          if(d<670||d>1100||Math.abs(d-preferred)>=score)continue;
+          if(d<670||d>1100)continue;
+          let cost=Math.abs(d-preferred);
+          if(hasHeading){
+            // Spread encounters between directions and across both approaches
+            // instead of filling a region from one radial shell in one lane.
+            const next=lane[(i+1)%lane.length],vx=next[0]-x,vz=next[2]-z;
+            const headingDot=(vx*forwardX+vz*forwardZ)/(Math.hypot(vx,vz)||1);
+            const sideDot=((x-p.x)*forwardX+(z-p.z)*forwardZ)/d;
+            cost+=50*(1-headingDot*desiredDirection)+32*(1-sideDot*desiredSide);
+          }
+          if(cost>=score)continue;
           if(players.some(player=>near(player,candidate,670))||saturated.some(player=>near(player,candidate,1150))||this.cars.some(car=>near(car,candidate,90)))continue;
-          score=Math.abs(d-preferred);best={...candidate,segment:i};
+          score=cost;best={...candidate,segment:i};
         }
        }
       }
@@ -439,12 +507,12 @@ export class TrafficSimulation {
         const id=this.nextId++;
         best.segment=spawnVisit(this.route,best.segment,id);
         const truck=id%7===3;
-        const type=truck?TRUCK_TYPE:id%3,preference=cruisePreference(id,type);
-        const speed=Math.min(Math.max(this.minSpeed,this.maxSpeed*preference),this.route.path.limits[best.segment]*(truck ? .78 : 1));
-        const car={...best,id,offset:0,speed,preference,
+        const type=truck?TRUCK_TYPE:id%3,preference=cruisePreference(id);
+        const car={...best,id,offset:0,preference,
           acceleration:(1.1+.12*(id%4))*(truck ? .75 : 1),
           braking:(2.3+.15*(id%3))*(truck ? .85 : 1),
           headway:1.3+.1*(id%5)+(truck ? .25 : 0),seen:now,type,state:'CRUISING'};
+        car.speed=Math.min(trafficSpeeds(this,car).desired,this.route.path.limits[best.segment]*(truck ? .78 : 1));
         if(truck)car.paint=Math.floor(Math.random()*TRUCK_PAINTS.length);
         alignToLane(car,this.route);
         this.cars.push(car);

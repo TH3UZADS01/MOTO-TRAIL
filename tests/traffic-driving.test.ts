@@ -8,7 +8,7 @@ import { RoomTraffic } from '../server/traffic.mjs';
 import {HUMP_HEIGHT} from '../src/speed-hump-profile.mjs';
 
 function spawn(side: number) {
-  const room = new RoomTraffic(1);
+  const room = new RoomTraffic(1,{maxSpeed:19});
   room.nextId = side ? 1 : 2;
   const section=room.route.sections.find(s=>s.road==='main' && s.dir===(side?-1:1));
   const segment=section.start+10;
@@ -64,8 +64,8 @@ test('following works across the loop seam and ignores the opposite lane', () =>
     let segment=lane.length-1;
     while(path.total-path.starts[segment]<24)segment--;
     const [x,y,z]=lane[segment];
-    Object.assign(follower,{segment,x,y,z,offset:0,speed:16});
-    const leader = {...follower,id:10,segment:0,speed:7,preference:.4};
+    Object.assign(follower,{segment,x,y,z,offset:0,speed:16,nextPassAt:Infinity});
+    const leader = {...follower,id:10,segment:0,speed:7,acceleration:0};
     const opposite = {...leader,id:11,segment:room.route.sections.find(s=>s.road===room.route.sections[0].road && s.dir!==room.route.sections[0].dir).end-10};
     room.cars.push(leader,opposite);
     assert.ok(!room.following().has(opposite.id));
@@ -361,13 +361,16 @@ test('solo starts with an approaching car on the road ahead, including at the st
 test('traffic brakes gradually for a bike in its lane, waits, and resumes when clear',()=>{
  for(const side of [0,1]){
   const room=spawn(side),car=room.cars[0],{lane}=room.route;
+  car.speed=6;
   const segment=car.segment+19,[x,y,z]=lane[segment],next=lane[segment+1];
   const bike={x,y,z,vehicleId:'pop',heading:Math.atan2(next[0]-x,next[2]-z),speed:0};
+  const blockIndex=segment+2,[bx,by,bz]=lane[blockIndex];
+  const blocked=[{kind:'rocks',x:bx,y:by,z:bz}];
   let slowing=false;
   let brakeLit=false;
   for(let tick=1;tick<=250;tick++){
    const before=car.speed;
-   room.step([bike],1000+100*tick);
+   room.step([bike],1000+100*tick,undefined,[bike],blocked);
    slowing ||= before>car.speed;
    brakeLit ||= room.packet().brakes[room.cars.indexOf(car)];
    assert.ok(before-car.speed<=car.braking*.1+1e-8);
@@ -377,7 +380,7 @@ test('traffic brakes gradually for a bike in its lane, waits, and resumes when c
   assert.equal(car.speed,0);
   const gap=Math.hypot(car.x-bike.x,car.z-bike.z);
   assert.ok(gap>9 && gap<11,'gap '+gap);
-  const stopped=car.offset;room.step([bike],26100);assert.equal(car.offset,stopped);
+  const stopped=car.offset;room.step([bike],26100,undefined,[bike],blocked);assert.equal(car.offset,stopped);
   assert.equal(room.packet().brakes[room.cars.indexOf(car)],true);
   bike.x+=Math.cos(bike.heading)*4;bike.z-=Math.sin(bike.heading)*4;
   room.step([bike],26200);assert.ok(car.speed>0 && car.speed<=car.acceleration*.1+1e-8);
