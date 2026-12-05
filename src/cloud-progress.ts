@@ -2,6 +2,8 @@ import {decodeSave, profileKey, profileStore, progressKey} from './save-store';
 import type {ProgressSave} from './save-schema';
 
 export const preferredProfile='moto-trail-cloud-profile';
+export class WriterConflict extends Error {}
+export class ExpiredAccount extends Error {}
 export class RejectedProgress extends Error {}
 export const roomProfile='moto-trail-room-profile';
 export function accountChangeBlock(network:{active:boolean;connecting:boolean;recovery?:unknown},hasContract:boolean){
@@ -71,7 +73,7 @@ export class InitialLink {
   if(existing!==null && (local.owner!==owner || existing!==local.raw))
    throw new Error('O progresso da conta mudou em outra aba. Confira novamente.');
   if(existing!==null && local.document.progressId!==remote.document.progressId)
-   throw new Error('Os dois saves foram preservados. A substituição ficará disponível na Fase 3.');
+   throw new Error('Os identificadores de progresso são diferentes. As duas cópias foram preservadas. Abra o perfil da conta para comparar as versões.');
   if(existing===null){
    const same=local.document.progressId===remote.document.progressId;
    const save=!chooseRemote && same && local.document.revision>=remote.document.revision?local.document:remote.document;

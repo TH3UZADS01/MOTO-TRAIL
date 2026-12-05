@@ -12,7 +12,7 @@ test('PostgreSQL migrates existing accounts, enforces authenticated CAS and reco
  const pg=new PGlite(dir),ana=crypto.randomUUID(),beto=crypto.randomUUID();
  try{
   await pg.exec(`create role anon; create role authenticated; create schema auth;
-   create table auth.users(id uuid primary key);
+   create table auth.users(id uuid primary key);create table auth.sessions(id uuid primary key,user_id uuid);
    create function auth.uid() returns uuid language sql stable as
     $$select current_setting('request.jwt.claim.sub',true)::uuid$$;
    create function auth.jwt() returns jsonb language sql stable as
@@ -62,11 +62,52 @@ test('PostgreSQL migrates existing accounts, enforces authenticated CAS and reco
   const row=(await pg.query<{document:typeof document}>('select document from public.moto_progress')).rows[0];
   assert.equal(row.document.data.career.money,500);assert.equal(row.document.data.career.completedFreights,1);
   await pg.exec('set role anon');await assert.rejects(write(beto,3,document),/permission denied/);
+
+  await pg.exec('reset role');
+  await pg.exec(await readFile(new URL('../supabase/migrations/003_writer_and_transactions.sql',import.meta.url),'utf8'));
+  const first=crypto.randomUUID(),second=crypto.randomUUID();
+  await pg.query('insert into auth.sessions values($1,$3),($2,$3)',[first,second,beto]);
+  const login=async(owner:string,device:string)=>{
+   await pg.exec('set role authenticated');
+   await pg.query("select set_config('request.jwt.claim.sub',$1,false),set_config('request.jwt.claims',$2,false)",
+    [owner,JSON.stringify({email:'rider@example.test',session_id:device})]);
+  };
+  const claim=async(device:string,force=false)=>(await pg.query<{ok:boolean}>('select public.moto_claim_writer($1,$2) ok',[device,force])).rows[0].ok;
+  const commit=(device:string,revision:number,op:string,action:object,doc:typeof document,owner=beto)=>
+   pg.query<{cloud_revision:number}>('select cloud_revision from public.moto_commit($1,$2,$3,$4,$5,$6,false)',
+    [owner,device,revision,op,JSON.stringify(action),JSON.stringify(doc)]);
+  await login(beto,first);assert.ok(await claim(first));
+  await assert.rejects(write(beto,3,document),/permission denied/);
+  await assert.rejects(insert(beto,document),/permission denied/);
+  const base=structuredClone(document);
+  document.revision++;document.data.career.garage.pop!.color='#223344';document.data.career.money-=53.10;
+  const paint=crypto.randomUUID();
+  assert.equal(Number((await commit(first,3,paint,{kind:'paint',bike:'pop'},document)).rows[0].cloud_revision),4);
+  assert.equal(Number((await commit(first,3,paint,{kind:'paint',bike:'pop'},document)).rows[0].cloud_revision),4);
+  await login(beto,second);assert.equal(await claim(second),false);assert.ok(await claim(second,true));
+  await login(beto,first);await assert.rejects(commit(first,4,crypto.randomUUID(),{kind:'checkpoint'},base),/escrita/);
+  await login(beto,second);
+  const invalid=structuredClone(document);invalid.revision++;
+  invalid.data.career.money+=500;invalid.data.career.completedFreights=2;
+  await assert.rejects(commit(second,4,crypto.randomUUID(),{kind:'freight'},invalid),{code:'23514'});
+  await assert.rejects(commit(second,4,crypto.randomUUID(),{kind:'checkpoint'},invalid),{code:'23514'});
+  await assert.rejects(commit(second,4,crypto.randomUUID(),{kind:'checkpoint'},base),{code:'23514'});
+  await assert.rejects(commit(second,4,crypto.randomUUID(),{kind:'checkpoint'},invalid,ana),{code:'MT401'});
+  document.revision++;document.data.nickname='Retomado';
+  await commit(second,4,crypto.randomUUID(),{kind:'checkpoint'},document);
+  await assert.rejects(commit(second,4,paint,{kind:'paint',bike:'pop'},base),{code:'40001'});
+  await pg.exec('reset role');
+  await pg.query("update moto_private.writers set expires_at=now()-interval '1 second' where owner_id=$1",[beto]);
+  await login(beto,second);await assert.rejects(commit(second,5,crypto.randomUUID(),{kind:'checkpoint'},document),{code:'MT401'});
+  assert.ok(await claim(second));
+  await assert.rejects(pg.exec('select * from moto_private.receipts'),/permission denied/);
+  await pg.exec('reset role');await pg.query('delete from auth.sessions where id=$1',[second]);
+  await login(beto,second);await assert.rejects(claim(second,true),{code:'MT403'});
  }finally{await pg.close()}
  const reopened=new PGlite(dir);
  try{
   const row=(await reopened.query<{money:string;revision:number}>(
    "select document#>>'{data,career,money}' as money,cloud_revision as revision from public.moto_progress where owner_id=$1",[beto])).rows[0];
-  assert.equal(row.money,'500');assert.equal(Number(row.revision),3);
+  assert.equal(Number(row.money),446.9);assert.equal(Number(row.revision),5);
  }finally{await reopened.close()}
 });

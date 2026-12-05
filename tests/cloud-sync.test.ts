@@ -4,7 +4,7 @@ import {ProgressSync,type SyncBackend} from '../src/cloud-sync';
 import {LocalProgressStore,profileStore,progressKey,profileKey} from '../src/save-store';
 import type {ProgressSave,ProgressData} from '../src/save-schema';
 import type {Snapshot} from '../src/cloud-progress';
-import {arrive,buyVehicle,type Career,type Job} from '../src/career';
+import {buyVehicle,type Career} from '../src/career';
 
 const owner='pilot';
 test('a failing cloud notification never reverses the outcome of a locally committed payment',()=>{
@@ -42,27 +42,20 @@ function device(t:TestContext,db:SyncBackend,disk=storage()){
  return {disk,sync,change,disconnect(){online=false;sync.offline()},connect(){online=true}};
 }
 
-test('60s checkpoints skip idle saves and coalesce purchase and delivery into a single early upload',async t=>{
+test('60s checkpoints skip idle saves and send a priced purchase and its subsequent checkpoint in order',async t=>{
  t.mock.timers.enable({apis:['setInterval','setTimeout']});
  const server=database(),{sync,change}=device(t,server.db);
  await sync.sync({boot:true});sync.start();t.mock.timers.tick(60000);
  assert.deepEqual(server.counts,{reads:1,writes:0});
  change(d=>{d.nickname='Piloto'});t.mock.timers.tick(59999);assert.equal(server.counts.writes,0);
  t.mock.timers.tick(1);await sync.sync();assert.equal(server.counts.writes,1);
- const destination={name:'Vila do Ipê',x:1,z:2};
- const job:Job={id:'legitimate',vehicle:'pop',from:destination,to:destination,pay:500,name:'Carga',load:1,returning:false,pickup:false,session:'current'};
- change(d=>{
-  const career:Career={...d.career,job:null,cooldowns:[]};
-  buyVehicle(career,'cg150');career.job=job;
-  assert.ok(arrive(career,job.id,destination,'current'));assert.equal(arrive(career,job.id,destination,'current'),'');
-  const {job:temporary,cooldowns,...persistent}=career;d.career=persistent;
- });
+ change(d=>buyVehicle(d.career as Career,'cg150'));
  change(d=>{d.colors.cg150='#ab1234'});
  t.mock.timers.tick(1800);await sync.sync();
- assert.equal(server.counts.writes,2);assert.equal(server.head().document.data.career.completedFreights,1);
+ assert.equal(server.counts.writes,3);
  assert.ok(server.head().document.data.career.owned.includes('cg150'));
  assert.equal('job' in server.head().document.data.career,false);
- await sync.sync();assert.equal(server.counts.writes,2);
+ await sync.sync();assert.equal(server.counts.writes,3);
 });
 
 test('fresh devices recover all fields, load failures never upload defaults, room recovery cannot replace a live save',async t=>{
@@ -97,10 +90,11 @@ test('offline purchases remain local across restarts and a lost write acknowledg
  assert.equal(a.sync.state,'failed');assert.equal(db.counts.writes,1);
  const b=device(t,db.db,a.disk);await b.sync.sync({boot:true});
  assert.equal(b.sync.state,'clean');assert.equal(db.counts.writes,1);
- b.disconnect();b.change(d=>{d.career.money-=20});await b.sync.sync();assert.equal(b.sync.state,'offline');
+ b.disconnect();b.change(d=>buyVehicle(d.career as Career,'caloi'));await b.sync.sync();assert.equal(b.sync.state,'offline');
  const c=device(t,db.db,b.disk);await c.sync.sync({boot:true});
- assert.equal(c.sync.state,'conflict');assert.equal(c.sync.canRestore,false);
- assert.equal(c.sync.local!.data.career.money,150280);assert.equal(db.head().document.data.career.money,150300);
+ assert.equal(c.sync.state,'clean');assert.ok(c.sync.canRestore);
+ assert.equal(c.sync.local!.data.career.money,147822);assert.deepEqual(c.sync.local,db.head().document);
+ assert.equal(c.disk.getItem(profileKey('cloud-operations',owner)),null);
  assert.ok(b.disk.getItem(profileKey(progressKey,owner)));
 });
 

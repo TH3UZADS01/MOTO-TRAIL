@@ -62,6 +62,10 @@ export class LocalProgressStore {
     }else if(entry&&typeof entry==='object')return entry;
    }
   };
+  if(raw!==null && !this.newerVersion(raw) && !(Object.values(originals).includes(raw) && legacy('settings'))){
+   this.backupCorrupt(raw);
+   throw new Error('O save está danificado. O arquivo original foi preservado para recuperação.');
+  }
   const career=object(legacy('career')),fuel=legacy('fuel');
   const initial:ProgressSave={
    version:SAVE_VERSION,progressId:crypto.randomUUID(),updatedAt:new Date().toISOString(),revision:0,

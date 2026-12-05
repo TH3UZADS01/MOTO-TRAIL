@@ -178,3 +178,11 @@ test('gameplay entry points share the envelope and legacy freight becomes only a
  assert.ok(!storage.getItem(progressKey)!.includes('private'));
  assert.ok(!storage.getItem(progressKey)!.includes('freight'));
 });
+
+test('an unreadable only copy is retained for recovery instead of initializing a new wallet',()=>{
+ const raw='broken JSON',disk=memory({[progressKey]:raw}),store=new LocalProgressStore(disk);
+ assert.throws(()=>store.read(),/preservado/);
+ assert.equal(disk.getItem(progressKey),raw);
+ assert.equal(disk.getItem(progressKey+'-corrupt'),raw);
+ assert.throws(()=>store.update(d=>{d.career.money=0}),/preservado/);
+});

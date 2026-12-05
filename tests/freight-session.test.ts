@@ -5,7 +5,7 @@ import {destination} from '../src/adventures';
 import {RideNetwork,WORLD} from '../src/network';
 import {specials,villages} from '../src/map-layout';
 import {Navigation} from '../src/navigation';
-import {progressKey as saveKey} from '../src/save-store';
+import {progressKey as saveKey,setBootOwner,profileKey} from '../src/save-store';
 
 const home=villages[0],farm=specials.find(site=>site.name==='Sítio do Milharal')!;
 function browser(t:TestContext,locks?:unknown){
@@ -93,6 +93,21 @@ test('Vila do Ipê and Sítio do Milharal pay for regular trips but cancel at bo
  assert.equal(pay(store,pending.id,farm),'');
  assert.equal(store.state.money,onlineBalance);
  assert.equal(loadCareer().job,null);
+});
+
+test('a Cloud profile keeps Vila and Milharal cargo bound to the ride across room and account changes',t=>{
+ const {welcome}=browser(t);
+ const owner=crypto.randomUUID();setBootOwner(owner);t.after(()=>setBootOwner(null));
+ const store=openCareer(),ride=makeNetwork(store);
+ const job=contract(store,home,farm);
+ ride.connect('create','Ana','pop');welcome(ride,'PORTO003',farm);
+ assert.equal(store.state.job,null);assert.equal(pay(store,job.id,farm),'');
+ const other=contract(store,farm,home);ride.leave();
+ assert.equal(pay(store,other.id,home),'');assert.equal(store.state.money,0);
+ const original=localStorage.getItem(profileKey(saveKey,owner));
+ assert.ok(!original?.includes(job.id)&&!original?.includes(other.id));
+ setBootOwner(crypto.randomUUID());
+ const fresh=openCareer();assert.equal(fresh.state.job,null);assert.equal(fresh.state.money,0);
 });
 
 test('joining a room and changing servers invalidate the previous contract before welcome',t=>{

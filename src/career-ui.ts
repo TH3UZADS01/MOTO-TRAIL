@@ -1,6 +1,6 @@
 import {adventure} from './adventure-tuning';
 import {freightEconomy} from './economy-tuning';
-import {destination,renewMarket,tripById,visitStop} from './adventures';
+import {destination,renewMarket,tripById,visitStop,type Market} from './adventures';
 import {adventureMenu} from './adventure-menu';
 import {eligibleFreight,acceptJob,weightLimit,jobKg,carriedKg,buyVehicle,bikePrices,arrive,capacity,cash,DELIVERY_RADIUS,distance,equipment,factory,offer,prices,repairPrice,repairComponent,purchase,resaleAssessment,sellVehicle,target,type Job,type Site,type Condition,type Career,type ResaleAssessment,type openCareer} from './career';
 import {PALETTE} from './paint';
@@ -8,7 +8,7 @@ import {freightDistance,villages,specials,stations} from './terrain';
 import {getVehicle,type VehicleId} from './vehicles';
 import type {Roadside} from './roadside';
 
-export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:Site[],depots:Site[],dealers:Site[],id:()=>VehicleId,parked:()=>boolean,position:()=>Site,pause:()=>void,resume:()=>void,notify:(s:string)=>void,refresh:()=>void,paint:(color:string)=>void,currentColor:()=>string,useVehicle:(id:VehicleId)=>boolean,deliveryCondition:(id:VehicleId)=>Partial<Record<Condition,number>>|undefined,freightAvailable:()=>boolean){
+export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:Site[],depots:Site[],dealers:Site[],id:()=>VehicleId,parked:()=>boolean,position:()=>Site,pause:()=>void,resume:()=>void,notify:(s:string)=>void,refresh:()=>void,paint:(color:string)=>void,currentColor:()=>string,useVehicle:(id:VehicleId)=>boolean,deliveryCondition:(id:VehicleId)=>Partial<Record<Condition,number>>|undefined,freightAvailable:()=>boolean,cloudMarket?:()=>Promise<Market|undefined>){
  const dialog=document.createElement('dialog');dialog.className='career-dialog';document.body.append(dialog);
  const prompt=document.createElement('button');prompt.className='career-action';prompt.hidden=true;document.querySelector('#hud')!.append(prompt);
  const wallet=document.getElementById('wallet')!,mission=document.getElementById('job-target')!;
@@ -50,7 +50,11 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
   mode='Viagens e carga';site=position();dialog.showModal();render('trips');
  }
  async function showUsed(){
-  try{if(store.state.market?.pricing!==2||store.state.market.until<=Date.now())await store.change(s=>renewMarket(s));if(dialog.open&&mode==='Concessionária')render('used')}
+  try{
+   const batch=await cloudMarket?.();
+   await store.change(s=>{if(batch)s.market=batch;else renewMarket(s)});
+   if(dialog.open&&mode==='Concessionária')render('used');
+  }
   catch{notify('Falha ao carregar anúncios')}
  }
  function render(tab=''){

@@ -523,6 +523,9 @@ async function boot() {
   const showRecovery=reconnectDialog(network,()=>!!career.state.job,()=>{network.leave();resume()});
   const cloudMenu=mountCloudMenu(()=>accountChangeBlock(network,!!career.state.job),()=>{
     if(started)flushLocalProgress();
+  },message=>{
+    if(network.active||network.connecting)network.leave();
+    notify(message);
   });
   career.onFreightChange(()=>network.syncCheckpoint());
   const inviteCode = new URLSearchParams(location.search).get("room");
@@ -542,12 +545,13 @@ async function boot() {
   }
   el("online-open").onclick = openOnline;
   el("online-close").onclick = () => el("online").classList.add("hidden");
+  let validatingRoom=false;
   for (const [id, type] of [
     ["room-create", "create"],
     ["room-join", "join"],
   ] as const)
-    el(id).onclick = () => {
-      if (network.connecting) return;
+    el(id).onclick = async () => {
+      if (network.connecting || validatingRoom) return;
       const name = (el("nickname") as HTMLInputElement).value.trim(),
         code = (el("room-code") as HTMLInputElement).value.trim();
       if (!name) {
@@ -563,7 +567,13 @@ async function boot() {
       } catch {}
       void sound.start().catch(() => {});
       const choice=(el("room-traffic") as HTMLSelectElement).value;
-      network.connect(type,name,settings.vehicle,code,choice!=="off",isTrafficDensity(choice)?choice:defaultTrafficDensity);
+      validatingRoom=true;
+      try{
+        const reason=await cloudMenu.roomAccess();
+        if(el("online").classList.contains("hidden"))return;
+        if(reason){el("online-status").textContent=reason;return}
+        network.connect(type,name,settings.vehicle,code,choice!=="off",isTrafficDensity(choice)?choice:defaultTrafficDensity);
+      }finally{validatingRoom=false}
     };
   el("room-leave").onclick = () => {
     network.leave();
@@ -1673,6 +1683,7 @@ async function boot() {
       };
     },
     () => !network.connecting && (!network.active || network.connected),
+    cloudMenu.usedMarket,
   );
   const petToggle = el("pet-active") as HTMLInputElement;
   petToggle.onchange = () => {

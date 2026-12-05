@@ -1,14 +1,17 @@
 import {createClient,type SupabaseClient,type User} from '@supabase/supabase-js';
+import {isPublicCloudKey} from './cloud-key';
 import {decodeSave} from './save-store';
 import type {InitialProgressBackend,Snapshot} from './cloud-progress';
-import {RejectedProgress} from './cloud-progress';
+import type {Market} from './adventures';
+import type {CloudAction} from './cloud-operations';
+import {RejectedProgress,WriterConflict,ExpiredAccount} from './cloud-progress';
 
 export function cloudClient(url?:string,key?:string){
  if(!url||!key)return;
  try{
   const endpoint=new URL(url);
   if(endpoint.protocol!=='https:' && !['localhost','127.0.0.1'].includes(endpoint.hostname))return;
-  if(key.startsWith('sb_secret_'))return;
+  if(!isPublicCloudKey(key))return;
   return createClient(url,key,{
    auth:{flowType:'pkce',persistSession:true,autoRefreshToken:true,detectSessionInUrl:false},
    global:{fetch:async(input,init)=>{
@@ -35,8 +38,10 @@ export function validCredentials(email:string,password?:string,confirmation?:str
 
 function checked<R extends {data:unknown;error:{code?:string;message:string}|null}>({data,error}:R):R['data'] {
  if(error){
+  if(['MT403','PGRST301','PGRST303','bad_jwt','session_expired','session_not_found','refresh_token_not_found'].includes(error.code??''))throw new ExpiredAccount('Sessão expirada. Entre novamente.');
+  if(error.code==='MT401')throw new WriterConflict('Sua conta foi conectada em outro dispositivo.');
   const errors:Record<string,string>={
-   invalid_credentials:'E-mail ou senha incorretos.',email_not_confirmed:'Confirme o e-mail com o código de cadastro.',
+   MT429:'Muitas gravações. Aguarde um minuto para tentar novamente.',invalid_credentials:'E-mail ou senha incorretos.',email_not_confirmed:'Confirme o e-mail com o código de cadastro.',
    user_already_exists:'Confira seu e-mail. Se você já tem conta, use Entrar ou recupere a senha.',
    email_exists:'Esse e-mail já foi cadastrado. Entre na conta ou recupere a senha.',
    weak_password:'Escolha uma senha mais forte.',otp_expired:'Código inválido ou expirado. Solicite um novo código.',
@@ -54,7 +59,29 @@ function checked<R extends {data:unknown;error:{code?:string;message:string}|nul
 }
 
 export class CloudAccount implements InitialProgressBackend {
- constructor(readonly client:SupabaseClient){}
+ private readonly device:string;
+ constructor(readonly client:SupabaseClient){
+  // The DB also binds the device to the signed Auth session. Never put either value in a save.
+  const key='moto-trail-cloud-device';
+  let device:string=crypto.randomUUID();
+  try{
+   // Without Web Locks each running page must have its own server-side lease.
+   const saved=globalThis.navigator?.locks?localStorage.getItem(key):null;
+   if(saved && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(saved))device=saved;
+   else localStorage.setItem(key,device);
+  }catch{/* A restricted browser can hold a lease for this page's lifetime. */}
+  this.device=device;
+ }
+ async claim(takeover=false,owner?:string){
+  const current=checked(await this.client.auth.getSession());
+  if(!current.session || owner && current.session.user.id!==owner)throw new ExpiredAccount('Sessão expirada. Entre novamente.');
+  const result=await this.client.rpc('moto_claim_writer',{p_device:this.device,p_takeover:takeover});
+  if(checked(result)!==true)throw new WriterConflict('Esta conta já está sendo utilizada em outro dispositivo.');
+ }
+ async usedMarket(){
+  return checked(await this.client.rpc('moto_used_market',{p_device:this.device})) as Market;
+ }
+ async release(){checked(await this.client.rpc('moto_release_writer',{p_device:this.device}))}
  async user():Promise<User|null>{
   const cached=checked(await this.client.auth.getSession());
   if(!cached.session)return null;
@@ -99,15 +126,20 @@ export class CloudAccount implements InitialProgressBackend {
   return row?this.snapshot(row):null;
  }
  async insert(owner:string,document:Snapshot['document']){
-  const row=checked(await this.client.from('moto_progress').insert({owner_id:owner,document}).select('document,saved_at,cloud_revision').single());
+  await this.claim(false,owner);
+  const row=checked(await this.client.rpc('moto_link_progress',{p_owner:owner,p_device:this.device,p_document:document}).single()) as {document:unknown;saved_at:string;cloud_revision:number};
   return this.snapshot(row!);
  }
- async commit(owner:string,expected:number,document:Snapshot['document'],preferencesOnly:boolean){
-  const result=await this.client.rpc('save_moto_progress',{
+ async commit(owner:string,expected:number,document:Snapshot['document'],preferencesOnly:boolean,operation:string,action:CloudAction){
+  const result=await this.client.rpc('moto_commit',{
+   p_device:this.device,p_operation:operation,p_action:action,
    p_owner:owner,p_expected:expected,p_document:document,p_preferences_only:preferencesOnly,
   }).single();
   if(result.error?.code==='40001')return null;
-  if(result.error?.code==='23514')throw new RejectedProgress('O servidor recusou esta alteração. A cópia local foi preservada.');
+  if(result.error?.code==='23514'){
+   const reason:Record<string,string>={freight:'O percurso deste frete',expedition:'A conclusão desta expedição',discovery:'Este desbloqueio',used:'A origem deste anúncio de moto usada'};
+   throw new RejectedProgress(reason[action.kind]?reason[action.kind]+' não pôde ser confirmado pelo servidor. O progresso segue disponível no solo.':'A operação não corresponde ao saldo, preço ou equipamento confirmado. A cópia solo foi preservada.');
+  }
   const row=checked(result) as {document:unknown;saved_at:string;cloud_revision:number};
   return this.snapshot(row);
  }

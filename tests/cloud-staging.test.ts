@@ -17,10 +17,15 @@ test('Supabase staging persists an authenticated write and restores it in a sepa
   const doc=profileStore({getItem:()=>null,setItem:()=>{}},null).read();
   const initial=await sender.insert(id,doc);
   const next={...doc,revision:doc.revision+1,data:{...doc.data,nickname:'Teste Cloud'}};
-  const saved=await sender.commit(id,initial.cloudRevision!,next,false);
+  const operation=crypto.randomUUID();
+  const saved=await sender.commit(id,initial.cloudRevision!,next,false,operation,{kind:'checkpoint'});
   assert.ok(saved);assert.equal(saved.cloudRevision,2);
-  assert.equal((await sender.commit(id,1,next,false))?.cloudRevision,2);
+  assert.equal((await sender.commit(id,1,next,false,operation,{kind:'checkpoint'}))?.cloudRevision,2);
   await receiver.login(email,password);
   assert.deepEqual(await receiver.read(id),saved);
+  await assert.rejects(receiver.claim(),/outro dispositivo/);
+  await receiver.claim(true);
+  await assert.rejects(sender.commit(id,2,{...next,revision:next.revision+1},false,crypto.randomUUID(),{kind:'checkpoint'}),/outro dispositivo/);
+  await receiver.release();
  }finally{await Promise.allSettled([sender.logout(),receiver.logout()])}
 });

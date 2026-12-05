@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {createClient} from '@supabase/supabase-js';
+import {isPublicCloudKey} from '../src/cloud-key';
 import {CloudAccount,cloudClient} from '../src/cloud-account';
 import {accountChangeBlock,bootProfile,InitialLink,preferredProfile,type Snapshot} from '../src/cloud-progress';
 import {profileKey,profileStore,progressKey} from '../src/save-store';
@@ -154,4 +155,14 @@ test('expired access and refresh credentials clear the SDK session and leave the
  assert.ok((await auth.client.auth.refreshSession()).error);
  assert.equal(await auth.user(),null);
  assert.equal(service.disk.getItem(progressKey),'checkpoint');
+});
+
+test('browser builds accept public keys and reject administrative or malformed values',()=>{
+ const key=(role:string)=>'header.'+Buffer.from(JSON.stringify({role})).toString('base64url')+'.signature';
+ assert.ok(isPublicCloudKey('sb_publishable_test'));
+ assert.ok(isPublicCloudKey(key('anon')));
+ for(const invalid of ['sb_secret_test',key('service_role'),key('authenticated'),'bad.value.here','unknown']){
+  assert.equal(isPublicCloudKey(invalid),false);
+  assert.equal(cloudClient('https://example.test',invalid),undefined);
+ }
 });
