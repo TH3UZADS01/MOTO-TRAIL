@@ -170,7 +170,6 @@ test('Comando adds 20% wheel torque on every bike and survives refitting and rel
    assert.ok(Math.abs(tuned.wheelieDebug.wheelTorque/stock.wheelieDebug.wheelTorque-1.20)<1e-9);
    assert.ok(tuned.speed>stock.speed);
    assert.equal(tuned.topSpeed,stock.topSpeed);
-   if(id==='pop')assert.equal(tuned.topSpeed,115/3.6);
    installPart(s,id,'engine','original');installPart(s,id,'engine','cam');
    assert.equal(s.money,paid);installPart(s,id,'engine','original');
   }

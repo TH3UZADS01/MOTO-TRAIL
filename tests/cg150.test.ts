@@ -1,10 +1,56 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {Powertrain} from '../src/powertrain';
+import {acceleration,Ride} from '../src/riding';
+import {routes} from '../src/terrain';
 import {getVehicle} from '../src/vehicles';
-import {acceleration} from '../src/riding';
-test('CG 150 reaches its tuned limit and brakes harder than Pop from equal speed',()=>{
- const cg=getVehicle('cg150'),pop=getVehicle('pop');let speed=0;
- for(let i=0;i<60*90;i++)speed=Math.min(cg.maxSpeed,Math.max(0,speed+acceleration(speed,cg.power*100/cg.mass!,0,0,1)/60));
- assert.ok(speed*3.6>114);assert.ok(cg.maxSpeed>pop.maxSpeed);
+
+test('CG 150 Titan reproduces Honda stock engine and transmission figures',()=>{
+ const cg=getVehicle('cg150');
+ const engine=new Powertrain();
+ const torque=engine.torqueAtRpm(6500,cg)/9.80665;
+ const power=engine.torqueAtRpm(8000,cg)*2*Math.PI*8000/60/735.49875;
+ assert.ok(Math.abs(torque-1.35)<.001);
+ assert.ok(Math.abs(power-14.2)<.001);
+ assert.deepEqual(cg.gearRatios,[2.785,1.789,1.350,1.090,.937]);
+ assert.equal(cg.finalDrive,3.350*2.687);
+ assert.equal(cg.peakPowerRpm,8000);
+});
+
+test('stock CG 150 accelerates progressively and gains speed with the rider tucked',()=>{
+ const cg=getVehicle('cg150');
+ const road=routes.find(route=>route.id==='rodovia-poente')!;
+ const {x,z}=road.points[400];
+ function run(realistic:boolean,tuck:number){
+  const ride=new Ride();
+  ride.spec=cg;
+  ride.sampleGround=()=>0;
+  ride.sampleContact=()=> 'asfalto';
+  ride.x=x;
+  ride.z=z;
+  ride.contact();
+  let time100=0;
+  for(let tick=1;tick<=60*65;tick++){
+   ride.x=x;
+   ride.z=z;
+   ride.step(1/60,1,0,0,[],false,tuck,true,realistic);
+   if(!time100&&ride.speed*3.6>=100)time100=tick/60;
+  }
+  assert.equal(ride.fallen,false);
+  assert.equal(ride.gear,5);
+  return {speed:ride.speed*3.6,time100};
+ }
+ for(const realistic of [false,true]){
+  const upright=run(realistic,0);
+  const tucked=run(realistic,1);
+  assert.ok(upright.time100>=11&&upright.time100<=15,`0–100 km/h: ${upright.time100}s`);
+  assert.ok(upright.speed>=114&&upright.speed<=118,`upright: ${upright.speed} km/h`);
+  assert.ok(tucked.speed>=124&&tucked.speed<=125.01,`tucked: ${tucked.speed} km/h`);
+  assert.ok(tucked.time100>0&&tucked.time100<upright.time100);
+ }
+});
+
+test('CG 150 brakes harder than Pop from equal speed',()=>{
+ const cg=getVehicle('cg150'),pop=getVehicle('pop');
  assert.ok(acceleration(20,0,cg.braking!,0,1)<acceleration(20,0,pop.braking??1,0,1));assert.ok(cg.stability!>1);
 });

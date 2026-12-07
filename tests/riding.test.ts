@@ -1,6 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Ride,acceleration,steeringAngle,TOP_SPEED} from '../src/riding';
+import {Powertrain} from '../src/powertrain';
+import {routes} from '../src/terrain';
 test('wind starts at zero and grows progressively below the former drag curve',()=>{
  let previous=0;
  for(const speed of [0,5,10,20,30,40]){
@@ -16,18 +18,36 @@ test('wind starts at zero and grows progressively below the former drag curve',(
  }
 });
 import {getVehicle,vehicles} from '../src/vehicles';
-test('stock upright Pop reaches 100 km/h in 25–35 seconds on level asphalt',()=>{
+test('Pop 110i 2024 uses Honda power, torque and transmission ratios',()=>{
+ const spec=getVehicle('pop'),engine=new Powertrain();
+ const powerCv=engine.torqueAtRpm(7250,spec)*2*Math.PI*7250/(60*735.49875);
+ assert.ok(Math.abs(powerCv-7.9)<.01);
+ assert.ok(Math.abs(engine.torqueAtRpm(5000,spec)/9.80665-.9)<.001);
+ assert.deepEqual(spec.gearRatios,[2.615,1.555,1.136,.916]);
+ assert.ok(Math.abs(engine.speedAtRedline(spec,4)*3.6-91.53)<.01);
+});
+
+test('stock Pop 110i 2024 reaches its calibrated speed on level asphalt',()=>{
+ const route=routes.find(road=>road.id==='rodovia-poente')!;
+ const {x,z}=route.points[400];
  for(const realistic of [false,true]){
-  const ride=new Ride(()=>0);ride.spec=getVehicle('pop');
-  const {x,z}=ride;
-  let ticks=0;
-  while(ride.speed<100/3.6&&ticks<35*60){
-   ride.x=x;ride.z=z;
-   ride.step(1/60,1,0,0,[],false,0,true,realistic);
-   ticks++;
+  for(const tuck of [0,1]){
+   const ride=new Ride(()=>0);
+   ride.sampleContact=()=> 'asfalto';
+   ride.x=x;ride.z=z;ride.contact();
+   let time60=0;
+   for(let tick=1;tick<=60*60;tick++){
+    ride.x=x;ride.z=z;
+    ride.step(1/60,1,0,0,[],false,tuck,true,realistic);
+    if(!time60&&ride.speed*3.6>=60)time60=tick/60;
+   }
+   const kmh=ride.speed*3.6;
+   assert.equal(ride.fallen,false);
+   assert.equal(ride.gear,4);
+   assert.ok(time60>=6&&time60<=14,`0–60 km/h: ${time60}s`);
+   const minimum=tuck?90:realistic?86:89;
+   assert.ok(kmh>=minimum&&kmh<=91.54,`top speed: ${kmh} km/h`);
   }
-  assert.ok(ride.speed>=100/3.6&&ticks>=25*60);
-  assert.equal(ride.topSpeed,115/3.6);
  }
 });
 test('each flat tyre can get moving and sustain 30–50 km/h on level asphalt',()=>{
