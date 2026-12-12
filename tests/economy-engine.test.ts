@@ -64,12 +64,12 @@ test('legacy litres migrate, pump and wallet commit together, and exploration re
  assert.equal(f.get('cg150'),14);assert.equal(store.state.money,30.35);
  assert.equal(await f.buy('cg150',20),0);
  const progress=new ExplorationProgress(places,storage);
- assert.equal(places.length,15);
+ assert.equal(new Set(places.map(p=>p.name)).size,places.length);
  for(const place of places.slice(0,-1))progress.discover(place.name);
  assert.ok(progress.isDiscovered('Camping do Lago'));
- assert.equal(progress.discoveredCount,14);
+ assert.equal(progress.discoveredCount,places.length-1);
  assert.equal(new ExplorationProgress(places,storage).allPlacesDiscovered,false);
- progress.discover(places[14].name);
+ progress.discover(places.at(-1)!.name);
  assert.ok(new ExplorationProgress(places,storage).allPlacesDiscovered);
  store.changeNow(s=>{assert.throws(()=>buyVehicle(s,'cub'));assert.ok(awardCub(s));assert.equal(s.cubUnlocked,true);assert.equal(awardCub(s),false)});
  const restored=openCareer(),reloaded=new Fuel();reloaded.bind(restored);

@@ -1,4 +1,4 @@
-import {cliffAt,deepWater,ground,SIZE} from './terrain';
+import {cliffAt,deepWater,ground,nearestRoute,SIZE} from './terrain';
 import {blocked,overlapsHeight,type Obstacle} from './obstacle';
 import type {Ride} from './riding';
 
@@ -96,7 +96,16 @@ export class OnFoot {
  snapshot(b:Ride){return {engineRunning:b.engine.running,id:b.spec.id,bx:b.x,by:b.y,bz:b.z,bh:b.heading,x:this.x,y:this.y,z:this.z,side:this.side,walking:!this.riding}}
  restore(b:Ride,s:Omit<ReturnType<OnFoot['snapshot']>,'engineRunning'|'by'|'y'>&{engineRunning?:boolean;by?:number;y?:number},obs:readonly Obstacle[]){
   if(!s||s.id!==b.spec.id||![s.bx,s.bz,s.bh,s.x,s.z].every(Number.isFinite))return;
-  const bikeY=ground(s.bx,s.bz,Number.isFinite(s.by)?s.by:undefined);
+    let bikeY=ground(s.bx,s.bz,Number.isFinite(s.by)?s.by:undefined);
+    // A previously open field can now contain a wall or the reservoir. Keep the
+    // rider in that district and retain the stored vehicle, heading and ignition.
+    if(s.bx<-6000&&s.bz<3500&&!this.clear(s.bx,s.bz,.25,obs,bikeY)){
+     const road=nearestRoute(s.bx,s.bz);
+     if(road.track.roadClass){
+      s={...s,bx:road.x,bz:road.z,x:road.x,z:road.z};
+      bikeY=ground(s.bx,s.bz);
+     }
+    }
   if(!this.clear(s.bx,s.bz,.25,obs,bikeY))return;
   b.engine.stop();if(s.engineRunning!==false&&b.equipment.motor>0&&b.fuel.get(b.spec.id)>0){b.engine.ignition='running';b.engine.rpm=b.spec.idleRpm}
   this.reset();b.x=s.bx;b.y=bikeY;b.z=s.bz;b.heading=s.bh;b.speed=0;b.contact();this.side=s.side===-1?-1:1;

@@ -2,11 +2,13 @@ import { routes, groundOnRoute, nearest, villages } from '../src/terrain';
 import { Vector3 } from 'three';
 import { writeFileSync } from 'node:fs';
 import {speedHumps} from '../src/speed-humps';
-import {BRISA_VIADUCT} from '../src/map-layout';
+import {BRISA_VIADUCT,interior} from '../src/map-layout';
+import {town} from '../src/alem-da-rodovia';
 
 // Split only at surveyed junctions. An endpoint can meet an interior sample of
 // another road. The camping road also passes through a surveyed main-road anchor.
-const roads=routes.map(r=>({...r,points:r.points.filter((p,i)=>!i||p.distanceTo(r.points[i-1])>.01)}));
+const roads=routes.filter(r=>r.roadClass!=='trilha'&&!r.privateAccess).map(r=>({...r,points:r.points.filter((p,i)=>!i||p.distanceTo(r.points[i-1])>.01)}));
+function surveyTraffic(roads:typeof routes,urban:boolean){
 const cuts=roads.map(()=>new Map<number,number>());
 const junctions:Vector3[]=[];
 function register(p:Vector3){
@@ -21,6 +23,7 @@ function register(p:Vector3){
  });
 }
 for(const road of roads){register(road.points[0]);register(road.points.at(-1)!);}
+if(urban)for(const p of interior.junctions)register(p.clone().setY(groundOnRoute(p.x,p.z,'bento')));
 const main=roads.find(r=>r.id==='main')!,camp=roads.find(r=>r.id==='camp')!;
 for(const p of camp.points){
  if(main.points.some(q=>Math.abs(q.x-p.x)<2 && q.distanceTo(p)<2)){register(p);break;}
@@ -169,7 +172,7 @@ function connect(index:number){
  return best;
 }
 const connections=tour.map((_,i)=>connect(i));
-const lane:number[][]=[],sections:{road:string;dir:number;start:number;end:number;width:number;node:number;turn:number;sharedAt?:number}[]=[];
+const lane:number[][]=[],sections:{road:string;dir:number;start:number;end:number;width:number;node:number;turn:number;sharedAt?:number;interior?:boolean;sampleOffset?:number}[]=[];
 function append(x:number,z:number,road:string){
  const p=[x,groundOnRoute(x,z,road),z].map(n=>Math.round(n*100)/100),prev=lane.at(-1);
  if(!prev || Math.hypot(p[0]-prev[0],p[2]-prev[2])>.02)lane.push(p);
@@ -185,10 +188,34 @@ for(const [index,edge] of tour.entries()){
  for(const p of connection.points)append(p.x,p.z,edge.road);
  // A common interior sample identifies the same physical lane on either visit.
  const sharedAt=shared.has(edge.points)?start+Math.floor(lanePoints[index].length/2)-previous.to:undefined;
- sections.push({road:edge.road,dir:edge.dir,start,end:lane.length-1,width:edge.width,node:edge.to,turn,sharedAt});
+ sections.push({road:edge.road,dir:edge.dir,start,end:lane.length-1,width:edge.width,node:edge.to,turn,sharedAt,...(centerLines.get(edge.road)?.roadClass?{interior:true}:{})});
+}
+return {lane,sections};
+}
+// Preserve the physical spawn grid of the existing roads, even when a new
+// turn changes the number or order of samples in the Euler tour. Derive the
+// phase offline from a shared lane point, including both visits to Brisa.
+const original=surveyTraffic(roads.filter(r=>!r.roadClass),false);
+const {lane,sections}=surveyTraffic(roads,true);
+const phases=new Map<string,number[]>();
+original.lane.forEach((p,i)=>{
+ const key=p.join(','),values=phases.get(key)??[];
+ values.push(i%8);phases.set(key,values);
+});
+const visits=new Map<string,number>();
+for(const s of sections){
+ if(s.interior)continue;
+ const key=s.road+'/'+s.dir,visit=visits.get(key)??0;
+ if(s.sharedAt!==undefined)visits.set(key,visit+1);
+ for(let i=s.start;i<=s.turn;i++){
+  const values=phases.get(lane[i].join(','));
+  if(!values)continue;
+  s.sampleOffset=(i-s.start+8-(values[visit]??values[0]))%8;break;
+ }
 }
 const humps=speedHumps.map(({x,z,angle,width})=>({x,z,angle,width}));
-const towns=villages.map(({x,z})=>({x,z}));
+const towns=[...villages.map(({x,z})=>({x,z})),{...town,radius:850}];
 const dirtRoads=roads.filter(road=>road.surface==='terra').map(road=>road.id);
-writeFileSync(new URL('../server/traffic-lanes.json',import.meta.url),JSON.stringify({lane,sections,humps,towns,dirtRoads}));
-console.log(roads.length,'roads,',tour.length,'directed sections,',lane.length,'lane samples');
+const sparseRoads=roads.filter(road=>road.roadClass==='vicinal').map(road=>road.id);
+writeFileSync(new URL('../server/traffic-lanes.json',import.meta.url),JSON.stringify({lane,sections,humps,towns,dirtRoads,sparseRoads}));
+console.log(roads.length,'roads,',sections.length,'directed sections,',lane.length,'lane samples');

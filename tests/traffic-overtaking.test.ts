@@ -405,7 +405,9 @@ test('a player following a real queue on Estrada da Capela sees a car pass a spa
   const {regionLimit}=trafficDensities.medium;
   const sim=new RoomTraffic(2*regionLimit,{regionLimit});
   const {lane,lengths,path,sectionIndex,sections}=sim.route;
-  const start=22000;
+  // Same southbound approach even when a new branch changes the tour order.
+  const start=lane.findIndex(([x,,z])=>Math.abs(x+8110.13)<.02&&Math.abs(z+14379.62)<.02);
+  assert.ok(start>=0);
   assert.equal(sections[sectionIndex[start]].road,'estrada-capela');
   const stationOf=car=>path.starts[car.segment]+car.offset;
   let station=path.starts[start],segment=start,speed=18;

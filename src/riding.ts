@@ -136,6 +136,16 @@ export class Ride {
   }
   x=-310;z=0;heading=0;speed=0;steer=0;lean=0;distance=0;
   private readonly vertical=new VerticalPhysics();
+  terrainBank=0;
+  get visualLean(){return this.lean+this.terrainBank}
+  private updateBank(dt:number){
+    const dx=.4*Math.cos(this.heading),dz=-.4*Math.sin(this.heading);
+    const slope=this.airborne?0:Math.atan2(this.groundAt(this.x+dx,this.z+dz)-this.groundAt(this.x-dx,this.z-dz),.8);
+    // The rider balances toward vertical at speed. Keep the road bank out
+    // of the steering, wheelie and instability controllers.
+    const bank=clamp(slope,-.5,.5)*.38/(1+Math.abs(this.speed)/10);
+    this.terrainBank+=(bank-this.terrainBank)*(1-Math.exp(-dt*14));
+  }
   get y(){return this.vertical.y}
   set y(value:number){this.vertical.y=value}
   get pitch(){return this.vertical.pitch}
@@ -161,7 +171,7 @@ export class Ride {
   }
   constructor(private readonly sampleGround:(x:number,z:number,y?:number)=>number=groundWithSpeedHumps){this.recover()}
   private groundAt=(x:number,z:number)=>this.sampleGround(x,z,this.y);
-  contact(){const dx=Math.sin(this.heading),dz=Math.cos(this.heading),front=this.groundAt(this.x+dx*this.spec.wheelbase/2,this.z+dz*this.spec.wheelbase/2),rear=this.groundAt(this.x-dx*this.spec.wheelbase/2,this.z-dz*this.spec.wheelbase/2);this.vertical.align(front,rear,this.spec.wheelbase);this.frontWheelSpeed=this.rearWheelSpeed=this.speed;}
+  contact(){const dx=Math.sin(this.heading),dz=Math.cos(this.heading),front=this.groundAt(this.x+dx*this.spec.wheelbase/2,this.z+dz*this.spec.wheelbase/2),rear=this.groundAt(this.x-dx*this.spec.wheelbase/2,this.z-dz*this.spec.wheelbase/2);this.vertical.align(front,rear,this.spec.wheelbase);this.updateBank(Infinity);this.frontWheelSpeed=this.rearWheelSpeed=this.speed;}
   recover(){const n=nearestTravelRoute(this.x,this.z,this.y),p=n.track.points[n.index],q=n.track.points[n.index+1];this.x=p.x;this.z=p.z;this.y=groundOnRoute(p.x,p.z,n.track.id);this.heading=Math.atan2(q.x-p.x,q.z-p.z);this.speed=0;this.lean=0;this.steer=0;this.fallen=false;this.crash=undefined;this.resetBody();this.engine.reset(this.spec.idleRpm);this.contact()}
   beginCrash(kind:CrashKind,travelHeading=this.heading){
     if(this.crash&&this.fallen)return;
@@ -227,7 +237,7 @@ export class Ride {
     const rearBrakeInput=Math.max(tuckedRearBrakeInput,combinedRearBrakeInput);
     this.brakeInput=clamp(this.brakePressure+rearBrakeInput,0,1);
     brake=(this.brakePressure+rearBrakeInput)*conditionFactor('freios',this.equipment.freios);
-    const halfAxle=this.spec.wheelbase/2,ax=Math.sin(this.heading)*halfAxle,az=Math.cos(this.heading)*halfAxle;
+    const halfAxle=this.spec.wheelbase*Math.cos(this.pitch)/2,ax=Math.sin(this.heading)*halfAxle,az=Math.cos(this.heading)*halfAxle;
     const frontSurface=this.sampleContact(this.x+ax,this.z+az);
     const rearSurface=this.sampleContact(this.x-ax,this.z-az);
     const type=simcade?rearSurface:this.softGround?'terra':surface(this.x,this.z);
@@ -295,12 +305,12 @@ export class Ride {
       debugRequestedLateralForce=sideAcceleration*mass;
       debugAppliedLateralForce=debugRequestedLateralForce;
       const frontLoadShare=clamp(this.spec.centerOfMassRearDistance/this.spec.wheelbase,0,1);
-      const baseAcceleration=acceleration(this.speed,0,0,roadPitch,rollingGrip,this.spec.aerodynamicDrag*bodyDragMultiplier(this.bodyLean),this.topSpeed);
+      const baseAcceleration=acceleration(this.speed,0,0,0,rollingGrip,this.spec.aerodynamicDrag*bodyDragMultiplier(this.bodyLean),this.topSpeed);
       const arcadeTorque=realistic?1:this.engine.torqueAtRpm(this.engine.torqueRpm,this.spec)/this.engine.torqueAtRpm(this.spec.peakPowerRpm,this.spec);
       const gearedDrive=realistic||this.spec.id==='gsx750';
       const driveAcceleration=stalled?0:gearedDrive
         ?this.engine.wheelForce(this.spec,this.speed,gearThrottle)*driveGrip*rearTraction/mass
-        :acceleration(this.speed,gearThrottle*(1-lever)*(1-.2*damage)*this.engine.torqueScale*this.engine.finalRatioScale*baseMass/mass*(.85+.15*arcadeTorque)*this.engine.driveFactor*this.spec.power*100/(this.spec.mass??100)*rearTraction,0,roadPitch,rollingGrip,this.spec.aerodynamicDrag*bodyDragMultiplier(this.bodyLean),this.topSpeed);
+        :acceleration(this.speed,gearThrottle*(1-lever)*(1-.2*damage)*this.engine.torqueScale*this.engine.finalRatioScale*baseMass/mass*(.85+.15*arcadeTorque)*this.engine.driveFactor*this.spec.power*100/(this.spec.mass??100)*rearTraction,0,0,rollingGrip,this.spec.aerodynamicDrag*bodyDragMultiplier(this.bodyLean),this.topSpeed);
         const netAcceleration=!this.engine.running?baseAcceleration:stalled?Math.min(0,baseAcceleration):gearedDrive?baseAcceleration+driveAcceleration:driveAcceleration*this.engine.clutchKickGain;
         const profile=this.spec.accelerationProfile;
         const profileMode=realistic?'realistic':'arcade';
@@ -372,6 +382,9 @@ export class Ride {
           const skidGain=simcade?6.5:3.2;
           accelerationApplied*=1+skidGain*lockShare;
         }
+        // Gravity acts on the entire bike, independently of the selected
+        // drive curve, tyre limits, clutch kick and rear skid multiplier.
+        accelerationApplied-=9.81*Math.sin(roadPitch);
         const nextSpeed=this.speed+accelerationApplied*dt;
         const tyreCeiling=damage>0?Math.max(tyreLimit,this.speed-2*dt):Infinity;
         const integratedSpeed=Math.max(0,Math.min(tyreCeiling,Math.max(this.speed,speedLimit),nextSpeed));
@@ -511,15 +524,17 @@ export class Ride {
       this.heading+=landingYaw*dt;
      }
      if(verticalImpact>0)this.suspension.absorbLanding(verticalImpact,this.vertical.landingFront,this.vertical.landingRear);
-     const half=this.spec.wheelbase/2;
+     this.updateBank(dt);
+     const half=this.spec.wheelbase*Math.cos(this.pitch)/2;
      const relief=paved?0:type==='grama'?.012:.010;
      const dx=Math.sin(this.heading)*half,dz=Math.cos(this.heading)*half;
      const bump=(x:number,z:number)=>pavementRelief(x,z)+relief*(.58*Math.sin(2.3*x+1.7*z)+.42*Math.sin(3.1*z-1.2*x));
      const frontRelief=bump(this.x+dx,this.z+dz);
      const suspensionLift=this.airborne?Math.max(this.wheelie,.20):this.wheelie;
-     this.suspension.step(dt,this.spec,this.groundAt(this.x+dx,this.z+dz)+frontRelief,this.groundAt(this.x-dx,this.z-dz)+bump(this.x-dx,this.z-dz),(this.speed-initialSpeed)/dt,this.cargoLoad,suspensionLift,suspension.travel,suspension.frequency,simcade,this.pitch,this.posture.rise);
-     if(!this.frontWheelGrounded)this.suspension.front.normalLoad=0;
-     if(!this.rearWheelGrounded)this.suspension.rear.normalLoad=0;
+     const climb=((this.x-verticalStartX)*Math.sin(this.heading)+(this.z-verticalStartZ)*Math.cos(this.heading))*Math.tan(this.pitch);
+     this.suspension.step(dt,this.spec,this.groundAt(this.x+dx,this.z+dz)+frontRelief,this.groundAt(this.x-dx,this.z-dz)+bump(this.x-dx,this.z-dz),
+       dt>0?(this.speed-initialSpeed)/dt:0,this.cargoLoad,suspensionLift,suspension.travel,suspension.frequency,simcade,this.pitch,this.posture.rise,
+       climb,this.frontWheelGrounded,this.rearWheelGrounded);
      if(push||this.fallen||servicing)this.instability.reset();
      else this.instability.step(dt,this.spec,this.speed,this.suspension,this.frontContact,this.equipment,this.cargoLoad,this.handling.assist,this.steer,this.wheelie,frontRelief,simcade,type==='paralelepipedo'?.9:type!=='asfalto'&&type!=='grama'?.72:1,frontSurface);
     }

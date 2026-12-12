@@ -1,11 +1,16 @@
-import {Navigation,roadPath,type RoadPath,type Destination,type MapPoint} from './navigation';
+import {basins,shoreline} from './interior-terrain';
+import {interior} from './map-layout';
+import {Navigation,roadPath,type RoutePreference,type RoadPath,type Destination,type MapPoint} from './navigation';
 import type {Track} from './map-layout';
 
 export function worldMap(roads:Track[],sites:Destination[],gps:Navigation,player:()=>MapPoint,heading:()=>number,sync:()=>void){
  const dialog=document.createElement('dialog');dialog.className='world-chart';
- dialog.innerHTML='<header><h2>Mapa do Horizonte</h2><button data-close aria-label="Fechar mapa">Fechar</button></header><canvas aria-label="Mapa das estradas e localidades"></canvas><footer><label>Destino <select><option value="">Selecione no mapa</option></select></label><button data-go>Traçar rota</button><button data-clear>Cancelar GPS</button><button data-all>Mapa inteiro</button><button data-center>Centralizar</button><button data-out aria-label="Afastar">−</button><button data-in aria-label="Aproximar">+</button></footer><output aria-live="polite"></output>';
+ dialog.innerHTML='<header><h2>Mapa do Horizonte</h2><div class="map-legend"><span>Asfalto</span><span>Terra</span><span>Trilha</span></div><button data-close aria-label="Fechar mapa">Fechar</button></header><canvas aria-label="Mapa das estradas e localidades"></canvas><footer><label>Destino <select><option value="">Selecione no mapa</option></select></label><label>Percurso <select data-preference><option value="curta">Mais curto</option><option value="rápida">Priorizar asfalto</option><option value="trilha">Priorizar trilhas</option></select></label><button data-go>Traçar rota</button><button data-clear>Cancelar GPS</button><button data-all>Mapa inteiro</button><button data-center>Centralizar</button><button data-out aria-label="Afastar">−</button><button data-in aria-label="Aproximar">+</button></footer><output aria-live="polite"></output>';
  document.body.append(dialog);
  const canvas=dialog.querySelector('canvas')!,ctx=canvas.getContext('2d')!,select=dialog.querySelector('select')!,info=dialog.querySelector('output')!;
+ const preference=dialog.querySelector<HTMLSelectElement>('[data-preference]')!;
+ const water=basins.map(shoreline);
+ const regions=interior.sites.filter(s=>['square','paddock','dam'].includes(s.feature)||s.name==='Ferrovia Abandonada'||s.name==='Serra das Águias'||s.name==='Zona Rural do Horizonte');
  sites.forEach((s,i)=>select.add(new Option(s.name,String(i))));
  const bounds={left:Infinity,right:-Infinity,top:Infinity,bottom:-Infinity};
  for(const r of roads)for(const p of r.points){bounds.left=Math.min(bounds.left,p.x);bounds.right=Math.max(bounds.right,p.x);bounds.top=Math.min(bounds.top,p.z);bounds.bottom=Math.max(bounds.bottom,p.z)}
@@ -23,27 +28,67 @@ export function worldMap(roads:Track[],sites:Destination[],gps:Navigation,player
    for(let i=start;i<points.length;i+=skip){const [x,y]=xy(points[i]);if(i===start)ctx.moveTo(x,y);else ctx.lineTo(x,y)}
    if(points.length){const [x,y]=xy(points[points.length-1]);ctx.lineTo(x,y)}ctx.stroke();
   }
-  const labels:{x:number;y:number;width:number}[]=[];
+  const labels:{x:number;y:number;width:number;name:string;color:string;region?:boolean}[]=[];
+  function fits(x:number,y:number,width:number){
+   return x>4&&y>15&&x+width<w-4&&y<h-6&&!labels.some(l=>Math.abs(l.y-y)<20&&x<l.x+l.width+10&&x+width+10>l.x);
+  }
   function label(name:string,x:number,y:number,color:string){
    const width=ctx.measureText(name).width;
-   if(x<1||y<12||x+width>w-2||y>h-2||labels.some(l=>Math.abs(l.y-y)<14&&x<l.x+l.width+4&&x+width+4>l.x))return;
-   labels.push({x,y,width});ctx.fillStyle=color;ctx.fillText(name,x,y);
+   if(fits(x,y,width))labels.push({x,y,width,name,color});
   }
   ctx.font='11px sans-serif';
-  for(const road of roads){stroke(road.points,road.surface==='terra'?'#c39262':'#adc7ad',road.id==='main'?2:1.35);
-   const mid=road.points[Math.floor(road.points.length/2)], [x,y]=xy(mid);
-   if(zoom>1.8||road.points.length>450){ctx.fillStyle='#cad8bf';ctx.font='11px sans-serif';label(road.name,x+6,y-7,'#b0c8ba')}
+  for(const outline of water){ctx.beginPath();outline.forEach((p,i)=>{const [x,y]=xy(p);if(i)ctx.lineTo(x,y);else ctx.moveTo(x,y)});ctx.closePath();ctx.fillStyle='#417b86';ctx.fill()}
+  if(zoom>2){
+   stroke(interior.rail,'#909389',1,0,2);
+   ctx.strokeStyle='#999c93';ctx.lineWidth=1;ctx.beginPath();let lastX=-Infinity,lastY=-Infinity;
+   for(let i=1;i<interior.rail.length;i++){const [x,y]=xy(interior.rail[i]);if(Math.hypot(x-lastX,y-lastY)<7)continue;
+    const [ax,ay]=xy(interior.rail[i-1]),l=Math.hypot(x-ax,y-ay)||1,dx=2*(y-ay)/l,dy=2*(ax-x)/l;
+    ctx.moveTo(x-dx,y-dy);ctx.lineTo(x+dx,y+dy);lastX=x;lastY=y;
+   }ctx.stroke();
   }
-  if(preview&&selected!==gps.goal)stroke(preview.points,'#80bcb9',2,0,4);
+  // Reserve opposite sides of the valley for neighbouring names at overview scale.
+  ctx.font='bold 11px sans-serif';
+  for(const s of regions){
+   const [px,py]=xy(s);
+   if(px<0||px>w||py<0||py>h)continue;
+   const width=ctx.measureText(s.name).width;
+   const west=s.feature==='lookout'||s.feature==='hamlet'||s.feature==='square';
+   const top=s.feature==='lookout'||s.feature==='dam',bottom=s.feature==='station'||s.feature==='hamlet';
+   for(const side of [west,!west]){
+    const x=side?px-width-11:px+11;
+    const y=[top?-10:bottom?18:4,4,-15,23,-32,40].map(d=>py+d).find(y=>fits(x,y,width));
+    if(y===undefined)continue;
+    labels.push({x,y,width,name:s.name,color:'#ffe5ab',region:true});break;
+   }
+  }
+  ctx.font='11px sans-serif';
+  for(const road of roads){
+   const trail=road.roadClass==='trilha';ctx.setLineDash(trail?[3,3]:[]);
+   stroke(road.points,trail?'#e3af69':road.surface==='terra'?'#bc895e':'#adc7ad',road.roadClass==='central'||road.id==='main'?2:1.35,0,zoom<3?3:1);
+   ctx.setLineDash([]);
+   const mid=road.points[Math.floor(road.points.length/2)], [x,y]=xy(mid);
+   if(zoom>1.8||road.points.length>450)label(road.name,x+6,y-7,'#b0c8ba');
+  }
   if(gps.path)stroke(gps.path.points,'#55dfff',3,gps.index,zoom>6?1:6);
+  if(preview&&(selected!==gps.goal||preference.value!==gps.preference))stroke(preview.points,'#90e9e3',2.5,0,zoom>6?1:4);
   function dot(p:MapPoint,color:string,r:number){const [x,y]=xy(p);ctx.fillStyle=color;ctx.beginPath();ctx.arc(x,y,r,0,2*Math.PI);ctx.fill()}
-  for(const s of sites){dot(s,s.name.startsWith('Oficina')?'#a4c8ed':s.name.startsWith('Posto')?'#f6cd75':'#d9a982',3);if(zoom>3){const [x,y]=xy(s);ctx.fillStyle='#fff2d8';label(s.name,x+5,y+10,'#fff2d8')}}
+  for(const s of sites){dot(s,s.name.startsWith('Oficina')?'#a4c8ed':s.name.startsWith('Posto')?'#f6cd75':'#d9a982',zoom>2?3:2);if(zoom>3&&!regions.some(r=>r.name===s.name)){const [x,y]=xy(s);label(s.name,x+5,y+10,'#fff2d8')}}
+  for(const {name,x,y,width,color,region} of labels){
+   ctx.font=region?'bold 11px sans-serif':'11px sans-serif';
+   if(region){
+    ctx.fillStyle='#0b231fee';ctx.beginPath();ctx.roundRect(x-4,y-12,width+8,17,4);ctx.fill();
+   }else{
+    ctx.strokeStyle='#122f2a';ctx.lineWidth=3;ctx.lineJoin='round';ctx.strokeText(name,x,y);
+   }
+   ctx.fillStyle=color;ctx.fillText(name,x,y);
+  }
   if(selected)dot(selected,'#ffa357',6);if(gps.goal)dot(gps.goal,'#55dfff',4);
   const [x,y]=xy(player());ctx.save();ctx.translate(x,y);ctx.rotate(-heading());ctx.fillStyle='white';ctx.beginPath();ctx.moveTo(0,8);ctx.lineTo(-5,-5);ctx.lineTo(5,-5);ctx.closePath();ctx.fill();ctx.restore();
  }
  function pick(s:Destination){selected=s;const i=sites.indexOf(s);select.value=i>=0?String(i):'';
-  const route=preview=roadPath(player(),s);info.textContent=route?s.name+' · '+(route.metres/1000).toFixed(1)+' km por estrada':s.name+' · sem acesso pela malha rodoviária';
+  const route=preview=roadPath(player(),s,preference.value as RoutePreference);info.textContent=route?s.name+' · '+(route.metres/1000).toFixed(1)+' km por estrada':s.name+' · sem acesso pela malha rodoviária';
   dialog.querySelector<HTMLButtonElement>('[data-go]')!.disabled=!route;draw()}
+ preference.onchange=()=>{if(selected)pick(selected)};
  select.onchange=()=>{if(select.value!=='')pick(sites[Number(select.value)])};
  let drag:{x:number;y:number;ox:number;oz:number;moved:boolean}|null=null;
  canvas.onpointerdown=e=>{drag={x:e.clientX,y:e.clientY,ox:center.x,oz:center.z,moved:false};canvas.setPointerCapture(e.pointerId)};
@@ -60,7 +105,7 @@ export function worldMap(roads:Track[],sites:Destination[],gps:Navigation,player
  action('in',()=>magnify(1.5));action('out',()=>magnify(1/1.5));action('close',()=>dialog.close());
  action('all',()=>{center={x:(bounds.left+bounds.right)/2,z:(bounds.top+bounds.bottom)/2};zoom=1;draw()});
  action('center',()=>{center={x:player().x,z:player().z};zoom=Math.max(zoom,4);draw()});
- action('go',()=>{if(selected){gps.mark(selected);sync();dialog.close()}});
+ action('go',()=>{if(selected){gps.mark(selected,preference.value as RoutePreference);sync();dialog.close()}});
  action('clear',()=>{gps.cancel();sync();selected=null;preview=null;select.value='';info.textContent='GPS cancelado';dialog.querySelector<HTMLButtonElement>('[data-go]')!.disabled=true;draw()});
  new ResizeObserver(draw).observe(canvas);
  return {dialog,clearDestination(site:Destination){
@@ -69,5 +114,5 @@ export function worldMap(roads:Track[],sites:Destination[],gps:Navigation,player
    dialog.querySelector<HTMLButtonElement>('[data-go]')!.disabled=true;
   }
   draw();
- },open(){sync();dialog.showModal();preview=null;selected=gps.goal;select.value='';if(selected)pick(selected);else{info.textContent='Selecione um local ou toque perto de uma estrada.';dialog.querySelector<HTMLButtonElement>('[data-go]')!.disabled=true}draw()}};
+ },open(){sync();dialog.showModal();preview=null;selected=gps.goal;preference.value=gps.manual?gps.preference:'curta';select.value='';if(selected)pick(selected);else{info.textContent='Selecione um local ou toque perto de uma estrada.';dialog.querySelector<HTMLButtonElement>('[data-go]')!.disabled=true}draw()}};
 }

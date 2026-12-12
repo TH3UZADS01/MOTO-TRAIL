@@ -14,7 +14,7 @@ import {
   existsSync,
 } from "node:fs";
 import { resolve } from "node:path";
-export const WORLD = "vale-horizonte-v10";
+export const WORLD = "vale-horizonte-v11";
 const hash = (token) => createHash("sha256").update(token).digest("hex");
 const validVehicle = (id) =>
   [

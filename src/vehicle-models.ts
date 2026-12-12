@@ -54,8 +54,9 @@ export function createBike(id:VehicleId='pop'){
  }
  bike.body.add(cargo);
  const dirt=bindDirt(bike.body,[bike.rider,passengerPetAnchor,headlight.lens,brakeLight.lens]);
- // The front axle's local Y is negative under the Sahara's elevated steering pivot.
- const radii=id==='sahara'||id==='gsx750'||id==='twister'||id==='r1200gs'||id==='africaTwin'?[bike.wheels[0].position.y,bike.steering.position.y+bike.wheels[1].position.y]:bike.wheels.map(()=>id==='caloi'?.29:.27);
+ // Measure each rolling radius from the neutral contact plane, including
+ // the front fork's parent transform. Leave the calibrated gearing alone.
+ const radii=bike.wheels.map((wheel,i)=>wheel.position.y+(i===1?bike.steering.position.y:0));
  function roll(distance:number,rearLocked:boolean,rearDistance=distance){
   bike.wheels.forEach((wheel,i)=>{if(i!==0||!rearLocked)wheel.rotation.x+=(i===0?rearDistance:distance)/radii[i]});
  }

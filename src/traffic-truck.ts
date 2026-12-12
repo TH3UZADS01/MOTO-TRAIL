@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {trafficSuspension} from './traffic-suspension';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {TRAFFIC_TRUCK,TRUCK_PAINTS} from '../server/traffic-vehicles.mjs';
 
@@ -81,6 +82,7 @@ export function prepareTrafficTruck(source:T.Group){
    let paint=-1;
    return {
     model,lamps:head.material,brakeLamps:tail.material,wheels,frontWheels,
+    settle:trafficSuspension(model,wheels,radius),
     setPaint(index:number){
      if(index===paint)return;
      paint=index;

@@ -190,6 +190,20 @@ export class TrafficView {
    group.userData.speed=speed;
    group.userData.type=car[1];
    const truck=car[1]===TRUCK_TYPE;
+   const inRange=dx*dx+dz*dz<carRenderDistance*carRenderDistance;
+   // Only allocate models beyond the ten warm slots at visible distances.
+   if(inRange&&truck&&!this.trucks[i]&&this.truckTemplate){
+    this.trucks[i]=this.truckTemplate.create();
+    group.add(this.trucks[i].model);
+   }else if(inRange&&!truck&&!this.models[i]&&this.template){
+    this.models[i]=this.template.create();
+    group.add(this.models[i].model);
+   }
+   const carVisual=this.models[i],truckVisual=this.trucks[i];
+   if(carVisual)carVisual.model.visible=!truck&&inRange;
+   if(truckVisual)truckVisual.model.visible=truck&&inRange;
+   const visual=truck?truckVisual:carVisual;
+   if(inRange)visual?.settle(group,car[0],dt);
    const mode=b.beams?.[i]??0;
    group.userData.beamMode=mode;
    const difference=this.toEye.subVectors(eye,group.position);
@@ -225,20 +239,6 @@ export class TrafficView {
     const haloSize=Math.max(4+T.MathUtils.clamp(distance,3,115)*.07,distance*.065);
     glow.dazzle.scale.set(haloSize,haloSize,1);
    }
-   const inRange=distance<carRenderDistance;
-   // Keep the original ten warm slots. Extra slots need a mesh only when
-   // the corresponding vehicle is close enough for its body to be visible.
-   if(inRange&&truck&&!this.trucks[i]&&this.truckTemplate){
-    this.trucks[i]=this.truckTemplate.create();
-    group.add(this.trucks[i].model);
-   }else if(inRange&&!truck&&!this.models[i]&&this.template){
-    this.models[i]=this.template.create();
-    group.add(this.models[i].model);
-   }
-   const carVisual=this.models[i],truckVisual=this.trucks[i];
-   if(carVisual)carVisual.model.visible=!truck&&inRange;
-   if(truckVisual)truckVisual.model.visible=truck&&inRange;
-   const visual=truck?truckVisual:carVisual;
    if(!visual||!inRange)return;
    visual.lamps.emissiveIntensity=mode===2?3+night*4:.03+night*(mode===1?4:1.5);
    visual.brakeLamps.emissiveIntensity=night*.4+(b.brakes?.[i]?4:0);

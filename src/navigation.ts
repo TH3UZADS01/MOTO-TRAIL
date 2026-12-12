@@ -4,15 +4,18 @@ import type {Vector3} from 'three';
 export type MapPoint={x:number;z:number;y?:number};
 export type Destination=MapPoint&{name:string};
 export type RoadPath={points:MapPoint[];metres:number};
+export type RoutePreference='curta'|'rápida'|'trilha';
 const distance=(a:MapPoint,b:MapPoint)=>Math.hypot(a.x-b.x,a.z-b.z);
 
 function makeGraph(){
- const nodes:Vector3[]=[],edges:number[][]=[],starts=new Map<string,number>();
+ const nodes:Vector3[]=[],edges:number[][]=[],starts=new Map<string,number>(),fast:number[]=[],trail:number[]=[];
  const cells=new Map<string,number[]>();
  for(const track of routes){
   const start=nodes.length;starts.set(track.id,start);
   for(const p of track.points){
    const index=nodes.length;nodes.push(p);edges.push([]);
+   fast.push(track.roadClass==='trilha'?4:track.surface==='terra'?2.25:track.roadClass==='urbana'?1.6:1);
+   trail.push(track.roadClass==='trilha'?1:track.surface==='terra'?1.45:2.6);
    if(index>start){edges[index].push(index-1);edges[index-1].push(index)}
    const x=Math.floor(p.x/8),z=Math.floor(p.z/8);
    for(let i=x-1;i<=x+1;i++)for(let j=z-1;j<=z+1;j++){
@@ -25,10 +28,10 @@ function makeGraph(){
    cells.get(key)!.push(index);
   }
  }
- return {nodes,edges,starts};
+ return {nodes,edges,starts,fast,trail};
 }
 let graph:ReturnType<typeof makeGraph>;
-export function roadPath(from:MapPoint,to:MapPoint):RoadPath|null{
+export function roadPath(from:MapPoint,to:MapPoint,preference:RoutePreference='curta'):RoadPath|null{
  const a=nearestTravelRoute(from.x,from.z,from.y,220),b=nearestTravelRoute(to.x,to.z,to.y,220);
  if(a.distance>=220||b.distance>=220||deepWater(to.x,to.z)||cliffAt(to.x,to.z))return null;
  // Check the short approach from pavement to the selected point as well.
@@ -37,7 +40,8 @@ export function roadPath(from:MapPoint,to:MapPoint):RoadPath|null{
   const t=i/steps,x=b.x+(to.x-b.x)*t,z=b.z+(to.z-b.z)*t;
   if(deepWater(x,z)||cliffAt(x,z))return null;
  }
- const {nodes,edges,starts}=graph??=makeGraph();
+ const {nodes,edges,starts,fast,trail}=graph??=makeGraph();
+ const weights=preference==='rápida'?fast:preference==='trilha'?trail:undefined;
  const snap=(s:typeof a)=>starts.get(s.track.id)!+s.index+(distance(s,s.track.points[s.index+1])<distance(s,s.track.points[s.index])?1:0);
  const start=snap(a),goal=snap(b);
  const costs=new Float64Array(nodes.length).fill(Infinity),prev=new Int32Array(nodes.length).fill(-1);
@@ -62,16 +66,17 @@ export function roadPath(from:MapPoint,to:MapPoint):RoadPath|null{
   const {id,score}=pop();if(id===goal)break;
   if(score>costs[id]+distance(nodes[id],nodes[goal])+.001)continue;
   for(const next of edges[id]){
-   const cost=costs[id]+nodes[id].distanceTo(nodes[next]);
+   const cost=costs[id]+nodes[id].distanceTo(nodes[next])*(weights?(weights[id]+weights[next])/2:1);
    if(cost>=costs[next])continue;
    costs[next]=cost;prev[next]=id;push(next,cost+distance(nodes[next],nodes[goal]));
   }
  }
  if(!Number.isFinite(costs[goal]))return null;
  const points:MapPoint[]=[to];
- for(let i=goal;i!==-1;i=prev[i])points.push(nodes[i]);
+ let metres=distance(from,nodes[start])+distance(nodes[goal],to);
+ for(let i=goal;i!==-1;i=prev[i]){points.push(nodes[i]);if(prev[i]>=0)metres+=nodes[i].distanceTo(nodes[prev[i]])}
  points.reverse();
- return {points,metres:distance(from,nodes[start])+costs[goal]+distance(nodes[goal],to)};
+ return {points,metres};
 }
 export const freightDistance=(a:MapPoint,b:MapPoint)=>roadPath(a,b)?.metres??Infinity;
 
@@ -82,7 +87,8 @@ export class Navigation{
  index=0;remaining=0;
  private suppressed='';private missionKey='';private previous:MapPoint|null=null;
  private suffix:number[]=[];
- mark(site:Destination){this.manual=site;this.goal=null}
+ preference:RoutePreference='curta';
+ mark(site:Destination,preference:RoutePreference='curta'){this.manual=site;this.preference=preference;this.goal=null}
  cancel(){this.manual=null;this.suppressed=this.missionKey;this.goal=null;this.path=null;this.remaining=0}
  update(here:MapPoint,mission?:Destination|null,missionId=''){
   const key=mission?[missionId,mission.name,mission.x,mission.z].join('/'): '';
@@ -103,7 +109,7 @@ export class Navigation{
    }
   }
   if(changed||onOtherLevel||best>35&&(!this.lastSearch||distance(here,this.lastSearch)>22)){
-   this.goal=dest;this.path=roadPath(here,dest);this.lastSearch={x:here.x,z:here.z};
+   this.goal=dest;this.path=roadPath(here,dest,this.manual?this.preference:'curta');this.lastSearch={x:here.x,z:here.z};
    this.suffix=[];nearest=0;
    if(this.path){const p=this.path.points;this.suffix[p.length-1]=0;
     for(let i=p.length-2;i>=0;i--)this.suffix[i]=this.suffix[i+1]+distance(p[i],p[i+1]);}

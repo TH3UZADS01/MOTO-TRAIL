@@ -5,7 +5,7 @@ import {WorkQueue,STREAMING_TUNING} from '../src/streaming';
 import {makeWorld,obstacles} from '../src/world';
 import {Roadside} from '../src/roadside';
 import {stations} from '../src/terrain';
-const context={fillStyle:'',strokeStyle:'',lineWidth:0,font:'',textAlign:'',fillRect(){},strokeRect(){},fillText(){}};
+import {context} from './canvas-stub';
 (globalThis as any).document={createElement:()=>({width:0,height:0,getContext:()=>context})};
 test('queue prioritizes, deduplicates, bounds work and cleans cancelled tasks',()=>{
  const q=new WorkQueue(),calls:string[]=[];

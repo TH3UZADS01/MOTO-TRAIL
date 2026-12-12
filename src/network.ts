@@ -1,7 +1,7 @@
 import type {RoadNotice} from './road-events';
 import {defaultTrafficDensity,isTrafficDensity,trafficDensities,type TrafficDensity} from './traffic-density.mjs';
 import type {VehicleId} from './vehicles';
-export const WORLD='vale-horizonte-v10';
+export const WORLD='vale-horizonte-v11';
 export type WalkerPose={x:number;y:number;z:number;heading:number;blend:number;side:number;phase:number;stride:number;hold:number};
 export type CrashPose={bike:{p:number[];q:number[]};rider:{p:number[];q:number[]}};
 export interface RiderState {passengerOf?:string;crash?:CrashPose;pose?:import("./rider-posture").RiderPose;walker?:WalkerPose;frontCompression?:number;rearCompression?:number;frontWheelSpeed?:number;rearWheelSpeed?:number;airborne?:boolean;verticalVelocity?:number;landingImpact?:number;hornHeld?:boolean;cargo?:boolean;dirt?:number;fullFace?:boolean;vehicleId:VehicleId;color?:string;bodyLean?:number;wheelie?:number;fallen?:boolean;headlightOn?:boolean;highBeam?:boolean;braking?:boolean;drifting?:boolean;burnoutSpeed?:number;petUnlocked?:boolean;revMatchSequence?:number;gear?:number;rpm?:number;x:number;y:number;z:number;heading:number;speed:number;pitch:number;lean:number;steer:number;sequence:number}

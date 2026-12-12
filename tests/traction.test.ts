@@ -6,9 +6,15 @@ import {vehicles} from '../src/vehicles';
 import {routes,contactSurface} from '../src/terrain';
 import {villages} from '../src/map-layout';
 
-function brakeRide(mode:'arcade'|'simcade',bike='pop',surface:ContactSurface='asfalto',pitch=0,speedKmh=60){
- const ride=new Ride();ride.spec=vehicles.find(spec=>spec.id===bike)!;ride.setHandlingMode(mode);ride.engine.stop();
- ride.x=-310;ride.speed=speedKmh/3.6;ride.sampleContact=()=>surface;ride.contact=()=>{ride.pitch=pitch;ride.y=0};
+function brakeRide(mode:'arcade'|'simcade',bike='pop',surface:ContactSurface='asfalto',speedKmh=60,pitch?:number){
+ // Preserve the surveyed starting road and direction for distance calibration.
+ // Only the grade comparisons supply an artificial plane (including pitch 0).
+ // Both tyres must sample the requested slope on every substep. Overriding
+ // contact() after construction only replaces the spawn/reset operation.
+ const ride=pitch===undefined?new Ride():new Ride((_x,z)=>Math.tan(pitch)*z);
+ ride.spec=vehicles.find(spec=>spec.id===bike)!;ride.setHandlingMode(mode);ride.engine.stop();
+ ride.x=-310;ride.speed=speedKmh/3.6;ride.sampleContact=()=>surface;
+ if(pitch!==undefined){ride.z=0;ride.heading=0;ride.contact()}
  return ride;
 }
 function pipelineRide(mode:'arcade'|'simcade',surface:ContactSurface='asfalto',speedKmh=60,bike='sahara'){
@@ -75,7 +81,7 @@ test('Arcade and Simcade stopping distances remain within the asphalt calibratio
  const bands=[[8,12],[16,23],[29,41],[45,62]] as const;
  for(const mode of ['arcade','simcade'] as const){
   [40,60,80,100].forEach((speed,index)=>{
-   const result=travelWithBrake(brakeRide(mode,'pop','asfalto',0,speed),10);
+   const result=travelWithBrake(brakeRide(mode,'pop','asfalto',speed),10);
    const [minimum,maximum]=bands[index];
    assert.ok(result.distance>=minimum&&result.distance<=maximum,`${mode} ${speed} km/h: ${result.distance.toFixed(1)} m`);
   });
@@ -99,7 +105,7 @@ test('both modes use direct configured braking without suppressing steering or l
   assert.ok(runs[0].lean>0&&runs[2].lean<0,`${mode} lean did not follow turn direction`);
   assert.ok(runs[0].brakingDiagnostics!.appliedLongitudinalForce>0);
   const grades=[-.15,0,.15].map(pitch=>{
-   const ride=brakeRide(mode,'sahara','asfalto',pitch,60);
+   const ride=brakeRide(mode,'sahara','asfalto',60,pitch);
    ride.setBrakingDiagnostics(true);
    ride.step(1/60,0,1,0,[]);
    return ride.brakingDiagnostics!.appliedLongitudinalForce;
@@ -134,22 +140,22 @@ test('front suspension compression follows the deceleration actually applied',()
 
 test('brake input is progressive, analog and stable across 30, 60 and 120 FPS',()=>{
  for(const mode of ['arcade','simcade'] as const){
-  const distances=[30,60,120].map(fps=>travelWithBrake(brakeRide(mode,'sahara','asfalto',0,80),10,fps).distance);
+  const distances=[30,60,120].map(fps=>travelWithBrake(brakeRide(mode,'sahara','asfalto',80),10,fps).distance);
   assert.ok(Math.max(...distances)-Math.min(...distances)<1,`${mode} frame-rate spread: ${distances.join(', ')}`);
  }
- const partial=[.25,.5,1].map(level=>{const ride=brakeRide('simcade','pop','asfalto',0,57.6);const result=travelWithBrake(ride,1,60,level);return {speed:result.speed,input:ride.brakeInput}});
+ const partial=[.25,.5,1].map(level=>{const ride=brakeRide('simcade','pop','asfalto',57.6);const result=travelWithBrake(ride,1,60,level);return {speed:result.speed,input:ride.brakeInput}});
  assert.ok(partial[0].speed>partial[1].speed&&partial[1].speed>partial[2].speed);
  assert.ok(Math.abs(partial[0].input-.25)<.001&&Math.abs(partial[1].input-.5)<.001&&Math.abs(partial[2].input-1)<.001);
 });
 
 test('surface grip and road grade affect braking without preventing downhill deceleration',()=>{
  for(const mode of ['arcade','simcade'] as const){
-  const remaining=['asfalto','paralelepipedo','terra','cascalho','areia','lama'].map(surface=>travelWithBrake(brakeRide(mode,'sahara',surface,0,64.8),1).speed);
+  const remaining=['asfalto','paralelepipedo','terra','cascalho','areia','lama'].map(surface=>travelWithBrake(brakeRide(mode,'sahara',surface,64.8),1).speed);
   assert.ok(remaining[0]<remaining[1]&&remaining[1]<remaining[2]&&remaining[2]<remaining[3]&&remaining[2]<remaining[4]&&remaining[3]<remaining[5],`${mode} surface braking: ${remaining.join(', ')}`);
   assert.ok(remaining[5]>remaining[3],`${mode} mud should have less braking grip than gravel`);
-  const downhill=travelWithBrake(brakeRide(mode,'sahara','asfalto',-.08,64.8),1).speed;
-  const flat=travelWithBrake(brakeRide(mode,'sahara','asfalto',0,64.8),1).speed;
-  const uphill=travelWithBrake(brakeRide(mode,'sahara','asfalto',.08,64.8),1).speed;
+  const downhill=travelWithBrake(brakeRide(mode,'sahara','asfalto',64.8,-.08),1).speed;
+  const flat=travelWithBrake(brakeRide(mode,'sahara','asfalto',64.8,0),1).speed;
+  const uphill=travelWithBrake(brakeRide(mode,'sahara','asfalto',64.8,.08),1).speed;
   assert.ok(downhill>flat&&flat>uphill,`${mode} grade response: ${downhill}, ${flat}, ${uphill}`);
   assert.ok(downhill<18,`${mode} failed to brake downhill`);
  }

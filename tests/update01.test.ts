@@ -75,7 +75,18 @@ test('brake lights illuminate smoothly on every bike and fade when braking stops
  assert.ok(Math.abs((bike.brakeLight.lens.material as T.MeshStandardMaterial).emissiveIntensity-base)<.001);assert.ok(bike.brakeLight.glow.intensity<.001);disposeBike(bike);
 }});
 test('CG 150 rider head remains connected to a proportionate neck',()=>{const bike=createBike('cg150'),neck=bike.riderRig.neck,head=bike.riderRig.head,torso=bike.riderRig.torso,neckTop=neck.position.y+neck.scale.y/2,neckBottom=neck.position.y-neck.scale.y/2,torsoTop=torso.position.y+.27;assert.ok(neck.scale.y<.1);assert.ok(neckBottom<torsoTop, 'neck should overlap the torso');assert.ok(neckTop>head.position.y-.18,'neck should connect to the head');assert.ok(head.position.y<1.6,'CG 150 head should stay at a proportionate height');disposeBike(bike)});
-test('wheelie passes the old 45-degree cap, loop-out falls, braking lands, and reset recovers',()=>{const r=new Ride();for(let i=0;i<300;i++)flatStep(r,-1);assert.ok(r.wheelie>Math.PI/4);assert.equal(r.fallen,true);const fallenSpeed=r.speed;r.step(1/60,1,0,1,[],false,-1);assert.ok(r.speed<fallenSpeed);r.recover();assert.equal(r.fallen,false);assert.equal(r.wheelie,0);const landing=new Ride();landing.speed=10/3.6;landing.wheelie=Math.PI/3;for(let i=0;i<120;i++)flatStep(landing,0,0,1);assert.equal(landing.fallen,false);assert.ok(landing.wheelie<Math.PI/3);const slow=new Ride();slow.speed=1;for(let i=0;i<120;i++)flatStep(slow,-1,0);assert.equal(slow.wheelie,0);const grounded=new Ride(),liftedRide=new Ride();for(const moto of [grounded,liftedRide]){moto.speed=10;moto.steer=1;moto.heading=0}liftedRide.bodyLean=-1;liftedRide.wheelie=Math.PI/4;grounded.step(1/60,1,0,1,[]);liftedRide.step(1/60,1,0,1,[],false,-1);assert.ok(liftedRide.heading<grounded.heading*.6)});
+test('wheelie passes the old 45-degree cap, loop-out falls, braking lands, and reset recovers',()=>{
+ // Measure deceleration from loop-out, before the bike has come to rest.
+ // The time to reach the balance point depends on the available rear support.
+ const r=new Ride();
+ for(let i=0;i<300&&!r.fallen;i++)flatStep(r,-1);
+ assert.ok(r.wheelie>Math.PI/4);
+ assert.equal(r.fallen,true);
+ const fallenSpeed=r.speed;
+ assert.ok(fallenSpeed>0);
+ for(let i=0;i<12;i++)r.step(1/60,1,0,1,[],false,-1);
+ assert.ok(r.speed<fallenSpeed);
+ r.recover();assert.equal(r.fallen,false);assert.equal(r.wheelie,0);const landing=new Ride();landing.speed=10/3.6;landing.wheelie=Math.PI/3;for(let i=0;i<120;i++)flatStep(landing,0,0,1);assert.equal(landing.fallen,false);assert.ok(landing.wheelie<Math.PI/3);const slow=new Ride();slow.speed=1;for(let i=0;i<120;i++)flatStep(slow,-1,0);assert.equal(slow.wheelie,0);const grounded=new Ride(),liftedRide=new Ride();for(const moto of [grounded,liftedRide]){moto.speed=10;moto.steer=1;moto.heading=0}liftedRide.bodyLean=-1;liftedRide.wheelie=Math.PI/4;grounded.step(1/60,1,0,1,[]);liftedRide.step(1/60,1,0,1,[],false,-1);assert.ok(liftedRide.heading<grounded.heading*.6)});
 test('wheelie rotation keeps rear axle fixed for all models and follows terrain pitch',()=>{for(const v of vehicles){const b=createBike(v.id);applyBikePose(b,.12,.1,0);b.body.updateMatrixWorld(true);const axle=b.wheels[0].getWorldPosition(new T.Vector3());applyBikePose(b,.12,.1,Math.PI/4);b.body.updateMatrixWorld(true);assert.ok(axle.distanceTo(b.wheels[0].getWorldPosition(new T.Vector3()))<1e-6);assert.ok(b.wheels[1].getWorldPosition(new T.Vector3()).y>axle.y+.6);disposeBike(b)}});
 test('reference cruise uses the specified economy and configurable map scale',()=>{
  for(const spec of vehicles){

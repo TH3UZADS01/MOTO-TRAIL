@@ -154,10 +154,11 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
    line('h3','Pneus');for(const tyre of ['pista','trilha'] as const)install('Instalar pneu de '+tyre,prices.tyre,g=>{if(g.tyre===tyre)throw Error('Pneu já instalado');g.tyre=tyre;g.pneus=100}).disabled=gear().tyre===tyre;
   }else if(mode==='Fretes'){
    line('p','Carga atual · '+carriedKg(store.state.job,id())+' / '+weightLimit(gear(),id())+' kg · volume '+capacity(gear(),id())+' L');
-   const destinations=[...villages,...specials].filter(p=>eligibleFreight(site!,p)).sort(()=>0.5-Math.random());
+   const destinations=[...villages,...specials,...depots].filter(p=>eligibleFreight(site!,p)).sort(()=>0.5-Math.random());
    for(const [i,load] of [1,2,8].entries()){
     const dest=destinations[i];if(!dest||!Number.isFinite(freightDistance(site,dest)))continue;
-    showJob(offer(['Documentos','Ferramentas','Caixa de mantimentos'][i],site,dest,load,id(),false,dest.kind==='farm'||dest.kind==='camp'||dest.kind==='waterfall'));
+    const rural='kind' in dest&&(dest.kind==='farm'||dest.kind==='camp'||dest.kind==='waterfall');
+    showJob(offer(['Documentos','Ferramentas','Caixa de mantimentos'][i],site,dest,load,id(),false,rural));
    }
   }else{
    const kind=npc.kind;

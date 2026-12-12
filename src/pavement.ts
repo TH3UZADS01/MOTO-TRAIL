@@ -1,4 +1,33 @@
-import { tracks, villages, places } from './map-layout';
+import { tracks, villages, places, interior } from './map-layout';
+import {town} from './alem-da-rodovia';
+import {junctionTrack} from './road-junctions';
+
+// Each row and column is monotone. Check only segments beside the wheel,
+// keeping the existing cobble vibration confined to the stone pavement.
+const stoneStreets = interior.roads.filter(t => t.cobbles).map(t => ({
+  points: t.points, half: t.width / 2,
+  axis: interior.rows.includes(t) ? 'x' as const : 'z' as const
+}));
+function onTownCobbles(x: number, z: number) {
+  if (Math.abs(x-town.x)>600 || Math.abs(z-town.z)>570) return false;
+  const crossing=junctionTrack(x,z);
+  if(crossing)return !!crossing.cobbles;
+  for (const {points, half, axis} of stoneStreets) {
+    const at = axis==='x' ? x : z;
+    let lo=0, hi=points.length-1;
+    while(lo+1<hi){
+      const mid=(lo+hi)>>1;
+      if(points[mid][axis]<at-half) lo=mid;
+      else hi=mid;
+    }
+    for(let i=lo;i<points.length-1 && points[i][axis]<=at+half;i++){
+      const a=points[i], b=points[i+1], dx=b.x-a.x, dz=b.z-a.z;
+      const t=Math.min(1,Math.max(0,((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz)));
+      if((x-a.x-t*dx)**2+(z-a.z-t*dz)**2<half*half) return true;
+    }
+  }
+  return false;
+}
 
 export function onCobbles(x: number, z: number) {
   return villages.some(v => {
@@ -24,7 +53,7 @@ const key = (x: number, z: number) =>
   Math.floor(x / 32) + ',' + Math.floor(z / 32);
 
 for (const [ti, track] of tracks.entries()) {
-  if (track.surface !== 'asfalto') continue;
+  if (track.surface !== 'asfalto' || track.roadClass) continue;
 
   for (let i = 91 + ti * 7; i < track.points.length - 1; i += 87 + (i % 31)) {
     const p = track.points[i];
@@ -64,7 +93,7 @@ export function pavementRelief(x: number, z: number) {
     }
   }
 
-  return onCobbles(x, z)
+  return onCobbles(x, z) || onTownCobbles(x, z)
     ? 0.008 * Math.sin(15 * x + 3 * z) * Math.cos(19 * z)
     : 0;
 }

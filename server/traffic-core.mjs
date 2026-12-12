@@ -43,18 +43,12 @@ function bendSpeed(route,segment,offset,acceleration){
   return Math.sqrt(Math.min(here**2+2*acceleration*offset,next**2+3.2*(lengths[segment]-offset)));
 }
 
-export function buildTrafficRoute({lane,sections,humps=[],towns=[],dirtRoads=[]}) {
+export function buildTrafficRoute({lane,sections,humps=[],towns=[],dirtRoads=[],sparseRoads=[]}) {
   const cells = new Map();
   const key = (x,z) => Math.floor(x/400)+','+Math.floor(z/400);
   const lengths = lane.map(([x,y,z],i) => {
     const next = lane[(i+1)%lane.length];
     return Math.hypot(next[0]-x,next[1]-y,next[2]-z);
-  });
-  lane.forEach(([x,,z],i) => {
-    if (i%8) return;
-    const k=key(x,z);
-    if (!cells.has(k)) cells.set(k,[]);
-    cells.get(k).push(i);
   });
   const roadWidths=new Float32Array(lane.length);
   const dirtSections=new Set(dirtRoads);
@@ -63,6 +57,14 @@ export function buildTrafficRoute({lane,sections,humps=[],towns=[],dirtRoads=[]}
     sectionIndex.fill(i,start,end+1);
     if(width>0)roadWidths.fill(width,start,end+1);
   });
+  // The exporter anchors each section to its own spatial sample grid.
+  for(let i=0;i<lane.length;i++){
+    const s=sections[sectionIndex[i]];
+    if((i-(s?.start??0)-(s?.sampleOffset??0))%8)continue;
+    const [x,,z]=lane[i],k=key(x,z);
+    if(!cells.has(k))cells.set(k,[]);
+    cells.get(k).push(i);
+  }
   // Stations along the exported traffic itinerary.
   const path = (() => {
     const starts = [];
@@ -90,7 +92,12 @@ export function buildTrafficRoute({lane,sections,humps=[],towns=[],dirtRoads=[]}
     });
     const localLimits=bends.map((bend,i)=>{
       const roadSpeed=dirtSections.has(sections[sectionIndex[i]]?.road)?overtaking.dirtRoadSpeed:Infinity;
-      return Math.min(roadSpeed,Math.sqrt(2.1/Math.max(.001,bend)));
+      let gradeSpeed=Infinity;
+      if(sections[sectionIndex[i]]?.interior){
+        const next=lane[(i+1)%lane.length],grade=Math.abs(next[1]-lane[i][1])/lengths[i];
+        if(grade>.045)gradeSpeed=overtaking.carCruise[1]/(1+6*(grade-.045));
+      }
+      return Math.min(roadSpeed,gradeSpeed,Math.sqrt(2.1/Math.max(.001,bend)));
     });
     const limits = localLimits.map((localSpeed,i) => {
       let speed=localSpeed,ahead=i,distance=0;
@@ -105,7 +112,7 @@ export function buildTrafficRoute({lane,sections,humps=[],towns=[],dirtRoads=[]}
     });
     return {starts,total,limits,bends};
   })();
-  const route={lane,lengths,cells,key,path,sections,roadWidths,sectionIndex,dirtSections};
+  const route={lane,lengths,cells,key,path,sections,roadWidths,sectionIndex,dirtSections,sparseSections:new Set(sparseRoads)};
   // The outside approaches of the Brisa interchange occur on two itineraries.
   // Align their stations at a common pavement sample so they share one queue.
   const twins=new Map(),otherStation=[];
@@ -502,6 +509,8 @@ export class TrafficSimulation {
         }
        }
       }
+      const candidateRoad=best&&this.route.sections[this.route.sectionIndex[best.segment]]?.road;
+      if(this.route.sparseSections.has(candidateRoad)&&localCount(p)>=Math.ceil(this.regionLimit/2))continue;
       if(best&&!this.cars.some(c=>c.pass&&near(c,best,c.pass.remaining+40))&&
         (!this.closure||!near(best,this.closure,roadConfig.closureTrafficClearance))){
         const id=this.nextId++;

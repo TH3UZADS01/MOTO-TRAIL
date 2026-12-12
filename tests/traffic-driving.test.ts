@@ -198,8 +198,9 @@ test('all mapped roads have continuous lanes in both directions over the real pa
  const room=new RoomTraffic(1);
  const {lane,lengths,sections}=room.route;
  const signatures=new Set(sections.map(s=>s.road+':'+s.dir));
- for(const road of routes)for(const dir of [-1,1])assert.ok(signatures.has(road.id+':'+dir));
- assert.equal(signatures.size,2*routes.length);
+ const publicRoads=routes.filter(r=>!r.privateAccess&&r.roadClass!=='trilha');
+ for(const road of publicRoads)for(const dir of [-1,1])assert.ok(signatures.has(road.id+':'+dir));
+ assert.equal(signatures.size,2*publicRoads.length);
  let section=0;
  for(let i=0;i<lane.length;i++){
   if(i>sections[section].end)section++;
@@ -213,7 +214,7 @@ test('all mapped roads have continuous lanes in both directions over the real pa
   assert.ok(lengths[i]>0 && lengths[i]<9,'disconnected at '+i);
  }
  // Compare kilometres in each direction to the source, including interior branches.
- for(const road of routes){
+ for(const road of publicRoads){
   const expected=road.points.slice(1).reduce((sum,p,i)=>sum+p.distanceTo(road.points[i]),0);
   for(const dir of [1,-1]){
    const visited=new Set<string>();
@@ -227,7 +228,9 @@ test('all mapped roads have continuous lanes in both directions over the real pa
      .reduce((sum,s)=>sum+lengths.slice(s.start,s.end+1).reduce((a,b)=>a+b,0),0);
    // The inner lane of the short flyover is shorter than its centreline,
    // and each adjoining section owns one of the tapered transitions.
-   const tolerance=.015*expected+(road.id===BRISA_VIADUCT?3*road.width:0);
+   // Each block can end in a filleted turn inside the cross street.
+   const blockTurns=road.roadClass==='urbana'?sections.filter(s=>s.road===road.id&&s.dir===dir).length:0;
+   const tolerance=.015*expected+(road.id===BRISA_VIADUCT?3*road.width:blockTurns*road.width);
    assert.ok(Math.abs(distance-expected)<tolerance,road.id);
   }
  }

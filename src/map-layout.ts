@@ -1,6 +1,7 @@
 import {makeHorizons} from './horizons';
+import {makeInterior, type RoadClass} from './alem-da-rodovia';
 import * as T from 'three';
-export type Track={id:string;name:string;surface:'asfalto'|'terra';width:number;points:T.Vector3[]};
+export type Track={id:string;name:string;surface:'asfalto'|'terra';width:number;points:T.Vector3[];roadClass?:RoadClass;cobbles?:boolean;privateAccess?:boolean};
 export type Place={name:string;x:number;z:number;kind:'village'|'station'|'lookout'|'farm'|'camp'|'waterfall'};
 const controls=[[-310,0],[-650,-400],[-450,-900],[-650,-1300],[-400,-1650],[-650,-2100],[-600,-2700],[-350,-3000],[400,-3100],[850,-2900],[1250,-3200],[1800,-3100],[2300,-3350],[2700,-3100],[3000,-3300],[3400,-3400],[3550,-3200],[3200,-3000],[3400,-2800],[3950,-3000],[4450,-2950],[4650,-2700],[4300,-2500],[4500,-2300],[4900,-2200],[5000,-1900],[4550,-1650],[4900,-1350],[4600,-1050],[4900,-750],[4550,-400],[4400,0],[3900,250],[3400,0],[2850,250],[2400,80],[1900,300],[1450,100],[950,300],[450,100]];
 const shape=new T.CatmullRomCurve3(controls.map(([x,z])=>new T.Vector3(x,0,z)),true,'centripetal');
@@ -41,6 +42,8 @@ export const tracks:Track[]=[{id:'main',name:'Estrada do Horizonte',surface:'asf
 ];
 export const horizons=makeHorizons(outer[0]);
 tracks.push(...horizons.roads,horizons.bypass);
+export const interior=makeInterior(horizons.roads,horizons.bypass);
+tracks.push(...interior.roads);
 export const mainPlan=tracks[0].points;
 function beside(points:T.Vector3[],fraction:number,offset:number,name:string,kind:Place['kind']):Place{const index=Math.min(points.length-2,Math.floor(fraction*(points.length-1))),p=points[index],q=points[index+1],l=p.distanceTo(q);return {name,kind,x:p.x+(q.z-p.z)/l*offset,z:p.z-(q.x-p.x)/l*offset}}
 const fractionAt=(i:number)=>{const p=anchor(i);return outer.indexOf(outer.reduce((a,b)=>a.distanceToSquared(p)<b.distanceToSquared(p)?a:b))/(outer.length-1)};
@@ -53,7 +56,8 @@ stations.push(beside(highway.points,.18,35,'Posto Trevo do Poente','station'),be
 viewpoints.push(beside(highway.points,.76,28,'Mirante do Poente','lookout'),beside(serra.points,.44,27,'Mirante dos Cotovelos','lookout'));
 villages.push(beside(capela.points,.32,70,'São Bento da Capela','village'));
 specials.push(beside(rural.points,.35,45,'Sítio do Milharal','farm'),beside(rural.points,.75,-50,'Fazenda das Pedras','farm'));
-export const places=[...villages,...stations,...viewpoints,...specials];
+stations.push(beside(interior.rows[3].points,.625,32,'Posto São Bento','station'),beside(interior.rows[0].points,.375,-32,'Posto dos Tropeiros','station'));
+export const places=[...villages,...stations,...viewpoints,...specials,...interior.sites];
 export const lake={...point(1820,1100),r:650*MAP_SCALE};
 export const riverStart=-4200*MAP_SCALE,riverEnd=1100*MAP_SCALE;
 export const riverX=(z:number)=>point(1400+140*Math.sin(z/MAP_SCALE/380),0).x;

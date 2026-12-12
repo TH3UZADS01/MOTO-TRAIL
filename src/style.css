@@ -1453,6 +1453,22 @@ select {
 .world-chart h2 {
   margin: 0;
 }
+.map-legend {
+  display: flex;
+  gap: .85rem;
+  color: #e1e5d7;
+  font-size: .8rem;
+}
+.map-legend span::before {
+  content: '';
+  display: inline-block;
+  width: 1.15rem;
+  margin-right: .3rem;
+  vertical-align: middle;
+  border-top: 2px solid #adc7ad;
+}
+.map-legend span:nth-child(2)::before { border-color: #bc895e; }
+.map-legend span:nth-child(3)::before { border-color: #e3af69; border-top-style: dashed; }
 .world-chart canvas {
   display: block;
   flex: 1;

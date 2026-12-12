@@ -52,7 +52,7 @@ export function townIntervals(route,towns){
     for(const town of towns){
       const tx=town.x-x,tz=town.z-z;
       const center=(tx*dx+tz*dz)/lengthSquared;
-      const reach=overtaking.townRadius**2-(tx*dz-tz*dx)**2/lengthSquared;
+      const reach=(town.radius??overtaking.townRadius)**2-(tx*dz-tz*dx)**2/lengthSquared;
       if(reach<=0)continue;
       const span=Math.sqrt(reach/lengthSquared);
       const lo=Math.max(0,center-span),hi=Math.min(1,center+span);

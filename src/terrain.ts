@@ -1,9 +1,12 @@
+import {basins,basinNear,shoreDistance,interiorHeight,onFord,railCut,onRailBridge} from './interior-terrain';
 import {onCobbles} from './pavement';
+import {junctionTrack,streamedTracks,shoulderWidth} from './road-junctions';
+import {onReservoirBridge,reservoirBridge} from './reservoir-bridge';
 import {coastalHeight,shoreline} from './coast';
 import {biomeColor} from './biomes';
 import {surfaceMaterial,worldUV} from './graphics';
 import * as T from 'three';
-import {horizons,tracks,mainPlan,places,villages,stations,viewpoints,specials,lake,bridges,riverX,riverStart,riverEnd,riverWidth,waterY,original,MAP_SCALE,BRISA_VIADUCT,type Track} from './map-layout';
+import {interior,horizons,tracks,mainPlan,places,villages,stations,viewpoints,specials,lake,bridges,riverX,riverStart,riverEnd,riverWidth,waterY,original,MAP_SCALE,BRISA_VIADUCT,type Track} from './map-layout';
 export {villages,stations,viewpoints,specials,bridges};
 export const SIZE=80000,STEP=8;
 export const LOOKOUT={...viewpoints[0],radius:18};
@@ -54,7 +57,7 @@ export function nearestTravelRoute(x:number,z:number,y:number|undefined,radius=I
 export {freightDistance} from './navigation';
 export const nearRoute=(x:number,z:number,radius:number)=>nearestRoute(x,z,radius).distance<radius;
 export function nearest(x:number,z:number,points=road){let grid=indexes.get(points);if(!grid){grid=makeIndex([{...tracks[0],points}]);indexes.set(points,grid)}return query(x,z,grid)}
-const pads=places.map(p=>({...p,r:p.kind==='village'?65:p.kind==='farm'?38:p.kind==='camp'?30:22}));
+const pads=places.filter(p=>!interior.sites.some(s=>s===p)).map(p=>({...p,r:p.kind==='village'?65:p.kind==='farm'?38:p.kind==='camp'?30:22}));
 const smooth=T.MathUtils.smoothstep;
 const {creek,unit,origin}=horizons;
 // Coarse index for the broad canyon profile. Sampling the fine tyre-contact
@@ -114,6 +117,7 @@ function expandedHeight(x:number,z:number){
  const bank=T.MathUtils.lerp(h,44,creekBlend(z)*(1-smooth(Math.abs(x-creekX(z)),38,260)));
  return T.MathUtils.lerp(bank,40,blend*(1-smooth(Math.abs(x-creekX(z)),11,28)));
 }
+for(const b of basins)if(!b.reservoir)b.level=plateau(b.x,b.z)-2.5;
 function baseHeight(x:number,z:number){if(x<origin.x-1700)return expandedHeight(x,z);const p=original(x,z),mountain=150*Math.exp(-((p.x-3850)**2/1100000+(p.z+2850)**2/600000));let h=35+15*Math.sin(p.x/600)*Math.cos(p.z/750)+mountain+8*Math.sin(p.z/500);if(z>=riverStart-100&&z<=riverEnd){const d=Math.abs(x-riverX(z));h=T.MathUtils.lerp(waterY(z)+7,h,T.MathUtils.smoothstep(d,85,300))}const ridge=1-T.MathUtils.smoothstep(Math.hypot((x-3650)*.56,z+3080),240,720);
  if(ridge>0){const roadGap=nearestRoute(x,z,140).distance,clear=T.MathUtils.smoothstep(roadGap,23,120);
   if(clear>0){let town=1;for(const v of pads)town=Math.min(town,T.MathUtils.smoothstep(Math.hypot(x-v.x,z-v.z),v.r+30,v.r+100));
@@ -123,15 +127,21 @@ function baseHeight(x:number,z:number){if(x<origin.x-1700)return expandedHeight(
 // Cut service terraces to the elevation of their approach, including fill on the valley side.
 const terraces=pads.map(p=>{
  const n=highlands(p.x)>.1?nearestRoute(p.x,p.z):p;
- return {...p,level:baseHeight(n.x,n.z)};
+ return {...p,level:interiorHeight(n.x,n.z,baseHeight(n.x,n.z),()=>nearestRoute(n.x,n.z,24))};
 });
-function raw(x:number,z:number){let h=baseHeight(x,z);for(const p of terraces){const d=Math.hypot(x-p.x,z-p.z);if(d<p.r+65)h=T.MathUtils.lerp(p.level,h,T.MathUtils.smoothstep(d,p.r,p.r+65))}
+const terraceCells=new Map<string,typeof terraces>();
+for(const p of terraces){const r=p.r+65;
+ for(let gx=Math.floor((p.x-r)/256);gx<=Math.floor((p.x+r)/256);gx++)for(let gz=Math.floor((p.z-r)/256);gz<=Math.floor((p.z+r)/256);gz++){
+  const key=gx+','+gz,list=terraceCells.get(key)??[];list.push(p);terraceCells.set(key,list);
+ }
+}
+function raw(x:number,z:number){let h=interiorHeight(x,z,baseHeight(x,z),()=>nearestRoute(x,z,24));for(const p of terraceCells.get(Math.floor(x/256)+','+Math.floor(z/256))??[]){const d=Math.hypot(x-p.x,z-p.z);if(d<p.r+65)h=T.MathUtils.lerp(p.level,h,T.MathUtils.smoothstep(d,p.r,p.r+65))}
  for(const l of lakes){const dx=x-l.x,dz=z-l.z;if(Math.abs(dx)>l.r+70||Math.abs(dz)>l.r+70)continue;
   const d=Math.hypot(dx,dz)-lakeRadius(l.r,Math.atan2(dz,dx));
   if(d<65)h=d<=0?12+Math.max(-5,d*.14):T.MathUtils.lerp(12,h,T.MathUtils.smoothstep(d,0,65));
  }
  if(z>=riverStart&&z<=riverEnd){const d=Math.abs(x-riverX(z));if(d<42)h=T.MathUtils.lerp(waterY(z)-3,h,T.MathUtils.smoothstep(d,riverWidth/2,42))}
- return h;
+ return h-railCut(x,z);
 }
 // Road ribbons, streamed terrain and physics sample the same eight-metre lattice.
 const heightCache=new Map<number,number>();
@@ -144,7 +154,7 @@ function gridHeight(x:number,z:number){
 export function height(x:number,z:number):number{const a=Math.floor(x/STEP)*STEP,b=Math.floor(z/STEP)*STEP,u=(x-a)/STEP,v=(z-b)/STEP,h00=gridHeight(a,b),h10=gridHeight(a+STEP,b),h01=gridHeight(a,b+STEP),h11=gridHeight(a+STEP,b+STEP);return u+v<=1?h00+(h10-h00)*u+(h01-h00)*v:h11+(h01-h11)*(1-u)+(h10-h11)*(1-v)}
 export function bridgeAt(x:number,z:number){return bridges.find(b=>Math.abs((x-b.x)*b.dx+(z-b.z)*b.dz)<=b.halfLength&&Math.abs((x-b.x)*b.dz-(z-b.z)*b.dx)<=b.width/2)}
 export function onCreekDeck(x:number,z:number){return Math.abs(x-creek.x)<=30&&Math.abs(z-creek.z)<=4.4}
-export function roadBed(x:number,z:number){return onCreekDeck(x,z)?44:bridgeAt(x,z)?waterY(z)+7:height(x,z)}
+export function roadBed(x:number,z:number){return onReservoirBridge(x,z)?reservoirBridge.level:onCreekDeck(x,z)?44:bridgeAt(x,z)?waterY(z)+7:onRailBridge(x,z)?plateau(x,z):height(x,z)}
 function viaductPosition(x:number,z:number){
  if(x<viaductBounds.min.x||x>viaductBounds.max.x||z<viaductBounds.min.z||z>viaductBounds.max.z)return;
  const n=query(x,z,viaductIndex,viaduct.width/2+1);
@@ -155,34 +165,56 @@ function viaductPosition(x:number,z:number){
  return {lift,nearest:n};
 }
 export function viaductRoadBed(x:number,z:number){return roadBed(x,z)+(viaductPosition(x,z)?.lift??0)}
-export const groundOnRoute=(x:number,z:number,track:string)=>(track===BRISA_VIADUCT?viaductRoadBed(x,z):roadBed(x,z))+.06;
+export const pavementLift=.102;
+const streamedIds=new Set(streamedTracks.map(track=>track.id));
+export const groundOnRoute=(x:number,z:number,track:string)=>(track===BRISA_VIADUCT?viaductRoadBed(x,z):roadBed(x,z))+(streamedIds.has(track)?pavementLift:.06);
 export const road=mainPlan.map(p=>new T.Vector3(p.x,roadBed(p.x,p.z),p.z));
-export const routes=tracks.map(t=>({...t,points:t.id==='main'?road:t.points.map(p=>new T.Vector3(p.x,groundOnRoute(p.x,p.z,t.id)-.06,p.z))}));
+export const routes=tracks.map(t=>({...t,points:t.id==='main'?road:t.points.map(p=>new T.Vector3(p.x,t.id===BRISA_VIADUCT?viaductRoadBed(p.x,p.z):roadBed(p.x,p.z),p.z))}));
 export const roadLength=road.slice(1).reduce((sum,p,i)=>sum+p.distanceTo(road[i]),0);
 export const dirtLength=routes.filter(t=>t.surface==='terra').reduce((sum,t)=>sum+t.points.slice(1).reduce((d,p,i)=>d+p.distanceTo(t.points[i]),0),0);
-export function surface(x:number,z:number){const n=nearestRoute(x,z,12);return bridgeAt(x,z)||onCobbles(x,z)?'asfalto':n.distance<n.track.width/2?n.track.surface:pads.some(p=>Math.hypot(x-p.x,z-p.z)<p.r)?'terra':'grama'}
+function wheelTrack(x:number,z:number){
+ const crossing=junctionTrack(x,z);
+ if(crossing)return crossing;
+ const n=nearestRoute(x,z,12);
+ return n.distance<n.track.width/2?n.track:undefined;
+}
+export function surface(x:number,z:number){
+ if(bridgeAt(x,z)||onCobbles(x,z))return 'asfalto';
+ return wheelTrack(x,z)?.surface??(pads.some(p=>Math.hypot(x-p.x,z-p.z)<p.r)?'terra':'grama');
+}
 // Stable bands on the existing dirt routes; shared by contact sampling and vertex colours.
 export function trailMaterial(x:number,z:number){
+ if(onFord(x,z))return 'lama';
  const band=Math.sin(x/54+z/83)+.55*Math.sin(z/34-x/128);
  return band>1?'areia':band<-.98?'lama':band>.32?'cascalho':'terra';
 }
 export function contactSurface(x:number,z:number){
- const n=nearestRoute(x,z,12);
  if(bridgeAt(x,z))return 'asfalto';
  if(onCobbles(x,z))return 'paralelepipedo';
- if(n.distance<n.track.width/2)return n.track.surface==='terra'?trailMaterial(x,z):'asfalto';
+ const t=wheelTrack(x,z);
+ if(t){
+  return t.cobbles?'paralelepipedo':t.surface==='terra'?trailMaterial(x,z):'asfalto';
+ }
  if(pads.some(p=>Math.hypot(x-p.x,z-p.z)<p.r))return 'terra';
  return x>shoreline(z)-28?'areia':'grama';
 }
 export function cliffAt(x:number,z:number){return highlands(x)>.2&&Math.hypot(height(x+1,z)-height(x-1,z),height(x,z+1)-height(x,z-1))>2.4}
 export function ground(x:number,z:number,referenceY?:number){
+ if(x<origin.x-900){
+  const n=nearestRoute(x,z,12);
+  if(streamedIds.has(n.track.id)){
+   const edge=n.track.width/2+shoulderWidth;
+   return roadBed(x,z)+pavementLift*(1-smooth(n.distance,edge,edge+1.5));
+  }
+  if(n.distance===12&&!onRailBridge(x,z))return height(x,z);
+ }
  const base=roadBed(x,z)+.06;
  if(referenceY===undefined)return base;
  const ramp=viaductPosition(x,z);
  return ramp&&ramp.nearest.distance<=viaduct.width/2&&referenceY>=base+ramp.lift-1.15?base+ramp.lift:base;
 }
-export function deepWater(x:number,z:number){if(onCreekDeck(x,z))return false;if(creekBlend(z)>.6&&Math.abs(x-creekX(z))<14&&height(x,z)<42)return true;if(x>shoreline(z)+8)return true;if(bridgeAt(x,z))return false;if(lakes.some(l=>Math.abs(x-l.x)<l.r+10&&Math.abs(z-l.z)<l.r+10&&height(x,z)<12))return true;return z>=riverStart&&z<=riverEnd&&Math.abs(x-riverX(z))<riverWidth/2+3&&height(x,z)<waterY(z)-.4}
-export function* terrainSteps(cx=0,cz=0,size=256){const g=new T.PlaneGeometry(size,size,size/STEP,size/STEP);g.rotateX(-Math.PI/2);g.translate(cx,0,cz);let complete=false;try{const p=g.attributes.position,colors=[];for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i),h=height(x,z);p.setY(i,h);const c=biomeColor(x,z);if(lakes.some(l=>Math.abs(x-l.x)<l.r+35&&Math.abs(z-l.z)<l.r+35)&&h<17)c.setHex(0xc8b782);else if(highlands(x)>.2&&Math.abs(height(x+8,z)-h)+Math.abs(height(x,z+8)-h)>3)c.setHex(0xaa735a);else if(h>145)c.lerp(new T.Color(0x898982),.53);colors.push(c.r,c.g,c.b);if(i%64===63)yield}g.setAttribute('color',new T.Float32BufferAttribute(colors,3));g.computeVertexNormals();worldUV(g,6);const mesh=new T.Mesh(g,surfaceMaterial('grass',0xffffff,true));mesh.receiveShadow=true;complete=true;return mesh}finally{if(!complete)g.dispose()}}
+export function deepWater(x:number,z:number){if(onReservoirBridge(x,z))return false;const basin=basinNear(x,z);if(basin&&shoreDistance(basin,x,z)<0&&height(x,z)<basin.level-.35)return true;if(onCreekDeck(x,z))return false;if(creekBlend(z)>.6&&Math.abs(x-creekX(z))<14&&height(x,z)<42)return true;if(x>shoreline(z)+8)return true;if(bridgeAt(x,z))return false;if(lakes.some(l=>Math.abs(x-l.x)<l.r+10&&Math.abs(z-l.z)<l.r+10&&height(x,z)<12))return true;return z>=riverStart&&z<=riverEnd&&Math.abs(x-riverX(z))<riverWidth/2+3&&height(x,z)<waterY(z)-.4}
+export function* terrainSteps(cx=0,cz=0,size=256){const g=new T.PlaneGeometry(size,size,size/STEP,size/STEP);g.rotateX(-Math.PI/2);g.translate(cx,0,cz);let complete=false;try{const p=g.attributes.position,colors=[];for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i),h=height(x,z);p.setY(i,h);const c=biomeColor(x,z);const basin=basinNear(x,z,25);if(basin&&shoreDistance(basin,x,z)<25)c.setHex(0xcbb782);else if(lakes.some(l=>Math.abs(x-l.x)<l.r+35&&Math.abs(z-l.z)<l.r+35)&&h<17)c.setHex(0xc8b782);else if(highlands(x)>.2&&Math.abs(height(x+8,z)-h)+Math.abs(height(x,z+8)-h)>3)c.setHex(0xaa735a);else if(h>145)c.lerp(new T.Color(0x898982),.53);colors.push(c.r,c.g,c.b);if(i%64===63)yield}g.setAttribute('color',new T.Float32BufferAttribute(colors,3));g.computeVertexNormals();worldUV(g,6);const mesh=new T.Mesh(g,surfaceMaterial('grass',0xffffff,true));mesh.receiveShadow=true;complete=true;return mesh}finally{if(!complete)g.dispose()}}
 export function terrain(cx=0,cz=0,size=256){const work=terrainSteps(cx,cz,size);let step=work.next();while(!step.done)step=work.next();return step.value}
 export function ribbon(points:T.Vector3[],width:number,color:number,offset=.055,bed=roadBed){
   points=points.filter((p,i)=>i===0||p.distanceToSquared(points[i-1])>1e-10);

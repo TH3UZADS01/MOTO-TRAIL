@@ -59,7 +59,7 @@ test('the new service buildings keep their existing interaction points clear',()
  const scene=new T.Scene(),world=makeWorld(scene);
  for(const [name,sites] of [
   ['Oficina de motos',world.shops],
-  ['Entreposto de fretes',world.depots],
+  ['Entreposto de fretes',world.depots.filter(p=>p.name.startsWith('Fretes · '))],
  ] as const){
   const models=scene.getObjectsByProperty('name',name);
   assert.equal(models.length,stations.length);

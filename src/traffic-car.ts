@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {trafficSuspension} from './traffic-suspension';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 
 const palette=[0xf4f1e7,0x26272a,0xbdc4c6,0x666a70,0xbb3631,0x315887,0x335c49,0xd87b36];
@@ -41,7 +42,9 @@ export function prepareTrafficCar(source:T.Group){
         wheel.position.set(0,0,0);
         return pivot;
       });
-      return {model,body,lamps,brakeLamps,wheels,frontWheels,radius:.827*scale};
+      const radius=.827*scale;
+      const settle=trafficSuspension(model,wheels,wheels.map(()=>radius));
+      return {model,body,lamps,brakeLamps,wheels,frontWheels,radius,settle};
     }
   };
 }

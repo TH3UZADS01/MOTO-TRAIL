@@ -3,12 +3,12 @@ import {writeFileSync,mkdirSync} from 'node:fs';
 import {makeWorld} from '../src/world';
 import {Roadside} from '../src/roadside';
 import {stations,villages,ground} from '../src/terrain';
-const context={fillStyle:'',strokeStyle:'',lineWidth:0,font:'',textAlign:'',fillRect(){},strokeRect(){},fillText(){}};
+const context={fillStyle:'',strokeStyle:'',lineWidth:0,font:'',textAlign:'',fillRect(){},strokeRect(){},fillText(){},beginPath(){},moveTo(){},lineTo(){},closePath(){},fill(){},stroke(){},quadraticCurveTo(){},translate(){},rotate(){}};
 (globalThis as any).document={createElement:()=>({width:0,height:0,getContext:()=>context})};
 const scene=new T.Scene(),start=performance.now(),world=makeWorld(scene);
 const setupMs=performance.now()-start;
 const results:any[]=[];
-for(const [name,site] of [['posto',stations[0]],['vila',villages[0]],['serra',{x:-5000,z:1000}]] as const){
+for(const [name,site] of [['posto',stations[0]],['vila',villages[0]],['serra',{x:-5000,z:1000}],['São Bento',{x:-17800,z:-8000}],['barragem',{x:-13500,z:-11950}]] as const){
  for(let visit=0;visit<2;visit++){
   const times:number[]=[];let maxChunks=0;
   for(let i=0;i<360;i++){

@@ -6,6 +6,10 @@ import { routeRibbon } from "./route-ribbon";
 import { accumulateWear, type WearDelta } from "./mechanical-wear";
 import { Navigation } from "./navigation";
 import { worldMap } from "./world-map";
+import { minimapView } from "./minimap";
+import {basins,shoreline} from './interior-terrain';
+import {reservoirBridge} from './reservoir-bridge';
+import {besideTrack} from './alem-da-rodovia';
 import { CrashView } from "./crash-view";
 import { OnFoot } from "./on-foot";
 import { GAS_PRICE, capacities } from "./fuel";
@@ -62,7 +66,7 @@ import { localProgress } from "./save-store";
 import { validateSoloPosition } from "./save-schema";
 import { reconnectDialog } from "./reconnect-dialog";
 import { RemoteRiders } from "./remote-riders";
-import { horizons, river, BRISA_VIADUCT, brisaPortoEntrance } from "./map-layout";
+import { horizons, interior, river, BRISA_VIADUCT, brisaPortoEntrance } from "./map-layout";
 import { mountInterface } from "./interface";
 import { mountCloudMenu, prepareCloudProfile } from "./cloud-menu";
 import { accountChangeBlock } from "./cloud-progress";
@@ -351,7 +355,7 @@ async function boot() {
   const traffic=new TrafficView(scene);
   const previewQuery=new URLSearchParams(location.search);
   const trafficPreview=import.meta.env.DEV&&(previewQuery.get("inspect")==="trafego"||
-    (previewQuery.get("inspect")==="viaduto-brisa"&&previewQuery.get("traffic")==="on"));
+    (["viaduto-brisa","ponte-barragem"].includes(previewQuery.get("inspect")??"")&&previewQuery.get("traffic")==="on"));
   let soloTrafficEnabled=settings.soloTraffic||trafficPreview;
   let soloTraffic:import('./solo-traffic.mjs').SoloTraffic|undefined;
   let soloLoad:AbortController|undefined;
@@ -598,6 +602,20 @@ async function boot() {
   // Local-only, reproducible visual QA viewpoints, eliminated from production builds.
   if (import.meta.env.DEV) {
     const inspect = new URLSearchParams(location.search).get("inspect");
+    if (inspect === "ponte-barragem") {
+      const approach = besideTrack(reservoirBridge.track, reservoirBridge.first - 11, -2.45);
+      ride.x = approach.x;
+      ride.z = approach.z;
+      ride.heading = approach.angle;
+      ride.contact();
+    }
+    if (inspect === "sao-bento") {
+      const plaza = interior.sites.find(site => site.feature === "square")!;
+      ride.x = plaza.x - 38;
+      ride.z = plaza.z;
+      ride.heading = Math.PI / 2;
+      ride.contact();
+    }
     if (inspect === "concessionaria") {
       const site = world.dealers[0];
       ride.x = site.x;
@@ -1425,7 +1443,7 @@ async function boot() {
         heading: ride.heading,
         speed: 0,
         pitch: ride.pitch,
-        lean: ride.lean,
+        lean: ride.visualLean,
         steer: ride.steer,
       },
       performance.now(),
@@ -1922,8 +1940,10 @@ async function boot() {
     washing = false;
   const routeCanvas = el("route-map") as HTMLCanvasElement,
     routeContext = routeCanvas.getContext("2d")!;
+  const mapWater=basins.map(b=>({basin:b,outline:shoreline(b)}));
   const chartRoutes = routes.map((r) => ({
     ...r,
+    bounds:new T.Box3().setFromPoints(r.points),
     points: r.points.filter((_, i) => i % 8 === 0 || i === r.points.length - 1),
   }));
   const gps = new Navigation(),
@@ -1938,7 +1958,7 @@ async function boot() {
   };
   const chart = worldMap(
     chartRoutes,
-    [...pois, ...world.shops, ...world.depots, ...world.dealers],
+    [...new Set([...pois, ...world.shops, ...world.depots, ...world.dealers, ...world.townStops])],
     gps,
     person,
     () => (foot.riding ? ride.heading : foot.heading),
@@ -2015,17 +2035,15 @@ async function boot() {
     },
     true,
   );
-  function drawMap() {
+  let mapHeading = NaN;
+  function drawMap(heading: number) {
+    mapHeading = heading;
     const c = routeContext,
       w = routeCanvas.width,
       h = routeCanvas.height;
     c.clearRect(0, 0, w, h);
-    const here = person(),
-      scale = w / 6000,
-      point = (x: number, z: number) => [
-        w / 2 + (x - here.x) * scale,
-        h / 2 + (z - here.z) * scale,
-      ];
+    const here = person();
+    const {point, radius} = minimapView(here.x, here.z, heading, w, h);
     const line = (
       points: readonly { x: number; z: number }[],
       color: string,
@@ -2043,14 +2061,22 @@ async function boot() {
       });
       c.stroke();
     };
+    for(const {basin,outline} of mapWater){
+      if(Math.abs(basin.x-here.x)>radius+1.2*basin.rx||Math.abs(basin.z-here.z)>radius+1.2*basin.rz)continue;
+      c.beginPath();outline.forEach((p,i)=>{const [x,z]=point(p.x,p.z);if(i)c.lineTo(x,z);else c.moveTo(x,z)});
+      c.closePath();c.fillStyle='#478b96';c.fill();
+    }
     line(river, "#78b8c7", 2);
-    for (const route of chartRoutes)
+    for (const route of chartRoutes){
+      const {min,max}=route.bounds;
+      if(min.x>here.x+radius||max.x<here.x-radius||min.z>here.z+radius||max.z<here.z-radius)continue;
       line(
         route.points,
-        route.surface === "terra" ? "#e0ac66" : "#d7dfc5",
+        route.roadClass==='trilha'?'#edba75':route.surface === "terra" ? "#bf915e" : "#d7dfc5",
         route.id === "main" ? 1.8 : 1.2,
-        route.surface === "terra",
+        route.roadClass==='trilha',
       );
+    }
     c.setLineDash([]);
     for (const spot of caramelosMission.visibleSpots(
       settings.carameloMapMode === "easy",
@@ -2102,10 +2128,18 @@ async function boot() {
       c.fillStyle = "#dfb85e";
       c.fillRect(bx - 2, bz - 2, 4, 4);
     }
-    const [x, z] = point(person().x, person().z);
-    c.fillStyle = "#ffffff";
+    const x = w / 2, z = h / 2;
+    c.fillStyle = "#fffdf0";
+    c.strokeStyle = "#103029";
+    c.lineWidth = 2;
+    c.lineJoin = "round";
     c.beginPath();
-    c.arc(x, z, 4, 0, Math.PI * 2);
+    c.moveTo(x, z - 8);
+    c.lineTo(x + 6, z + 6);
+    c.lineTo(x, z + 3);
+    c.lineTo(x - 6, z + 6);
+    c.closePath();
+    c.stroke();
     c.fill();
   }
 
@@ -2638,7 +2672,7 @@ async function boot() {
       applyBikePose(
         bike,
         ride.pitch,
-        ride.lean,
+        ride.visualLean,
         ride.wheelie,
         ride.burnoutSpeed ? 0 : bike.riderRig.stopPose,
         ride.suspension.front.compression,
@@ -2801,7 +2835,7 @@ async function boot() {
         heading: ride.heading,
         speed: playing ? ride.speed : 0,
         pitch: ride.pitch,
-        lean: ride.lean,
+        lean: ride.visualLean,
         steer: ride.steer,
       },
       now,
@@ -2825,6 +2859,7 @@ async function boot() {
     }
     if (hudTimer > 0.15) {
       hudTimer = 0;
+      mapHeading = NaN;
       const task = career.state.job;
       updateDeliveryMarker(
         playing ? (destination(career.state) ?? null) : null,
@@ -2940,12 +2975,14 @@ async function boot() {
           ? gps.goal.name + " · " + (gps.remaining / 1000).toFixed(1) + " km"
           : gps.goal.name + " · sem acesso rodoviário";
       }
-      drawMap();
       el("gamepad-status").textContent = pad.connected
         ? "Controle conectado · mapeamento padrão"
         : "Conecte um controle padrão e pressione um botão.";
     }
     if(now-lastPresented<1000/settings.targetFps-1)return;
+    const heading = foot.riding ? ride.heading : foot.heading;
+    if (!Number.isFinite(mapHeading) || Math.abs(heading-mapHeading) > .008)
+      drawMap(heading);
     const presentedFrameMs=Number.isFinite(lastPresented)?now-lastPresented:1000/settings.targetFps;
     lastPresented=now;
     const renderStart = performancePanel.enabled ? performance.now() : 0;
@@ -2971,6 +3008,10 @@ async function boot() {
       const saved=localProgress().read().data.soloPosition;
       if (saved) {
         world.update(saved.bx, saved.bz, 0);
+        if(saved.bx<-6000&&saved.bz<3500)while(!world.ready){
+          world.update(saved.bx,saved.bz,performance.now());
+          await new Promise<void>(r=>requestAnimationFrame(()=>r()));
+        }
         foot.restore(ride,{...saved,id:settings.vehicle,engineRunning:saved.id===settings.vehicle&&saved.engineRunning!==false},obstacles);
       }
     } catch {}

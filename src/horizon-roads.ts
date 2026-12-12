@@ -1,15 +1,49 @@
 import * as T from 'three';
 import {places,horizons,type Track} from './map-layout';
+import {streamedTracks,clipRoad,junctions,roadQuad,shoulderWidth} from './road-junctions';
 import {surfaceMaterial,worldUV} from './graphics';
-import {onCreekDeck,trailMaterial,height,roadBed,nearRoute,creekX} from './terrain';
+import {onCreekDeck,trailMaterial,height,roadBed,nearRoute,creekX,pavementLift,STEP} from './terrain';
+import {reservoirBridge} from './reservoir-bridge';
 import type {Obstacle} from './obstacle';
+
+// On steep abutments split every band, including paint, on the very same
+// X, Z and diagonal edges as height(). Adjacent strips then share a profile
+// even where the slope changes halfway across the road.
+type Point={x:number;z:number};
+function fitTerrain(polys:Point[][]){
+ for(const axis of [(p:Point)=>p.x,(p:Point)=>p.z,(p:Point)=>p.x+p.z]){
+  if(!polys.length)break;
+  const values=polys.flatMap(poly=>poly.map(axis)),max=Math.max(...values);
+  for(let cut=(Math.floor(Math.min(...values)/STEP)+1)*STEP;cut<max;cut+=STEP){
+   const pieces:Point[][]=[];
+   for(const poly of polys){
+    const lo:Point[]=[],hi:Point[]=[];
+    let a=poly.at(-1)!,u=axis(a)-cut;
+    for(const b of poly){
+     const v=axis(b)-cut;
+     if(u*v<0){
+      const t=u/(u-v),p={x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t};
+      lo.push(p);hi.push(p);
+     }
+     if(v<=0)lo.push(b);
+     if(v>=0)hi.push(b);
+     a=b;u=v;
+    }
+    if(lo.length>=3)pieces.push(lo);
+    if(hi.length>=3)pieces.push(hi);
+   }
+   polys=pieces;
+  }
+ }
+ return polys;
+}
 
 // Store small descriptors permanently. Vertex buffers and roadside instances
 // belong to the active cells and can be rebuilt from their survey indices.
 export function horizonRoads(){
  type Section={track:Track;start:number;end:number};
  const cells=new Map<string,Section[]>();
- for(const track of [...horizons.roads,horizons.bypass]){
+ for(const track of streamedTracks){
   for(let start=0;start<track.points.length-1;){
    const p=track.points[start],gx=Math.round(p.x/256),gz=Math.round(p.z/256);
    let end=start+1;
@@ -18,11 +52,13 @@ export function horizonRoads(){
    sections.push({track,start,end});cells.set(key,sections);start=end;
   }
  }
+ const cobble=surfaceMaterial('cobble',0xffffff,true);
  const cube=new T.BoxGeometry(),paint=surfaceMaterial('dirt',0xffffff,true);
  const timber=new T.MeshStandardMaterial({roughness:1});
  const up=new T.Vector3(0,1,0);
  return function* build(gx:number,gz:number,group:T.Group,hits:Obstacle[]){
   const sections=cells.get(gx+','+gz)??[];
+  const stoneIndices:number[]=[];
   const xyz:number[]=[],rgb:number[]=[],indices:number[]=[],matrix:T.Matrix4[]=[],colors:T.Color[]=[];
   function beam(a:T.Vector3,b:T.Vector3,w:number,d:number,color:number,solid=false){
    const delta=b.clone().sub(a),length=delta.length(),mid=a.clone().lerp(b,.5);
@@ -31,30 +67,81 @@ export function horizonRoads(){
    if(solid){const horizontal=Math.hypot(a.x-b.x,a.z-b.z);hits.push({x:mid.x,z:mid.z,r:Math.hypot(w,horizontal)/2,angle:Math.atan2(b.x-a.x,b.z-a.z),halfX:w/2,halfZ:Math.max(w,horizontal)/2})}
   }
   for(const {track,start,end} of sections){
-   const {points,width}=track,dirt=track.surface==='terra',mountain=track.id==='serra-cobre';
+   const {points,width}=track,dirt=track.surface==='terra',mountain=track.id==='serra-cobre'||track.id==='aguias-serra';
+   const joins=junctions.get(track)!;
    function side(i:number,offset:number,lift:number){
     const p=points[i],a=points[Math.max(0,i-1)],b=points[Math.min(points.length-1,i+1)];
     const dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz);
     const x=p.x+dz/l*offset,z=p.z-dx/l*offset;return new T.Vector3(x,roadBed(x,z)+lift,z);
    }
-   function strip(i:number,left:number,right:number,color:number,lift:number){
+   let uneven=false,approach=false;
+   function strip(i:number,left:number,right:number,color:number,lift:number,stone=false,masks?:{x:number;z:number}[][]){
     const base=xyz.length/3,tint=new T.Color(color);
+    if(approach||masks?.length){
+     const dest=stone?stoneIndices:indices;
+     const parts=clipRoad(roadQuad(track,i,left,right),masks??[]);
+     for(const poly of approach?fitTerrain(parts):parts){
+      const start=xyz.length/3;
+      for(const p of poly){
+       xyz.push(p.x,roadBed(p.x,p.z)+lift,p.z);
+       rgb.push(tint.r,tint.g,tint.b);
+      }
+      for(let j=1;j<poly.length-1;j++)dest.push(start,start+j,start+j+1);
+     }
+     return;
+    }
+    // Across a jump or a bank, a quad from verge to verge can cut through the
+    // eight-metre ground triangles. Resample the ribbon on the contact surface.
+    if(uneven&&(track.roadClass==='trilha'||Math.abs(right-left)>4)){
+     const columns=Math.ceil(Math.abs(right-left)/2),rows=track.roadClass==='trilha'?3:2;
+     const dest=stone?stoneIndices:indices;
+     for(let k=0;k<=columns;k++){
+      const offset=left+(right-left)*k/columns,a=side(i,offset,lift),b=side(i+1,offset,lift);
+      for(let j=0;j<=rows;j++){
+       const t=j/rows,x=a.x+(b.x-a.x)*t,z=a.z+(b.z-a.z)*t;
+       xyz.push(x,j===0?a.y:j===rows?b.y:roadBed(x,z)+lift,z);rgb.push(tint.r,tint.g,tint.b);
+       if(k<columns&&j<rows){const n=base+k*(rows+1)+j;dest.push(n,n+1,n+rows+1,n+rows+1,n+1,n+rows+2)}
+      }
+     }
+     return;
+    }
     for(const j of [i,i+1])for(const offset of [left,right]){
      const v=side(j,offset,lift);xyz.push(v.x,v.y,v.z);rgb.push(tint.r,tint.g,tint.b);
     }
-    indices.push(base,base+2,base+1,base+1,base+2,base+3);
+    (stone?stoneIndices:indices).push(base,base+2,base+1,base+1,base+2,base+3);
    }
    for(let i=start;i<end;i++){
     if((i-start)%8===0)yield;
     const half=width/2;
-    strip(i,-half-1.3,half+1.3,dirt?0xb87d52:0xab9076,.082);
+    if(track.roadClass){
+     const p=points[i],q=points[i+1];
+     uneven=track.roadClass==='trilha'||Math.abs(side(i,half,0).y+side(i,-half,0).y-2*roadBed(p.x,p.z))>.06
+      ||Math.abs(side(i+1,half,0).y+side(i+1,-half,0).y-2*roadBed(q.x,q.z))>.06;
+    }
+    const bridge=track===reservoirBridge.track&&i>=reservoirBridge.first&&i<reservoirBridge.last;
+    approach=track===reservoirBridge.track&&!bridge&&i>=reservoirBridge.first-32&&i<reservoirBridge.last+32;
+    const join=joins.get(i),verge=bridge?0x8b8b82:dirt?0xb87d52:0xab9076;
+    strip(i,-half-shoulderWidth,-half,verge,pavementLift,false,join?.shoulder);
+    strip(i,half,half+shoulderWidth,verge,pavementLift,false,join?.shoulder);
     const center=points[i],soil=dirt?trailMaterial(center.x,center.z):'asfalto';
-    strip(i,-half,half,onCreekDeck(center.x,center.z)?0xabaa9e:dirt?(soil==='cascalho'?0xa39176:soil==='lama'?0x92694c:soil==='areia'?0xc19768:0xb67e51):track.id==='estrada-capela'?0x69665c:0x515655,.102);
+    strip(i,-half,half,onCreekDeck(center.x,center.z)?0xabaa9e:dirt?(soil==='cascalho'?0xa39176:soil==='lama'?0x92694c:soil==='areia'?0xc19768:0xb67e51):track.cobbles?0xa89d8e:track.id==='estrada-capela'?0x69665c:0x515655,pavementLift,track.cobbles,join?.pavement);
+    if(bridge){
+     for(const sign of [-1,1]){
+      strip(i,sign*.15-.065,sign*.15+.065,0xffc345,pavementLift+.014);
+      strip(i,sign*(half-.23)-.075,sign*(half-.23)+.075,0xf4f2da,pavementLift+.014);
+     }
+     continue;
+    }
+    if(join?.crosswalk){
+     for(let offset=1-half;offset<half-.5;offset++)strip(i,offset-.28,offset+.28,0xf3ecd7,.119);
+    }
+    if(join)continue;
     if(dirt&&!onCreekDeck(center.x,center.z)){for(const sign of [-1,1])strip(i,sign*1.2-.32,sign*1.2+.32,0xad754d,.12)}
-    else{
+    else if(!track.cobbles){
      if(i%3===0)strip(i,-.085,.085,0xf4e4b6,.14);
      for(const sign of [-1,1])strip(i,sign*(half-.23)-.07,sign*(half-.23)+.07,0xeaddc2,.14);
     }
+    if(track.roadClass&&!mountain)continue;
     const rail=mountain,spacing=rail?2:3;
     if(i%spacing!==0||i+spacing>=points.length||(!rail&&Math.floor(i/85)%3===0))continue;
     const sign=rail?(side(i,half+22,0).y<side(i,-half-22,0).y?1:-1):(Math.floor(i/160)%2?1:-1);
@@ -87,7 +174,7 @@ export function horizonRoads(){
     beam(new T.Vector3(creek.x-30,43.68,creek.z),new T.Vector3(creek.x+30,43.68,creek.z),.6,8.45,0xa59b84);
    }
   }
-  if(xyz.length){const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(xyz,3));g.setAttribute('color',new T.Float32BufferAttribute(rgb,3));g.setIndex(indices);g.computeVertexNormals();worldUV(g,2.5);g.computeBoundingSphere();const mesh=new T.Mesh(g,paint);mesh.userData.sharedMaterial=true;mesh.receiveShadow=true;group.add(mesh)}
+  if(xyz.length){const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(xyz,3));g.setAttribute('color',new T.Float32BufferAttribute(rgb,3));g.setIndex([...indices,...stoneIndices]);if(stoneIndices.length){g.addGroup(0,indices.length,0);g.addGroup(indices.length,stoneIndices.length,1)}g.computeVertexNormals();worldUV(g,2.5);g.computeBoundingSphere();const mesh=new T.Mesh(g,stoneIndices.length?[paint,cobble]:paint);mesh.userData.sharedMaterial=true;mesh.receiveShadow=true;group.add(mesh)}
   if(matrix.length){const m=new T.InstancedMesh(cube,timber,matrix.length);matrix.forEach((v,i)=>{m.setMatrixAt(i,v);m.setColorAt(i,colors[i])});m.computeBoundingSphere();m.castShadow=m.receiveShadow=true;group.add(m)}
  };
 }

@@ -1,0 +1,34 @@
+all recorded audio assets are valid compact mono PCM with no clipping
+a stationary burnout spins the rear wheel and pivots around the inside boot
+seated rider keeps relative counterweight above manoeuvring speed
+each calibrated power curve peaks at the requested RPM before its own cutoff
+general menus and old D-pad vehicle swap paths are removed
+pause menu sheet is viewport-bounded and internally scrollable
+stock GSX reaches indicated 299 km/h in 25–30 seconds on level asphalt
+realistic lower gears reach and repeatedly cut under actual acceleration and drag
+touring bikes pull through their nominal speed while sixth gear has RPM available
+new jobs and bikes get one multiplier, accepted jobs retain their agreed payment
+both pushing hands follow their own turning grip from either side on every model
+Twister mixer changes idle gain independently from throttle, overrun and pitch
+every gear has one redline and a redline-derived speed with positive torque at cutoff
+day cycle wraps continuously, sunrise/sunset fade, night lights preserve visibility
+accessories clear rider and one another on every chassis while banking
+Twister running loops gain 12% while idle, pitch and the CG mix keep their calibration
+stalled braking integrates acceleration once
+each bike can release body input and balance on throttle alone, then brake down
+body pull lifts the front promptly without requiring prolonged throttle buildup
+Sahara accelerates progressively through gears and brakes in realistic mode
+downshifts produce higher RPM, overrun torque and front load on the Titan and Sahara
+park, cruise, steer, reverse and release across the fleet and speed range
+transmission lockout and held gamepad input including alternate binding
+twister uses dedicated acceleration, overrun and idle recordings
+service braking preserves steering and avoids wheel lock across the fleet
+simcade braking gains strength and simcade lateral grip recovers faster
+front suspension compression follows the deceleration actually applied
+surface grip and road grade affect braking without preventing downhill deceleration
+road samples, engine braking, sand climb and mixed contacts work on each bike
+aerodynamic tuck helps each motorcycle reach its fixed top speed
+manual gear limits derive from the redline and do not clip speed abruptly
+brake lights illuminate smoothly on every bike and fade when braking stops
+first person gaze stays on the road at different wheelie angles and follows lateral eyes
+upgrade and accessory prices retain the pre-update table for every vehicle
