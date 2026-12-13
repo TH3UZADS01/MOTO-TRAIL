@@ -8,7 +8,7 @@ import {enableShadows} from './graphics';
 import * as T from 'three';
 import {createBike,disposeBike} from './vehicle-models';
 import type {RemotePlayer,RiderState} from './network';
-import {contactSurface} from './terrain';
+import {contactSurface,ground} from './terrain';
 const poseKeys=['stand','rise','sideLean','brace','absorption'] as const;
 type Frame={time:number;state:RiderState};
 type Peer={pose:import("./rider-posture").RiderPose;blipTime:number;blipSequence:number;smoke:TireParticles;bike:ReturnType<typeof createBike>;label:T.Sprite;frames:Frame[];name:string;connected:boolean;vehicleId:string};
@@ -52,9 +52,10 @@ export class RemoteRiders {
    const bank=T.MathUtils.lerp(s.lean,e.lean,u);
    const burnout=p.connected&&!e.fallen?(e.burnoutSpeed??0):0;
    if(e.pose){for(const k of poseKeys)p.pose[k]=T.MathUtils.lerp(s.pose?.[k]??0,e.pose[k],u)}
-   p.bike.riderRig.update(speed,steer,dt,false,T.MathUtils.lerp(s.bodyLean??0,e.bodyLean??0,u),blip,!!e.fallen,lift,bank,burnout>0,e.pose?p.pose:undefined,0,e.airborne??false,T.MathUtils.lerp(s.verticalVelocity??0,e.verticalVelocity??0,u),T.MathUtils.lerp(s.landingImpact??0,e.landingImpact??0,u));applyBikePose(p.bike,T.MathUtils.lerp(s.pitch,e.pitch,u),bank,lift,burnout?0:p.bike.riderRig.stopPose,T.MathUtils.lerp(s.frontCompression??0,e.frontCompression??0,u),T.MathUtils.lerp(s.rearCompression??0,e.rearCompression??0,u),getVehicle(e.vehicleId).wheelbase,!!e.fallen,e.walker?e.walker.side*e.walker.hold:0);
+   if(!e.crash||e.walker)p.bike.riderRig.update(speed,steer,dt,false,T.MathUtils.lerp(s.bodyLean??0,e.bodyLean??0,u),blip,!!e.fallen,lift,bank,burnout>0,e.pose?p.pose:undefined,0,e.airborne??false,T.MathUtils.lerp(s.verticalVelocity??0,e.verticalVelocity??0,u),T.MathUtils.lerp(s.landingImpact??0,e.landingImpact??0,u));
+   applyBikePose(p.bike,T.MathUtils.lerp(s.pitch,e.pitch,u),bank,lift,burnout?0:p.bike.riderRig.stopPose,T.MathUtils.lerp(s.frontCompression??0,e.frontCompression??0,u),T.MathUtils.lerp(s.rearCompression??0,e.rearCompression??0,u),getVehicle(e.vehicleId).wheelbase,!!e.fallen,e.walker?e.walker.side*e.walker.hold:0);
    if(e.walker){const w=e.walker,f=s.walker??w;
-    p.bike.riderRig.onFoot(T.MathUtils.lerp(f.x,w.x,u),T.MathUtils.lerp(f.y,w.y,u),T.MathUtils.lerp(f.z,w.z,u),w.heading,T.MathUtils.lerp(f.blend,w.blend,u),w.side,w.phase,w.stride,w.hold);
+    p.bike.riderRig.onFoot(T.MathUtils.lerp(f.x,w.x,u),T.MathUtils.lerp(f.y,w.y,u),T.MathUtils.lerp(f.z,w.z,u),w.heading,T.MathUtils.lerp(f.blend,w.blend,u),w.side,w.phase,w.stride,w.hold,ground);
    }
    if(e.crash){
     const previous=s.crash??e.crash;
@@ -64,12 +65,15 @@ export class RemoteRiders {
      object.position.fromArray(from.p).lerp(new T.Vector3().fromArray(to.p),u);
      object.quaternion.fromArray(from.q).slerp(new T.Quaternion().fromArray(to.q),u);
     }
-    if(!e.walker)p.bike.riderRig.accident(dt,true);
+    if(!e.walker){
+     const roll=2*(p.bike.rider.quaternion.x*p.bike.rider.quaternion.y+p.bike.rider.quaternion.z*p.bike.rider.quaternion.w);
+     p.bike.riderRig.accident(dt,true,Math.sign(roll));
+    }
    }
    const petActive=!!e.petUnlocked&&!e.fallen&&!frames.at(-1)?.state.passengerOf&&!this.occupiedSeats.has(id);
    p.bike.pet.setUnlocked(petActive);
    if(petActive)p.bike.pet.update(T.MathUtils.lerp(s.bodyLean??0,e.bodyLean??0,u), Number(e.braking??false), dt);
-   p.bike.roll((p.connected?(e.frontWheelSpeed??e.speed):0)*dt,false,(p.connected?(burnout||(e.rearWheelSpeed??e.speed)):0)*dt);
+   if(!e.fallen)p.bike.roll((p.connected?(e.frontWheelSpeed??e.speed):0)*dt,false,(p.connected?(burnout||(e.rearWheelSpeed??e.speed)):0)*dt);
    const distance=listener?listener.distanceTo(p.bike.root.position):0;
    const riding=p.connected&&!e.fallen&&!e.walker;
    const soil=riding&&distance<85?contactSurface(e.x,e.z):'asfalto';

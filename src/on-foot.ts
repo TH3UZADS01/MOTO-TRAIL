@@ -3,6 +3,7 @@ import {blocked,overlapsHeight,type Obstacle} from './obstacle';
 import type {Ride} from './riding';
 
 export type TravelMode='RIDING'|'DISMOUNTING'|'WALKING'|'PUSHING'|'MOUNTING';
+export const PUSH_STANCE={lateral:.54,forward:-.40};
 type Point={x:number;z:number};
 const smooth=(v:number)=>v*v*(3-2*v);
 const clamp=(x:number,min:number,max:number)=>Math.min(max,Math.max(min,x));
@@ -16,7 +17,7 @@ export class OnFoot {
   return Math.max(Math.abs(x),Math.abs(z))<SIZE/2-30&&!cliffAt(x,z)&&!deepWater(x,z)&&!obs.some(o=>overlapsHeight(o,y,y+1.7)&&blocked(o,x,z,r));
  }
  private beside(b:Ride,side=this.side,heading=b.heading,x=b.x,z=b.z,pushing=false){
-  const lateral=pushing?.47:.72,forward=pushing?-.06:b.spec.wheelbase*.09;
+  const lateral=pushing?PUSH_STANCE.lateral:.72,forward=pushing?PUSH_STANCE.forward:b.spec.wheelbase*.09;
   return {x:x+side*lateral*Math.cos(heading)+forward*Math.sin(heading),z:z-side*lateral*Math.sin(heading)+forward*Math.cos(heading)};
  }
  near(b:Ride){return Math.abs(this.y-b.y)<.8&&Math.hypot(this.x-b.x,this.z-b.z)<1.55}
@@ -33,7 +34,13 @@ export class OnFoot {
    }
   }else if(this.mode==='WALKING'&&this.near(b)&&this.passage(b,this,obs)){
    this.side=(this.x-b.x)*Math.cos(b.heading)-(this.z-b.z)*Math.sin(b.heading)>=0?1:-1;
-   this.anchor={x:this.x,z:this.z};this.mode='MOUNTING';this.clock=1;this.stride=0;return true;
+   // Approach the side of the saddle before lifting a leg, even when the
+   // player pressed mount beside the rear wheel or after pushing the bike.
+   const start=this.beside(b);
+   const clearPath=this.passage(b,start,obs)&&Math.abs(ground(start.x,start.z,b.y)-b.y)<.5&&
+    [1,2,3,4,5].every(i=>this.clear(approach(this.x,start.x,i/6),approach(this.z,start.z,i/6),.23,obs));
+   this.anchor=clearPath?start:{x:this.x,z:this.z};
+   this.mode='MOUNTING';this.clock=1;this.stride=this.hold=0;return true;
   }
   return false;
  }
@@ -48,6 +55,15 @@ export class OnFoot {
  step(dt:number,b:Ride,forward:number,turn:number,obs:readonly Obstacle[],orbit=0,firstPerson=false){
   if(this.riding)return;
   if(this.mode==='DISMOUNTING'||this.mode==='MOUNTING'){
+   if(this.mode==='MOUNTING'&&this.clock===1){
+    const distance=Math.hypot(this.anchor.x-this.x,this.anchor.z-this.z);
+    if(distance>.001){
+     const ds=Math.min(2.25*dt,distance);
+     this.x=approach(this.x,this.anchor.x,ds/distance);this.z=approach(this.z,this.anchor.z,ds/distance);
+     this.y=ground(this.x,this.z,b.y);this.heading=face(this.heading,b.heading,dt);
+     this.phase+=ds*6;this.stride=smooth(Math.min(1,(distance-ds)/.35));return;
+    }
+   }
    this.clock=clamp(this.clock+dt/1.35*(this.mode==='DISMOUNTING'?1:-1),0,1);this.blend=smooth(this.clock);this.heading=face(this.heading,b.heading,dt);
    this.x=approach(b.x,this.anchor.x,this.blend);this.z=approach(b.z,this.anchor.z,this.blend);this.y=ground(this.x,this.z,b.y);
    if(this.clock===1)this.mode='WALKING';if(this.clock===0){this.mode='RIDING';this.hold=0}return;

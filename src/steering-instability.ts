@@ -104,7 +104,11 @@ export class SteeringInstability {
     }
     this.envelope=Math.hypot(this.angle,this.velocity/omega);
     if(this.envelope<1e-6)this.angle=this.velocity=this.envelope=0;
-    const authority=.012+.095*smooth((this.envelope-.019)/.05);
+    // Filter small vibrations around centre on pavement only. On a trail
+    // keep fork feedback through the approach to a ramp and its landing.
+    const paved=surface==='asfalto'||surface==='paralelepipedo';
+    const correction=paved?smooth((assist-.9)/.1)*(1-smooth((this.envelope-.019)/.019)):0;
+    const authority=.012*(1-correction)+.095*smooth((this.envelope-.019)/.05);
     this.physicalAngle=simcade&&supported?this.angle*authority*Math.min(1,load,contact.lateralGrip)*(1-.42*assist):0;
     this.frontLoad=front.normalLoad;
     this.grounded=supported;

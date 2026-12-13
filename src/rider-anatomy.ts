@@ -55,5 +55,5 @@ export function rigidChain(socket:T.Group,upperMesh:T.Mesh,lowerMesh:T.Mesh,tipM
   upperPose.position.copy(start).lerp(hint,.5);upperPose.quaternion.copy(upperQ);
   lowerPose.position.copy(hint).lerp(end,.5);lowerPose.quaternion.copy(lowerQ);
  }
- return {socket,upper,lower,tip,upperPose,lowerPose,apply};
+ return {socket,upper,lower,tip,upperPose,lowerPose,maxReach,apply};
 }

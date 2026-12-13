@@ -1,12 +1,45 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {Group,Object3D,Vector3} from 'three';
+import {Group,Object3D,Quaternion,Vector3} from 'three';
 import {createBike,disposeBike} from '../src/vehicle-models';
 import {createRider,RIDER_TUNING} from '../src/rider';
 import {vehicles} from '../src/vehicles';
 
 const world=(o:Object3D)=>o.getWorldPosition(new Vector3());
 const close=(a:Vector3,b:Vector3,context:string)=>assert.ok(a.distanceTo(b)<1e-7,context);
+test('standing beside a fallen bike straightens the knees and relaxes both hands',()=>{
+ const rig=createRider(new Group()),parent=new Group();
+ parent.add(rig.root);parent.rotation.set(.12,.7,Math.PI/2);
+ for(const side of [-1,1])for(const heading of [0,1.3]){
+  rig.update(0,.5,1/60);
+  rig.onFoot(2,0,3,heading,1,side,1.2,0,0);
+  for(const l of rig.limbs){
+   const thigh=world(l.leg.lower).sub(world(l.leg.socket)),shin=world(l.leg.tip).sub(world(l.leg.lower));
+   assert.ok(thigh.angleTo(shin)<.14);
+   const glove=l.arm.tip.children[0],wrist=world(l.arm.tip);
+   assert.ok(world(glove).sub(wrist).normalize().y<-.99);
+   const palm=new Vector3(0,-1,0).applyQuaternion(glove.getWorldQuaternion(new Quaternion()));
+   const inward=new Vector3(-l.side,0,0).applyAxisAngle(new Vector3(0,1,0),heading);
+   assert.ok(palm.dot(inward)>.99);
+   assert.ok(Math.abs(world(l.leg.tip.children[0]).y-.04*RIDER_TUNING.bodyScale)<1e-6);
+  }
+ }
+});
+test('the supporting boot stays planted across a slope and through each stride',()=>{
+ const rig=createRider(new Group()),parent=new Group();
+ parent.add(rig.root);
+ const floor=(x:number,z:number)=>.19*x-.07*z;
+ for(const stride of [0,.45,1])for(let i=0;i<24;i++){
+  rig.update(0,0,1/60);
+  rig.onFoot(0,0,0,.45,1,1,i*Math.PI/12,stride,0,floor);
+  const gaps=rig.limbs.map(l=>{
+   const p=world(l.leg.tip.children[0]);
+   return p.y-.04*RIDER_TUNING.bodyScale-floor(p.x,p.z);
+  });
+  assert.ok(Math.abs(Math.min(...gaps))<1e-6);
+  if(!stride)assert.ok(Math.abs(Math.max(...gaps))<1e-6);
+ }
+});
 test('visible joints retain their lengths, contacts and shared sockets through every rider entry point',()=>{
  for(const spec of vehicles){
   const bike=createBike(spec.id),rig=bike.riderRig,{pelvis,spine,chest,neck,head}=rig.anatomy;

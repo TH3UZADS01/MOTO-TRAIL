@@ -1,0 +1,104 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {Vector3} from 'three';
+import {Ride,steeringAngle} from '../src/riding';
+import {OnFoot} from '../src/on-foot';
+import {RiderPosture} from '../src/rider-posture';
+import {applyBikePose} from '../src/bike-pose';
+import {createBike,disposeBike} from '../src/vehicle-models';
+import {getVehicle,vehicles} from '../src/vehicles';
+import type {ContactSurface} from '../src/traction';
+
+test('standing requires actual motion and stopping cancels it until another press',()=>{
+ const p=new RiderPosture();
+ const tick=(speed:number)=>p.step(1/60,'africaTwin',speed,0,0,0,true,0,0,0);
+ assert.equal(p.toggleStanding(0),false);
+ tick(8);assert.equal(p.stand,0);
+ assert.ok(p.toggleStanding(8));
+ for(let i=0;i<100;i++)tick(8);
+ assert.ok(p.stand>.99);
+ tick(.7);assert.ok(p.stand>0&&p.stand<.6);
+ tick(0);assert.equal(p.stand,0);assert.equal(p.rise,0);
+ assert.ok(!p.standing);
+ tick(8);assert.equal(p.stand,0);
+ const r=new Ride(()=>0);r.setHandlingMode('simcade');r.speed=3;r.contact();
+ r.posture.toggleStanding(r.speed);
+ for(let i=0;i<100;i++)r.step(1/60,0,1,0,[]);
+ assert.equal(r.speed,0);assert.equal(r.posture.stand,0);assert.ok(!r.posture.standing);
+});
+
+test('trails turn in faster, change direction sooner and ease off at speed',()=>{
+ for(const mode of ['arcade','simcade'] as const){
+  function turn(surface:ContactSurface,speed:number){
+   const r=new Ride(()=>0);r.spec=getVehicle('africaTwin');r.setHandlingMode(mode);
+   r.heading=0;r.speed=speed;r.contact();r.sampleContact=()=>surface;
+   r.softGround=surface!=='asfalto';
+   const tick=(steer:number)=>{
+    r.speed=speed;r.step(1/60,0,0,steer,[]);
+    assert.ok(!r.fallen&&Math.abs(r.steer)<=.8);
+   };
+   for(let i=0;i<30;i++)tick(.8);
+   const entry=r.steer,angle=r.heading,lean=Math.abs(r.lean);
+   const lock=r.handlebarAngle/steeringAngle(r.speed,r.steer,r.wheelie);
+   let reverse=0;
+   while(r.steer>=0&&reverse<40){
+    const previous=r.steer;tick(-.8);
+    reverse+=r.steer>=0?1:previous/(previous-r.steer);
+   }
+   return {entry,angle,lean,lock,reverse};
+  }
+  const paved=turn('asfalto',12);
+  assert.equal(paved.lock,1);
+  for(const surface of ['terra','cascalho','areia','lama'] as const){
+   const trail=turn(surface,12);
+   assert.ok(trail.lock>1.10&&trail.lock>turn(surface,30).lock);
+   const label=JSON.stringify({surface,mode,trail,paved});
+   assert.ok(trail.entry>paved.entry&&trail.reverse<paved.reverse,label);
+   // At 43 km/h the old half-second sweep was 10.8° in arcade and
+   // 12.5–13.7° in simcade, depending on the loose surface.
+   const degrees=trail.angle*180/Math.PI;
+   assert.ok(degrees>(mode==='arcade'?12.5:15)&&trail.lean>.28,label);
+  }
+ }
+});
+
+test('mounting from near the rear wheel steps up to the seat before raising a leg',()=>{
+ const r=new Ride();r.heading=0;r.spec=getVehicle('africaTwin');
+ const f=new OnFoot();f.disembark(r.x+.55,r.z-1.1,0,[],r.y);
+ assert.ok(f.mount(r,[]));
+ for(let frame=0;frame<60&&f.blend===1;frame++)f.step(1/60,r,0,0,[]);
+ assert.ok(f.blend<1&&f.blend>.99);
+ assert.ok(Math.abs(f.x-r.x-.72)<.01&&Math.abs(f.z-r.z-r.spec.wheelbase*.09)<.01);
+ for(let i=0;i<90;i++)f.step(1/60,r,0,0,[]);
+ assert.ok(f.riding);
+});
+
+test('mounts mirror across both sides, plant a boot and swing the other behind the seat',()=>{
+ for(const spec of vehicles){
+  const bike=createBike(spec.id),rig=bike.riderRig;
+  try{
+   for(let i=0;i<150;i++)rig.update(0,0,1/60);
+   for(const side of [-1,1]){
+    const swing=rig.limbs.find(l=>l.side===-side)!,support=rig.limbs.find(l=>l.side===side)!;
+    const path:Vector3[]=[];
+    let previousKnee:Vector3|undefined;
+    for(let frame=0;frame<=200;frame++){
+     const i=100-Math.abs(100-frame),t=i/100;
+     rig.update(0,0,1/60);
+     applyBikePose(bike,0,0,0,rig.stopPose,0,0,spec.wheelbase);
+     rig.onFoot(side*.72*t,0,.09*spec.wheelbase*t,0,t,side,0,0,0,()=>0);
+     const foot=swing.leg.tip.getWorldPosition(new Vector3()),knee=swing.leg.lower.getWorldPosition(new Vector3());
+     if(frame<=100)path.push(foot);else assert.ok(path[i].distanceTo(foot)<.001,`${spec.id} ${i} ${path[i].distanceTo(foot)}`);
+     if(previousKnee)assert.ok(previousKnee.distanceTo(knee)<.085,spec.id);
+     previousKnee=knee;
+     if(t>=.15&&t<=.84){
+      const planted=support.leg.tip.getWorldPosition(new Vector3());
+      assert.ok(planted.distanceTo(new Vector3(.57*side,.069,0))<.005,spec.id);
+     }
+     if(t>=.43&&t<=.53)assert.ok(foot.z<-.88&&foot.y>1.12,spec.id);
+    }
+    assert.ok(path[25].x*side<-.30&&path[70].x*side>.60,spec.id);
+   }
+  }finally{disposeBike(bike)}
+ }
+});

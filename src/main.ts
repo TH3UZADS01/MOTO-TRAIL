@@ -35,7 +35,7 @@ import { vehicles, getVehicle, type VehicleId } from "./vehicles";
 import { safeToStart } from "./starter";
 import { Controller, touchSteering } from "./input";
 import { AeroPostureControl } from "./aero-posture-control";
-import { Ride, CruiseControl, automaticTuckInput, steeringAngle } from "./riding";
+import { Ride, CruiseControl, automaticTuckInput } from "./riding";
 import { BODY_TUNING } from "./body-control";
 import { FollowCamera, CAMERA_TUNING } from "./camera";
 import {
@@ -602,6 +602,18 @@ async function boot() {
   // Local-only, reproducible visual QA viewpoints, eliminated from production builds.
   if (import.meta.env.DEV) {
     const inspect = new URLSearchParams(location.search).get("inspect");
+    if (inspect === "motocross" || inspect === "salto") {
+      const track = interior.roads.find(road => road.id === "motocross-ida")!;
+      // A straight 120 m run-up to the crest, starting from rest.
+      const start = besideTrack(track, inspect === "salto" ? 455 : 5, 0);
+      const crest = track.points[483];
+      ride.x = start.x;
+      ride.z = start.z;
+      ride.heading = inspect === "salto"
+        ? Math.atan2(crest.x - start.x, crest.z - start.z)
+        : start.angle;
+      ride.contact();
+    }
     if (inspect === "ponte-barragem") {
       const approach = besideTrack(reservoirBridge.track, reservoirBridge.first - 11, -2.45);
       ride.x = approach.x;
@@ -673,10 +685,12 @@ async function boot() {
       ride.heading=Math.atan2(q.x-p.x,q.z-p.z);
       ride.contact();
     }
-    if (inspect === "terra") {
+    // Keep the start button available for a playable suspension check.
+    if (inspect === "terra" || inspect === "suspensao") {
       const t = routes.find((t) => t.id === "farm")!,
-        p = t.points[150],
-        q = t.points[151];
+        index = inspect === "suspensao" ? 52 : 150,
+        p = t.points[index],
+        q = t.points[index + 1];
       ride.x = p.x;
       ride.z = p.z;
       ride.heading = Math.atan2(q.x - p.x, q.z - p.z);
@@ -1126,8 +1140,7 @@ async function boot() {
       !ride.fallen &&
       ride.handlingMode === "simcade"
     ) {
-      ride.posture.standing = !ride.posture.standing;
-      if (ride.posture.standing) aeroPosture.cancel();
+      if (ride.posture.toggleStanding(ride.speed)) aeroPosture.cancel();
     }
   }
   const handlingMode = el("handling-mode") as HTMLSelectElement;
@@ -1393,11 +1406,7 @@ async function boot() {
     ride.engine.cancelStarter();
     sound.setStarting(false);
     saveTravel();
-    if (!ride.fallen) {
-      const standing = ride.posture.standing;
-      ride.resetBody();
-      ride.posture.standing = standing;
-    }
+    if (!ride.fallen) ride.resetBody();
     ride.brakeInput = 0;
     void ride.fuel.save().catch(() => notify("Falha ao salvar combustível"));
     saveDirt(dirtLevels);
@@ -1418,8 +1427,8 @@ async function boot() {
         headlightOn,
         highBeam: headlightOn && highBeam,
         pose: networkPose(),
-        frontCompression: ride.suspension.front.compression,
-        rearCompression: ride.suspension.rear.compression,
+        frontCompression: ride.suspension.front.travel,
+        rearCompression: ride.suspension.rear.travel,
         frontWheelSpeed: ride.frontWheelSpeed,
         rearWheelSpeed: ride.rearWheelSpeed,
         airborne: ride.airborne,
@@ -1438,11 +1447,11 @@ async function boot() {
         petUnlocked: career.state.pet && caramelosMission.petUnlocked,
         revMatchSequence: ride.engine.revMatchSequence,
         x: ride.x,
-        y: ride.y,
+        y: ride.visualY,
         z: ride.z,
         heading: ride.heading,
         speed: 0,
-        pitch: ride.pitch,
+        pitch: ride.visualPitch,
         lean: ride.visualLean,
         steer: ride.steer,
       },
@@ -1828,7 +1837,7 @@ async function boot() {
     return { bike: transform(bike.body), rider: transform(bike.rider) };
   }
   function networkPose() {
-    if (!network.connected || ride.handlingMode !== "simcade" || !foot.riding)
+    if (!network.connected || !foot.riding)
       return;
     const { stand, rise, sideLean, brace, absorption } = ride.posture;
     return { stand, rise, sideLean, brace, absorption };
@@ -2568,8 +2577,8 @@ async function boot() {
             frontLoad: ride.suspension.front.normalLoad,
             rearLoad: ride.suspension.rear.normalLoad,
             weightTransfer: ride.suspension.transfer,
-            frontCompression: ride.suspension.front.compression,
-            rearCompression: ride.suspension.rear.compression,
+            frontCompression: ride.suspension.front.travel,
+            rearCompression: ride.suspension.rear.travel,
             engineBrakeTorque: ride.engine.engineBrakeTorque,
             engineBrakeStrength: ride.engine.engineBrakeStrength,
           });
@@ -2607,9 +2616,10 @@ async function boot() {
         if (career.state.job)
           career.changeNow((state) => recordJobFall(state));
         sound.playCrash();
-        notify(
-          "Você caiu. Ao levantar, aproxime-se da moto e use V para erguê-la. R recupera na estrada.",
-        );
+        const cause = ride.crash?.kind === "nose-dive"
+          ? "Você caiu ao pousar com a frente muito baixa."
+          : "Você caiu.";
+        notify(cause + " Ao levantar, aproxime-se da moto e use V para erguê-la. R recupera na estrada.");
       } else if (!ride.fallen) fallEventHandled = false;
       camera.orbit -= pad.lookX * dt * 2;
       camera.pitch = T.MathUtils.clamp(
@@ -2620,7 +2630,7 @@ async function boot() {
       camera.recenter(dt, dragging || !!pad.lookX || !!pad.lookY, foot.riding || !!network.passengerOf);
     }
     if (!ride.fallen) {
-      bike.root.position.set(ride.x, ride.y, ride.z);
+      bike.root.position.set(ride.x, ride.visualY, ride.z);
       bike.root.rotation.y = ride.heading;
     }
     bike.rider.visible = true;
@@ -2638,7 +2648,7 @@ async function boot() {
       dog.marker.position.y = 1 + Math.sin(now * 0.003 + id.length) * 0.07;
     }
     bike.setSteering(
-      steeringAngle(ride.speed, ride.steer, ride.wheelie) +
+      ride.handlebarAngle +
         ride.instability.visualAngle,
     );
     if (!ride.fallen || (!crashView.active && !foot.riding))
@@ -2659,9 +2669,7 @@ async function boot() {
         ride.wheelie,
         ride.lean,
         ride.burnoutSpeed > 0,
-        ride.handlingMode === "simcade" && foot.riding
-          ? ride.posture
-          : undefined,
+        foot.riding ? ride.posture : undefined,
         ride.wheelieLaunch,
         ride.airborne,
         ride.verticalVelocity,
@@ -2671,17 +2679,17 @@ async function boot() {
     if (!ride.fallen)
       applyBikePose(
         bike,
-        ride.pitch,
+        ride.visualPitch,
         ride.visualLean,
         ride.wheelie,
         ride.burnoutSpeed ? 0 : bike.riderRig.stopPose,
-        ride.suspension.front.compression,
-        ride.suspension.rear.compression,
+        ride.suspension.front.travel,
+        ride.suspension.rear.travel,
         ride.spec.wheelbase,
         ride.fallen,
         foot.riding ? 0 : foot.side * foot.hold,
       );
-    if (playing)
+    if (playing && !ride.fallen)
       bike.roll(
         ride.frontWheelSpeed * dt,
         false,
@@ -2694,19 +2702,18 @@ async function boot() {
         : ride.sampleContact(ride.x, ride.z);
     tireParticles.update(
       contact,
-      playing && foot.riding && !ride.fallen
-        ? ride.burnoutSpeed || ride.speed
-        : 0,
+      ride.burnoutSpeed || ride.speed,
       bike.wheels[0],
       ride.heading,
       dt,
-      playing && foot.riding && (ride.drift.active || ride.burnoutSpeed > 0),
-      playing && foot.riding ? ride.rearContact.slipRatio : 0,
+      ride.drift.active || ride.burnoutSpeed > 0,
+      ride.rearContact.slipRatio,
       ride.suspension.acceleration,
       Math.hypot(
         camera.camera.position.x - ride.x,
         camera.camera.position.z - ride.z,
       ),
+      playing && foot.riding && !ride.fallen && ride.rearWheelGrounded,
     );
     remoteRiders.render(now,dt,day.night,camera.camera.position,network.session?.id,bike,network.passengerOf);
     const passengerHost=network.passengerOf?remoteRiders.peers.get(network.passengerOf):undefined;
@@ -2746,6 +2753,7 @@ async function boot() {
         foot.phase,
         foot.stride,
         foot.hold,
+        ground,
       );
       camera.followWalker(
         foot.x,
@@ -2807,8 +2815,8 @@ async function boot() {
         headlightOn,
         highBeam: headlightOn && highBeam,
         pose: networkPose(),
-        frontCompression: ride.suspension.front.compression,
-        rearCompression: ride.suspension.rear.compression,
+        frontCompression: ride.suspension.front.travel,
+        rearCompression: ride.suspension.rear.travel,
         frontWheelSpeed: ride.frontWheelSpeed,
         rearWheelSpeed: ride.rearWheelSpeed,
         airborne: ride.airborne,
@@ -2830,11 +2838,11 @@ async function boot() {
         gear: ride.gear,
         rpm: ride.engine.rpm,
         x: ride.x,
-        y: ride.y,
+        y: ride.visualY,
         z: ride.z,
         heading: ride.heading,
         speed: playing ? ride.speed : 0,
-        pitch: ride.pitch,
+        pitch: ride.visualPitch,
         lean: ride.visualLean,
         steer: ride.steer,
       },

@@ -12,6 +12,26 @@ test('emission rate follows speed and stops on asphalt or at rest',()=>{
  assert.ok(tireParticleEmissionRate('grama',20)>tireParticleEmissionRate('grama',5));
 });
 
+test('an unloaded rear tyre cannot emit even with throttle, slip or smoke, and old plumes fade',()=>{
+ const wheel=new T.Object3D(),fx=new TireParticles(new T.Scene(),()=>.5);
+ try{
+  for(const surface of ['terra','cascalho','lama','grama','areia','asfalto']){
+   const tick=(grounded:boolean)=>fx.update(surface,35,wheel,0,.1,true,1,6,0,grounded);
+   tick(false);
+   assert.equal(fx.count,0,surface);
+   tick(true);
+   const count=fx.count;
+   assert.ok(count>0,surface);
+   wheel.position.y=4;
+   tick(false);
+   assert.equal(fx.count,count,surface);
+   for(let i=0;i<28;i++)tick(false);
+   assert.equal(fx.count,0,surface);
+   wheel.position.y=0;
+  }
+ }finally{fx.dispose()}
+});
+
 test('terrain detection selects only matching dirt or grass particles near the rear wheel',()=>{
  const dirt=routes.find(route=>route.id==='ridge')!.points[180],grass={x:-5000,z:-5000};
  assert.equal(surface(dirt.x,dirt.z),'terra');

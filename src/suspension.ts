@@ -1,4 +1,16 @@
 import type {VehicleId,VehicleSpec} from './vehicles';
+import type {ContactSurface} from './traction';
+
+// Short irregularities below the resolution of the terrain mesh, in metres.
+// Both tyres read the same patch of ground, including when retracing a path.
+const roughness:Record<ContactSurface,number>={
+ asfalto:0,paralelepipedo:0,terra:.035,cascalho:.042,grama:.030,areia:.018,lama:.025
+};
+export function trailRelief(surface:ContactSurface,x:number,z:number){
+ const amplitude=roughness[surface];
+ if(!amplitude)return 0;
+ return amplitude*(.48*Math.sin(2.3*x+1.7*z)+.32*Math.sin(3.1*z-1.2*x)+.20*Math.sin(4.2*x-3.6*z));
+}
 
 // Available compression from normal ride height, in metres.
 const travel:Record<VehicleId,number>={gsx750:.065,twister:.075,africaTwin:.135,r1200gs:.12,sahara:.135,cg150:.083,pop:.063,cub:.06,urban:.052,caloi:.047};
@@ -7,14 +19,31 @@ export const loadTuning={gravity:9.81,response:9,frontTravel:1.35,rearTravel:1.0
 class Axle {
  compression=0;
  normalLoad=0; // Newtons
+ relief=0;
+ private transmitted=0;
+ private limit=0;
+ // Short, fast bumps use the travel left after braking, cargo and landings.
+ get travel(){return Math.max(-this.limit*.55,Math.min(this.limit,this.compression+this.relief-this.transmitted))}
  private velocity=0;
  private previousHeight?:number;
- reset(){this.normalLoad=0;this.compression=0;this.velocity=0;this.previousHeight=undefined}
- absorbLanding(impactSpeed:number,limit:number){this.compression=Math.min(limit,Math.max(this.compression,impactSpeed*.012));this.velocity=0}
- step(dt:number,height:number,target:number,limit:number,frequency:number,climb:number,contact:boolean){
+ reset(){this.normalLoad=0;this.compression=0;this.velocity=0;this.previousHeight=undefined;this.relief=this.transmitted=0}
+ // The tyre has stopped descending. The sprung mass keeps moving into
+ // the damper, so compression builds over time instead of snapping to it.
+ absorbLanding(impactSpeed:number){
+  if(impactSpeed>0)this.velocity=Math.min(this.velocity,-impactSpeed*.62);
+ }
+ step(dt:number,height:number,target:number,limit:number,frequency:number,climb:number,contact:boolean,relief:number){
+  this.limit=limit;
   const change=contact&&this.previousHeight!==undefined?height-this.previousHeight-climb:0;
   this.previousHeight=contact?height:undefined;
   if(!contact)target=-limit*.55;
+  // The tyre follows the surface quickly. Only the slower part of that
+  // displacement reaches the sprung mass. Never excite an unloaded wheel.
+  if(!contact||Math.abs(change)>.45)this.relief=this.transmitted=0;
+  else{
+   this.relief+=(relief-this.relief)*(1-Math.exp(-85*dt));
+   this.transmitted+=(this.relief-this.transmitted)*(1-Math.exp(-frequency*.65*dt));
+  }
   if(Math.abs(change)>.45){this.velocity=0;this.compression=0;return}
   const groundVelocity=change/dt,steps=Math.ceil(dt*120),h=dt/steps;
   for(let i=0;i<steps;i++){
@@ -31,16 +60,17 @@ export class Suspension {
  readonly front=new Axle();
  readonly rear=new Axle();
  acceleration=0;
- private lastLimit=.08;
  transfer=0; // Positive shifts weight rearwards.
  loadShift=0; // Transfer as a fraction of total normal load.
  resetLoads(){this.acceleration=this.transfer=this.loadShift=this.front.normalLoad=this.rear.normalLoad=0}
  reset(){this.resetLoads();this.front.reset();this.rear.reset()}
- absorbLanding(impactSpeed:number,front:boolean,rear:boolean){if(impactSpeed<=0)return;if(front)this.front.absorbLanding(impactSpeed,this.lastLimit);if(rear)this.rear.absorbLanding(impactSpeed,this.lastLimit)}
- step(dt:number,spec:VehicleSpec,frontHeight:number,rearHeight:number,acceleration:number,cargo:number,lift:number,travelScale=1,frequencyScale=1,simcade=false,pitch=0,riderRise=0,climb=0,frontContact=true,rearContact=true){
+ absorbLanding(frontImpact:number,rearImpact:number){
+  this.front.absorbLanding(frontImpact);
+  this.rear.absorbLanding(rearImpact);
+ }
+ step(dt:number,spec:VehicleSpec,frontHeight:number,rearHeight:number,acceleration:number,cargo:number,lift:number,travelScale=1,frequencyScale=1,simcade=false,pitch=0,riderRise=0,climb=0,frontContact=true,rearContact=true,frontRelief=0,rearRelief=0){
   if(dt<=0)return;
   const limit=travel[spec.id]*travelScale,frequency=(spec.id==='sahara'?12:15)*frequencyScale;
-  this.lastLimit=limit;
   const tractive=acceleration+loadTuning.gravity*Math.sin(pitch);
   const transfer=Math.max(-1,Math.min(1,tractive*spec.centerOfMassHeight/(loadTuning.gravity*spec.wheelbase)));
   const airborne=Math.min(1,lift/.20);
@@ -61,11 +91,11 @@ export class Suspension {
    }
    this.loadShift=frontBias-this.front.normalLoad/weight;
    const massFrequency=frequency*Math.sqrt(175/mass);
-   this.front.step(dt,frontHeight,-limit*loadTuning.frontTravel*this.loadShift,limit,massFrequency,climb,frontContact);
-   this.rear.step(dt,rearHeight,limit*(loadTuning.rearTravel*this.loadShift+.012*cargo),limit,massFrequency*.93,climb,rearContact);
+   this.front.step(dt,frontHeight,-limit*loadTuning.frontTravel*this.loadShift,limit,massFrequency,climb,frontContact,frontRelief);
+   this.rear.step(dt,rearHeight,limit*(loadTuning.rearTravel*this.loadShift+.012*cargo),limit,massFrequency*.93,climb,rearContact,rearRelief);
    return;
   }
-  this.front.step(dt,frontHeight,limit*(-1.65*transfer*(1-airborne)-.52*airborne),limit,frequency,climb,frontContact);
-  this.rear.step(dt,rearHeight,limit*(1.25*transfer+.23*airborne+.012*cargo),limit,frequency*.93,climb,rearContact);
+  this.front.step(dt,frontHeight,limit*(-1.65*transfer*(1-airborne)-.52*airborne),limit,frequency,climb,frontContact,frontRelief);
+  this.rear.step(dt,rearHeight,limit*(1.25*transfer+.23*airborne+.012*cargo),limit,frequency*.93,climb,rearContact,rearRelief);
  }
 }

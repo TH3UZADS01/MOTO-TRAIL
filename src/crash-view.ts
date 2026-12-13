@@ -1,11 +1,45 @@
 import * as T from 'three';
 import type {createBike} from './vehicle-models';
 import type {Ride} from './riding';
+import type {CrashBody} from './crash';
 import type {OnFoot} from './on-foot';
 import {ground} from './terrain';
 type Bike=ReturnType<typeof createBike>;
+function syncCrashBike(b:Bike,body:CrashBody){
+ b.root.position.set(0,0,0);b.root.quaternion.identity();
+ b.body.position.copy(body.origin());b.body.quaternion.copy(body.orientation);
+}
 const contactVertices=new WeakMap<T.BufferGeometry,T.Vector3[]>();
 const contactPoint=new T.Vector3();
+const directions:T.Vector3[]=[];
+for(let x=-1;x<=1;x++)for(let y=-1;y<=1;y++)for(let z=-1;z<=1;z++){
+ if(x||y||z)directions.push(new T.Vector3(x,y,z));
+}
+// Extract a small support hull once per accident. A box would hold a bike
+// up by its empty corners when sliding on its bars, panniers or front rim.
+function measureBike(b:Bike,body:CrashBody){
+ const inverse=b.body.matrixWorld.clone().invert(),matrix=new T.Matrix4();
+ const points=directions.map(()=>new T.Vector3()),maxima=directions.map(()=>-Infinity);
+ let left=Infinity,right=-Infinity;
+ b.body.traverseVisible(o=>{
+  if(!(o instanceof T.Mesh))return;
+  const vertices=o.geometry.getAttribute('position');
+  matrix.multiplyMatrices(inverse,o.matrixWorld);
+  for(let i=0;i<vertices.count;i++){
+   contactPoint.fromBufferAttribute(vertices,i).applyMatrix4(matrix);
+   left=Math.min(left,contactPoint.x);right=Math.max(right,contactPoint.x);
+   for(let j=0;j<directions.length;j++){
+    const projection=contactPoint.dot(directions[j]);
+    if(projection>maxima[j]){maxima[j]=projection;points[j].copy(contactPoint)}
+   }
+  }
+ });
+ if(right<=left)return;
+ const origin=body.origin();
+ body.center.x=(right+left)/2;body.half.x=(right-left)/2;
+ body.position.copy(body.center).applyQuaternion(body.orientation).add(origin);
+ body.setSupport(points);
+}
 function riderClearance(root:T.Object3D){
  let gap=Infinity;
  root.updateWorldMatrix(true,true);
@@ -34,6 +68,12 @@ export class CrashView {
  update(b:Bike,r:Ride,scene:T.Scene,foot:OnFoot,dt:number){
   const c=r.crash;if(!r.fallen||!c){this.reset();return}
   if(!this.detached){
+   // At speed the last rendered pose can be a metre behind touchdown.
+   // Release the rider from the saddle at the impact pose.
+   if(c.kind==='nose-dive'||c.kind==='slide'){
+    if(c.kind==='nose-dive')b.setSuspension(0,0);
+    syncCrashBike(b,c.bike);
+   }
    b.root.updateMatrixWorld(true);scene.attach(b.rider);this.detached=b;
    const box=new T.Box3();b.rider.updateMatrixWorld(true);
    // Bound mesh vertices in rider-local coordinates, including the helmet.
@@ -42,28 +82,13 @@ export class CrashView {
    const center=box.getCenter(new T.Vector3()),half=box.getSize(new T.Vector3()).multiplyScalar(.5);
    half.x=Math.max(.40,half.x);half.y=Math.max(.85,half.y);half.z=Math.max(.43,half.z);
    c.detach(b.rider.position,b.rider.quaternion,center,half);
-   // The contact point on a fallen bike depends on its bars, engine and luggage.
-   // Measure both sides in chassis space once, with the rider already detached.
-   const chassisInverse=b.body.matrixWorld.clone().invert(),matrix=new T.Matrix4();
-   let left=Infinity,right=-Infinity;
-   b.body.traverseVisible(o=>{
-    if(!(o instanceof T.Mesh))return;
-    const vertices=o.geometry.getAttribute('position');
-    const m=matrix.multiplyMatrices(chassisInverse,o.matrixWorld).elements;
-    for(let i=0;i<vertices.count;i++){
-     const x=m[0]*vertices.getX(i)+m[4]*vertices.getY(i)+m[8]*vertices.getZ(i)+m[12];
-     left=Math.min(left,x);right=Math.max(right,x);
-    }
-   });
-   if(right>left){
-    const body=c.bike,origin=body.origin();
-    body.center.x=(right+left)/2;body.half.x=(right-left)/2;
-    body.position.copy(body.center).applyQuaternion(body.orientation).add(origin);
-   }
+   measureBike(b,c.bike);
   }
-  b.root.position.set(0,0,0);b.root.quaternion.identity();b.body.position.copy(c.bike.origin());b.body.quaternion.copy(c.bike.orientation);
+  syncCrashBike(b,c.bike);
   if(this.released)return;
-  const pilot=c.rider!;b.rider.position.copy(pilot.origin());b.rider.quaternion.copy(pilot.orientation);b.riderRig.accident(dt,pilot.grounded);
+  const pilot=c.rider!;
+  b.rider.position.copy(pilot.origin());b.rider.quaternion.copy(pilot.orientation);
+  b.riderRig.accident(dt,pilot.grounded,pilot.restingSide,this.stand);
   if(pilot.sleeping){
    this.stand=Math.min(1,this.stand+dt/1.6);
    const t=this.stand*this.stand*(3-2*this.stand),upright=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),r.heading);

@@ -6,6 +6,15 @@ import {roadHelmetGeometry} from './road-helmet';
 import traveller from './assets/traveller.json';
 
 export const FIRST_PERSON_CAMERA_HEIGHT_OFFSET=.15;
+// Ankle path in bike coordinates from the far peg, around the back of
+// the saddle and over the panniers. Reverse it to mount, mirror for either side.
+const saddleSweep=new T.CatmullRomCurve3([
+ new T.Vector3(-.22,.31,-.06),new T.Vector3(-.47,.58,-.32),
+ new T.Vector3(-.54,1.03,-.62),new T.Vector3(-.32,1.24,-.86),
+ new T.Vector3(.06,1.29,-1.05),new T.Vector3(.48,1.21,-.99),
+ new T.Vector3(.79,.91,-.66),new T.Vector3(.74,.41,-.28),
+ new T.Vector3(.60,.07,.12)
+]);
 
 // Each rigid piece keeps the local origin and proportions of its animation anchor.
 function travellerGeometry(name:keyof typeof traveller){
@@ -79,7 +88,9 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   const leg=rigidChain(hipJoint,piece('thigh'),piece('shin'),boot,label+' Leg',
    .49,.47,.064*size,.052*size,new T.Vector3(0,-.035,0),.48,Math.PI-.09);
   const hand=new T.Group(),foot=new T.Group();root.add(hand,foot);foot.scale.copy(boot.scale);
-  return {side,arm,leg,hand,foot,gripTarget:new T.Vector3(),ankleTarget:new T.Vector3(),knee:new T.Vector3(),upperArm:arm.upperPose,forearm:arm.lowerPose,thigh:leg.upperPose,shin:leg.lowerPose};
+  // Fingers point down, thumbs forward and palms towards the thighs.
+  const relaxedHand=new T.Quaternion().setFromEuler(new T.Euler(Math.PI/2,side*Math.PI/2,0,'YXZ'));
+  return {side,arm,leg,hand,foot,relaxedHand,gripTarget:new T.Vector3(),ankleTarget:new T.Vector3(),knee:new T.Vector3(),upperArm:arm.upperPose,forearm:arm.lowerPose,thigh:leg.upperPose,shin:leg.lowerPose};
  });
  const hand=new T.Vector3(),shoulder=new T.Vector3(),elbow=new T.Vector3(),hip=new T.Vector3(),ankle=new T.Vector3(),straightKnee=new T.Vector3();let lean=0,foreAft=0,throttlePose=0,stopPose=0,headRollCompensation=0;
  const worldUp=new T.Vector3(0,1,0),forwardAxis=new T.Vector3(0,0,1),torsoWorldQ=new T.Quaternion(),parentWorldQ=new T.Quaternion(),projectedWorldUp=new T.Vector3(),projectedTorsoUp=new T.Vector3(),rollCross=new T.Vector3();
@@ -95,9 +106,10 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
  }
  const wrist=new T.Vector3(),bend=new T.Vector3(),openElbow=new T.Vector3();
  const wristTurn=new T.Quaternion(),gripAxis=new T.Vector3(1,0,0),neutralRotation=new T.Quaternion();
- function placeArm(l:typeof limbs[number],twist:number,standing=0){
+ function placeArm(l:typeof limbs[number],twist:number,standing=0,lowerArm=false){
   shoulder.copy(l.arm.socket.position).applyQuaternion(torso.quaternion).add(torso.position);
   bend.set(l.side*.16,-.24-RIDER_TUNING.throttleElbowDrop*twist,RIDER_TUNING.throttleElbowBack*twist);
+  if(lowerArm)bend.set(0,-.25,.08);
   openElbow.set(l.side*.36,-.035-.04*twist,-.14+.035*twist).applyQuaternion(torso.quaternion);
   elbow.copy(shoulder).add(bend.lerp(openElbow,standing));
   wrist.set(0,0,-RIDER_TUNING.wristOffset).applyQuaternion(l.hand.quaternion).add(l.hand.position);
@@ -105,11 +117,12 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   l.arm.apply(shoulder,wrist,elbow,torso.quaternion,l.hand.quaternion);
   l.hand.position.set(0,0,RIDER_TUNING.wristOffset).applyQuaternion(l.hand.quaternion).add(wrist);
  }
- function placeLeg(l:typeof limbs[number]){
+ function placeLeg(l:typeof limbs[number],bootRotation=neutralRotation){
   hip.copy(l.leg.socket.position).applyQuaternion(hips.quaternion).add(hips.position);
   l.ankleTarget.copy(ankle);
-  l.leg.apply(hip,ankle,l.knee,hips.quaternion,neutralRotation);
-  l.foot.position.copy(ankle);l.foot.position.y-=.035;
+  l.leg.apply(hip,ankle,l.knee,hips.quaternion,bootRotation);
+  l.foot.quaternion.copy(bootRotation);
+  l.foot.position.set(0,-.035,0).applyQuaternion(bootRotation).add(ankle);
  }
  const neckTop=new T.Vector3();
  const eye=new T.Vector3(),neckPivot=new T.Vector3();let fallBlend=0,wheelieSide=0,wheelieWeight=0,leftSupport=1,reverseBlend=0,reversePhase=0,landingFlex=0;
@@ -173,14 +186,16 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   const seatedTarget=seatedCornerLean(speed,steer,chassisLean,foreAft,pose?.stand??0)*grounded;
   const target=fallen?0:pose?pose.sideLean*grounded:seatedTarget;
   lean=T.MathUtils.lerp(lean,target,1-Math.exp(-RIDER_TUNING.response*Math.max(0,dt)));
-  const stand=fallen?0:pose?.stand??0,rise=fallen?0:pose?.rise??0,brace=fallen?0:pose?.brace??0;
+  const stand=fallen?0:pose?.stand??0,brace=fallen?0:pose?.brace??0;
+  const flex=fallen||airborne?0:(pose?.absorption??0)*grounded;
+  const rise=fallen?0:(pose?.rise??0)-flex*(1-stand)*.35;
   // Countersteer with the upper body and arms while the seated pelvis stays on the saddle.
-  hips.position.y=.86;hips.position.z=-.21-RIDER_TUNING.seatSetback-foreAft*.035;hips.position.x=-lean*RIDER_TUNING.hipShift*stand+wheelieSide*.06;hips.rotation.z=lean*.4*stand;torso.rotation.z=lean-wheelieSide*RIDER_TUNING.wheelieSideLean;torso.rotation.x=(longReach?.20:.11)+foreAft*.5;
+  hips.position.y=.86;hips.position.z=-.21-RIDER_TUNING.seatSetback-foreAft*.035;hips.position.x=-lean*RIDER_TUNING.hipShift*stand+wheelieSide*.06;hips.rotation.set(0,0,lean*.4*stand);torso.rotation.z=lean-wheelieSide*RIDER_TUNING.wheelieSideLean;torso.rotation.x=(longReach?.20:.11)+foreAft*.5;
   hips.position.z-=wheelieWeight*RIDER_TUNING.wheelieHipShift;
   hips.position.y-=wheelieWeight*.018;
   torso.rotation.x=T.MathUtils.lerp(torso.rotation.x,longReach?RIDER_TUNING.wheelieTorsoLean:.32,longReach?Math.max(wheelieWeight,wheelieSide):wheelieWeight);
   hips.position.y+=rise;hips.position.z+=stand*(.08+seatedForwardLean*.27)+Math.min(0,brace)*.045;
-  torso.rotation.x+=stand*.25+brace*.11;
+  torso.rotation.x+=stand*.25+brace*.11+flex*(3-2*stand);
   const sportLean=seatedForwardLean*(1-stand*.5);
   torso.rotation.x+=sportLean;
   hips.position.z+=sportLean*.28;
@@ -192,7 +207,8 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   torso.rotation.y=Math.PI/4*reverseBlend;
   torso.rotation.x=T.MathUtils.lerp(torso.rotation.x,.12,reverseBlend);
   placeChest();
-  if(!fallen&&!wheelieWeight&&reverseBlend<.01&&Math.abs(steer)>.001)reachGripsFromSeat();
+  // The bars can still be turned after steering input is released.
+  if(!fallen&&!wheelieWeight&&reverseBlend<.01&&(Math.abs(steer)>.001||Math.abs(steering.quaternion.y)>.0005))reachGripsFromSeat();
   root.position.set(0,seatLift-.2*fallBlend,-.8*fallBlend);root.rotation.set(-.95*fallBlend,0,.12*fallBlend);
   root.updateWorldMatrix(true,false);
   const parentRoll=root.parent?(root.parent.getWorldQuaternion(parentWorldQ),worldRoll(parentWorldQ)):0;
@@ -201,7 +217,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   const rollActivation=T.MathUtils.smoothstep(rollMagnitude,RIDER_TUNING.headRollDeadZone,RIDER_TUNING.headRollDeadZone*2);
   const headRollTarget=fallen?0:-Math.sign(effectiveTorsoRoll)*Math.min(RIDER_TUNING.headRollMax,rollMagnitude*RIDER_TUNING.headRollFactor)*rollActivation*grounded;
   headRollCompensation+=(headRollTarget-headRollCompensation)*(1-Math.exp(-Math.max(0,dt)/RIDER_TUNING.headRollTimeConstant));
-  head.rotation.z=torso.rotation.z*(pose?.75:1);headRollPivot.rotation.z=headRollCompensation;head.rotation.x=fallen?0:Math.min(wheelie,Math.PI/2);
+  head.rotation.z=torso.rotation.z*(pose?.75:1);headRollPivot.rotation.z=headRollCompensation;head.rotation.x=fallen?0:Math.min(wheelie,Math.PI/2)+flex*.5;
   head.rotation.y=Math.PI*.75*reverseBlend;
   head.visible=neck.visible=!firstPerson;
   placeHead();
@@ -247,7 +263,20 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
  // Blend the existing articulated rider into a standing or walking gait.
  const up=new T.Vector3(0,1,0),a=new T.Vector3(),targetJoint=new T.Vector3(),grip=new T.Vector3();
  const bodyQ=new T.Quaternion(),standingQ=new T.Quaternion(),worldOffset=new T.Vector3(),rootStart=new T.Vector3();
- function onFoot(x:number,y:number,z:number,heading:number,mix:number,side:number,phase:number,stride:number,holding:number){
+ const leg=limbs[0].leg,ankleHeight=.035+.04*size,standingReach=leg.maxReach-.0006;
+ const standingHeight=standingReach+ankleHeight-leg.socket.position.y;
+ const bikeToRider=new T.Quaternion(),bootTurn=new T.Quaternion(),bootAngles=new T.Euler();
+ const footPath=new T.Vector3(),plant=new T.Vector3();
+ function relaxHand(l:typeof limbs[number],step:number,amount:number){
+  shoulder.copy(l.arm.socket.position).applyQuaternion(torso.quaternion).add(torso.position);
+  wristTurn.setFromAxisAngle(gripAxis,Math.atan(step*.29)).multiply(l.relaxedHand);
+  targetJoint.set(l.side*.09,-1,-step*.29).normalize().multiplyScalar(l.arm.maxReach-.0004).add(shoulder);
+  targetJoint.add(a.set(0,0,RIDER_TUNING.wristOffset).applyQuaternion(wristTurn));
+  l.hand.position.lerp(targetJoint,amount);
+  l.hand.quaternion.slerp(wristTurn,amount);
+ }
+ function onFoot(x:number,y:number,z:number,heading:number,mix:number,side:number,phase:number,stride:number,holding:number,
+  floor?:(x:number,z:number,referenceY:number)=>number){
   if(!root.parent||mix<=0)return;
   headRollCompensation=0;headRollPivot.rotation.z=0;
   root.parent.updateWorldMatrix(true,false);root.parent.getWorldQuaternion(bodyQ).invert();
@@ -256,20 +285,26 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   root.position.copy(worldOffset);root.position.y+=seatLift*(1-mix);
   root.quaternion.slerp(standingQ,mix);
   const arc=Math.sin(Math.PI*mix),swing=Math.sin(phase)*stride;
-  const lift=arc*.12+Math.abs(swing)*.025*mix;
-  // The walking skeleton has its own upright targets even if the bike is still overturned.
-  hips.position.lerp(a.set(0,.99+.018*holding,-.04),mix);
-
+  const stepZ=swing*T.MathUtils.lerp(.23,.15,holding),passing=Math.cos(phase)*stride;
+  const lift=arc*.075*(1-T.MathUtils.smoothstep(mix,.50,.90))+Math.abs(passing)*.008*mix*holding;
+  hips.position.lerp(a.set(0,T.MathUtils.lerp(standingHeight,1.01,holding),T.MathUtils.lerp(-leg.socket.position.z,-.04,holding)),mix);
   hips.position.y+=lift;hips.position.x+=side*arc*.07;
   hips.quaternion.slerp(neutralRotation,mix);torso.quaternion.slerp(neutralRotation,mix);
-  torso.rotation.z+=side*arc*.22;
+  // Shift weight onto the ground-side leg and open the pelvis so that
+  // the far knee can turn outwards while the rider braces on the bars.
+  hips.rotation.y-=side*arc*.55;
+  hips.rotation.z-=side*arc*.22;
+  torso.rotation.z+=side*arc*.14;
+  torso.rotation.x+=arc*.54;
+  torso.rotation.y-=side*arc*.24;
   head.quaternion.slerp(neutralRotation,mix);
   if(holding>0){
-   // Keep the boots beside the bike and lean the rider across the bars.
-   hips.position.x-=side*.14*holding;
-   torso.rotation.z=T.MathUtils.lerp(torso.rotation.z,side*.38,holding);
-   torso.rotation.x=T.MathUtils.lerp(torso.rotation.x,.38+seatedForwardLean*.85,holding);
-   head.rotation.z=torso.rotation.z*.55;
+   // Push through the shoulders with the weight over the boots.
+   hips.position.x-=side*.05*holding;
+   torso.rotation.z=T.MathUtils.lerp(torso.rotation.z,side*.14,holding);
+   torso.rotation.x=T.MathUtils.lerp(torso.rotation.x,.50+seatedForwardLean*.55,holding);
+   head.rotation.z=torso.rotation.z*.35;
+   head.rotation.x=torso.rotation.x*.20;
   }
   placeChest();
   if(holding>0){
@@ -282,32 +317,78 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
     grip.add(a.set(0,0,-RIDER_TUNING.wristOffset).applyQuaternion(wristTurn));
     shoulder.copy(l.arm.socket.position).applyQuaternion(torso.quaternion).add(torso.position);
     const dx=grip.x-shoulder.x,dy=grip.y-shoulder.y;
-    const reach=(RIDER_TUNING.upperArmLength+RIDER_TUNING.forearmLength)*.94;
+    const reach=l.arm.maxReach*.975;
     setback=Math.max(setback,grip.z-shoulder.z-Math.sqrt(Math.max(0,reach*reach-dx*dx-dy*dy)));
    }
-   const shift=T.MathUtils.clamp(setback,-.18,.24)*holding;
+   const shift=T.MathUtils.clamp(setback,-.24,.55)*holding;
    hips.position.z+=shift;torso.position.z+=shift;
+  }
+  // Keep the boots under the hips, with room for small steering adjustments
+  // before moving the stance. Sample the ground at the actual boot positions.
+  const baseZ=holding*T.MathUtils.clamp(0,hips.position.z-.05,hips.position.z+.08);
+  const sin=Math.sin(heading),cos=Math.cos(heading);
+  const dx=.12*cos+stepZ*sin,dz=stepZ*cos-.12*sin;
+  const left=floor?T.MathUtils.clamp(floor(x+baseZ*sin+dx,z+baseZ*cos+dz,y)-y,-.14,.14):0;
+  const right=floor?T.MathUtils.clamp(floor(x+baseZ*sin-dx,z+baseZ*cos-dz,y)-y,-.14,.14):0;
+  const leftLift=left+.085*Math.max(0,passing),rightLift=right+.085*Math.max(0,-passing);
+  const strideDrop=standingReach-Math.sqrt(standingReach**2-stepZ**2);
+  const heightShift=(Math.min(leftLift,rightLift)-strideDrop*(1-holding))*mix;
+  hips.position.y+=heightShift;torso.position.y+=heightShift;
+  const crossing=mix<1;
+  const sweep=T.MathUtils.clamp((mix-.06)/.83,0,1);
+  if(crossing){
+   bikeToRider.copy(root.quaternion).invert();
+   saddleSweep.getPoint(sweep,footPath);
+   footPath.x*=side;
+   footPath.sub(root.position).applyQuaternion(bikeToRider);
+   root.parent.getWorldPosition(plant);
+   plant.x+=side*.57*cos;
+   plant.z-=side*.57*sin;
+   plant.y=(floor?.(plant.x,plant.z,y)??y)+ankleHeight;
+   root.worldToLocal(plant);
+   // Let the support leg carry the hips, including on high seats and slopes.
+   const support=limbs[side>0?1:0].leg.socket.position;
+   hip.copy(support).applyQuaternion(hips.quaternion).add(hips.position);
+   const horizontal=(hip.x-plant.x)**2+(hip.z-plant.z)**2;
+   const limit=plant.y+Math.sqrt(Math.max(0,standingReach**2-horizontal));
+   const weight=T.MathUtils.smoothstep(mix,0,.14)*(1-T.MathUtils.smoothstep(mix,.84,.96));
+   const lower=T.MathUtils.clamp(hip.y-limit,0,.12)*weight;
+   hips.position.y-=lower;torso.position.y-=lower;
   }
   placeHead();
   for(const l of limbs){
-   const sign=l.side,step=swing*sign,raised=sign===-side?arc:0;
-   a.set(sign*.12,.46+lift+.065*Math.max(0,step),.075+step*.13);
-   l.knee.lerp(a,mix);l.knee.y+=raised*.45;l.knee.z-=raised*.23;
+   const sign=l.side,step=swing*sign;
+   a.set(sign*.12,.46+lift+.065*Math.max(0,step),baseZ+.075+step*.13);
+   l.knee.lerp(a,mix);
    ankle.copy(l.foot.position);ankle.y+=.035;
-   a.set(sign*.12,.07+.09*Math.max(0,step),step*.23-.04*holding);
-   ankle.lerp(a,mix);ankle.y+=raised*.78;ankle.z-=raised*.29;
-   placeLeg(l);
+   a.set(sign*.12,ankleHeight+(sign===1?leftLift:rightLift),baseZ+sign*stepZ);
+   bootTurn.identity();
+   if(crossing&&sign===-side){
+    const raised=Math.sin(Math.PI*sweep);
+    const pickup=T.MathUtils.smoothstep(mix,.02,.15),land=T.MathUtils.smoothstep(mix,.81,.94);
+    ankle.lerp(footPath,pickup).lerp(a,land);
+    hip.copy(l.leg.socket.position).applyQuaternion(hips.quaternion).add(hips.position);
+    // Guide the knee out past the seat instead of folding it into the tank.
+    a.copy(hip).lerp(ankle,.5);
+    const across=T.MathUtils.smoothstep(sweep,.28,.75);
+    a.x+=side*.46*(2*across-1)*raised;
+    a.y+=.19*raised**4;
+    a.z+=.42-.33*raised**4;
+    l.knee.lerp(a,pickup*(1-land));
+    bootTurn.setFromEuler(bootAngles.set(raised*.95,-side*raised*.72,side*raised*.28,'YXZ'));
+   }else if(crossing){
+    const settle=T.MathUtils.smoothstep(mix,.87,1);
+    ankle.lerp(plant,T.MathUtils.smoothstep(mix,0,.13)).lerp(a,settle);
+    ankle.y+=.045*Math.sin(Math.PI*settle);
+   }else ankle.copy(a);
+   placeLeg(l,bootTurn);
    if(holding>0)grip.set(sign*gripHalfWidth,handleY,gripLocalZ).applyQuaternion(steering.quaternion).add(steering.position);
    else grip.copy(l.hand.position).add(rootStart);
    root.parent.localToWorld(grip);root.worldToLocal(grip);
-   const release=T.MathUtils.smoothstep(mix,sign===side?.28:0,sign===side?.90:.54);
-   shoulder.set(sign*.16*size,.14*size,.05*size).applyQuaternion(torso.quaternion).add(torso.position);
-   targetJoint.set(sign*.07,-1,-step*.29).normalize()
-    .multiplyScalar(RIDER_TUNING.upperArmLength+RIDER_TUNING.forearmLength-.001).add(shoulder);
-   targetJoint.z+=RIDER_TUNING.wristOffset;
-   l.hand.position.copy(grip).lerp(targetJoint,release*(1-holding));
+   const release=T.MathUtils.smoothstep(mix,sign===side?.68:.45,sign===side?.97:.82)*(1-holding);
+   l.hand.position.copy(grip);
    if(holding>0)l.hand.quaternion.copy(root.quaternion).invert().multiply(steering.quaternion);
-   else l.hand.quaternion.slerp(neutralRotation,release);
+   relaxHand(l,step,release);
    placeArm(l,0);
   }
  }
@@ -334,20 +415,32 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
    placeArm(limb,0);
   }
  }
- function accident(dt:number,grounded:boolean){
-  const blend=1-Math.exp(-7*dt);
+ function accident(dt:number,grounded:boolean,restingSide=0,recovery=0){
+  const blend=1-Math.exp(-(grounded?12:7)*dt);
+  const tuck=Math.sin(Math.PI*recovery),rise=T.MathUtils.smoothstep(recovery,.4,1);
   headRollCompensation=0;headRollPivot.rotation.z=0;
   head.visible=neck.visible=true;
-  torso.rotation.x=T.MathUtils.lerp(torso.rotation.x,grounded?.18:.3,blend);
+  hips.quaternion.slerp(neutralRotation,blend);
+  hips.position.lerp(a.set(0,T.MathUtils.lerp(.86,standingHeight,rise),T.MathUtils.lerp(-.21,-leg.socket.position.z,rise)),blend);
+  torso.rotation.set(T.MathUtils.lerp(torso.rotation.x,grounded?.19*(1-rise)+.43*tuck:.32,blend),
+   torso.rotation.y*(1-blend),torso.rotation.z*(1-blend));
+  head.quaternion.slerp(neutralRotation,blend);
   placeChest();placeHead();
   for(const l of limbs){
-   const side=l.side;
-   l.knee.lerp(a.set(side*.18,hips.position.y-.30,hips.position.z+.12),blend);
+   const side=l.side,lower=grounded&&side===-restingSide;
+   // Extend the lower leg along the surface and bend the upper knee
+   // forward. Gather both feet under the hips before standing.
+   const bend=(grounded?(lower?.08:.21):.29)*(1-rise)+.28*tuck;
+   l.knee.lerp(a.set(side*.12,hips.position.y-.4+bend*.45,hips.position.z+.20+bend),blend);
    ankle.copy(l.foot.position);ankle.y+=.035;
-   ankle.lerp(a.set(side*.22,hips.position.y-.665,hips.position.z+.06),blend);
+   ankle.lerp(a.set(side*.125,hips.position.y-T.MathUtils.lerp(.92,standingHeight-ankleHeight,rise)+bend,
+    hips.position.z+T.MathUtils.lerp(lower?-.1:.09,leg.socket.position.z,rise)),blend);
    placeLeg(l);
-   l.hand.position.lerp(a.set(side*.29,torso.position.y+.02,torso.position.z+.32),blend);
-   placeArm(l,0);
+   l.hand.quaternion.slerp(neutralRotation,blend);
+   l.hand.position.lerp(a.set(side*(lower?.135:.23),torso.position.y+(lower?.22:.04)-.39*rise-.19*tuck,
+    torso.position.z+(lower?.51:.36)*(1-rise)+.06),blend);
+   if(rise>0)relaxHand(l,0,rise);
+   placeArm(l,0,0,lower);
   }
  }
  update(0,0,0);return {anatomy:{pelvis:hips,spine,chest,neck:neckJoint,head:skull},accident,onFoot,onPassenger,root,head,headRollPivot,setFullFace,neck,neckPivot,hips,torso,limbs,eye,update,get lean(){return lean},get foreAft(){return foreAft},get stopPose(){return stopPose}};

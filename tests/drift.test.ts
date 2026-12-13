@@ -9,6 +9,56 @@ import {AeroPostureControl} from '../src/aero-posture-control';
 import {surfaces,type ContactSurface} from '../src/traction';
 import {getVehicle,vehicles} from '../src/vehicles';
 
+test('locking mid-corner keeps the path turning while the tail swings out, then rejoins smoothly',()=>{
+ for(const mode of ['arcade','simcade'] as const)for(const surface of ['terra','cascalho','asfalto'] as const)
+ for(const sign of [-1,1])for(const speed of [12,20]){
+  const r=new Ride(()=>0);r.spec=getVehicle('africaTwin');r.setHandlingMode(mode);
+  r.sampleContact=()=>surface;r.softGround=surface!=='asfalto';
+  r.heading=0;r.speed=speed;r.contact();
+  const label=[mode,surface,sign,speed].join(' ');
+  const step=(held:boolean,steer=.75*sign)=>{
+   const {x,z}=r;
+   r.step(1/60,0,0,steer,[],false,0,true,true,false,0,held);
+   // Measure the direction actually travelled, independently of chassis yaw.
+   return sign*Math.atan2(r.x-x,r.z-z);
+  };
+  let last=0;
+  for(let i=0;i<45;i++){r.speed=speed;last=step(false)}
+  const entry=last;
+  for(let i=0;i<24;i++){
+   const course=step(true);
+   assert.ok(course>last,label+' opened the bend at tick '+i);
+   last=course;
+  }
+  assert.ok(last-entry>.10&&sign*r.heading-last>.06,label);
+  assert.ok(r.speed>speed*.65&&r.speed<speed&&!r.fallen,label);
+  let slip=Math.abs(r.drift.slip);
+  for(let i=0;i<60;i++){
+   const course=step(false,i<12?.75*sign:0);
+   assert.ok(Math.abs(course-last)<.045,label+' snapped on release');
+   assert.ok(Math.abs(r.drift.slip)<=slip+1e-7,label);
+   slip=Math.abs(r.drift.slip);last=course;
+  }
+  assert.ok(!r.drift.active&&slip<.002,label);
+ }
+});
+
+test('releasing during countersteer does not flick the rear through centre',()=>{
+ for(const sign of [-1,1])for(const fps of [30,60,120]){
+  const d=new Drift();
+  for(let i=0;i<fps;i++)d.update(1/fps,true,16,sign,'terra',.7,1);
+  for(let i=0;i<Math.round(.15*fps);i++)d.update(1/fps,true,16,-sign,'terra',.7,1);
+  const start=d.slip;assert.ok(sign*start>0);
+  for(let i=0;i<fps;i++){
+   const before=d.slip,turn=-sign*.75/fps;
+   d.update(1/fps,false,16,-sign,'terra',.7,1);
+   assert.ok(sign*d.slip>=0&&Math.abs(d.slip)<=Math.abs(before));
+   const course=d.chassisTurn(turn,before)-(d.slip-before);
+   assert.ok(Math.abs(course-turn)<1e-8);
+  }
+  assert.ok(Math.abs(d.slip)<.002);
+ }
+});
 test('rear lock tightens the turn progressively at lower speeds in either direction',()=>{
  for(const mode of ['arcade','simcade'] as const)for(const direction of [-1,1]){
   function curvature(speed:number,held:boolean){

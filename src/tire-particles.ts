@@ -91,11 +91,19 @@ void main(){
  get count(){return this.activeCount}
  get surface(){return this.currentSurface}
 
- update(surface:string,speed:number,rearWheel:T.Object3D,heading:number,dt:number,smoking=false,slip=0,acceleration=0,distance=0){
+ update(surface:string,speed:number,rearWheel:T.Object3D,heading:number,dt:number,smoking=false,slip=0,acceleration=0,distance=0,grounded=true){
+  dt=T.MathUtils.clamp(dt,0,.1);
+  if(distance>=90){this.clearParticles();return}
+  // A spinning wheel in the air cannot disturb the surface. Leave the old
+  // plume in world space and discard fractional emission before touchdown.
+  if(!grounded){
+   this.emissionRemainder=0;
+   this.advance(dt);
+   return;
+  }
   if(surface==="paralelepipedo")surface="asfalto";
   const dry=surface==="terra"||surface==="cascalho";
   if(smoking&&surface==="asfalto")surface="smoke";
-  dt=T.MathUtils.clamp(dt,0,.1);
   if(surface!==this.currentSurface){
    this.emissionRemainder=0;
    this.currentSurface=surface;
@@ -108,7 +116,6 @@ void main(){
   const densityMultiplier=dry||surface==='areia'||surface==='smoke'?TIRE_PARTICLE_CONFIG.dustSmokeMultiplier:1;
   const rate=densityMultiplier*proximity*Math.min(TIRE_PARTICLE_CONFIG.maximumParticlesPerSecond,tireParticleEmissionRate(surface,equivalentSpeed)*(dry?1+.45*agitation+.25*T.MathUtils.clamp(acceleration/4,0,1):1));
   const intensity=Math.min(1,equivalentSpeed/26+agitation*.35);
-  if(distance>=90){if(this.activeCount)this.clearParticles();return}
   if(rate>0&&dt>0){
    rearWheel.getWorldPosition(this.wheelPosition);
    const direction=Math.sign(speed)||1;

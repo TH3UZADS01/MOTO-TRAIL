@@ -7,6 +7,7 @@ import {createBike,disposeBike} from '../src/vehicle-models';
 import {CrashView} from '../src/crash-view';
 import {OnFoot} from '../src/on-foot';
 import {ground} from '../src/terrain';
+import {getVehicle} from '../src/vehicles';
 
 for(const speed of [3,65])test(`loop-out preserves momentum at ${speed} m/s`,()=>{
  const r=new Ride();r.speed=speed;r.wheelie=1.7;(r as any).wheelieAngularVelocity=2;
@@ -27,6 +28,72 @@ test('distance depends on speed and surface, with consistent FPS',()=>{
  function slide(speed:number,mu:number,fps=60){const b=new CrashBody();b.position.y=.65;b.velocity.z=speed;for(let i=0;i<fps*20;i++)b.step(1/fps,[],()=>0,()=>mu);assert.ok(b.sleeping);return b.position.z}
  assert.ok(slide(30,.45)>slide(10,.45)*5);assert.ok(slide(20,.25)>slide(20,.5)*1.8);
  assert.ok(Math.abs(slide(20,.45,30)-slide(20,.45,144))<.2);
+});
+test('bike and rider tip during the slide, stay supported and stop promptly on grass',()=>{
+ const floor=()=>0;
+ for(const fps of [30,60,120])for(const pitch of [0,1.45]){
+  const q=new T.Quaternion().setFromEuler(new T.Euler(pitch,0,0));
+  const c=new CrashState('slide',new T.Vector3(),q,new T.Vector3(0,0,22),new T.Vector3(pitch?1:0,0,0));
+  const rider=c.detach(new T.Vector3(),q,new T.Vector3(0,.88,0),new T.Vector3(.4,.85,.43));
+  for(const body of [c.bike,rider]){
+   const start=body.position.clone();
+   let touched=false,slidOnSide=false;
+   for(let i=0;i<fps*3&&!body.sleeping;i++){
+    body.step(1/fps,[],floor,()=>.30);
+    touched ||= body.grounded;
+    if(touched)assert.ok(Math.abs(body.clearance(floor))<.005);
+    const bank=new T.Vector3(1,0,0).applyQuaternion(body.orientation).y;
+    if((i+1)/fps<=.45&&Math.abs(bank)>.95&&body.velocity.length()>2)slidOnSide=true;
+   }
+   assert.ok(slidOnSide&&body.sleeping);
+   const travel=Math.hypot(body.position.x-start.x,body.position.z-start.z);
+   assert.ok(travel>4&&travel<(body===rider?12:17),`travel ${travel} m at ${fps} FPS`);
+  }
+ }
+});
+test('a rider landing across a fallen wheel clears the motorcycle before standing',()=>{
+ const spawn=new Ride();
+ for(const fps of [30,60,120]){
+  const q=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),Math.PI/2);
+  const c=new CrashState('slide',new T.Vector3(spawn.x,spawn.y,spawn.z),q,new T.Vector3(),new T.Vector3());
+  const rider=c.detach(new T.Vector3(spawn.x,spawn.y,spawn.z+.85),q,c.bike.center.clone(),new T.Vector3(.4,.85,.43));
+  for(let i=0;i<fps*4;i++)c.step(1/fps,[]);
+  assert.ok(c.bike.sleeping&&rider.sleeping);
+  assert.ok(rider.position.z-c.bike.position.z>1.3);
+  for(const body of [c.bike,rider])assert.ok(Math.abs(body.clearance())<.005);
+ }
+});
+test('Africa Twin releases the rider sideways from the current saddle and rests on the model',()=>{
+ const r=new Ride(),bike=createBike('africaTwin'),scene=new T.Scene(),view=new CrashView(),foot=new OnFoot();
+ try{
+  r.spec=getVehicle('africaTwin');r.speed=18;r.lean=.55;
+  scene.add(bike.root);bike.root.position.set(r.x-1,r.y,r.z);
+  r.beginCrash('slide');
+  const c=r.crash!,saddle=bike.rider.position.clone().applyQuaternion(c.bike.orientation).add(c.bike.origin());
+  view.update(bike,r,scene,foot,0);
+  assert.ok(c.rider!.origin().distanceTo(saddle)<1e-5);
+  const lateral=new T.Vector3(Math.cos(r.heading),0,-Math.sin(r.heading));
+  assert.ok(c.rider!.velocity.dot(lateral)<-1);
+  for(let i=0;i<300&&foot.riding;i++){
+   r.step(1/60,0,0,0,[]);view.update(bike,r,scene,foot,1/60);
+  }
+  assert.equal(foot.mode,'WALKING');
+  assert.ok(c.bike.sleeping&&c.rider!.sleeping);
+  assert.ok(c.rider!.position.distanceTo(c.bike.position)>1.2);
+  bike.rider.visible=false;
+  bike.body.updateWorldMatrix(true,true);
+  let lowest=Infinity;
+  const p=new T.Vector3();
+  bike.body.traverseVisible(o=>{
+   if(!(o instanceof T.Mesh))return;
+   const vertices=o.geometry.getAttribute('position');
+   for(let i=0;i<vertices.count;i++){
+    p.fromBufferAttribute(vertices,i).applyMatrix4(o.matrixWorld);
+    lowest=Math.min(lowest,p.y);
+   }
+  });
+  assert.ok(Math.abs(lowest-ground(c.bike.position.x,c.bike.position.z))<.03);
+ }finally{view.reset();disposeBike(bike)}
 });
 test('a tipped or inverted bike settles on the side that hit the ground',()=>{
  for(const pitch of [0,Math.PI/2,Math.PI])for(const side of [-1,1])for(const slope of [0,.12]){

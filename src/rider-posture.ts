@@ -50,7 +50,13 @@ export class RiderPosture implements RiderPose {
   brace = 0;
   absorption = 0;
   lateralAcceleration = 0;
-  private previousTravel = 0;
+  private previousFront = 0;
+  private previousRear = 0;
+
+  toggleStanding(speed:number) {
+    this.standing = !this.standing && Math.abs(speed)>.35;
+    return this.standing;
+  }
 
   reset() {
     this.standing = false;
@@ -60,21 +66,36 @@ export class RiderPosture implements RiderPose {
     this.brace = 0;
     this.absorption = 0;
     this.lateralAcceleration = 0;
-    this.previousTravel = 0;
+    this.previousFront = this.previousRear = 0;
+  }
+
+  stepAbsorption(dt:number,speed:number,front:number,rear:number,frontContact=true,rearContact=true) {
+    // A rear compression can coincide with the fork extending. Measure
+    // each stroke before combining them, favouring the load under the seat.
+    const frontRate = frontContact ? (front-this.previousFront)/Math.max(.001,dt) : 0;
+    const rearRate = rearContact ? (rear-this.previousRear)/Math.max(.001,dt) : 0;
+    this.previousFront = front;
+    this.previousRear = rear;
+    const impulse = Math.max(0,.7*frontRate,rearRate,-.22*frontRate,-.3*rearRate);
+    const moving = smooth((Math.abs(speed)-.4)/1.6);
+    const target = moving*clamp(impulse,0,1)*(.026+.044*this.stand);
+    const response = target>this.absorption ? 27 : 12;
+    this.absorption += (target-this.absorption)*(1-Math.exp(-response*dt));
   }
 
   step(dt: number, id: VehicleId, speed: number, bank: number, lateral: number,
-       longitudinal: number, loose: boolean, slip: number, front: number, rear: number, tuck=0, steer=Math.sign(lateral)) {
+       longitudinal: number, loose: boolean, slip: number, front: number, rear: number, tuck=0, steer=Math.sign(lateral),frontContact=true,rearContact=true) {
     const profile = ergonomics[id];
     const blend = 1 - Math.exp(-6 * dt);
+    // Sit down as the support boot comes off the peg. A stop cancels
+    // the request, so pulling away again always starts seated.
+    if(Math.abs(speed)<=.12)this.standing=false;
     this.stand += (Number(this.standing) - this.stand) * (1 - Math.exp(-4.5 * dt));
+    this.stand=Math.min(this.stand,smooth((Math.abs(speed)-.12)/1.25));
     this.lateralAcceleration = lateral;
 
-    const travel = (front + rear) * .5;
-    const impulse = clamp(Math.abs(travel - this.previousTravel) / Math.max(.001, dt), 0, 1);
-    this.previousTravel = travel;
-    this.absorption += (impulse * this.stand * .07 - this.absorption) * blend;
-    this.rise = profile.rise * this.stand - this.absorption;
+    this.stepAbsorption(dt,speed,front,rear,frontContact,rearContact);
+    this.rise = (profile.rise-this.absorption)*this.stand;
 
     const seated=seatedCornerLean(speed,steer,bank,tuck,0,profile.lean);
     const standing=clamp(-bank*(loose?.83:.3)+slip*.04,-.3,.3)*clamp((Math.abs(speed)-.35)/3,0,1);

@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Ride} from '../src/riding';
-import {OnFoot} from '../src/on-foot';
+import {OnFoot,PUSH_STANCE} from '../src/on-foot';
 import {applyBikePose} from '../src/bike-pose';
 import {RIDER_TUNING} from '../src/rider';
 import {blocked} from '../src/obstacle';
@@ -103,15 +103,25 @@ test('both pushing hands follow their own turning grip from either side on every
    rig.update(1,0,1/60);
    applyBikePose(bike,0,0,0,1,0,0,spec.wheelbase,false,side);
    const expected=rig.limbs.map(l=>l.hand.getWorldPosition(new T.Vector3()));
-   rig.onFoot(side*.47,0,-.06,0,1,side,i/12,1,1);
+   rig.onFoot(side*PUSH_STANCE.lateral,0,PUSH_STANCE.forward,0,1,side,i/12,1,1);
    assert.ok(rig.torso.position.distanceTo(rig.hips.position)<.23,spec.id);
-   assert.ok(side*rig.torso.rotation.z>.32,spec.id);
+   assert.ok(side*rig.torso.rotation.z>0&&side*rig.torso.rotation.z<.20,spec.id);
+   assert.ok(rig.torso.rotation.x>.44&&rig.torso.rotation.x<.8,spec.id);
    assert.ok(side*bike.body.rotation.z<-.22,spec.id);
+   if(i===0){
+    const inside=rig.limbs.find(l=>l.side===-side)!;
+    const shoulder=inside.arm.socket.getWorldPosition(new T.Vector3());
+    const wrist=inside.arm.tip.getWorldPosition(new T.Vector3());
+    assert.ok(wrist.distanceTo(shoulder)>.90*inside.arm.maxReach,spec.id);
+    if(spec.id==='africaTwin')assert.ok(rig.hips.getWorldPosition(new T.Vector3()).z<-.45);
+   }
    rig.limbs.forEach((l,index)=>{
     assert.ok(l.hand.getWorldPosition(new T.Vector3()).distanceTo(expected[index])<1e-6,spec.id);
     const socket=new T.Vector3(l.side*.16,.14,.05).multiplyScalar(RIDER_TUNING.bodyScale).applyQuaternion(rig.torso.quaternion).add(rig.torso.position);
     const armStart=new T.Vector3(0,-l.upperArm.scale.y/2,0).applyQuaternion(l.upperArm.quaternion).add(l.upperArm.position);
     assert.ok(armStart.distanceTo(socket)<.01,spec.id);
+    const ankle=rig.root.worldToLocal(l.leg.tip.getWorldPosition(new T.Vector3()));
+    assert.ok(ankle.distanceTo(l.ankleTarget)<1e-6,spec.id);
    });
    assert.ok(rig.hips.position.y>=1,spec.id);
   }
