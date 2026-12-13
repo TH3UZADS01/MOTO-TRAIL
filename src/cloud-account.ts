@@ -138,7 +138,7 @@ export class CloudAccount implements InitialProgressBackend {
   if(result.error?.code==='40001')return null;
   if(result.error?.code==='23514'){
    const reason:Record<string,string>={freight:'O percurso deste frete',expedition:'A conclusão desta expedição',discovery:'Este desbloqueio',used:'A origem deste anúncio de moto usada'};
-   throw new RejectedProgress(reason[action.kind]?reason[action.kind]+' não pôde ser confirmado pelo servidor. O progresso segue disponível no solo.':'A operação não corresponde ao saldo, preço ou equipamento confirmado. A cópia solo foi preservada.');
+   throw new RejectedProgress(reason[action.kind]?reason[action.kind]+' não recebeu confirmação do servidor. O envio segue pendente na conta.':'O servidor recusou o saldo, preço ou equipamento. Os dados pendentes foram preservados.');
   }
   const row=checked(result) as {document:unknown;saved_at:string;cloud_revision:number};
   return this.snapshot(row);

@@ -9,6 +9,9 @@ import {buyVehicle,sellVehicle,repairComponent,prices,factory,bikePrices,repairP
 import type {VehicleId} from '../src/vehicles';
 import {installPart,buyUsed,usedPrice,type Market} from '../src/adventures';
 import type {ProgressSave,ProgressData} from '../src/save-schema';
+import {awardCub,freightPay,type Job} from '../src/career';
+import {places} from '../src/map-layout';
+import {trips} from '../src/adventures';
 
 function storage(){
  const m=new Map<string,string>();
@@ -115,4 +118,53 @@ test('offline journal, price checks, receipt replay, device handoff and isolated
  sync=make(a);await sync.sync({boot:true});assert.equal(sync.state,'clean');
  assert.ok(Math.abs(store.read().data.career.money-paid)<1e-8);assert.equal(JSON.parse(sync.recoveryCopy()!).local.data.career.money,paid+500);
  assert.ok(disk.getItem(profileKey(progressKey,owner)));
+
+ // Reproduce the old client getting stuck after it uploaded the ride but not the payout.
+ for(let i=1;i<=3;i++){
+  edit(d=>{d.career.garage.pop!.km=i*2});
+  edit(d=>{d.career.completedFreights=i;d.career.money+=350});
+ }
+ await sync.sync();assert.equal(sync.state,'conflict');
+ assert.equal((await a.read(owner))!.document.data.career.completedFreights,undefined);
+ await pg.exec('reset role');
+ await pg.exec(await readFile(new URL('../supabase/migrations/004_progress_rewards.sql',import.meta.url),'utf8'));
+ for(const bike of Object.keys(bikePrices) as VehicleId[])for(const load of [1,2,8]){
+  const km=71.45;
+  const fare=await pg.query<{pay:string}>('select moto_private.delivery_pay($1,$2,$3) pay',[bike,load,km]);
+  assert.equal(Number(fare.rows[0].pay),freightPay(km,load,bike),bike);
+ }
+ await pg.exec('set role authenticated');
+ sync.stop();sync=make(a);
+ loseReply=true;
+ await sync.sync({boot:true});assert.equal(sync.state,'failed',sync.message);
+ await sync.sync({inspect:true});assert.equal(sync.state,'clean',sync.message);
+ assert.equal(disk.getItem(profileKey('cloud-operations',owner)),null);
+ const recovered=(await a.read(owner))!.document;
+ assert.equal(recovered.data.career.completedFreights,3);
+ assert.ok(Math.abs(recovered.data.career.money-paid-1050)<1e-8);
+
+ // Fresh deliveries carry the route parameters and a unique job ID.
+ const job={vehicle:'pop',id:crypto.randomUUID(),referenceKm:5,load:2} as Job;
+ const reward=Math.round(freightPay(5,2,'pop')*1.1);
+ edit(d=>{d.career.garage.pop!.km=11});
+ const before=store.read();
+ sync.record(before,store.update(d=>{d.career.completedFreights=4;d.career.money+=reward}),job);
+ edit(d=>{d.caramelos.found=['caramelo-1']});
+ edit(d=>{d.explored=places.map(p=>p.name)});
+ edit(d=>{awardCub(d.career as Career)});
+ edit(d=>{d.career.expedition={id:'vila',paused:false,expanded:true,next:2}});
+ edit(d=>{delete d.career.expedition;d.career.completedTrips=['vila'];d.career.money+=trips[0].pay});
+ await sync.sync();assert.equal(sync.state,'clean',sync.message);
+ const last=(await a.read(owner))!;
+ assert.ok(Math.abs(last.document.data.career.money-paid-1050-reward-trips[0].pay)<1e-8);
+ assert.ok(last.document.data.career.owned.includes('cub'));
+ const fake=structuredClone(last.document);fake.revision++;
+ fake.data.career.completedFreights=5;fake.data.career.money+=reward;
+ fake.data.career.garage.pop!.km=16;
+ for(const action of [{kind:'freight'},{kind:'freight',delivery:job},{kind:'freight',delivery:{...job,id:crypto.randomUUID(),referenceKm:2}}]){
+  await assert.rejects(a.commit(owner,last.cloudRevision!,fake,false,crypto.randomUUID(),action),RejectedProgress);
+ }
+ const restored=make(b,storage());
+ await restored.takeover();await restored.sync({boot:true});
+ assert.deepEqual(restored.local,last.document);
 });

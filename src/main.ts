@@ -7,7 +7,7 @@ import { accumulateWear, type WearDelta } from "./mechanical-wear";
 import { Navigation } from "./navigation";
 import { worldMap } from "./world-map";
 import { minimapView } from "./minimap";
-import {basins,shoreline} from './interior-terrain';
+import {basins,railSpan,shoreline} from './interior-terrain';
 import {reservoirBridge} from './reservoir-bridge';
 import {besideTrack} from './alem-da-rodovia';
 import { CrashView } from "./crash-view";
@@ -350,7 +350,6 @@ async function boot() {
     saveDirt(dirtLevels);
     for (const id of pendingWear.keys()) saveWear(id, true);
   }
-  window.addEventListener("pagehide", flushLocalProgress);
   const remoteRiders = new RemoteRiders(scene);
   const traffic=new TrafficView(scene);
   const previewQuery=new URLSearchParams(location.search);
@@ -532,6 +531,10 @@ async function boot() {
     notify(message);
   });
   career.onFreightChange(()=>network.syncCheckpoint());
+  window.addEventListener("pagehide",()=>{
+    flushLocalProgress();
+    void cloudMenu.saveNow();
+  });
   const inviteCode = new URLSearchParams(location.search).get("room");
   if (inviteCode) {
     (el("room-code") as HTMLInputElement).value = inviteCode
@@ -602,6 +605,15 @@ async function boot() {
   // Local-only, reproducible visual QA viewpoints, eliminated from production builds.
   if (import.meta.env.DEV) {
     const inspect = new URLSearchParams(location.search).get("inspect");
+    if (inspect === "vaqueiros" || inspect === "ferrovia") {
+      const track = interior.roads.find(t => t.id === (inspect === "vaqueiros" ? "ramal-vaqueiros" : "via-da-estacao"))!;
+      const crossing = inspect === "vaqueiros" ? track.points.length - 1 : nearestRoute(railSpan.x, railSpan.z).index;
+      const start = besideTrack(track, crossing - 18, -1.7);
+      ride.x = start.x;
+      ride.z = start.z;
+      ride.heading = start.angle;
+      ride.contact();
+    }
     if (inspect === "motocross" || inspect === "salto") {
       const track = interior.roads.find(road => road.id === "motocross-ida")!;
       // A straight 120 m run-up to the crest, starting from rest.
@@ -1637,7 +1649,11 @@ async function boot() {
     if (playing) pause();
   });
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden && playing) pause();
+    if (document.hidden && playing) {
+      pause();
+      flushLocalProgress();
+      void cloudMenu.saveNow();
+    }
   });
   let dragging = false,
     oldX = 0,

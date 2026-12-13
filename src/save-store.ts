@@ -1,4 +1,5 @@
 import {object,SAVE_VERSION,validateCooldowns,validateProgress,type ProgressData,type ProgressSave} from './save-schema';
+import type {Job} from './career';
 
 export const progressKey='moto-trail-progress';
 export const legacyBackupKey=progressKey+'-legacy-backup';
@@ -26,6 +27,7 @@ const parse=(raw:string|null|undefined):unknown=>{
 };
 
 type SaveReference=Pick<ProgressSave,'progressId'|'revision'>;
+type CommitObserver=(old:ProgressSave,next:ProgressSave,job?:Job|null)=>void;
 export class SaveConflict extends Error {
  constructor(){super('O progresso foi alterado desde a última leitura.');this.name='SaveConflict'}
 }
@@ -41,7 +43,7 @@ export function decodeSave(raw:string|null):ProgressSave|undefined {
 }
 
 export class LocalProgressStore {
- constructor(private readonly storage:SaveStorage,private readonly committed?:(old:ProgressSave,next:ProgressSave)=>void){}
+ constructor(private readonly storage:SaveStorage,private readonly committed?:CommitObserver){}
 
  read():ProgressSave {
   const raw=this.storage.getItem(progressKey);
@@ -91,7 +93,7 @@ export class LocalProgressStore {
   return initial;
  }
 
- update(edit:(data:ProgressData)=>void,expected?:SaveReference):ProgressSave {
+ update(edit:(data:ProgressData)=>void,expected?:SaveReference,job?:Job|null):ProgressSave {
   const current=this.read();
   if(expected&&(current.progressId!==expected.progressId||current.revision!==expected.revision))throw new SaveConflict();
   const data=structuredClone(current.data);
@@ -113,7 +115,7 @@ export class LocalProgressStore {
   if(this.storage.getItem(progressKey)!==raw)throw new SaveConflict();
   this.storage.setItem(progressKey,JSON.stringify(next));
   // A notification failure must never turn an already committed purchase or payout into a failed transaction.
-  try{this.committed?.(current,next)}catch{console.warn('Progresso local salvo. Consulte o status da sincronização.')}
+  try{this.committed?.(current,next,job)}catch{console.warn('Progresso local salvo. Consulte o status da sincronização.')}
   return next;
  }
 
@@ -131,7 +133,7 @@ const memory=new Map<string,string>();
 const memoryStorage:SaveStorage={getItem:key=>memory.get(key)??null,setItem:(key,value)=>{memory.set(key,value)}};
 // Fixed for the lifetime of the running game, including its final pagehide writes.
 let gameOwner:string|null=null;
-let observer:((old:ProgressSave,next:ProgressSave)=>void)|undefined;
+let observer:CommitObserver|undefined;
 export function observeLocalCommits(listener?:typeof observer){observer=listener}
 export function setBootOwner(owner:string|null){gameOwner=owner}
 export function currentOwner(){return gameOwner}

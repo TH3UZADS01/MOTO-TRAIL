@@ -42,12 +42,12 @@ function device(t:TestContext,db:SyncBackend,disk=storage()){
  return {disk,sync,change,disconnect(){online=false;sync.offline()},connect(){online=true}};
 }
 
-test('60s checkpoints skip idle saves and send a priced purchase and its subsequent checkpoint in order',async t=>{
+test('cloud checkpoints skip idle saves and send changes promptly in order',async t=>{
  t.mock.timers.enable({apis:['setInterval','setTimeout']});
  const server=database(),{sync,change}=device(t,server.db);
  await sync.sync({boot:true});sync.start();t.mock.timers.tick(60000);
  assert.deepEqual(server.counts,{reads:1,writes:0});
- change(d=>{d.nickname='Piloto'});t.mock.timers.tick(59999);assert.equal(server.counts.writes,0);
+ change(d=>{d.nickname='Piloto'});t.mock.timers.tick(1799);assert.equal(server.counts.writes,0);
  t.mock.timers.tick(1);await sync.sync();assert.equal(server.counts.writes,1);
  change(d=>buyVehicle(d.career as Career,'cg150'));
  change(d=>{d.colors.cg150='#ab1234'});

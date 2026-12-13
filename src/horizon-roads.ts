@@ -10,6 +10,16 @@ import type {Obstacle} from './obstacle';
 // X, Z and diagonal edges as height(). Adjacent strips then share a profile
 // even where the slope changes halfway across the road.
 type Point={x:number;z:number};
+// A fence panel can span three survey intervals. Both posts can be clear
+// even when the beam crosses an entire intersecting road.
+export function fenceClear(a:Point,b:Point){
+ const steps=Math.max(1,Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/2));
+ for(let k=0;k<=steps;k++){
+  const f=k/steps;
+  if(nearRoute(a.x+(b.x-a.x)*f,a.z+(b.z-a.z)*f,10))return false;
+ }
+ return true;
+}
 function fitTerrain(polys:Point[][]){
  for(const axis of [(p:Point)=>p.x,(p:Point)=>p.z,(p:Point)=>p.x+p.z]){
   if(!polys.length)break;
@@ -149,7 +159,7 @@ export function horizonRoads(){
     const a=side(i,offset,rail?.74:1.05),b=side(i+spacing,offset,rail?.74:1.05);
     if(places.some(p=>Math.hypot(p.x-a.x,p.z-a.z)<80))continue;
     if(nearRoute(a.x,a.z,half+.35)||nearRoute(b.x,b.z,half+.35))continue;
-    if(rail||!nearRoute(a.x,a.z,10)){
+    if(rail||fenceClear(a,b)){
      beam(a,b,rail?.18:.085,rail?.25:.12,rail?0x828783:0x70503b,true);
      const bottom=a.clone();bottom.y=height(a.x,a.z)-.07;beam(bottom,a,.16,.18,rail?0x656b68:0x77543d);
     }

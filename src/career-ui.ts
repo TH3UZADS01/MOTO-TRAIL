@@ -55,7 +55,7 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
    await store.change(s=>{if(batch)s.market=batch;else renewMarket(s)});
    if(dialog.open&&mode==='Concessionária')render('used');
   }
-  catch{notify('Falha ao carregar anúncios')}
+  catch(error){notify(error instanceof Error?error.message:'Falha ao carregar anúncios')}
  }
  function render(tab=''){
   clearTimeout(marketTimer);

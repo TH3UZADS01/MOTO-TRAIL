@@ -65,6 +65,7 @@ test('PostgreSQL migrates existing accounts, enforces authenticated CAS and reco
 
   await pg.exec('reset role');
   await pg.exec(await readFile(new URL('../supabase/migrations/003_writer_and_transactions.sql',import.meta.url),'utf8'));
+  await pg.exec(await readFile(new URL('../supabase/migrations/004_progress_rewards.sql',import.meta.url),'utf8'));
   const first=crypto.randomUUID(),second=crypto.randomUUID();
   await pg.query('insert into auth.sessions values($1,$3),($2,$3)',[first,second,beto]);
   const login=async(owner:string,device:string)=>{

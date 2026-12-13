@@ -141,7 +141,13 @@ function raw(x:number,z:number){let h=interiorHeight(x,z,baseHeight(x,z),()=>nea
   if(d<65)h=d<=0?12+Math.max(-5,d*.14):T.MathUtils.lerp(12,h,T.MathUtils.smoothstep(d,0,65));
  }
  if(z>=riverStart&&z<=riverEnd){const d=Math.abs(x-riverX(z));if(d<42)h=T.MathUtils.lerp(waterY(z)-3,h,T.MathUtils.smoothstep(d,riverWidth/2,42))}
- return h-railCut(x,z);
+ const cut=railCut(x,z);
+ if(!cut)return h;
+ // Protect every lattice vertex that can contribute to the adjacent road
+ // or its shoulders, including the far corner of a ground triangle.
+ const n=nearestRoute(x,z,32);
+ const clearance=n.track.width/2+shoulderWidth+STEP*Math.SQRT2;
+ return h-cut*smooth(n.distance,clearance,clearance+3);
 }
 // Road ribbons, streamed terrain and physics sample the same eight-metre lattice.
 const heightCache=new Map<number,number>();

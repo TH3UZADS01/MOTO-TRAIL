@@ -1,6 +1,6 @@
 import {CloudAccount,cloudClient,validCredentials} from './cloud-account';
 import {bootProfile,WriterConflict,InitialLink,preferredProfile,roomProfile} from './cloud-progress';
-import {currentOwner,setBootOwner,observeLocalCommits,profileKey,progressKey,decodeSave} from './save-store';
+import {currentOwner,setBootOwner,observeLocalCommits,profileKey} from './save-store';
 import {ProgressSync,preferencesOnly,syncText} from './cloud-sync';
 import type {ProgressSave} from './save-schema';
 import type {User} from '@supabase/supabase-js';
@@ -8,11 +8,6 @@ import type {User} from '@supabase/supabase-js';
 const client=cloudClient(import.meta.env.VITE_SUPABASE_URL,import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY);
 const cloud=client?new CloudAccount(client):undefined;
 let sync:ProgressSync|undefined;
-let soloBranchOwner:string|undefined;
-const soloBranchFlag='moto-trail-private-solo';
-function archivedProfile(owner:string){
- return owner+':solo:'+localStorage.getItem(profileKey('cloud-last-archive',owner));
-}
 let drawSync=()=>{};
 let writerLost=(message:string)=>bootNotice(message);
 let releaseProfile:(()=>void)|undefined;
@@ -53,12 +48,6 @@ export async function prepareCloudProfile(){
   }
   if(!await reserveProfile(owner)){bootNotice('Esta conta está aberta em outra aba. Aqui você pode jogar como visitante.');return}
   const reserved=!!sessionStorage.getItem('ride-room-v2');
-  if(!reserved && localStorage.getItem(soloBranchFlag)===owner){
-   const branch=archivedProfile(owner);
-   if(decodeSave(localStorage.getItem(profileKey(progressKey,branch)))){
-    soloBranchOwner=owner;setBootOwner(branch);bootNotice('Você está jogando na cópia solo deste dispositivo.');return;
-   }
-  }
   let announced=false;
   const service=new ProgressSync(owner,localStorage,cloud,()=>navigator.onLine,()=>{
    drawSync();
@@ -71,7 +60,7 @@ export async function prepareCloudProfile(){
    service.stop();bootNotice('O progresso da conta ainda não foi carregado. Abra Moto Trail Cloud para tentar novamente. O visitante continua disponível.');return;
   }
   setBootOwner(owner);sync=service;
-  observeLocalCommits((old,next)=>service.record(old,next));
+  observeLocalCommits((old,next,job)=>service.record(old,next,job));
   service.start();
   window.addEventListener('online',()=>void service.sync({inspect:true}));
   window.addEventListener('offline',()=>service.offline());
@@ -134,16 +123,12 @@ export function mountCloudMenu(blocked:()=>string,flush:()=>void,onWriterLost?:(
   const el=document.createElement('button');el.type='button';el.textContent=text;
   el.onclick=()=>void run(action,needsSolo);parent.append(el);return el;
  }
- function useGuest(){
-  try{localStorage.removeItem(preferredProfile)}catch{ /* Guest can run without storage. */ }
-  if(currentOwner())location.reload();else dialog.close();
- }
  function guest(){
   clear();
   line('Entre para salvar e recuperar seu progresso. Você também pode jogar como visitante.');
   for(const [label,mode] of [['Entrar','login'],['Criar conta','signup'],['Esqueci minha senha','recover']] as const)
    button(label,()=>form(mode)).disabled=!cloud;
-  button('Continuar como visitante',useGuest);
+  button('Continuar como visitante',()=>dialog.close());
   if(!cloud)status.textContent='O serviço de contas ainda não foi configurado nesta versão.';
  }
  async function verifyOwner(owner:string){
@@ -151,7 +136,7 @@ export function mountCloudMenu(blocked:()=>string,flush:()=>void,onWriterLost?:(
   if((await cloud!.user())?.id!==owner)throw new Error('A sessão mudou. Abra o painel novamente.');
   requireSolo();
  }
- async function profile(user:User,initial=false){
+ async function profile(user:User){
   clear();
   line(typeof user.user_metadata.username==='string'?user.user_metadata.username:'Minha conta','h3');
   line(user.email??'');
@@ -177,18 +162,7 @@ export function mountCloudMenu(blocked:()=>string,flush:()=>void,onWriterLost?:(
     p.textContent=[navigator.onLine?'Online':'Offline',syncText[active.state],active.message,
      last?'Último salvamento confirmado em '+new Date(last.linkedAt).toLocaleString('pt-BR'):''].filter(Boolean).join(' · ');
     details.append(p);manual.disabled=active.state==='saving'||active.state==='loading';
-    if(active.hasRecoveryCopy){
-     button('Abrir cópia solo guardada',async()=>{
-      await verifyOwner(user.id);flush();
-      const archived=JSON.parse(active.recoveryCopy()??'null');
-      const snapshot=decodeSave(JSON.stringify(archived?.local));
-      if(!snapshot)throw Error('Não foi possível ler a cópia guardada.');
-      const key=profileKey(progressKey,archivedProfile(user.id));
-      if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(snapshot));
-      localStorage.setItem(soloBranchFlag,user.id);location.reload();
-     },details);
-    }
-    if(active.hasRecoveryCopy)button('Baixar cópia solo guardada',()=>{
+    if(active.hasRecoveryCopy)button('Baixar backup de recuperação',()=>{
      const raw=active.recoveryCopy();if(!raw)return;
      const url=URL.createObjectURL(new Blob([raw],{type:'application/json'}));
      const link=document.createElement('a');link.href=url;link.download='moto-trail-copia-solo.json';link.click();
@@ -202,6 +176,11 @@ export function mountCloudMenu(blocked:()=>string,flush:()=>void,onWriterLost?:(
     if(active.state==='expired'){button('Entrar novamente',()=>form('login',user.email),details);return}
     const local=active.local,remote=active.remote;
     if(!remote||!local||!['conflict','incoming'].includes(active.state))return;
+    if(last?.cloudRevision===remote.cloudRevision && local.progressId===remote.document.progressId && local.revision>remote.document.revision){
+     const note=document.createElement('p');
+     note.textContent='Seu progresso está na fila de envio da conta. Tente sincronizar novamente após corrigir a pendência.';
+     details.append(note);return;
+    }
     for(const [name,doc] of [['Neste dispositivo',local],['Na conta',remote.document]] as const){
      const info=document.createElement('p');info.textContent=name+' · '+describe(doc);details.append(info);
     }
@@ -209,12 +188,11 @@ export function mountCloudMenu(blocked:()=>string,flush:()=>void,onWriterLost?:(
      await verifyOwner(user.id);flush();active.requestRestore();location.reload();
     },details);
     else {
-     const note=document.createElement('p');note.textContent='A cópia solo contém operações sem confirmação. Você pode continuar o passeio local ou guardar esta viagem e abrir a versão confirmada.';details.append(note);
-     button('Guardar cópia solo e usar a nuvem',async()=>{await verifyOwner(user.id);flush();active.requestCloudBranch();location.reload()},details);
+     const note=document.createElement('p');note.textContent='O progresso mudou em outro dispositivo. Ao carregar a conta, os dados pendentes ficam guardados em um backup.';details.append(note);
+     button('Guardar backup e carregar a conta',async()=>{await verifyOwner(user.id);flush();active.requestCloudBranch();location.reload()},details);
     }
     if(preferencesOnly(local,remote.document))
      button('Manter minhas preferências locais',async()=>{await verifyOwner(user.id);await active.sync({resolvePreferences:true})},details);
-    else button('Continuar com a cópia local pendente',()=>dialog.close(),details);
    };
    drawSync();return;
   }
@@ -232,24 +210,19 @@ export function mountCloudMenu(blocked:()=>string,flush:()=>void,onWriterLost?:(
    await profile(user);
   }
   if(!remote){
-   line('Progresso ainda sem cópia confirmada.');line(describe(local.document));
-   const upload=async()=>{
-    await verifyOwner(user.id);
-    const snapshot=await link.upload(user.id,local);
-    await activate(snapshot);
-   };
-   button('Vincular e guardar cópia',upload);
-   if(initial)await upload();
+   line('Salvando o progresso na conta…');
+   await verifyOwner(user.id);
+   const snapshot=await link.upload(user.id,local);
+   await activate(snapshot);
    return;
   }
   const same=local.document.progressId===remote.document.progressId;
   line('Último salvamento confirmado em '+new Date(remote.linkedAt).toLocaleString('pt-BR')+'.');
   if(local.owner===user.id && !active){
-   button('Carregar progresso da conta',async()=>{await verifyOwner(user.id);localStorage.setItem(preferredProfile,user.id);location.reload()});
+   await verifyOwner(user.id);localStorage.setItem(preferredProfile,user.id);location.reload();
    return;
   }
-  if(local.owner===null && !local.document.data.soloPosition && !local.document.data.explored.length &&
-     !local.document.data.career.money && local.document.data.career.owned.length===1 && local.document.revision===0){
+  if(local.owner===null){
    await activate(remote,true);return;
   }
   if(currentOwner()===user.id && same){
@@ -258,17 +231,12 @@ export function mountCloudMenu(blocked:()=>string,flush:()=>void,onWriterLost?:(
   }
   line('Neste dispositivo','h3');line(describe(local.document));
   line('Na conta','h3');line(describe(remote.document));
-  if(local.owner===null){
-   button('Usar a cópia da conta',()=>activate(remote,true));
-   if(same && local.document.revision===remote.document.revision && preferencesOnly(local.document,remote.document))
-    button('Usar a versão deste dispositivo',()=>activate(remote));
-   else button('Continuar com o save de visitante',useGuest);
-  }else if(same)button('Usar o progresso local desta conta',()=>activate(remote));
+  if(same)button('Sincronizar progresso da conta',()=>activate(remote));
   else line('As duas versões estão preservadas. Abra o progresso da conta para comparar.');
  }
 
  type Mode='login'|'signup'|'recover'|'confirm'|'reset';
- function form(mode:Mode,address='',signupHere=false){
+ function form(mode:Mode,address=''){
   clear();
   const titles={login:'Entrar',signup:'Criar conta',recover:'Esqueci minha senha',confirm:'Confirmar cadastro',reset:'Redefinir senha'};
   line(titles[mode],'h3');
@@ -298,14 +266,14 @@ export function mountCloudMenu(blocked:()=>string,flush:()=>void,onWriterLost?:(
    const mail=email.value.trim();
    if(mode==='signup'){
     const data=await cloud!.signUp(mail,password!.value,confirmation!.value,name!.value);
-    if(data.session && data.user?.email_confirmed_at)await profile(data.user,true);
-    else{form('confirm',mail,true);status.textContent='Confira seu e-mail. Se já tem uma conta, entre ou recupere sua senha.'}
+    if(data.session && data.user?.email_confirmed_at)await profile(data.user);
+    else{form('confirm',mail);status.textContent='Confira seu e-mail. Se já tem uma conta, entre ou recupere sua senha.'}
    }else if(mode==='login'){await profile(await cloud!.login(mail,password!.value))}
    else if(mode==='recover'){
     await cloud!.recover(mail);form('reset',mail);status.textContent='Se o e-mail estiver cadastrado, você receberá um código.';
    }else if(mode==='confirm'){
     const user=await cloud!.verify(mail,token!.value,'email');
-    if(user)await profile(user,signupHere && mail===address);
+    if(user)await profile(user);
    }else{
     const user=await cloud!.reset(mail,token!.value,password!.value,confirmation!.value);
     if(user)await profile(user);
@@ -323,17 +291,11 @@ export function mountCloudMenu(blocked:()=>string,flush:()=>void,onWriterLost?:(
  }
  function open(){
   if(dialog.open)return;
-  if(soloBranchOwner){
-   dialog.showModal();clear();line('Cópia solo deste dispositivo','h3');
-   line('Seu passeio está salvo aqui. O progresso confirmado da conta continua disponível.');
-   button('Voltar ao progresso da conta',()=>{requireSolo();flush();localStorage.removeItem(soloBranchFlag);location.reload()});
-   return;
-  }
   dialog.showModal();const reason=blocked();
   if(reason && !sync){clear();line(reason);return}
   guest();
   if(sync && !navigator.onLine){
-   clear();line(syncText.offline);line('O passeio solo continua salvo neste dispositivo. As operações pendentes serão verificadas quando a conexão voltar.');
+   clear();line(syncText.offline);line('A conta será sincronizada automaticamente quando a conexão voltar.');
    const last=sync.confirmed;if(last)line('Último salvamento confirmado em '+new Date(last.linkedAt).toLocaleString('pt-BR'));return;
   }
   if(cloud)void run(async()=>{
@@ -354,9 +316,11 @@ export function mountCloudMenu(blocked:()=>string,flush:()=>void,onWriterLost?:(
   if(next||prev)fields[(index+fields.length+(next?1:-1))%fields.length]?.focus();
   else if(confirm)fields[index]?.click();
  }
- return {dialog,open,pad,usedMarket:async()=>{
-  if(sync && cloud && navigator.onLine && ['pending','clean'].includes(sync.state)){
-   try{await sync.sync();if(sync.state==='clean')return await cloud.usedMarket()}catch{/* The existing local dealership remains usable offline. */}
+ return {dialog,open,pad,saveNow:()=>sync?.sync(),usedMarket:async()=>{
+  if(!sync)return;
+  if(cloud && navigator.onLine && ['pending','clean'].includes(sync.state)){
+   await sync.sync();if(sync.state==='clean')return await cloud.usedMarket();
   }
- },roomAccess:async()=>{if(soloBranchOwner)return 'Abra Moto Trail Cloud e volte ao progresso da conta para entrar na sala.';flush();return await sync?.roomAccess()??''},saveSoon:()=>sync?.requestSoon()};
+  throw new Error('Sincronize a conta para consultar as motos usadas.');
+  },roomAccess:async()=>{flush();return await sync?.roomAccess()??''},saveSoon:()=>sync?.requestSoon()};
 }

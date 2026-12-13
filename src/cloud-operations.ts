@@ -1,10 +1,11 @@
 import type {ProgressSave} from './save-schema';
 import type {VehicleId} from './vehicles';
-import {prices} from './career';
+import {prices,type Job} from './career';
 import {capacities} from './fuel';
 import {originalPrep} from './adventure-tuning';
 
-export type CloudAction={kind:string;bike?:VehicleId;field?:string;liters?:number;listing?:string};
+export type CloudAction={kind:string;bike?:VehicleId;field?:string;liters?:number;listing?:string;
+ delivery?:Pick<Job,'id'|'vehicle'|'referenceKm'|'load'>};
 export type PendingOperation={id:string;origin:number;action:CloudAction;document:ProgressSave};
 
 export function operationBetween(before:ProgressSave,after:ProgressSave):CloudAction{

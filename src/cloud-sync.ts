@@ -1,5 +1,6 @@
 import {decodeSave,profileKey,progressKey} from './save-store';
 import type {ProgressSave} from './save-schema';
+import type {Job} from './career';
 import type {Snapshot} from './cloud-progress';
 import {operationBetween,type PendingOperation,type CloudAction} from './cloud-operations';
 import {RejectedProgress,WriterConflict,ExpiredAccount} from './cloud-progress';
@@ -196,9 +197,13 @@ export class ProgressSync {
      local.revision<=row.document.revision){this.status('conflict');return}
   this.pending=true;this.status('pending');
  }
- record(old:ProgressSave,next:ProgressSave){
+ record(old:ProgressSave,next:ProgressSave,job?:Job|null){
   if(old.revision===next.revision)return;
   const action=operationBetween(old,next);
+  if(action.kind==='freight' && job?.referenceKm){
+   const {id,vehicle,referenceKm,load}=job;
+   action.delivery={id,vehicle,referenceKm,load};
+  }
   const important=action.kind!=='checkpoint'||old.data.career.money!==next.data.career.money;
   if(important){
    try{
@@ -218,7 +223,7 @@ export class ProgressSync {
   this.pending=true;
   if(!this.online())this.status('offline','Alterações pendentes neste dispositivo.');
   else if(!['saving','conflict','incoming','unlinked','occupied','displaced','expired'].includes(this.state))this.status('pending');
-  if(important)this.requestSoon();
+  this.requestSoon();
  }
  requestSoon(){
   if(!this.soon && !this.stopped)this.soon=setTimeout(()=>{this.soon=undefined;void this.automatic()},1800);
@@ -243,7 +248,10 @@ export class ProgressSync {
  }
  sync(options:{boot?:boolean;inspect?:boolean;resolvePreferences?:boolean}={}):Promise<void>{
   if(this.flight)return this.flight;
-  this.flight=this.perform(options).finally(()=>{this.flight=undefined});
+  this.flight=this.perform(options).finally(()=>{
+   this.flight=undefined;
+   if(this.pending && this.state==='pending')this.requestSoon();
+  });
   return this.flight;
  }
  private async perform(options:{boot?:boolean;inspect?:boolean;resolvePreferences?:boolean}){

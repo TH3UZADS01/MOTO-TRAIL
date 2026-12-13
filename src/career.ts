@@ -208,7 +208,7 @@ export function openCareer(){
    data.career=career;
    temporary.job=job;
    temporary.cooldowns=cooldowns;
-  });
+  },undefined,liveJob);
   const changed=current.job?.id!==temporary.job?.id||current.job?.pickup!==temporary.job?.pickup;
   current={...saved.data.career,...temporary};
   saveFreightCooldowns(temporary.cooldowns);
