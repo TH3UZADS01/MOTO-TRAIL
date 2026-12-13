@@ -85,7 +85,7 @@ test('mounts mirror across both sides, plant a boot and swing the other behind t
     for(let frame=0;frame<=200;frame++){
      const i=100-Math.abs(100-frame),t=i/100;
      rig.update(0,0,1/60);
-     applyBikePose(bike,0,0,0,rig.stopPose,0,0,spec.wheelbase);
+     applyBikePose(bike,0,0,0,rig.stopPose,0,0,spec.wheelbase,false,0,t);
      rig.onFoot(side*.72*t,0,.09*spec.wheelbase*t,0,t,side,0,0,0,()=>0);
      const foot=swing.leg.tip.getWorldPosition(new Vector3()),knee=swing.leg.lower.getWorldPosition(new Vector3());
      if(frame<=100)path.push(foot);else assert.ok(path[i].distanceTo(foot)<.001,`${spec.id} ${i} ${path[i].distanceTo(foot)}`);
@@ -101,4 +101,27 @@ test('mounts mirror across both sides, plant a boot and swing the other behind t
    }
   }finally{disposeBike(bike)}
  }
+});
+
+test('parking always settles left by 25 degrees and hands over to pushing or mounting',()=>{
+ const bike=createBike('cub');
+ try{
+  const roll=(blend:number,pushSide=0,bank=0,fallen=false)=>{
+   applyBikePose(bike,0,bank,0,1,0,0,1,fallen,pushSide,blend);
+   return bike.body.rotation.z;
+  };
+  const parked=-25*Math.PI/180;
+  assert.ok(Math.abs(roll(0)+.08)<1e-8);
+  assert.ok(Math.abs(roll(.5)-roll(0))<1e-8);
+  assert.ok(roll(.75)<roll(0)&&roll(.75)>parked);
+  assert.ok(Math.abs(roll(1)-parked)<1e-8);
+  assert.ok(Math.abs(roll(1,0,.12)-parked-.12)<1e-8);
+  assert.equal(roll(1,0,0,true),roll(0,0,0,true));
+  for(const side of [-1,1]){
+   assert.ok(Math.abs(roll(1,side)+.27*side)<1e-8);
+   assert.ok(Math.abs(roll(1,side*.5)-(parked-.27*side)*.5)<1e-8);
+   assert.ok(Math.abs(roll(1)-parked)<1e-8);
+  }
+  assert.ok(Math.abs(roll(0)+.08)<1e-8);
+ }finally{disposeBike(bike)}
 });

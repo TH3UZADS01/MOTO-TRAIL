@@ -262,6 +262,9 @@ export class Ride {
     let debugFrontLongitudinalLimit=0,debugRearLongitudinalLimit=0,debugFrontLateralLimit=0,debugRearLateralLimit=0;
     let debugFrontForceScale=1,debugRearForceScale=1,lateralForceScale=1;
     dt=clamp(dt,0,.1);
+    // Release a stationary pivot with the lever, without residual brake
+    // pressure rotating the bike past the rider's chosen heading.
+    if(this.burnoutSpeed>0&&brake<=0)this.brakePressure=0;
     this.brakePressure+=(clamp(brake,0,1)-this.brakePressure)*(1-Math.exp(-BRAKING_TUNING.inputResponse*dt));
     this.brakeInput=this.brakePressure;this.engineThrottle=0;
     const motor=conditionFactor('motor',this.equipment.motor);
@@ -486,14 +489,14 @@ export class Ride {
     const previousHeading=this.heading;
     const moving=this.speed>.15&&!this.airborne;
     if(!this.airborne&&!moving)this.drift.reset();
-    this.heading+=burnout?1.9*this.steer*throttle*dt:moving?this.drift.chassisTurn(yaw*dt,previousSlip):yaw*dt;
+    this.heading+=burnout?BODY_TUNING.burnoutYawRate*this.steer*throttle*dt:moving?this.drift.chassisTurn(yaw*dt,previousSlip):yaw*dt;
     const slideTarget=simcade&&!burnout&&!push?this.rearContact.lateralSlip*.16:0;
     this.assistedSlide+=(slideTarget-this.assistedSlide)*(1-Math.exp(-dt*9));
     const travelHeading=this.airborne?this.flightHeading:this.heading-this.drift.slip-(simcade?0:tyre.slip)-this.assistedSlide*(1-this.slideAssist);
     let x=this.x+Math.sin(travelHeading)*this.speed*dt,z=this.z+Math.cos(travelHeading)*this.speed*dt;
     if(burnout){
       // Keep the inside boot fixed in world space as the chassis rotates around it.
-      const footX=this.steer<0?-.48:.48,footZ=.05;
+      const footX=(this.steer<0?-1:1)*BODY_TUNING.pivotLateral,footZ=BODY_TUNING.pivotForward;
       const dc=Math.cos(previousHeading)-Math.cos(this.heading),ds=Math.sin(previousHeading)-Math.sin(this.heading);
       x+=footX*dc+footZ*ds;
       z+=footZ*dc-footX*ds;
@@ -637,9 +640,9 @@ export class Ride {
     if(simcade&&!burnout){
      this.lean=this.handling.bank(dt,this.lean,yaw*this.speed,this.speed,this.steer,this.spec,bodyRelief,bankResponse);
     }else{
-    const bank=burnout?-.23*this.steer:clamp(-yaw*this.speed*.044-.068*this.steer*counterweightBlend(this.speed,this.wheelie),-.46,.46);
+    const bank=burnout?-BODY_TUNING.burnoutLean*this.steer:clamp(-yaw*this.speed*.044-.068*this.steer*counterweightBlend(this.speed,this.wheelie),-.46,.46);
     const adjusted=burnout?bank:bank+Math.sign(bodyRelief)*Math.min(Math.abs(bodyRelief),Math.abs(bank)*.2);
-    this.lean+=(adjusted-this.lean)*(1-Math.exp(-dt*7*bankResponse));
+    this.lean+=(adjusted-this.lean)*(1-Math.exp(-dt*(burnout?11:7*bankResponse)));
     if(simcade)this.handling.reset(this.lean);
     }
 

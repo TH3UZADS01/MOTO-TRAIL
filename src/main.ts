@@ -2709,12 +2709,13 @@ async function boot() {
         ride.visualPitch,
         ride.visualLean,
         ride.wheelie,
-        ride.burnoutSpeed ? 0 : bike.riderRig.stopPose,
+        bike.riderRig.restPose,
         ride.suspension.front.travel,
         ride.suspension.rear.travel,
         ride.spec.wheelbase,
         ride.fallen,
         foot.riding ? 0 : foot.side * foot.hold,
+        foot.riding ? 0 : foot.blend,
       );
     if (playing && !ride.fallen)
       bike.roll(

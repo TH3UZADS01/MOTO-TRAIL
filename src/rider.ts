@@ -160,6 +160,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   return Math.atan2(forwardAxis.dot(rollCross),projectedWorldUp.dot(projectedTorsoUp));
  }
  const wrist=new T.Vector3(),bend=new T.Vector3(),openElbow=new T.Vector3();
+ let pivotWeight=0;
  const wristTurn=new T.Quaternion(),gripAxis=new T.Vector3(1,0,0),neutralRotation=new T.Quaternion();
  function placeArm(l:typeof limbs[number],twist:number,standing=0,lowerArm=false){
   shoulder.copy(l.arm.socket.position).applyQuaternion(torso.quaternion).add(torso.position);
@@ -223,7 +224,12 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
  function update(speed:number,steer:number,dt:number,firstPerson=false,bodyInput=0,throttle=0,fallen=false,wheelie=0,chassisLean=0,burnout=false,pose?:import('./rider-posture').RiderPose,wheelieImpulse=0,airborne=false,verticalVelocity=0,landingImpact=0){
   reverseBlend=T.MathUtils.lerp(reverseBlend,!fallen&&speed<-.05?1:0,1-Math.exp(-8*Math.max(0,dt)));
   reversePhase+=Math.max(0,-speed)*Math.max(0,dt)*7;
-  leftSupport=T.MathUtils.lerp(leftSupport,burnout&&steer<0?0:1,1-Math.exp(-14*Math.max(0,dt)));
+  // Fade the normal left-hand stop lean without pulling either foot off
+  // the ground immediately when the throttle or brake is released.
+  const pivotResponse=1-Math.exp(-14*Math.max(0,dt));
+  pivotWeight=T.MathUtils.lerp(pivotWeight,burnout?1:0,pivotResponse);
+  const rightSupport=burnout?steer<0:pivotWeight>.25&&chassisLean>0;
+  leftSupport=T.MathUtils.lerp(leftSupport,rightSupport?0:1,pivotResponse);
   foreAft=T.MathUtils.lerp(foreAft,T.MathUtils.clamp(bodyInput,-1,1),1-Math.exp(-RIDER_TUNING.response*Math.max(0,dt)));
   const sideTarget=fallen?0:T.MathUtils.smoothstep(wheelie,.08,.65);
   wheelieSide=T.MathUtils.lerp(wheelieSide,sideTarget,1-Math.exp(-RIDER_TUNING.wheelieSideResponse*Math.max(0,dt)));
@@ -282,14 +288,20 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   placeHead();
   eye.copy(head.position);eye.x+=wheelieSide*.20;eye.y+=seatLift-rise*.25;eye.z+=.10*size;
   neckPivot.copy(neckTop);neckPivot.y+=(.04+FIRST_PERSON_CAMERA_HEIGHT_OFFSET)*size;neckPivot.z-=.015*size;
-  for(const l of limbs){const side=l.side,inside=side*steer>0&&lean*steer<0?Math.abs(lean)/RIDER_TUNING.maxLean:0;hip.set(side*.12+hips.position.x,.84+rise,hips.position.z+.01);const leftStop=(1-stand)*stopPose*(side===1?leftSupport:1-leftSupport);ankle.set(side*(.21+leftStop*.27),.3-leftStop*(.3-(.035+.04*size)),-.05+leftStop*.10);if(burnout){
-    const x=side*.48,y=.04*size;
-    ankle.x=T.MathUtils.lerp(ankle.x,x*Math.cos(chassisLean)+y*Math.sin(chassisLean),leftStop);
-    ankle.y+=leftStop*(y*(Math.cos(chassisLean)-1)-x*Math.sin(chassisLean));
-   }
-   // A higher saddle requires planting the supporting boot closer to the hip.
-   ankle.x-=side*seatLift*.87*leftStop;ankle.z-=seatLift*1.95*leftStop;
-   ankle.y-=seatLift*leftStop;
+  for(const l of limbs){
+   const side=l.side,inside=side*steer>0&&lean*steer<0?Math.abs(lean)/RIDER_TUNING.maxLean:0;
+   hip.set(side*.12+hips.position.x,.84+rise,hips.position.z+.01);
+   const leftStop=(1-stand)*stopPose*(side===1?leftSupport:1-leftSupport);
+   // Invert the chassis roll at the same pivot used by Ride. On a high
+   // saddle, keep the boot closer until the lean brings the ground in reach.
+   const roll=burnout||pivotWeight>.01?chassisLean:0;
+   const reach=seatLift*(1-T.MathUtils.smoothstep(-side*roll,0,BODY_TUNING.burnoutLean*.8));
+   const x=side*(BODY_TUNING.pivotLateral-reach*.87);
+   ankle.set(
+    T.MathUtils.lerp(side*.21,x*Math.cos(roll)+ankleHeight*Math.sin(roll),leftStop),
+    T.MathUtils.lerp(.3,ankleHeight*Math.cos(roll)-x*Math.sin(roll)-seatLift,leftStop),
+    T.MathUtils.lerp(-.05,BODY_TUNING.pivotForward-reach*1.95,leftStop)
+   );
    l.knee.set(side*(kneeWidth+inside*RIDER_TUNING.kneeOpening+leftStop*.20)+hips.position.x*.4,.60+rise*.48-leftStop*.15,.16*size+stand*.12+(pose?.absorption??0)*.8-RIDER_TUNING.seatSetback*.45+leftStop*.05);if(leftStop>0){straightKnee.copy(hip).lerp(ankle,.5);straightKnee.z+=.1;l.knee.lerp(straightKnee,leftStop*.75)}
    if(wheelieWeight>0){
     straightKnee.copy(hip).lerp(ankle,.58);
@@ -304,7 +316,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
     reverseKnee.copy(hip).lerp(ankle,.5);reverseKnee.z+=.12;
     l.knee.lerp(reverseKnee,reverseBlend);
    }
-   placeLeg(l);
+   placeLeg(l,bootTurn.setFromEuler(bootAngles.set(0,0,-roll*leftStop)));
    // Hands are evaluated in the same parent coordinates as the turning handlebar.
    gripPosition(side);
    const twist=side===-1?throttlePose:0;
@@ -505,5 +517,10 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
    placeArm(l,0,0,lower);
   }
  }
- update(0,0,0);return {anatomy:{pelvis:hips,spine,chest,neck:neckJoint,head:skull},accident,onFoot,onPassenger,root,head,headRollPivot,setFullFace,setFemale,neck,neckPivot,hips,torso,limbs,eye,update,get lean(){return lean},get foreAft(){return foreAft},get stopPose(){return stopPose}};
+ update(0,0,0);
+ return {anatomy:{pelvis:hips,spine,chest,neck:neckJoint,head:skull},accident,onFoot,onPassenger,
+  root,head,headRollPivot,setFullFace,setFemale,neck,neckPivot,hips,torso,limbs,eye,update,
+  get lean(){return lean},get foreAft(){return foreAft},get stopPose(){return stopPose},
+  get restPose(){return stopPose*(1-pivotWeight)}
+ };
 }
