@@ -2,7 +2,7 @@ import {decodeSave,profileKey,progressKey} from './save-store';
 import type {ProgressSave} from './save-schema';
 import type {Job} from './career';
 import type {Snapshot} from './cloud-progress';
-import {operationBetween,type PendingOperation,type CloudAction} from './cloud-operations';
+import {operationBetween,sameBalance,type PendingOperation,type CloudAction} from './cloud-operations';
 import {RejectedProgress,WriterConflict,ExpiredAccount} from './cloud-progress';
 
 type Disk=Pick<Storage,'getItem'|'setItem'|'removeItem'>;
@@ -27,7 +27,7 @@ function same(a:unknown,b:unknown){
  const left=a as ProgressSave|undefined,right=b as ProgressSave|undefined;
  // PostgreSQL settles decimal currency. Browser subtraction can differ below a cent.
  if(left?.data?.career && right?.data?.career && left.data.career.money!==right.data.career.money &&
-    Math.abs(left.data.career.money-right.data.career.money)<=1e-8){
+    sameBalance(left.data.career.money,right.data.career.money)){
   return stable({...left,data:{...left.data,career:{...left.data.career,money:right.data.career.money}}})===stable(right);
  }
  return stable(a)===stable(b);
@@ -121,6 +121,9 @@ export class ProgressSync {
   const ops=this.operations(),index=ops.findIndex(op=>same(op.document,row.document));
   if(index>=0)this.storeOperations(ops.slice(index+1));
   this.disk.setItem(this.key('cloud-confirmed'),JSON.stringify(row));
+  // A re-read can also acknowledge a request whose response never arrived.
+  const request=readJson<PendingOperation>(this.disk,this.key('cloud-request'));
+  if(request && same(request.document,row.document))this.disk.removeItem(this.key('cloud-request'));
   this.disk.removeItem(this.key('cloud-outbox'));
   this.remote=row;
   const current=this.local;
@@ -204,7 +207,7 @@ export class ProgressSync {
    const {id,vehicle,referenceKm,load}=job;
    action.delivery={id,vehicle,referenceKm,load};
   }
-  const important=action.kind!=='checkpoint'||old.data.career.money!==next.data.career.money;
+  const important=action.kind!=='checkpoint'||!sameBalance(old.data.career.money,next.data.career.money);
   if(important){
    try{
     const ops=this.operations(),base=this.confirmed;
@@ -284,8 +287,15 @@ export class ProgressSync {
     const action=choosing?{kind:'checkpoint'}:operationBetween(prior,last);
     batch.push(retry && same(retry.document,last)?retry:{id:crypto.randomUUID(),origin:expected,document:last,action});
    }
+   let previous=row.document;
    for(const op of batch){
-    if(op.origin>expected||op.document.revision<=(this.confirmed?.document.revision??-1))throw new RejectedProgress('Esta operação pertence a uma revisão anterior. A cópia local foi preservada.');
+    if(op.origin>expected||op.document.revision<=previous.revision)throw new RejectedProgress('Esta operação pertence a uma revisão anterior. A cópia local foi preservada.');
+    // Old clients persisted a zero-litre invoice for ordinary saves. Keep the
+    // original ID and document, including on retries after a lost response.
+    if(op.action.kind==='fuel' && op.action.liters===0 && sameBalance(previous.data.career.money,op.document.data.career.money)){
+     const action=operationBetween(previous,op.document);
+     if(action.kind==='checkpoint'||action.kind==='rescue')op.action=action;
+    }
     this.disk.setItem(this.key('cloud-request'),JSON.stringify(op));
     this.disk.setItem(this.key('cloud-outbox'),JSON.stringify(op.document));
     this.status('saving');
@@ -293,8 +303,7 @@ export class ProgressSync {
     if(!saved){await this.reconcile(false);return}
     if(!same(saved.document,op.document)||saved.cloudRevision!==expected+1)throw Error('O servidor não confirmou a revisão enviada.');
     if(choosing && same(this.local,local))this.disk.setItem(this.key(progressKey),JSON.stringify(last));
-    this.acknowledge(saved);expected=saved.cloudRevision;
-    this.disk.removeItem(this.key('cloud-request'));
+    this.acknowledge(saved);expected=saved.cloudRevision;previous=saved.document;
    }
    this.retry=0;this.retryAt=0;clearTimeout(this.retryTimer);
   }catch(err){

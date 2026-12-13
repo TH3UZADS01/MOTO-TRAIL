@@ -1,12 +1,15 @@
 import type {ProgressSave} from './save-schema';
 import type {VehicleId} from './vehicles';
 import {prices,type Job} from './career';
-import {capacities} from './fuel';
+import {capacities,GAS_PRICE} from './fuel';
 import {originalPrep} from './adventure-tuning';
 
 export type CloudAction={kind:string;bike?:VehicleId;field?:string;liters?:number;listing?:string;
  delivery?:Pick<Job,'id'|'vehicle'|'referenceKm'|'load'>};
 export type PendingOperation={id:string;origin:number;action:CloudAction;document:ProgressSave};
+
+// Match moto_commit's numeric tolerance when comparing browser and SQL balances.
+export const sameBalance=(a:number,b:number)=>Math.abs(a-b)<=1e-8;
 
 export function operationBetween(before:ProgressSave,after:ProgressSave):CloudAction{
  const a=before.data.career,b=after.data.career;
@@ -36,15 +39,16 @@ export function operationBetween(before:ProgressSave,after:ProgressSave):CloudAc
  }
  for(const bike of b.owned){
   const level=a.tanks?.[bike],afterLevel=b.tanks?.[bike];
-  if(b.money===a.money && level!==undefined && level<=.01 && afterLevel!==undefined && afterLevel>level && afterLevel<=.700000001)return {kind:'rescue',bike};
+  if(sameBalance(b.money,a.money) && level!==undefined && level<=.01 && afterLevel!==undefined && afterLevel>level && afterLevel<=.700000001)return {kind:'rescue',bike};
  }
- if(b.money<a.money){
+ // The pump charges whole cents. A tiny float remainder after paying is not a second purchase.
+ const cost=Math.round((a.money-b.money)*100);
+ if(cost>0){
   const selected=after.data.settings?.vehicle??'pop';
-  if(Math.abs(a.money-b.money-prices.paint)<1e-8 && b.garage[selected]?.color &&
-     JSON.stringify(a.tanks)===JSON.stringify(b.tanks))return {kind:'paint',bike:selected};
-  const cost=Math.round((a.money-b.money)*100);
-  const bike=b.owned.find(id=>(b.tanks?.[id]??0)>(a.tanks?.[id]??Infinity))??after.data.settings?.vehicle??'pop';
-  return {kind:'fuel',bike,liters:Math.min(capacities[bike],cost/700)};
+  if(sameBalance(a.money-b.money,prices.paint) && b.garage[selected]?.color &&
+     b.owned.every(id=>a.tanks?.[id]===b.tanks?.[id]))return {kind:'paint',bike:selected};
+  const bike=b.owned.find(id=>(b.tanks?.[id]??0)>(a.tanks?.[id]??Infinity))??selected;
+  return {kind:'fuel',bike,liters:Math.min(capacities[bike],cost/(GAS_PRICE*100))};
  }
  return {kind:'checkpoint'};
 }

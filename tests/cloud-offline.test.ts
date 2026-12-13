@@ -1,4 +1,4 @@
-import {test} from 'node:test';
+import {test,type TestContext} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
@@ -12,13 +12,14 @@ import type {ProgressSave,ProgressData} from '../src/save-schema';
 import {awardCub,freightPay,type Job} from '../src/career';
 import {places} from '../src/map-layout';
 import {trips} from '../src/adventures';
+import {Fuel} from '../src/fuel';
 
 function storage(){
  const m=new Map<string,string>();
  return {getItem:(k:string)=>m.get(k)??null,setItem:(k:string,v:string)=>{m.set(k,v)},removeItem:(k:string)=>{m.delete(k)}};
 }
 
-test('offline journal, price checks, receipt replay, device handoff and isolated solo recovery use the deployed RPCs',async t=>{
+async function cloudFixture(t:TestContext,seed:ProgressSave){
  const pg=new PGlite();t.after(()=>pg.close());
  const owner=crypto.randomUUID(),deviceA=crypto.randomUUID(),deviceB=crypto.randomUUID();
  await pg.exec(`create role anon;create role authenticated;create schema auth;create table auth.users(id uuid primary key);create table auth.sessions(id uuid primary key,user_id uuid);
@@ -67,10 +68,75 @@ test('offline journal, price checks, receipt replay, device handoff and isolated
    }
   },
  });
- const a=backend(deviceA),b=backend(deviceB),disk=storage();let online=true;
- const seed=profileStore(storage(),null).read();seed.data.career.money=100000;
+ const a=backend(deviceA),b=backend(deviceB);
  await a.claim!();
  await pg.query('select public.moto_link_progress($1,$2,$3)',[owner,deviceA,JSON.stringify(seed)]);
+ return {pg,owner,deviceA,a,b,loseNextReply:()=>{loseReply=true}};
+}
+
+test('after refuelling a legacy balance, ordinary ride checkpoints keep syncing without another purchase',async t=>{
+ const seed=profileStore(storage(),null).read();
+ seed.data.career.money=13495.910000000002;
+ seed.data.career.owned.push('africaTwin');
+ seed.data.career.garage.africaTwin={...factory(),km:114.1};
+ seed.data.career.tanks={africaTwin:9.9};
+ seed.data.career.completedFreights=3;
+ const {pg,owner,a,loseNextReply}=await cloudFixture(t,seed);
+ await pg.exec('reset role');
+ await pg.exec(await readFile(new URL('../supabase/migrations/004_progress_rewards.sql',import.meta.url),'utf8'));
+ await pg.exec('set role authenticated');
+ const disk=storage(),store=profileStore(disk,owner);
+ const sync=new ProgressSync(owner,disk,a,()=>true);t.after(()=>sync.stop());
+ await sync.sync({boot:true});
+ const fuel=new Fuel();
+ fuel.bind({
+  get state(){return store.read().data.career as Career},
+  async change(edit:(s:Career)=>void,done?:()=>void){
+   const old=store.read();
+   sync.record(old,store.update(d=>edit(d.career as Career)));done?.();
+  }
+ } as Parameters<Fuel['bind']>[0]);
+ assert.equal(await fuel.buy('africaTwin',2),2);
+ await sync.sync({inspect:true});assert.equal(sync.state,'clean',sync.message);
+ const paid=store.read().data.career.money;
+ assert.equal(paid,13481.91);
+ assert.ok(sync.confirmed!.document.data.career.money>paid);
+ for(let i=0;i<3;i++){
+  fuel.consume('africaTwin',350,10,.5,35,0,false);await fuel.save();
+  await sync.sync({inspect:true});assert.equal(sync.state,'clean',sync.message);
+ }
+ const saved=(await a.read(owner))!;
+ assert.equal(saved.cloudRevision,5);
+ assert.equal(saved.document.data.career.tanks!.africaTwin,fuel.get('africaTwin'));
+ assert.equal(Math.round(saved.document.data.career.money*100),1348191);
+ assert.equal(saved.document.data.career.completedFreights,3);
+
+ // Reopen the exact failed request saved by the old build. The RPC still
+ // rejects zero litres, so a second payment cannot accidentally hide the bug.
+ const oldAction={kind:'fuel',bike:'africaTwin',liters:0} as const;
+ const document=store.update(d=>{d.career.garage.africaTwin!.km=116.5});
+ const id=crypto.randomUUID(),origin=saved.cloudRevision!;
+ await assert.rejects(a.commit(owner,origin,document,false,id,oldAction),RejectedProgress);
+ disk.setItem(profileKey('cloud-request',owner),JSON.stringify({id,origin,action:oldAction,document}));
+ disk.setItem(profileKey('cloud-outbox',owner),JSON.stringify(document));
+ sync.stop();
+ const reopened=new ProgressSync(owner,disk,a,()=>true);t.after(()=>reopened.stop());
+ loseNextReply();
+ await reopened.sync({boot:true});assert.equal(reopened.state,'failed',reopened.message);
+ const sent=JSON.parse(disk.getItem(profileKey('cloud-request',owner))!);
+ assert.equal(sent.id,id);assert.equal(sent.action.kind,'checkpoint');assert.deepEqual(sent.document,document);
+ await reopened.sync({inspect:true});assert.equal(reopened.state,'clean',reopened.message);
+ assert.equal(reopened.confirmed!.cloudRevision,origin+1);
+ assert.equal(reopened.confirmed!.document.data.career.money,saved.document.data.career.money);
+ assert.equal(reopened.confirmed!.document.data.career.garage.africaTwin!.km,116.5);
+ assert.equal(disk.getItem(profileKey('cloud-outbox',owner)),null);
+ assert.equal(disk.getItem(profileKey('cloud-request',owner)),null);
+});
+
+test('offline journal, price checks, receipt replay, device handoff and isolated solo recovery use the deployed RPCs',async t=>{
+ const seed=profileStore(storage(),null).read();seed.data.career.money=100000;
+ const {pg,owner,deviceA,a,b,loseNextReply}=await cloudFixture(t,seed);
+ const disk=storage();let online=true;
  const make=(db:SyncBackend,store=disk)=>{
   const sync=new ProgressSync(owner,store,db,()=>online);t.after(()=>sync.stop());return sync;
  };
@@ -90,7 +156,7 @@ test('offline journal, price checks, receipt replay, device handoff and isolated
  assert.equal((await a.read(owner))!.document.data.career.money,100000);
  assert.ok(disk.getItem(profileKey('cloud-operations',owner)));
  sync.stop();online=true;
- sync=make(a);loseReply=true;await sync.sync({boot:true});assert.equal(sync.state,'failed');
+ sync=make(a);loseNextReply();await sync.sync({boot:true});assert.equal(sync.state,'failed');
  await sync.sync({inspect:true});assert.equal(sync.state,'clean',sync.message);
  const confirmed=(await a.read(owner))!.document,local=store.read();
  assert.ok(Math.abs(confirmed.data.career.money-local.data.career.money)<1e-8);
@@ -135,7 +201,7 @@ test('offline journal, price checks, receipt replay, device handoff and isolated
  }
  await pg.exec('set role authenticated');
  sync.stop();sync=make(a);
- loseReply=true;
+ loseNextReply();
  await sync.sync({boot:true});assert.equal(sync.state,'failed',sync.message);
  await sync.sync({inspect:true});assert.equal(sync.state,'clean',sync.message);
  assert.equal(disk.getItem(profileKey('cloud-operations',owner)),null);

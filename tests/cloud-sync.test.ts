@@ -5,6 +5,7 @@ import {LocalProgressStore,profileStore,progressKey,profileKey} from '../src/sav
 import type {ProgressSave,ProgressData} from '../src/save-schema';
 import type {Snapshot} from '../src/cloud-progress';
 import {buyVehicle,type Career} from '../src/career';
+import {operationBetween,type PendingOperation} from '../src/cloud-operations';
 
 const owner='pilot';
 test('a failing cloud notification never reverses the outcome of a locally committed payment',()=>{
@@ -41,6 +42,40 @@ function device(t:TestContext,db:SyncBackend,disk=storage()){
  }
  return {disk,sync,change,disconnect(){online=false;sync.offline()},connect(){online=true}};
 }
+
+test('fractional currency noise never masks a real cent or a fuel rescue',()=>{
+ const before=profileStore(storage(),null).read(),after=structuredClone(before);
+ before.data.career.money=50.00000000001;after.data.career.money=50;
+ before.data.career.tanks={pop:0};after.data.career.tanks={pop:0};
+ assert.equal(operationBetween(before,after).kind,'checkpoint');
+ after.data.career.tanks.pop=.7;
+ assert.deepEqual(operationBetween(before,after),{kind:'rescue',bike:'pop'});
+ after.data.career.money=49.99;after.data.career.tanks.pop=.001;
+ assert.deepEqual(operationBetween(before,after),{kind:'fuel',bike:'pop',liters:1/700});
+});
+
+test('an old zero-litre journal entry retains its ID and the next real refill stays payable',async t=>{
+ const server=database(),disk=storage(),base=server.head().document;
+ base.data.career.money=100.00000000001;base.data.career.tanks={pop:1};
+ const ride=structuredClone(base);ride.revision++;ride.data.career.money=100;ride.data.career.tanks!.pop=.6;
+ const refill=structuredClone(ride);refill.revision++;refill.data.career.money=93;refill.data.career.tanks!.pop=1.6;
+ const ops:PendingOperation[]=[
+  {origin:1,id:crypto.randomUUID(),action:{kind:'fuel',bike:'pop',liters:0},document:ride},
+  {origin:1,id:crypto.randomUUID(),action:{kind:'fuel',bike:'pop',liters:1},document:refill},
+ ];
+ disk.setItem(profileKey('cloud-confirmed',owner),JSON.stringify(server.head()));
+ disk.setItem(profileKey('cloud-operations',owner),JSON.stringify(ops));
+ disk.setItem(profileKey(progressKey,owner),JSON.stringify(refill));
+ const sent:unknown[]=[];
+ const {sync}=device(t,{...server.db,async commit(...args){
+  sent.push([args[4],args[5]]);return server.db.commit(...args);
+ }},disk);
+ await sync.sync({boot:true});
+ assert.equal(sync.state,'clean',sync.message);
+ assert.deepEqual(sent,[[ops[0].id,{kind:'checkpoint'}],[ops[1].id,ops[1].action]]);
+ assert.equal(disk.getItem(profileKey('cloud-operations',owner)),null);
+ assert.deepEqual(server.head().document,refill);
+});
 
 test('cloud checkpoints skip idle saves and send changes promptly in order',async t=>{
  t.mock.timers.enable({apis:['setInterval','setTimeout']});

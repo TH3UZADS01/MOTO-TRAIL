@@ -137,8 +137,13 @@ export class CloudAccount implements InitialProgressBackend {
   }).single();
   if(result.error?.code==='40001')return null;
   if(result.error?.code==='23514'){
-   const reason:Record<string,string>={freight:'O percurso deste frete',expedition:'A conclusão desta expedição',discovery:'Este desbloqueio',used:'A origem deste anúncio de moto usada'};
-   throw new RejectedProgress(reason[action.kind]?reason[action.kind]+' não recebeu confirmação do servidor. O envio segue pendente na conta.':'O servidor recusou o saldo, preço ou equipamento. Os dados pendentes foram preservados.');
+   const labels:Record<string,string>={
+    checkpoint:'Salvamento do passeio',fuel:'Abastecimento',rescue:'Resgate de combustível',repair:'Reparo',
+    part:'Preparação',paint:'Pintura',tyre:'Troca de pneus',box:'Instalação de baú',buy:'Compra de moto',
+    sell:'Venda de moto',used:'Compra de moto usada',freight:'Frete',expedition:'Expedição',discovery:'Descoberta',
+   };
+   const label=Object.hasOwn(labels,action.kind)?labels[action.kind]:'Progresso';
+   throw new RejectedProgress(label+' · revisão '+document.revision+'. O servidor recusou esta alteração. Os dados pendentes foram preservados.');
   }
   const row=checked(result) as {document:unknown;saved_at:string;cloud_revision:number};
   return this.snapshot(row);
