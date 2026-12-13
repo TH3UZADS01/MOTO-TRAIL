@@ -1,6 +1,6 @@
 // Radians, metres, forces and response rates shared by riding and bike posing.
 export const BODY_TUNING={
- parkLean:25*Math.PI/180,burnoutLean:25*Math.PI/180,burnoutYawRate:2.85,
+ parkLean:15*Math.PI/180,burnoutLean:25*Math.PI/180,burnoutYawRate:2.85,
  pivotLateral:.48,pivotForward:.05,
  response:5,tuckDragReduction:.6,balancePoint:Math.PI/5,loopOutAngle:Math.PI/2,
  wheelieForceMargin:.82,wheeliePitchForceScale:1.5,wheelieAngularAccelerationScale:.0018,

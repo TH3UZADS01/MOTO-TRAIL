@@ -103,14 +103,14 @@ test('mounts mirror across both sides, plant a boot and swing the other behind t
  }
 });
 
-test('parking always settles left by 25 degrees and hands over to pushing or mounting',()=>{
+test('parking always settles left by 15 degrees and hands over to pushing or mounting',()=>{
  const bike=createBike('cub');
  try{
   const roll=(blend:number,pushSide=0,bank=0,fallen=false)=>{
    applyBikePose(bike,0,bank,0,1,0,0,1,fallen,pushSide,blend);
    return bike.body.rotation.z;
   };
-  const parked=-25*Math.PI/180;
+  const parked=-15*Math.PI/180;
   assert.ok(Math.abs(roll(0)+.08)<1e-8);
   assert.ok(Math.abs(roll(.5)-roll(0))<1e-8);
   assert.ok(roll(.75)<roll(0)&&roll(.75)>parked);
