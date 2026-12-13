@@ -8,6 +8,10 @@ import {createGameServer,WORLD,validState} from '../server/app.mjs';
 import {buildTrafficRoute,TrafficSimulation} from '../server/traffic-core.mjs';
 const origin='http://127.0.0.1:5173';
 const state=(x,sequence=0)=>({vehicleId:'cub',x,y:12,z:0,heading:1,speed:9,pitch:.05,lean:.1,steer:.2,sequence});
+test('rider selection supports older clients and only accepts booleans',()=>{
+ for(const femaleRider of [true,false,undefined])assert.ok(validState({...state(0),femaleRider}));
+ assert.equal(validState({...state(0),femaleRider:'false'}),false);
+});
 test('network accepts each engine at its own cutoff',()=>{
  for(const [vehicleId,rpm] of Object.entries({sahara:8500,cg150:9500,pop:8500,cub:8500,urban:9000,caloi:6500})){
   assert.ok(validState({...state(0),vehicleId,rpm}));
@@ -29,8 +33,9 @@ test('a reserved rider resumes at the validated frame, at rest, with private fre
  friend.send(hello('join','Beto',{code:w.code}));const guest=await friend.wait(m=>m.type==='welcome');
  const walker={x:-305,y:12,z:0,heading:1.1,blend:1,side:1,phase:0,stride:0,hold:0};
  const checkpoint={fuel:2.3,condition:{motor:88,pneus:84,freios:81,forkCondition:90},job:{id:'delivery-1',pickup:false,kg:2}};
- rider.send({type:'state',state:{...state(-306),frontWheelSpeed:9,rearWheelSpeed:9},checkpoint});
+ rider.send({type:'state',state:{...state(-306),frontWheelSpeed:9,rearWheelSpeed:9,femaleRider:true},checkpoint});
  const frame=await friend.wait(m=>m.type==='snapshot'&&m.players.some(p=>p.state.sequence===0));
+ assert.equal(frame.players.find(p=>p.id===w.id).state.femaleRider,true);
  assert.ok(!JSON.stringify(frame).includes('delivery-1'));
  rider.ws.terminate();await friend.wait(m=>m.type==='snapshot'&&m.players.some(p=>!p.connected));
  const reservation={instance:w.instance,id:w.id,code:w.code,token:w.token};
@@ -52,6 +57,7 @@ test('a reserved rider resumes at the validated frame, at rest, with private fre
  await back.wait(m=>m.type==='resumed');
  assert.equal(welcome.instance,w.instance);
  assert.equal(welcome.id,w.id);
+ assert.equal(welcome.state.femaleRider,true);
  assert.notEqual(welcome.token,w.token);
  assert.deepEqual(welcome.checkpoint,checkpoint);
  assert.equal(welcome.state.x,-306);assert.equal(welcome.state.walker,undefined);

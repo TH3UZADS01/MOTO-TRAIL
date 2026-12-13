@@ -44,7 +44,7 @@ function riderClearance(root:T.Object3D){
  let gap=Infinity;
  root.updateWorldMatrix(true,true);
  root.traverseVisible(part=>{
-  if(!(part instanceof T.Mesh))return;
+  if(!(part instanceof T.Mesh)||part.userData.hair)return;
   let vertices=contactVertices.get(part.geometry);
   if(!vertices){
    vertices=[];const seen=new Set<string>(),positions=part.geometry.getAttribute('position');
@@ -76,9 +76,9 @@ export class CrashView {
    }
    b.root.updateMatrixWorld(true);scene.attach(b.rider);this.detached=b;
    const box=new T.Box3();b.rider.updateMatrixWorld(true);
-   // Bound mesh vertices in rider-local coordinates, including the helmet.
+   // Use the same body envelope in either outfit, even in first person.
    const inverse=b.rider.matrixWorld.clone().invert();
-   b.rider.traverse(o=>{if(o instanceof T.Mesh){const a=o.geometry.getAttribute('position');const m=inverse.clone().multiply(o.matrixWorld);for(let i=0;i<a.count;i++)box.expandByPoint(new T.Vector3().fromBufferAttribute(a,i).applyMatrix4(m))}});
+   b.rider.traverse(o=>{if(o instanceof T.Mesh&&!o.userData.cosmetic){const a=o.geometry.getAttribute('position');const m=inverse.clone().multiply(o.matrixWorld);for(let i=0;i<a.count;i++)box.expandByPoint(new T.Vector3().fromBufferAttribute(a,i).applyMatrix4(m))}});
    const center=box.getCenter(new T.Vector3()),half=box.getSize(new T.Vector3()).multiplyScalar(.5);
    half.x=Math.max(.40,half.x);half.y=Math.max(.85,half.y);half.z=Math.max(.43,half.z);
    c.detach(b.rider.position,b.rider.quaternion,center,half);

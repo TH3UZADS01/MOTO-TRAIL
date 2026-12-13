@@ -1,0 +1,164 @@
+import * as T from 'three';
+
+// Sections in unscaled rider metres, from bottom to top. The front of the
+// rider is +Z. Each section belongs to a single articulated piece of clothing.
+type Section = [height:number, halfWidth:number, back:number, front:number, offsetX?:number];
+type Point = [number,number,number];
+
+function surface(){
+ const positions:number[]=[],colors:number[]=[];
+ const palette=new Map<number,T.Color>();
+ function triangle(a:Point,b:Point,c:Point,hex:number){
+  let tint=palette.get(hex);
+  if(!tint){tint=new T.Color(hex);palette.set(hex,tint)}
+  positions.push(...a,...b,...c);
+  for(let i=0;i<3;i++)colors.push(tint.r,tint.g,tint.b);
+ }
+ function loft(rows:Section[],sides:number,paint:(band:number,side:number)=>number,
+  shape?:(point:Point,row:number,angle:number)=>void){
+  const rings=rows.map(([y,width,back,front,x=0],row)=>
+   Array.from({length:sides},(_,i)=>{
+    const angle=(i+.5)*2*Math.PI/sides;
+    const p:Point=[x+width*Math.sin(angle),y,(front+back+(front-back)*Math.cos(angle))/2];
+    shape?.(p,row,angle);
+    return p;
+   }));
+  for(let k=0;k<rings.length-1;k++){
+   const lower=rings[k],upper=rings[k+1];
+   for(let i=0;i<sides;i++){
+    const next=(i+1)%sides,color=paint(k,Math.min(next,sides-next));
+    triangle(lower[i],lower[next],upper[next],color);
+    triangle(lower[i],upper[next],upper[i],color);
+   }
+  }
+  for(const k of [0,rings.length-1]){
+   const [y,,back,front,x=0]=rows[k],ring=rings[k];
+   const center:Point=[x,y,(front+back)/2];
+   for(let i=0;i<sides;i++){
+    const a=ring[i],b=ring[(i+1)%sides];
+    triangle(center,k?a:b,k?b:a,paint(k?k-1:0,0));
+   }
+  }
+ }
+ function geometry(){
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+  g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  g.computeVertexNormals();
+  return g;
+ }
+ return {loft,geometry};
+}
+
+export function fittedJacket(){
+ const jacket=surface();
+ // Shaped front panels follow the bust. The narrow centre strip is the zip.
+ const fullness=[0,0,0,0,.003,.017,.039,.046,.04,.027,.017,0,0,0,0];
+ jacket.loft([
+  [-.226,.146,-.109,.099],[-.195,.152,-.115,.106],[-.181,.147,-.110,.103],
+  [-.120,.120,-.087,.093],[-.065,.125,-.094,.103],[-.026,.141,-.098,.117],
+  [.006,.155,-.105,.133],[.050,.165,-.112,.143],[.087,.166,-.115,.137],
+  [.120,.171,-.112,.121],[.133,.174,-.109,.116],[.165,.177,-.098,.103],
+  [.203,.137,-.081,.084],[.219,.078,-.066,.066],[.253,.068,-.062,.062],
+ ],24,(band,side)=>{
+  if(side===0)return 0xd4c29b;
+  if(band===0||band===13)return 0x25373a;
+  if(band===9)return 0xe99044;
+  if(band===10)return 0xf7e7c7;
+  if(band>=11)return 0x334746;
+  if(Math.abs(side-6)<=(band<5?1:2))return 0x263d3c;
+  return 0x507767;
+ },(p,row,angle)=>{
+  const front=Math.cos(angle),side=Math.abs(Math.sin(angle));
+  if(front>0){
+   p[2]+=fullness[row]*Math.sin(side*Math.PI)*front;
+   if(side<.14)p[0]=Math.sign(p[0])*.005;
+  }
+  // Sweep the reflective yoke up from the middle of the back to the sleeves.
+  if(row>=8&&row<=11)p[1]-=(1-side)*.041*(front<0?1:.45);
+ });
+ return jacket.geometry();
+}
+
+export function ridingJeans(){
+ const jeans=surface();
+ jeans.loft([
+  [-.106,.108,-.094,.076],[-.085,.164,-.145,.100],[-.048,.194,-.176,.120],
+  [.004,.200,-.181,.128],[.041,.190,-.163,.125],[.067,.171,-.139,.117],
+  [.080,.165,-.128,.112],[.107,.149,-.113,.100],
+ ],24,(band,side)=>{
+  if(band===6)return side===0?0xc4b8a3:0x694430;
+  if(side===6||band===0)return 0x2a3b50;
+  if(band===5||(side===9&&band>=2))return 0x49617a;
+  return 0x364c62;
+ },(p,row,angle)=>{
+  const side=Math.abs(Math.sin(angle));
+  if(row<2)p[1]+=(row===0?.034:.017)*Math.exp(-9*side*side);
+  if(Math.cos(angle)>=0)return;
+  if(row<=4)p[2]+=[.013,.027,.033,.028,.012][row]*Math.exp(-16*side*side);
+  if(row===4||row===5)p[1]-=.022*(1-side);
+ });
+ return jeans.geometry();
+}
+
+// Normalised to the upper leg mesh. Taper to the existing knee hinge so
+// the trouser legs follow the pegs, strides and mounting arc without stretching.
+export function jeansLeg(){
+ const leg=surface();
+ leg.loft([
+  [-.56,.92,-.95,.95],[-.48,1.19,-1.3,1.3],[-.36,1.46,-1.61,1.61],
+  [-.17,1.31,-1.35,1.35],[.16,1.02,-1.06,1.06],[.36,.86,-.84,.84],
+  [.49,.83,-.79,.79],[.53,.58,-.57,.57],
+ ],12,(band,side)=>band===5?0x304459:side===3?0x405873:0x364c62);
+ return leg.geometry();
+}
+
+// Keep the original open shell and chin strap. The traveller asset has
+// separate colour slots for skin, eyes, brow/trim and mouth.
+export function openFace(x:number,y:number,z:number,slot:number):Point {
+ const side=Math.abs(x);
+ if(slot===0){
+  if(side<.1&&z>.92)z-=.016;
+  x*=1-.21*T.MathUtils.smoothstep(-y,.33,.91);
+  if(y<-.9)y+=.056;
+ }else if(slot===1){
+  y=(y+.055)*1.52-.101+.07*(side-.32);
+  z+=.027;
+ }else if(slot===2&&y>0&&y<.09){
+  y=.026+(y-.04)*.68+.045*(side-.32);
+  z+=.018;
+ }else if(slot===3){
+  x*=1.24;y=(y+.54)*1.45-.55;z+=.042;
+ }
+ return [x,y,z];
+}
+
+const chestnut=[0x502919,0x703823,0x8c4828,0x5e2f1d,0xa35a31,0x74391f,0x482418];
+export function napeHair(){
+ const hair=surface();
+ hair.loft([
+  [-.151,.047,-.152,-.054],[-.124,.085,-.170,-.032],
+  [-.095,.104,-.149,.002],[-.055,.098,-.104,-.004],
+ ],16,(_,side)=>chestnut[side%chestnut.length]);
+ return hair.geometry();
+}
+
+export function ponytail(){
+ const hair=surface();
+ // A swept central lock and two shorter tapered locks share one draw call.
+ hair.loft([
+  [-.363,.007,-.064,-.055,.033],[-.321,.032,-.085,-.032,.015],
+  [-.262,.047,-.107,-.020,-.006],[-.179,.058,-.124,-.022,-.008],
+  [-.094,.060,-.119,-.012],[-.046,.048,-.086,.002],[-.022,.030,-.046,.017],
+ ],12,(_,side)=>chestnut[side]);
+ for(const side of [-1,1]){
+  hair.loft([
+   [-.303+side*.021,.004,-.050,-.045,side*.046],[-.221,.023,-.094,-.037,side*.048],
+   [-.140,.027,-.117,-.031,side*.045],[-.083,.028,-.099,-.019,side*.036],
+   [-.025,.014,-.041,.002,side*.017],
+  ],8,(_,i)=>chestnut[i+1]);
+ }
+ hair.loft([[-.041,.043,-.066,.009],[-.014,.039,-.049,.024],[.014,.031,-.026,.029]],
+  12,band=>band===0?0xeb8d42:0x41241b);
+ return hair.geometry();
+}

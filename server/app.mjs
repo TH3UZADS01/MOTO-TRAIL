@@ -99,6 +99,7 @@ export function validState(s) {
     (s.cargo === undefined || typeof s.cargo === "boolean") &&
     (s.dirt === undefined || finite(s.dirt, 0, 1)) &&
     (s.fullFace === undefined || typeof s.fullFace === "boolean") &&
+    (s.femaleRider === undefined || typeof s.femaleRider === "boolean") &&
     validVehicle(s.vehicleId) &&
     (s.color === undefined ||
       (typeof s.color === "string" && /^#[0-9a-fA-F]{6}$/.test(s.color))) &&
@@ -670,6 +671,7 @@ export function createGameServer({
         cargo: state.cargo === true,
         dirt: state.dirt ?? 0,
         fullFace: state.fullFace ?? member.state.fullFace ?? false,
+        femaleRider: state.femaleRider ?? member.state.femaleRider ?? false,
         highBeam: state.highBeam ?? member.state.highBeam ?? false,
         headlightOn: state.headlightOn ?? member.state.headlightOn,
         drifting: state.drifting ?? false,

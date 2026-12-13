@@ -1,0 +1,97 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {Group,Mesh,Object3D,Vector3} from 'three';
+import {assignLocalBikeLayer,LOCAL_BIKE_LAYER} from '../src/rear-view-mirror';
+import {createRider} from '../src/rider';
+import {validateProgress} from '../src/save-schema';
+import {vehicles} from '../src/vehicles';
+import {createBike,disposeBike} from '../src/vehicle-models';
+
+function visible(root:Object3D){
+ const pieces:Mesh[]=[];
+ root.traverseVisible(o=>{if(o instanceof Mesh)pieces.push(o)});
+ return pieces;
+}
+
+test('the character survives save validation independently of the helmet and defaults to the original rider',()=>{
+ for(const value of [true,false,undefined,'true']){
+  const data=validateProgress({settings:{femaleRider:value,fullFace:true}});
+  assert.equal(data.settings?.femaleRider,value===true);
+  assert.equal(data.settings?.fullFace,true);
+  assert.deepEqual(validateProgress(JSON.parse(JSON.stringify(data))).settings,data.settings);
+ }
+});
+
+test('switching outfits preserves mirror layers, works with either helmet and reuses meshes',()=>{
+ const rig=createRider(new Group());
+ assignLocalBikeLayer(rig.root);
+ const original=visible(rig.root);
+ assert.equal(visible(rig.anatomy.head).length,1);
+ rig.setFullFace(true);
+ const integral=visible(rig.anatomy.head)[0];
+ rig.setFemale(true);
+ const tail=rig.root.getObjectByName('Ponytail')!;
+ for(const full of [true,false]){
+  rig.setFullFace(full);
+  rig.setFemale(true);
+  assert.equal(rig.root.getObjectByName('Ponytail'),tail);
+  const head=visible(rig.anatomy.head);
+  assert.equal(head.filter(o=>!o.userData.hair).length,1);
+  assert.equal(head.includes(integral),full);
+  assert.ok(head.includes(tail as Mesh));
+  for(const o of visible(rig.root))assert.ok(o.layers.isEnabled(LOCAL_BIKE_LAYER));
+  rig.update(15,0,1/60,true);
+  assert.equal(visible(rig.anatomy.head).length,0);
+  rig.update(15,0,1/60);
+  rig.setFemale(false);
+  assert.equal(visible(rig.anatomy.head).length,1);
+ }
+ assert.deepEqual(visible(rig.root).map(o=>o.uuid),original.map(o=>o.uuid));
+});
+
+test('hair moves with the wind and gait and follows the helmet through mounting and falls',()=>{
+ const rig=createRider(new Group()),parent=new Group(),seat=new Group();
+ parent.add(rig.root,seat);
+ rig.setFemale(true);
+ const tail=rig.root.getObjectByName('Ponytail')!;
+ const atRest=tail.rotation.x;
+ rig.update(28,0,1);
+ assert.ok(tail.rotation.x>atRest+.5);
+ rig.update(0,0,2);
+ assert.ok(Math.abs(tail.rotation.x-atRest)<.01);
+ rig.onFoot(0,0,0,0,1,1,0,0,0);
+ for(const l of rig.limbs){
+  assert.ok(Math.abs(l.hand.position.x)>.23,'gloves clear the thighs');
+  assert.ok(l.glove.scale.z*.96>l.glove.position.z,'the cuff overlaps the wrist');
+ }
+ for(const blend of [.25,.5,.75,1]){
+  rig.update(0,0,1/60);
+  rig.onFoot(0,0,0,0,blend,1,Math.PI/2,.75,0);
+  assert.ok(tail.rotation.z>0);
+  const anchor=rig.head.worldToLocal(tail.getWorldPosition(new Vector3()));
+  assert.ok(anchor.z<-.08&&anchor.y<0);
+ }
+ rig.onPassenger(seat,true);
+ assert.equal(visible(rig.anatomy.head).length,0);
+ rig.accident(1/60,true);
+ assert.ok(visible(rig.anatomy.head).includes(tail as Mesh));
+});
+
+test('the female rider keeps the same grips, footrests and camera on every vehicle',()=>{
+ for(const {id} of vehicles){
+  const bike=createBike(id),rig=bike.riderRig;
+  try{
+   rig.update(12,0,1);
+   const eye=rig.eye.clone(),pivot=rig.neckPivot.clone();
+   rig.setFemale(true);
+   rig.update(12,0,0);
+   assert.deepEqual(rig.eye,eye,id);
+   assert.deepEqual(rig.neckPivot,pivot,id);
+   for(const l of rig.limbs){
+    assert.ok(l.hand.position.distanceTo(l.gripTarget)<1e-7,id+' grip');
+    const ankle=rig.root.worldToLocal(l.leg.tip.getWorldPosition(new Vector3()));
+    assert.ok(ankle.distanceTo(l.ankleTarget)<1e-7,id+' peg');
+   }
+  }finally{disposeBike(bike)}
+ }
+});

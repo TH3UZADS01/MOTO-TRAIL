@@ -28,6 +28,7 @@ export class RemoteRiders {
    peer.bike.dirt.value=p.state.dirt??0;
    applyBikeColor(peer.bike,p.state.color||DEFAULT_COLORS[p.state.vehicleId]);
    peer.bike.riderRig.setFullFace(p.state.fullFace===true);
+   peer.bike.riderRig.setFemale(p.state.femaleRider===true);
    peer.frames.push({time:now,state:p.state});if(peer.frames.length>20)peer.frames.shift();
   }
  }

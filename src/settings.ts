@@ -3,7 +3,7 @@ import {cameraValue,type CameraPreferences} from './camera-preferences';
 import {isVehicleId,type VehicleId} from './vehicles';
 import {defaultHandlingMode,type HandlingMode} from "./simcade";
 import {type Quality} from './graphics-quality';
-export type Settings=CameraPreferences & {soloTraffic:boolean;soloTrafficDensity:TrafficDensity;postureKey:string;postureButton:number;handlingMode:HandlingMode;fullFace:boolean;quality:Quality;adaptiveQuality:boolean;customPixelRatio:number;targetFps:30|60;motor:number;effects:number;ambient:number;vehicle:VehicleId;transmission:'manual'|'automatic';ridingMode:'realistic'|'arcade';autoTuck:boolean;aeroPostureMode:'hold'|'toggle';combinedBrakes:boolean;groundRoute:boolean;autoBlip:boolean;deadzone:number;sensitivity:number;rearMirror:boolean;rearMirrorFps:10|15|20|30;rearMirrorWidth:256|512|768;carameloMapMode:'exploration'|'easy';carameloDiscoveryRadius:25|35|50};
+export type Settings=CameraPreferences & {soloTraffic:boolean;soloTrafficDensity:TrafficDensity;postureKey:string;postureButton:number;handlingMode:HandlingMode;fullFace:boolean;femaleRider:boolean;quality:Quality;adaptiveQuality:boolean;customPixelRatio:number;targetFps:30|60;motor:number;effects:number;ambient:number;vehicle:VehicleId;transmission:'manual'|'automatic';ridingMode:'realistic'|'arcade';autoTuck:boolean;aeroPostureMode:'hold'|'toggle';combinedBrakes:boolean;groundRoute:boolean;autoBlip:boolean;deadzone:number;sensitivity:number;rearMirror:boolean;rearMirrorFps:10|15|20|30;rearMirrorWidth:256|512|768;carameloMapMode:'exploration'|'easy';carameloDiscoveryRadius:25|35|50};
 const range=(n:unknown,fallback:number,min=0,max=1)=>typeof n==='number'&&Number.isFinite(n)?Math.max(min,Math.min(max,n)):fallback;
 export function normalizeSettings(p:Partial<Settings>,fallbackQuality:Quality):Settings {
  return {
@@ -13,6 +13,7 @@ export function normalizeSettings(p:Partial<Settings>,fallbackQuality:Quality):S
   postureButton:[10,11,8].includes(p.postureButton??-1)?p.postureButton!:10,
   handlingMode:p.handlingMode==='simcade'?'simcade':defaultHandlingMode,
   fullFace:p.fullFace===true,
+  femaleRider:p.femaleRider===true,
   firstPersonFov:cameraValue('firstPersonFov',p.firstPersonFov),
   thirdPersonFov:cameraValue('thirdPersonFov',p.thirdPersonFov),
   firstPersonDistance:cameraValue('firstPersonDistance',p.firstPersonDistance),

@@ -214,6 +214,7 @@ async function boot() {
   setBeam(false);
   let bike = createBike(settings.vehicle);
   bike.dirt.value = dirtLevels[settings.vehicle];
+  bike.riderRig.setFemale(settings.femaleRider);
   bike.riderRig.setFullFace(settings.fullFace);
   assignLocalBikeLayer(bike.root);
   applyBikeColor(bike, bikeColors[settings.vehicle]);
@@ -757,6 +758,13 @@ async function boot() {
   const currentVehicle=document.createElement("small");
   currentVehicle.id="vehicle-current";
   el("panel").querySelector(".sheet")?.prepend(currentVehicle);
+  const riderMenu = el("rider-pause") as HTMLSelectElement;
+  riderMenu.value = settings.femaleRider ? "female" : "male";
+  riderMenu.onchange = () => {
+    settings.femaleRider = riderMenu.value === "female";
+    bike.riderRig.setFemale(settings.femaleRider);
+    save(settings);
+  };
   const helmetMenu = el("helmet-pause") as HTMLSelectElement;
   helmetMenu.value = settings.fullFace ? "full" : "open";
   helmetMenu.onchange = () => {
@@ -966,6 +974,7 @@ async function boot() {
     bike = createBike(id);
     bike.dirt.value = dirtLevels[id];
     bike.pet.setUnlocked(career.state.pet && caramelosMission.petUnlocked);
+    bike.riderRig.setFemale(settings.femaleRider);
     bike.riderRig.setFullFace(settings.fullFace);
     assignLocalBikeLayer(bike.root);
     applyBikeColor(bike, bikeColors[settings.vehicle]);
@@ -1447,6 +1456,7 @@ async function boot() {
         verticalVelocity: ride.verticalVelocity,
         landingImpact: ride.landingImpact,
         dirt: bike.dirt.value,
+        femaleRider: settings.femaleRider,
         fullFace: settings.fullFace,
         vehicleId: settings.vehicle,
         color: bikeColors[settings.vehicle],
@@ -1526,7 +1536,7 @@ async function boot() {
   el("helmet-open").onclick = () => {
     pause();
     el("settings-tab-other").click();
-    helmetMenu.focus();
+    riderMenu.focus();
   };
   el("recover").onclick = () => {
     if (network.passengerOf) {
@@ -2840,6 +2850,7 @@ async function boot() {
         verticalVelocity: ride.verticalVelocity,
         landingImpact: ride.landingImpact,
         dirt: bike.dirt.value,
+        femaleRider: settings.femaleRider,
         fullFace: settings.fullFace,
         vehicleId: settings.vehicle,
         color: bikeColors[settings.vehicle],
