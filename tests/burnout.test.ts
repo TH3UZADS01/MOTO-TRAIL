@@ -2,8 +2,9 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Ride} from '../src/riding';
 import {vehicles} from '../src/vehicles';
-import {Vector3} from 'three';
+import {Quaternion,Vector3} from 'three';
 import {applyBikePose} from '../src/bike-pose';
+import {seatedCornerLean} from '../src/rider-posture';
 import {createBike,disposeBike} from '../src/vehicle-models';
 
 test('a stationary burnout spins the rear wheel and pivots around the inside boot',()=>{
@@ -25,6 +26,7 @@ test('a stationary burnout spins the rear wheel and pivots around the inside boo
   }else{
    assert.equal(ride.heading,heading);
    assert.equal(ride.lean,0);
+   assert.equal(ride.posture.sideLean,0);
   }
   const beforeRelease=ride.heading;
   ride.step(1/60,1,0,turn,[]);
@@ -34,7 +36,7 @@ test('a stationary burnout spins the rear wheel and pivots around the inside boo
  }
 });
 
-test('both handling modes turn 180 degrees quickly and keep the inside boot at the pivot',()=>{
+test('quick turns counterbalance outwards with hands on the bars and the inside boot at the pivot',()=>{
  for(const spec of vehicles){
   const bike=createBike(spec.id),rig=bike.riderRig;
   try{
@@ -42,12 +44,23 @@ test('both handling modes turn 180 degrees quickly and keep the inside boot at t
     const ride=new Ride(()=>0);
     ride.spec=spec;ride.setHandlingMode(mode);
     const start=ride.heading,label=spec.id+' '+mode+' '+side;
+    const animate=(throttle:number)=>{
+     bike.setSteering(ride.handlebarAngle);
+     rig.update(ride.speed,ride.steer,1/60,false,0,throttle,false,0,ride.lean,ride.burnoutSpeed>0,ride.posture);
+     applyBikePose(bike,0,ride.lean,0,rig.restPose);
+     for(const limb of rig.limbs)assert.ok(limb.hand.position.distanceTo(limb.gripTarget)<1e-6,label+' grip');
+    };
     for(let i=0;i<120;i++){
      ride.step(1/60,1,1,side,[],false,0,false,true);
      if(i===89)assert.ok(side*(ride.heading-start)>Math.PI,label);
-     rig.update(ride.speed,ride.steer,1/60,false,0,1,false,0,ride.lean,true);
+     animate(1);
+     if(i===29||i===89){
+      const up=new Vector3(0,1,0).applyQuaternion(rig.torso.getWorldQuaternion(new Quaternion()));
+      assert.ok(up.x*side<0,label+' torso must lean out even after the chassis rolls in');
+      assert.ok(Math.abs(rig.hips.position.x)<1e-6,label+' seat');
+     }
     }
-    applyBikePose(bike,0,ride.lean,0,rig.restPose);
+    assert.ok(Math.abs(rig.lean-seatedCornerLean(2.5,ride.steer,ride.lean))<.001,label+' slow-turn posture');
     assert.ok(Math.abs(side*bike.body.rotation.z*180/Math.PI+25)<.1,label);
     const boot=rig.limbs.find(l=>l.side===side)!.leg.tip.children[0];
     const sole=boot.localToWorld(new Vector3(0,-1,0));
@@ -56,14 +69,26 @@ test('both handling modes turn 180 degrees quickly and keep the inside boot at t
     for(let i=0;i<120;i++){
      const before=bike.body.rotation.z;
      ride.step(1/60,0,1,0,[]);
-     rig.update(0,ride.steer,1/60,false,0,0,false,0,ride.lean,false);
-     applyBikePose(bike,0,ride.lean,0,rig.restPose);
+     animate(0);
      assert.ok(Math.abs(bike.body.rotation.z-before)<.075,label+' roll step');
     }
     assert.ok(Math.abs(bike.body.rotation.z+.08)<.001,label+' rest');
+    assert.ok(Math.abs(rig.lean)<.001,label+' relax');
    }
   }finally{disposeBike(bike)}
  }
+});
+test('a rider without a pose packet mirrors the pivot and stays neutral when simply stopped',()=>{
+ const bike=createBike('cub'),rig=bike.riderRig;
+ try{
+  for(const side of [-1,1,0]){
+   const bank=-side*25*Math.PI/180;
+   for(let i=0;i<60;i++)rig.update(0,side,1/60,false,0,1,false,0,bank,true);
+   assert.ok(Math.abs(rig.lean-seatedCornerLean(2.5,side,bank))<.001);
+  }
+  rig.update(0,1,1,false,0,0,false,0,0,false);
+  assert.ok(Math.abs(rig.lean)<.001);
+ }finally{disposeBike(bike)}
 });
 test('rolling, pushing and neutral do not engage a burnout',()=>{
  const ride=new Ride();ride.speed=4;

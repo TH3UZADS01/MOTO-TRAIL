@@ -1,5 +1,5 @@
 import {joint,rigidChain} from './rider-anatomy';
-import {seatedCornerLean} from './rider-posture';
+import {pivotCounterweight,seatedCornerLean} from './rider-posture';
 import {BODY_TUNING} from './body-control';
 import * as T from 'three';
 import {roadHelmetGeometry} from './road-helmet';
@@ -207,7 +207,9 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   const current=gripReachSquared();
   if(current<=limit)return;
   const original=torso.rotation.x;
-  let low=original,high=Math.min(1.32,original+.36);
+  // The outboard shoulder travels farther from the bars during a pivot.
+  // Let the torso pitch forward only as far as needed to keep the grip.
+  let low=original,high=Math.min(1.32,original+.36+.32*pivotWeight);
   torso.rotation.x=high;
   const extended=gripReachSquared();
   if(extended>=current){torso.rotation.x=original;return}
@@ -244,9 +246,10 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   throttlePose=T.MathUtils.lerp(throttlePose,T.MathUtils.clamp(throttle,0,1),1-Math.exp(-10*Math.max(0,dt)));
   const stopTarget=1-T.MathUtils.smoothstep(Math.abs(speed),.12,.65);stopPose=T.MathUtils.lerp(stopPose,stopTarget,1-Math.exp(-5*Math.max(0,dt)));
   const grounded=1-T.MathUtils.smoothstep(wheelie,0,BODY_TUNING.airborneThreshold);
-  const seatedTarget=seatedCornerLean(speed,steer,chassisLean,foreAft,pose?.stand??0)*grounded;
-  const target=fallen?0:pose?pose.sideLean*grounded:seatedTarget;
-  lean=T.MathUtils.lerp(lean,target,1-Math.exp(-RIDER_TUNING.response*Math.max(0,dt)));
+  const seatedTarget=pose?.sideLean??(burnout?pivotCounterweight(steer):seatedCornerLean(speed,steer,chassisLean,foreAft));
+  const target=fallen?0:seatedTarget*grounded;
+  const response=burnout?BODY_TUNING.burnoutLeanResponse:RIDER_TUNING.response;
+  lean=T.MathUtils.lerp(lean,target,1-Math.exp(-response*Math.max(0,dt)));
   const stand=fallen?0:pose?.stand??0,brace=fallen?0:pose?.brace??0;
   const flex=fallen||airborne?0:(pose?.absorption??0)*grounded;
   const rise=fallen?0:(pose?.rise??0)-flex*(1-stand)*.35;

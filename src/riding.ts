@@ -2,7 +2,7 @@ import * as T from 'three';
 import {CrashState,type CrashKind} from './crash';
 import {SimcadeHandling,defaultHandlingMode,type HandlingMode} from './simcade';
 import {SteeringInstability} from './steering-instability';
-import {RiderPosture,ergonomics,sportBankRelief,seatedCornerLean} from './rider-posture';
+import {RiderPosture,ergonomics,sportBankRelief,seatedCornerLean,pivotCounterweight} from './rider-posture';
 import {WheelContact,surfaces,touringAssist} from './traction';
 import {pavementRelief} from './pavement';
 import {overlapsHeight,wallImpact} from './obstacle';
@@ -634,6 +634,7 @@ export class Ride {
      this.posture.stepAbsorption(dt,this.speed,front.travel,rear.travel,this.frontWheelGrounded,this.rearWheelGrounded);
      this.posture.sideLean=seatedCornerLean(this.speed,this.steer,this.lean,this.bodyLean);
     }
+    if(burnout)this.posture.sideLean=pivotCounterweight(this.steer);
     const cornerPose=this.posture.sideLean;
     const bodyRelief=sportBankRelief(this.spec,cornerPose,this.bodyLean,this.posture.stand,this.speed,yaw*this.speed,this.cargoLoad);
     const bankResponse=1+.30*this.trailBlend;
@@ -642,7 +643,7 @@ export class Ride {
     }else{
     const bank=burnout?-BODY_TUNING.burnoutLean*this.steer:clamp(-yaw*this.speed*.044-.068*this.steer*counterweightBlend(this.speed,this.wheelie),-.46,.46);
     const adjusted=burnout?bank:bank+Math.sign(bodyRelief)*Math.min(Math.abs(bodyRelief),Math.abs(bank)*.2);
-    this.lean+=(adjusted-this.lean)*(1-Math.exp(-dt*(burnout?11:7*bankResponse)));
+    this.lean+=(adjusted-this.lean)*(1-Math.exp(-dt*(burnout?BODY_TUNING.burnoutLeanResponse:7*bankResponse)));
     if(simcade)this.handling.reset(this.lean);
     }
 

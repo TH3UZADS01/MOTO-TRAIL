@@ -1,4 +1,4 @@
-import {clamp} from './body-control';
+import {BODY_TUNING,clamp} from './body-control';
 import type {VehicleId,VehicleSpec} from './vehicles';
 
 // Hip rise in metres, tucked corner lean in radians, loose-ground steering assist as a fraction.
@@ -15,11 +15,19 @@ export const ergonomics = {
 // 50% do contrapeso máximo lento; chega a 35% em alta velocidade.
 export const CORNER_POSTURE={slowLean:.39,seatedRatio:.5,highSpeedReduction:.30,sportMax:.28};
 const smooth=(x:number)=>{const t=clamp(x,0,1);return t*t*(3-2*t)};
+function slowCounterweight(steer:number,bank:number,direction:number){
+ return direction*Math.max(Math.abs(steer)*CORNER_POSTURE.slowLean,Math.max(0,-bank*direction)+.08*Math.abs(steer));
+}
+// In a foot pivot the bike turns at zero road speed. Use the target bank
+// so the rider and chassis can roll in opposite directions at the same rate.
+export function pivotCounterweight(steer:number){
+ return slowCounterweight(steer,-BODY_TUNING.burnoutLean*steer,Math.sign(steer));
+}
 export function seatedCornerLean(speed:number,steer:number,bank:number,tuck=0,stand=0,sportLean=.16){
  const v=Math.abs(speed),moving=smooth((v-.35)/1.05),road=smooth((v-25/3.6)/(5/3.6));
  const direction=Math.abs(steer)>.001?Math.sign(steer):-Math.sign(bank);
  const load=clamp(Math.abs(steer)*.65+Math.abs(bank)/.48*.35,0,1);
- const slow=direction*Math.max(Math.abs(steer)*CORNER_POSTURE.slowLean,Math.max(0,-bank*direction)+.08*Math.abs(steer));
+ const slow=slowCounterweight(steer,bank,direction);
  const normal=direction*CORNER_POSTURE.slowLean*CORNER_POSTURE.seatedRatio*load*(1-CORNER_POSTURE.highSpeedReduction*smooth((v-20)/25));
  const sport=-direction*Math.min(CORNER_POSTURE.sportMax,sportLean)*load;
  const seated=slow+(normal-slow)*road;
