@@ -15,7 +15,7 @@ test('Super Cub C125 reproduces the Honda power and torque figures',()=>{
   assert.ok(engine.speedAtRedline(spec,4)>spec.maxSpeed);
 });
 
-test('Super Cub C125 passes 90 km/h in fourth gear and gains speed when tucked',()=>{
+test('Super Cub C125 pulls past 105 km/h to 8500 RPM in fourth and gets there faster when tucked',()=>{
   const spec=getVehicle('cub');
   const road=routes.find(route=>route.id==='rodovia-poente')!;
   const {x,z}=road.points[400];
@@ -28,27 +28,27 @@ test('Super Cub C125 passes 90 km/h in fourth gear and gains speed when tucked',
     ride.x=x;
     ride.z=z;
     ride.contact();
-    let time90=0;
+    let time90=0,timeToCut=0;
     for(let tick=1;tick<=60*50;tick++){
       ride.x=x;
       ride.z=z;
       ride.step(1/60,1,0,0,[],false,tuck,true,realistic);
       if(!time90&&ride.speed*3.6>=90)time90=tick/60;
+      if(ride.gear===4&&ride.engine.limiting){timeToCut=tick/60;break}
     }
     const speed=ride.speed*3.6;
     assert.equal(ride.fallen,false);
     assert.equal(ride.gear,4);
     assert.ok(time90>10&&time90<25,`0–90 km/h: ${time90}s`);
-    assert.ok(speed<=105.1,`top speed: ${speed} km/h`);
-    return speed;
+    assert.ok(timeToCut>time90&&speed>119&&speed<120,`top speed: ${speed} km/h`);
+    assert.ok(Math.abs(ride.engine.rpm-8500)<1e-6);
+    return timeToCut;
   }
   for(const handling of ['arcade','simcade'] as const){
     for(const realistic of [false,true]){
       const upright=run(handling,realistic,0);
       const tucked=run(handling,realistic,1);
-      assert.ok(upright>=95,`upright: ${upright} km/h`);
-      const postureGain=realistic?4:.2;
-      assert.ok(tucked>=104&&tucked>upright+postureGain,`tucked: ${tucked} km/h, upright: ${upright} km/h`);
+      assert.ok(tucked<upright,`tucked: ${tucked}s, upright: ${upright}s`);
     }
   }
 });

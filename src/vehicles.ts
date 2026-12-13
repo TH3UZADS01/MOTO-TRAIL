@@ -19,7 +19,7 @@ export interface VehicleSpec {
   id: VehicleId;
   name: string;
   note: string;
-  maxSpeed: number;
+  maxSpeed: number; // Nominal reference for tuning. Gearing sets the actual road speed at cutoff.
   aerodynamicDrag: number;
   power: number;
   engineBrake: { peakNm: number; exponent: number; response: number };
@@ -206,7 +206,7 @@ export const vehicles: VehicleSpec[] = [
     id: "cub",
     engineBrake: { peakNm: 3.5, exponent: 1.2, response: 5 },
     name: "Honda Super Cub C125",
-    note: "Clássica de escudo creme · 9,8 cv · até 105 km/h",
+    note: "Clássica de escudo creme · 9,8 cv · 4 marchas",
     maxSpeed: 105 / 3.6,
     aerodynamicDrag: 0.0032,
     power: 0.9,

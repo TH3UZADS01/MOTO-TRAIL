@@ -45,9 +45,7 @@ test('manual shifting stays player-controlled, blocks over-rev downshifts, and a
 test('every gear has one redline and a redline-derived speed with positive torque at cutoff',()=>{
  for(const spec of vehicles){
   const engine=new Powertrain();
-  // These models preserve ratios that allow a higher speed at redline than the road-speed target.
-  if(['sahara','twister','r1200gs','cg150','cub'].includes(spec.id))assert.ok(engine.speedAtRedline(spec,spec.gears)>spec.maxSpeed);
-  else assert.ok(Math.abs(engine.speedAtRedline(spec,spec.gears)-spec.maxSpeed)<.001,`${spec.id} top gear must reach redline at its configured top speed`);
+  assert.equal(spec.gears,spec.gearRatios.length);
   for(let gear=1;gear<=spec.gears;gear++){
    const speed=engine.speedAtRedline(spec,gear);
    assert.ok(speed>0&&Number.isFinite(speed),`${spec.id} gear ${gear} speed`);

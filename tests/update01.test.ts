@@ -10,30 +10,30 @@ import {applyBikePose} from '../src/bike-pose';
 import {Fuel,kmPerLiter} from '../src/fuel';
 function flatStep(r:Ride,body:number,gas=1,brake=0,automatic=true){r.x=-310;r.z=0;r.heading=0;r.contact=()=>{r.pitch=0};r.step(1/60,gas,brake,0,[],false,body,automatic)}
 test('left stick Y controls body independently of steering and resets on disconnect',()=>{const c=new Controller(),buttons=Array.from({length:16},()=>({pressed:false,value:0})),pad={id:'test',connected:true,mapping:'standard',axes:[.5,-1,0,0],buttons} as unknown as Gamepad;let s=c.poll(.14,1,[pad]);assert.equal(s.body,1);assert.ok(s.turn<0);buttons[12].pressed=true;assert.equal(c.poll(.14,1,[pad]).shiftUp,true);assert.equal(c.poll(.14,1,[pad]).shiftUp,false);buttons[12].pressed=false;buttons[13].pressed=true;assert.equal(c.poll(.14,1,[pad]).shiftDown,true);pad.axes[1]=1;assert.equal(c.poll(.14,1,[pad]).body,-1);assert.equal(c.poll(.14,1,[]).body,0)});
-test('aerodynamic tuck helps each motorcycle reach its fixed top speed',()=>{for(const spec of vehicles){
- const expectedTopSpeeds:Record<string,number>={sahara:150,cg150:125,pop:91.53,cub:105,urban:92,caloi:57.5};
- assert.ok(Math.abs(spec.maxSpeed*3.6-expectedTopSpeeds[spec.id])<1e-9,`${spec.id} top speed`);
- const ride=new Ride();ride.spec=spec;assert.equal(ride.topSpeed,spec.maxSpeed);
- for(let i=0;i<60*180;i++)flatStep(ride,0);
- const uprightSpeed=ride.speed;assert.ok(uprightSpeed<spec.maxSpeed,`${spec.id} upright: ${uprightSpeed*3.6} km/h`);
- ride.recover();ride.spec=spec;
- for(let i=0;i<60*180;i++)flatStep(ride,1);
- assert.ok(ride.bodyLean>.99);assert.ok(ride.speed<=spec.maxSpeed,`${spec.id} exceeded top speed`);
- assert.ok(ride.speed>spec.maxSpeed-.5,`${spec.id} tucked: ${ride.speed*3.6} km/h`);
- assert.ok(ride.speed>uprightSpeed+.05,`${spec.id} tuck did not reduce drag`);
- const tuckedSpeed=ride.speed;
- for(let i=0;i<60;i++)flatStep(ride,0);
- assert.ok(tuckedSpeed-ride.speed<2.5&&ride.speed<tuckedSpeed,`${spec.id} posture transition was abrupt or did not slow`);
+test('aerodynamic tuck reduces drag without changing the last-gear limit',()=>{for(const spec of vehicles){
+ const ride=new Ride(()=>0);ride.spec=spec;ride.sampleContact=()=> 'asfalto';
+ const limit=ride.engine.speedAtRedline(spec,spec.gears);
+ assert.equal(ride.topSpeed,limit);
+ const coast=(lean:number)=>{
+  ride.gear=spec.gears;ride.speed=limit*.92;ride.bodyLean=lean;
+  for(let i=0;i<60;i++)flatStep(ride,lean,0,0,false);
+  assert.equal(ride.topSpeed,limit);
+  return ride.speed;
+ };
+ const uprightSpeed=coast(0),tuckedSpeed=coast(1);
+ assert.ok(tuckedSpeed>uprightSpeed+.05,`${spec.id} tuck did not reduce drag`);
+ flatStep(ride,0,0,0,false);
+ assert.ok(tuckedSpeed-ride.speed<.5&&ride.speed<tuckedSpeed,`${spec.id} posture transition was abrupt or did not slow`);
  ride.recover();assert.equal(ride.wheelie,0);assert.equal(ride.bodyLean,0);
 }});
 test('manual gear limits derive from the redline and do not clip speed abruptly',()=>{for(const spec of vehicles){
- const ride=new Ride();ride.spec=spec;
+ const ride=new Ride(()=>0);ride.spec=spec;ride.sampleContact=()=> 'asfalto';
  const firstLimit=ride.engine.speedAtRedline(spec,1);
  for(let i=0;i<60*20;i++)flatStep(ride,0,1,0,false);
  assert.ok(ride.speed<=firstLimit,`${spec.id} exceeded first-gear limit`);
- if(spec.gears>1)assert.ok(ride.speed<spec.maxSpeed*.5,`${spec.id} reached near top speed in first gear`);
+ if(spec.gears>1)assert.ok(ride.speed<ride.topSpeed,`${spec.id} reached top speed in first gear`);
  for(let gear=1;gear<=spec.gears;gear++){
-  const limit=Math.min(spec.maxSpeed,ride.engine.speedAtRedline(spec,gear));
+  const limit=ride.engine.speedAtRedline(spec,gear);
   ride.engine.gear=gear;ride.speed=limit-.01;
   flatStep(ride,0,1,0,false);
   assert.ok(ride.speed<=limit,`${spec.id} exceeded gear ${gear} limit`);

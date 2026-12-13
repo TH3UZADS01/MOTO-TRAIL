@@ -29,23 +29,26 @@ test('stock CG 150 accelerates progressively and gains speed with the rider tuck
   ride.x=x;
   ride.z=z;
   ride.contact();
-  let time100=0;
+  let time100=0,timeToCut=0;
   for(let tick=1;tick<=60*65;tick++){
    ride.x=x;
    ride.z=z;
    ride.step(1/60,1,0,0,[],false,tuck,true,realistic);
    if(!time100&&ride.speed*3.6>=100)time100=tick/60;
+   if(ride.gear===5&&ride.engine.limiting){timeToCut=tick/60;break}
   }
   assert.equal(ride.fallen,false);
   assert.equal(ride.gear,5);
-  return {speed:ride.speed*3.6,time100};
+  assert.ok(timeToCut>time100);
+  assert.ok(Math.abs(ride.engine.rpm-9500)<1e-6);
+  assert.ok(ride.speed*3.6>131&&ride.speed*3.6<132);
+  return {timeToCut,time100};
  }
  for(const realistic of [false,true]){
   const upright=run(realistic,0);
   const tucked=run(realistic,1);
   assert.ok(upright.time100>=11&&upright.time100<=15,`0–100 km/h: ${upright.time100}s`);
-  assert.ok(upright.speed>=114&&upright.speed<=118,`upright: ${upright.speed} km/h`);
-  assert.ok(tucked.speed>=124&&tucked.speed<=125.01,`tucked: ${tucked.speed} km/h`);
+  assert.ok(tucked.timeToCut<upright.timeToCut);
   assert.ok(tucked.time100>0&&tucked.time100<upright.time100);
  }
 });

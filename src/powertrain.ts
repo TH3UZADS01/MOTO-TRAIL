@@ -260,9 +260,8 @@ export class Powertrain {
     brake: number,
     push: boolean,
   ) {
-    // Na última marcha da GSX, deixa atingir 299 indicados antes do primeiro corte.
-    // A margem geral de 25 rpm cortava a 298,48 km/h e prendia o painel em 298.
-    const entryRpm=spec.id==='gsx750'&&this.gear===spec.gears?5:LIMITER_TUNING.entryRpm;
+    // In top gear only allow for roundoff in the speed → RPM conversion.
+    const entryRpm=this.gear===spec.gears?1e-8:LIMITER_TUNING.entryRpm;
     const threshold =
       spec.redlineRpm -
       (this.limiting ? LIMITER_TUNING.releaseRpm : entryRpm);

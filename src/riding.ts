@@ -68,14 +68,31 @@ export class CruiseControl {
   return clamp(this.throttle,0,1);
  }
 }
+const rollingDeceleration=.22;
 function airResistance(speed:number,aerodynamicDrag:number,topSpeed:number){
   const ratio=clamp(speed/(topSpeed*.85),0,1);
   const windScale=.7*(.16+.54*ratio*ratio*(3-2*ratio));
   return speed*speed*aerodynamicDrag*windScale;
 }
+// Calibrate wind against a healthy, unloaded bike on level asphalt. Use
+// full-throttle crank torque here so wear, cargo and the actual throttle
+// still change the available acceleration, never the rider's drag.
+function roadDrag(spec:VehicleSpec,engine:Powertrain,speed:number,topSpeed:number,lean:number){
+  const drag=spec.aerodynamicDrag*bodyDragMultiplier(lean);
+  const blend=T.MathUtils.smoothstep(speed,topSpeed*.65,topSpeed*.9);
+  if(!blend)return drag;
+  const torque=engine.torqueAtRpm(spec.redlineRpm,spec);
+  const mass=(spec.mass??100)+spec.riderMass;
+  const pull=torque*engine.getTotalRatio(spec,spec.gears)/(spec.wheelRadius*mass);
+  const available=Math.max(0,pull-rollingDeceleration);
+  // Keep a small acceleration reserve through the final RPM, with a
+  // further reduction in wind resistance when the rider tucks in.
+  const ceiling=.8*available/airResistance(topSpeed,1,topSpeed);
+  return T.MathUtils.lerp(drag,Math.min(drag,ceiling*(1-.2*clamp(lean,0,1))),blend);
+}
 export function acceleration(speed:number,throttle:number,brake:number,pitch:number,grip:number,aerodynamicDrag=.002,topSpeed=TOP_SPEED){
   const drive=throttle*4.8*Math.max(0,1-speed/48);
-  const net=drive-brake*BRAKING_TUNING.deceleration-.22-airResistance(speed,aerodynamicDrag,topSpeed)-speed*speed*(1-grip)*.012-9.81*Math.sin(pitch)-(1-grip)*1.7;
+  const net=drive-brake*BRAKING_TUNING.deceleration-rollingDeceleration-airResistance(speed,aerodynamicDrag,topSpeed)-speed*speed*(1-grip)*.012-9.81*Math.sin(pitch)-(1-grip)*1.7;
   // Scale positive acceleration under power, preserving terminal speed, coasting and braking.
   return throttle>0&&brake===0&&net>0?net*ACCELERATION_SCALE:net;
 }
@@ -120,9 +137,7 @@ export class Ride {
   fuel=new Fuel();spec:VehicleSpec=getVehicle('pop');pushing=false;brakeInput=0;fallen=false;private impact=0;crash?:CrashState;private slipTime=0;private wheelieAngularVelocity=0;
   brakingDiagnosticsEnabled=false;brakingDiagnostics?:BrakingDebugState;
   bodyLean=0;wheelie=0;wheelieLaunch=0;frontWheelSpeed=0;rearWheelSpeed=0;private wheelieLaunchCommandActive=false;private brakePressure=0;private tuckedBrakePressure=0;wheelieDebug:WheelieDebugState={gear:1,rpm:0,wheelTorque:0,pitchTorque:0,stabilizingTorque:0,angle:0};
-  get usesGearTopSpeed(){return this.spec.id==='gsx750'||this.spec.id==='sahara'||this.spec.id==='twister'||this.spec.id==='r1200gs'||this.spec.id==='africaTwin'}
-  get topSpeed(){if(this.usesGearTopSpeed)return this.engine.speedAtRedline(this.spec,this.spec.gears);
-    return this.spec.maxSpeed/adventure.gearing[this.equipment.prep?.gearing??'original']}
+  get topSpeed(){return this.engine.speedAtRedline(this.spec,this.spec.gears)}
    resetBody(){this.trailBlend=0;this.instability.reset();this.posture.reset();this.frontContact=new WheelContact();this.rearContact=new WheelContact();this.assistedSlide=0;this.engine.resetEngineBrake();this.handling.reset(this.lean);this.suspension.reset();this.burnoutSpeed=0;this.engineThrottle=0;this.engine.cancelBlip();this.drift.reset();this.bodyLean=0;this.wheelie=0;this.wheelieAngularVelocity=0;this.wheelieLaunch=0;this.wheelieLaunchCommandActive=false;this.brakePressure=0;this.tuckedBrakePressure=0;this.engine.resetClutchKick();}
   takeImpact(){const impact=this.impact;this.impact=0;return impact}
   applyTrafficImpact(hit:import('./network').TrafficImpact){
@@ -357,12 +372,13 @@ export class Ride {
       debugRequestedLateralForce=sideAcceleration*mass;
       debugAppliedLateralForce=debugRequestedLateralForce;
       const frontLoadShare=clamp(this.spec.centerOfMassRearDistance/this.spec.wheelbase,0,1);
-      const baseAcceleration=acceleration(this.speed,0,0,0,rollingGrip,this.spec.aerodynamicDrag*bodyDragMultiplier(this.bodyLean),this.topSpeed);
+      const drag=roadDrag(this.spec,this.engine,this.speed,this.topSpeed,this.bodyLean);
+      const baseAcceleration=acceleration(this.speed,0,0,0,rollingGrip,drag,this.topSpeed);
       const arcadeTorque=realistic?1:this.engine.torqueAtRpm(this.engine.torqueRpm,this.spec)/this.engine.torqueAtRpm(this.spec.peakPowerRpm,this.spec);
       const gearedDrive=realistic||this.spec.id==='gsx750';
       const driveAcceleration=stalled?0:gearedDrive
         ?this.engine.wheelForce(this.spec,this.speed,gearThrottle)*driveGrip*rearTraction/mass
-        :acceleration(this.speed,gearThrottle*(1-lever)*(1-.2*damage)*this.engine.torqueScale*this.engine.finalRatioScale*baseMass/mass*(.85+.15*arcadeTorque)*this.engine.driveFactor*this.spec.power*100/(this.spec.mass??100)*rearTraction,0,0,rollingGrip,this.spec.aerodynamicDrag*bodyDragMultiplier(this.bodyLean),this.topSpeed);
+        :acceleration(this.speed,gearThrottle*(1-lever)*(1-.2*damage)*this.engine.torqueScale*this.engine.finalRatioScale*baseMass/mass*(.85+.15*arcadeTorque)*this.engine.driveFactor*this.spec.power*100/(this.spec.mass??100)*rearTraction,0,0,rollingGrip,drag,this.topSpeed);
         const netAcceleration=!this.engine.running?baseAcceleration:stalled?Math.min(0,baseAcceleration):gearedDrive?baseAcceleration+driveAcceleration:driveAcceleration*this.engine.clutchKickGain;
         const profile=this.spec.accelerationProfile;
         const profileMode=realistic?'realistic':'arcade';
@@ -374,7 +390,7 @@ export class Ride {
         let accelerationApplied=netAcceleration*scale-coastForce/(baseMass+this.cargoLoad);
         // At highway speeds the arcade drive curve runs out at 48 m/s regardless of engine size.
         // Blend into geared tractive force so acceleration tapers against actual drag.
-        if(this.engine.running&&!gearedDrive&&this.usesGearTopSpeed){
+        if(this.engine.running&&!gearedDrive){
           const blend=T.MathUtils.smoothstep(this.speed,this.spec.maxSpeed*.62,this.spec.maxSpeed*.9);
           const geared=baseAcceleration+this.engine.wheelForce(this.spec,this.speed,gearThrottle*(1-lever))*driveGrip*rearTraction/mass;
           accelerationApplied+=(geared-netAcceleration)*scale*blend;
