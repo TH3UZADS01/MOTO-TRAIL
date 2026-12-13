@@ -768,6 +768,8 @@ export class Sound {
       Pick<
         Powertrain,
         | "rpm"
+        | "indicatedRpm"
+        | "shiftActive"
         | "ratio"
         | "limiting"
         | "cutting"
@@ -789,13 +791,14 @@ export class Sound {
       spec = getVehicle(this.vehicle),
       v = Math.max(0, speed),
       ratio = v / spec.maxSpeed;
+    const rpm = engine?.indicatedRpm ?? engine?.rpm;
     const rev =
-      engine?.rpm !== undefined
+      rpm !== undefined
         ? Math.max(
             0,
             Math.min(
               1,
-              (engine.rpm - spec.idleRpm) / (spec.redlineRpm - spec.idleRpm),
+              (rpm - spec.idleRpm) / (spec.redlineRpm - spec.idleRpm),
             ),
           )
         : (engine?.ratio ??
@@ -969,10 +972,12 @@ export class Sound {
           ? 0.008
           : response,
       );
+      // Keep the brief rebound audible even on banks with slow pitch smoothing.
+      const shifting = engine?.shiftActive && !layer.idle && layer.bank === spec.audio;
       layer.source.playbackRate.setTargetAtTime(
         rate,
         t,
-        layer.bank === "wind" ? 0.2 : layer.bank === "gsx750" ? 0.06 : 0.03,
+        shifting ? 0.009 : layer.bank === "wind" ? 0.2 : layer.bank === "gsx750" ? 0.06 : 0.03,
       );
     }
   }

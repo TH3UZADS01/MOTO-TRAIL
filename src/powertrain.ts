@@ -5,6 +5,9 @@ import { BODY_TUNING, clamp } from "./body-control";
 export const ENGINE_TUNING = {
   idleRpm: 1400,
   shiftDelay: 0.22,
+  shiftBlend: 0.06,
+  shiftSettle: 0.64,
+  shiftSwing: 0.12, // Maximum fraction of the usable RPM range.
   downshiftRatio: 0.72,
   cutHz: 8, // Fallback para specs antigas sem cutFrequencyHz.
   cutDuty: 0.32,
@@ -48,6 +51,51 @@ export class Powertrain {
   }
   gear = 1;
   rpm = ENGINE_TUNING.idleRpm;
+  private shiftFromGear = 0;
+  private shiftPulse?: { age: number; gap: number; swing: number; spec: VehicleSpec };
+  get shiftActive() {
+    return !!this.shiftPulse;
+  }
+  // The motor note and tach share one transient. Torque, wear and the limiter
+  // keep using the RPM coupled to the wheel.
+  get indicatedRpm() {
+    if (!this.shiftPulse) return this.rpm;
+    const { age, gap, swing, spec } = this.shiftPulse;
+    const { shiftBlend, shiftSettle } = ENGINE_TUNING;
+    const blend = 1 - smoothstep(age / shiftBlend);
+    const t = clamp((age - shiftBlend) / shiftSettle, 0, 1);
+    // Keep the second swing audible under acceleration, then fade to rest.
+    const rebound = swing * Math.sin(3 * Math.PI * t) * Math.cos(Math.PI * t / 2);
+    return clamp(this.rpm + gap * blend - rebound, spec.idleRpm, spec.redlineRpm);
+  }
+  private clearShiftPulse() {
+    this.shiftFromGear = 0;
+    this.shiftPulse = undefined;
+  }
+  private updateShiftPulse(dt: number, speed: number, spec: VehicleSpec, throttle: number, lever: number, push: boolean) {
+    if (!this.running || !this.gear || push || speed < 0.5 || this.limiting) {
+      this.clearShiftPulse();
+      return;
+    }
+    // A manual change with the clutch pulled only kicks in on engagement.
+    if (lever >= 1) {
+      this.shiftPulse = undefined;
+      return;
+    }
+    if (this.shiftFromGear) {
+      const gap = this.estimatedRpm(spec, speed, this.shiftFromGear) - this.estimatedRpm(spec, speed);
+      this.clearShiftPulse();
+      if (Math.abs(gap) < 100) return;
+      const maxSwing = (spec.redlineRpm - spec.idleRpm) * ENGINE_TUNING.shiftSwing;
+      // Downshifts already have a throttle blip, so give them a lighter bounce.
+      const swing = clamp(gap * (gap > 0 ? 0.255 + 0.12 * throttle : 0.18), -maxSwing, maxSwing);
+      this.shiftPulse = { age: 0, gap, swing, spec };
+    }
+    if (!this.shiftPulse) return;
+    this.shiftPulse.age += dt;
+    if (this.shiftPulse.age + 1e-9 >= ENGINE_TUNING.shiftBlend + ENGINE_TUNING.shiftSettle)
+      this.shiftPulse = undefined;
+  }
   ratio = 0;
   limiting = false;
   cutting = false;
@@ -83,6 +131,7 @@ export class Powertrain {
   private crankLeft=0;
   private crankFails=false;
   stop(state:'off'|'stalled'='off'){
+    this.clearShiftPulse();
     this.ignition=state;this.crankLeft=0;this.rpm=this.ratio=this.clutch=0;
     this.limiting=this.cutting=this.lugging=false;
     this.cancelBlip();this.resetEngineBrake();this.resetClutchKick();
@@ -387,6 +436,7 @@ export class Powertrain {
       : 0;
   }
   reset(idleRpm = ENGINE_TUNING.idleRpm) {
+    this.clearShiftPulse();
     this.resetClutchKick();
     this.gear = 1;
     this.cancelStarter();
@@ -417,6 +467,7 @@ export class Powertrain {
     }
     if (next === 0 && this.gear === 1) {
       if (Math.abs(speed) > 0.001) return false;
+      this.clearShiftPulse();
       this.gear = 0;
       this.shiftCooldown = ENGINE_TUNING.shiftDelay;
       this.shiftTime = 0;
@@ -432,6 +483,7 @@ export class Powertrain {
       nextRpm = this.wheelRpmFromSpeed(speed, spec, next),
       target = clamp(nextRpm, spec.idleRpm, spec.redlineRpm);
     if (direction === -1 && nextRpm > spec.redlineRpm) return false;
+    this.shiftFromGear ||= oldGear;
     if (realistic) {
       this.gear = next;
       this.shiftCooldown = ENGINE_TUNING.shiftDelay;
@@ -479,7 +531,7 @@ export class Powertrain {
     lever = 0,
   ) {
     if(!this.running){this.shiftCooldown=Math.max(0,this.shiftCooldown-dt);return}
-    const previousRpm=this.rpm;
+    const previousRpm=this.rpm, previousGear=this.gear;
     if(lever<1)this.updateEngaged(dt,speed,spec,topSpeed,throttle,brake,push,automatic,realistic);
     else{
       this.shiftCooldown=Math.max(0,this.shiftCooldown-dt);
@@ -493,6 +545,8 @@ export class Powertrain {
       this.ratio=clamp((this.rpm-spec.idleRpm)/(spec.redlineRpm-spec.idleRpm),0,1);
       this.updateLimiter(dt,this.rpm,spec,throttle,brake,push);
     }
+    if (this.gear !== previousGear) this.shiftFromGear ||= previousGear;
+    this.updateShiftPulse(dt, speed, spec, throttle, lever, push);
   }
   private updateEngaged(
     dt: number,

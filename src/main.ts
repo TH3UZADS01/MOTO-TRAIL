@@ -1943,6 +1943,7 @@ async function boot() {
       pumpBusy = false;
     }
   };
+  const gearIndicator = el("gear");
   let hudTimer = 0.2,
     fuelSaveTimer = 0,
     refueling = false,
@@ -2865,6 +2866,13 @@ async function boot() {
       saveDirt(dirtLevels);
       saveWear(settings.vehicle);
     }
+    // A shift rebounds faster than the map and the rest of the HUD refresh.
+    const gearText = !foot.riding
+      ? network.passengerOf ? "GARUPA" : foot.mode === "PUSHING" ? "EMPURRANDO" : "A PÉ"
+      : ride.speed < -0.02
+        ? "EMPURRANDO"
+        : `${ride.spec.gears === 1 ? "SEM CÂMBIO" : `${ride.gear || "N"} · ${settings.transmission === "automatic" ? "AUTO" : "MANUAL"}`} · ${Math.round(ride.engine.indicatedRpm / 100) * 100} RPM${settings.ridingMode === "realistic" ? " · REALISTA" : ""}${ride.engine.limiting ? " · CORTE" : ""}${ride.engine.lugging ? " · ENGASGANDO" : ""}${ride.drift.active && ride.speed > 0.5 ? " · DERRAPADA" : ""}`;
+    if (gearIndicator.textContent !== gearText) gearIndicator.textContent = gearText;
     if (hudTimer > 0.15) {
       hudTimer = 0;
       mapHeading = NaN;
@@ -2893,10 +2901,6 @@ async function boot() {
       const passengerSpeed=passengerHost?.frames.at(-1)?.state.speed;
       el("speed").textContent = String(Math.round(Math.abs(passengerSpeed??ride.speed) * 3.6));
       syncCruiseIndicator();
-      el("gear").textContent =
-        ride.speed < -0.02
-          ? "EMPURRANDO"
-          : `${ride.spec.gears === 1 ? "SEM CÂMBIO" : `${ride.gear || "N"} · ${settings.transmission === "automatic" ? "AUTO" : "MANUAL"}`} · ${Math.round(ride.engine.rpm / 100) * 100} RPM${settings.ridingMode === "realistic" ? " · REALISTA" : ""}${ride.engine.limiting ? " · CORTE" : ""}${ride.engine.lugging ? " · ENGASGANDO" : ""}${ride.drift.active && ride.speed > 0.5 ? " · DERRAPADA" : ""}`;
       const near = pois.reduce((a, b) =>
         Math.hypot(a.x - person().x, a.z - person().z) <
         Math.hypot(b.x - person().x, b.z - person().z)
@@ -2960,9 +2964,6 @@ async function boot() {
         );
       pushButton.textContent =
         foot.mode === "PUSHING" ? "Soltar moto · P" : "Empurrar moto · P";
-      if (!foot.riding)
-        el("gear").textContent =
-          network.passengerOf ? "GARUPA" : foot.mode === "PUSHING" ? "EMPURRANDO" : "A PÉ";
       carpoolButton.hidden=!playing||(!network.passengerOf&&!nearbyDriver());
       carpoolButton.textContent=network.passengerOf?"Descer da garupa · V":"Pegar carona · J";
       if (station || atWash || pumpInReach())
