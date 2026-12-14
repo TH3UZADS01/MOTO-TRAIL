@@ -17,7 +17,7 @@ Cada parcela de financiamento vencida recebe uma multa única de 2% a partir do 
 
 Se a parcela mais antiga de uma moto ficar em aberto por mais de 14 dias, o banco recolhe a moto no 15º dia de atraso, inclusive ao dormir. A entrada e os pagamentos anteriores não são devolvidos. O contrato e o seguro são encerrados, e um trabalho em andamento com essa moto é cancelado. Sem outra moto, você recebe a Pop inicial. Casas não são recolhidas.
 
-Para contas do Moto Trail Cloud, aplique a [migração 006](supabase/migrations/006_finance.sql) após a 005, seguida da [007](supabase/migrations/007_overdue_loans.sql), da [008](supabase/migrations/008_economy.sql), da [009](supabase/migrations/009_ktm450.sql), da [010](supabase/migrations/010_ktm450_price.sql), da [011](supabase/migrations/011_home_rentals.sql), da [012](supabase/migrations/012_autopay.sql), da [013](supabase/migrations/013_recurring_rent.sql), da [014](supabase/migrations/014_parking.sql), da [015](supabase/migrations/015_double_rent.sql) e da [016](supabase/migrations/016_shared_freight.sql). Consulte [CLOUD.md](CLOUD.md).
+Para contas do Moto Trail Cloud, aplique a [migração 006](supabase/migrations/006_finance.sql) após a 005, seguida da [007](supabase/migrations/007_overdue_loans.sql), da [008](supabase/migrations/008_economy.sql), da [009](supabase/migrations/009_ktm450.sql), da [010](supabase/migrations/010_ktm450_price.sql), da [011](supabase/migrations/011_home_rentals.sql), da [012](supabase/migrations/012_autopay.sql), da [013](supabase/migrations/013_recurring_rent.sql), da [014](supabase/migrations/014_parking.sql), da [015](supabase/migrations/015_double_rent.sql), da [016](supabase/migrations/016_shared_freight.sql) e da [017](supabase/migrations/017_harley.sql). Consulte [CLOUD.md](CLOUD.md).
 
 
 Jogo de exploração solo e multiplayer em navegador, TypeScript + Three.js + Vite. Projeto independente, sem vínculo com os fabricantes das referências.
@@ -67,6 +67,7 @@ Em Configurações, escolha câmbio automático ou manual e ative opcionalmente 
 
 Seletores no menu inicial e na pausa; escolha salva localmente. Trocar de moto preserva o local e zera a velocidade.
 
+- Harley-Davidson Seventy-Two 2015, com cinco marchas e som da Africa Twin quatro semitons mais grave. Modelo [Harley-davidson_2015](https://sketchfab.com/3d-models/harley-davidson-2015-c77d0f5f45ae43f3a2cc4abbe8a3b16d) de [Dakta.Grower.Nzl](https://sketchfab.com/Dakta.Grower.Nzl), sob [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Conversão, escala, materiais e articulação adaptados para o jogo com tools/pack_harley.py.
 - KTM 450 EXC de enduro com seis marchas e som provisório da Sahara.
 - Honda CG 150 2008: placeholder de rua com tanque, farol redondo e rodas raiadas; ajuste de jogo até 132 km/h.
 - Pop 110i ES: aproximação estilizada, ajuste de jogo até 115 km/h.

@@ -146,6 +146,8 @@ export const AUDIO_ASSETS = [
   { name: "twister-off", bank: "twister", load: false },
   { name: "gs-on", bank: "r1200gs", load: true },
   { name: "gs-off", bank: "r1200gs", load: false },
+  { name: "harley-on-high", bank: "harley", load: true },
+  { name: "harley-off-high", bank: "harley", load: false },
   { name: "africa-on-high", bank: "africaTwin", load: true },
   { name: "africa-off-high", bank: "africaTwin", load: false },
 ] as const;
@@ -160,6 +162,7 @@ type AudioBank =
   | "twister"
   | "r1200gs"
   | "gsx750"
+  | "harley"
   | "africaTwin";
 type IdleSoundName =
   | "pop-idle"
@@ -170,6 +173,7 @@ type IdleSoundName =
   | "twister-idle"
   | "gs-idle"
   | "gsx-idle"
+  | "harley-idle"
   | "africa-idle";
 type Layer = {
   source: AudioBufferSourceNode;
@@ -193,6 +197,7 @@ const IDLE_SOUND_BY_BANK: Partial<Record<AudioBank, IdleSoundName>> = {
   twister: "twister-idle",
   r1200gs: "gs-idle",
   gsx750: "gsx-idle",
+  harley: "harley-idle",
   africaTwin: "africa-idle",
 };
 
@@ -534,7 +539,7 @@ export class Sound {
       gain.gain.value = 0;
       filter.type = "lowpass";
       filter.frequency.value =
-        asset.bank === "africaTwin"
+        asset.bank === "harley" || asset.bank === "africaTwin"
           ? AFRICA_AUDIO_TUNING.filter
           : asset.bank === "wind"
           ? 700
@@ -626,7 +631,7 @@ export class Sound {
       gain.gain.value = 0;
       filter.type = "lowpass";
       filter.frequency.value =
-        bank === "africaTwin"
+        bank === "harley" || bank === "africaTwin"
           ? AFRICA_AUDIO_TUNING.filter
           : bank === "gsx750"
           ? GSX_AUDIO_TUNING.filter
@@ -838,7 +843,7 @@ export class Sound {
       (layer) => layer.idle && layer.idleSound === idleSound,
     );
     const vehicleTuning =
-      spec.audio === "africaTwin"
+      spec.audio === "harley" || spec.audio === "africaTwin"
         ? AFRICA_AUDIO_TUNING
         : spec.audio === "gsx750"
           ? GSX_AUDIO_TUNING
@@ -961,6 +966,7 @@ export class Sound {
         brake < 0.05;
       if (layer.bank !== "wind" && !layer.idle && cutting)
         gain *= ENGINE_TUNING.cutGain;
+      if (layer.bank === "harley" && layer.bank === spec.audio) rate *= spec.pitch;
       if (layer.bank === "twister")
         gain *= layer.idle ? 1.55 * 0.82 : 1.55 * 1.12;
       if (

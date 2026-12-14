@@ -24,7 +24,7 @@ function storage(){
 }
 
 async function upgradeEconomy(pg:PGlite){
- for(const migration of ['005_life_progress','006_finance','007_overdue_loans','008_economy','009_ktm450','010_ktm450_price','011_home_rentals','012_autopay','013_recurring_rent','014_parking','015_double_rent','016_shared_freight']){
+ for(const migration of ['005_life_progress','006_finance','007_overdue_loans','008_economy','009_ktm450','010_ktm450_price','011_home_rentals','012_autopay','013_recurring_rent','014_parking','015_double_rent','016_shared_freight','017_harley']){
   await pg.exec(await readFile(new URL('../supabase/migrations/'+migration+'.sql',import.meta.url),'utf8'));
  }
 }
@@ -238,9 +238,10 @@ async function cloudFixture(t:TestContext,seed:ProgressSave){
  return {pg,owner,deviceA,a,b,loseNextReply:()=>{loseReply=true}};
 }
 
-test('010 accepts a KTM purchase at the new price and persists its tank and garage',async t=>{
+for(const [id,litres] of [['ktm450',8.4],['harley',7.8]] as const)
+test(id+' purchase persists its tank and garage',async t=>{
  const seed=profileStore(storage(),null).read();
- seed.data.career.money=bikePrices.ktm450+123;
+ seed.data.career.money=bikePrices[id]+123;
  const {pg,owner,a}=await cloudFixture(t,seed);
  await pg.exec('reset role');
  await pg.exec(await readFile(new URL('../supabase/migrations/004_progress_rewards.sql',import.meta.url),'utf8'));
@@ -250,18 +251,18 @@ test('010 accepts a KTM purchase at the new price and persists its tank and gara
  const sync=new ProgressSync(owner,disk,a,()=>true);t.after(()=>sync.stop());
  await sync.sync({boot:true});
  const before=store.read();
- sync.record(before,store.update(d=>{buyVehicle(d.career as Career,'ktm450')}));
+ sync.record(before,store.update(d=>{buyVehicle(d.career as Career,id)}));
  await sync.sync({inspect:true});
  assert.equal(sync.state,'clean',sync.message);
  const bought=store.read();
- sync.record(bought,store.update(d=>{d.career.tanks={...d.career.tanks,ktm450:8.4}}));
+ sync.record(bought,store.update(d=>{d.career.tanks={...d.career.tanks,[id]:litres}}));
  await sync.sync({inspect:true});
  assert.equal(sync.state,'clean',sync.message);
  const saved=(await a.read(owner))!.document.data.career;
  assert.equal(saved.money,123);
- assert.ok(saved.owned.includes('ktm450'));
- assert.equal(saved.garage.ktm450?.km,0);
- assert.equal(saved.tanks?.ktm450,8.4);
+ assert.ok(saved.owned.includes(id));
+ assert.equal(saved.garage[id]?.km,0);
+ assert.equal(saved.tanks?.[id],litres);
 });
 
 test('after refuelling a legacy balance, ordinary ride checkpoints keep syncing without another purchase',async t=>{

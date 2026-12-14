@@ -8,6 +8,7 @@ export type VehicleId =
   | "urban"
   | "caloi"
   | "cg150"
+  | "harley"
   | "ktm450"
   | "sahara";
 
@@ -52,6 +53,7 @@ export interface VehicleSpec {
     | "engine"
     | "moped"
     | "cg150"
+    | "harley"
     | "ktm450"
     | "sahara"
     | "gsx750"
@@ -445,6 +447,19 @@ vehicles.push({
   torqueCurve:[{rpm:1600,torqueNm:15},{rpm:3500,torqueNm:32},{rpm:6000,torqueNm:41},
     {rpm:8500,torqueNm:37},{rpm:9500,torqueNm:30}],
   centerOfMassHeight:.74,centerOfMassRearDistance:.75,audio:"ktm450"
+});
+// Low saddle, forward controls and a broad low-RPM torque curve tuned for the game.
+vehicles.push({
+  ...vehicles.find(v=>v.id==="sahara")!,
+  id:"harley",name:"Harley-Davidson Seventy-Two 2015",note:"1.202 cc · V-Twin · custom · 5 marchas",
+  mass:253,wheelbase:1.525,wheelRadius:.297,eyeHeight:1.41,maxSpeed:175/3.6,
+  power:3.05,stability:1.32,braking:1.04,wheelieAssist:.32,aerodynamicDrag:.00185,
+  gears:5,gearRatios:[2.648,1.892,1.407,1.166,1],finalDrive:3.59,
+  gearMinSpeedKmh:[0,18,32,47,64],idleRpm:1000,stallRpm:640,clutchEngagementRpm:1600,
+  peakPowerRpm:5500,redlineRpm:6200,engineBrake:{peakNm:19,exponent:1.1,response:5},
+  torqueCurve:[{rpm:1000,torqueNm:43},{rpm:2200,torqueNm:81},{rpm:3500,torqueNm:96},
+    {rpm:4500,torqueNm:92},{rpm:5500,torqueNm:80},{rpm:6200,torqueNm:61}],
+  centerOfMassHeight:.55,centerOfMassRearDistance:.69,audio:"harley",pitch:2**(-4/12)
 });
 export const getVehicle = (id: string) =>
   vehicles.find((v) => v.id === id) || vehicles.find((v) => v.id === "pop")!;
