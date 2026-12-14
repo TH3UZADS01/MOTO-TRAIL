@@ -1,5 +1,6 @@
+import {bindNeedsPanel} from './needs-hud';
 import {foodTime,instruction,professionOffers,repairs,jobLocations,type Workplace} from './professions';
-import {countItems,items,needs,status,supplies,supply,tired} from './needs';
+import {countItems,items,needs,status,supplies,supply} from './needs';
 import {buyHome,homePrices,sleepSixHours} from './real-estate';
 import type {Home} from './homes';
 type HomeAction={home:Home;mode:'Garagem'|'Casa à venda'|'Descansar'|'Casa'};
@@ -16,6 +17,7 @@ import type {Roadside} from './roadside';
 export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:Site[],depots:Site[],dealers:Site[],id:()=>VehicleId,parked:()=>boolean,position:()=>Site,pause:()=>void,resume:()=>void,notify:(s:string)=>void,refresh:()=>void,renderer:import("three").WebGLRenderer,currentColor:()=>string,useVehicle:(id:VehicleId)=>boolean,deliveryCondition:(id:VehicleId)=>Partial<Record<Condition,number>>|undefined,freightAvailable:()=>boolean,cloudMarket?:()=>Promise<Market|undefined>,housing:()=>HomeAction|undefined=()=>undefined,solo:()=>boolean=()=>false,player={walking:()=>false,seatFree:()=>true,shower:()=>{}},workplaces:Workplace[]=[]){
  const dialog=document.createElement('dialog');dialog.className='career-dialog';document.body.append(dialog);
  const prompt=document.createElement('button');prompt.className='career-action';prompt.hidden=true;document.querySelector('#hud')!.append(prompt);
+ const updateNeeds=bindNeedsPanel(document.getElementById('needs-status')!);
  const wallet=document.getElementById('wallet')!,mission=document.getElementById('job-target')!;
  const guidance=document.createElement('div');guidance.className='delivery-guide';guidance.hidden=true;document.querySelector('#hud')!.append(guidance);
  let busy=false,mode='',site:Site|null=null,switchBusy=false,pendingSale:ResaleAssessment|null=null;
@@ -291,10 +293,7 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
   if(dialog.open)return;
   const s=store.state,j=s.job,p=position();
   wallet.textContent='👛 '+cash(s.money);
-  const n=needs(s),readout=document.getElementById('needs-status')!;
-  readout.hidden=!n.enabled;
-  readout.textContent=n.enabled?status(n):'';
-  readout.style.color=tired(n)?'#ffbe85':'';
+  updateNeeds(needs(s));
   const nearestDepot=depots.reduce((a,b)=>distance(p,a)<distance(p,b)?a:b);
   const meters=j?distance(p,target(j)):Infinity;
   const range=meters<1000?Math.round(meters)+' m':(meters/1000).toFixed(1)+' km';
