@@ -105,13 +105,21 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
  function manage(){
   mode='Viagens e carga';site=position();dialog.showModal();render('trips');
  }
+ function classifieds(){
+  mode='Classificados';site=position();dialog.showModal();render('loading');void showUsed();
+ }
  async function showUsed(){
   try{
    const batch=await cloudMarket?.();
    await store.change(s=>{if(batch)s.market=batch;else renewMarket(s)});
-   if(dialog.open&&mode==='Concessionária')render('used');
+   if(dialog.open&&(mode==='Concessionária'||mode==='Classificados'))render('used');
   }
-  catch(error){notify(error instanceof Error?error.message:'Falha ao carregar anúncios')}
+  catch(error){
+   const message=error instanceof Error?error.message:'Falha ao carregar anúncios';
+   if(dialog.open&&mode==='Classificados'){
+    render('error');dialog.querySelector('output')!.textContent=message;
+   }else notify(message);
+  }
  }
  function render(tab=''){
   clearTimeout(marketTimer);
@@ -124,6 +132,11 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
    line('output','');button('Fechar',close);return;
   }
   line('p',site.name+' · '+cash(store.state.money));
+  if(mode==='Classificados'&&tab!=='used'){
+   if(tab==='loading')line('p','Buscando motos usadas…');
+   else button('Tentar novamente',()=>{render('loading');void showUsed()});
+   line('output','');button('Fechar',close);return;
+  }
   if(mode==='Oficina'){
    button('Trabalhar como mecânico',()=>render('jobs'));
    button('Serviços',()=>render());button('Personalizar',()=>render('visual'));button('Preparação',()=>render('prep'));
@@ -318,7 +331,7 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
  }
  prompt.onclick=open;
  window.addEventListener('keydown',e=>{if(e.code==='KeyG'&&!e.repeat&&!prompt.hidden&&document.querySelector('#hud')?.classList.contains('hidden')===false)open()});
- return {dialog,open,manage,bank,backpack,endVisit(){if(dialog.open&&(mode==='Garagem'||mode==='Casa'||mode==='Descansar'))close()},refreshGarage(){if(dialog.open&&mode==='Garagem')render()},isGarageActive:()=>dialog.open&&mode==='Garagem',clearFreight(){
+ return {dialog,open,manage,bank,classifieds,backpack,endVisit(){if(dialog.open&&(mode==='Garagem'||mode==='Casa'||mode==='Descansar'))close()},refreshGarage(){if(dialog.open&&mode==='Garagem')render()},isGarageActive:()=>dialog.open&&mode==='Garagem',clearFreight(){
   mission.textContent='';
   guidance.textContent='';
   guidance.hidden=true;

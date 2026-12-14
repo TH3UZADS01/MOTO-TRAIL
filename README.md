@@ -1,5 +1,11 @@
 # Pé na Estrada
 
+## Celular
+
+Durante o passeio, pressione **N**, toque no ícone ao lado da pausa ou escolha **Celular** no menu de pausa. Use **Esc** para voltar. O banco, o GPS e o guincho usam os mesmos dados e serviços do passeio.
+
+Em **Trabalhos**, escolha uma profissão para traçar a rota até o ponto mais próximo. Aceite o serviço no local. Também dá para gerenciar entregas e expedições pelo celular. **Classificados** permite comprar as mesmas motos usadas da concessionária. **Tempo** mostra as próximas seis horas do jogo na sua localização.
+
 ## Banco e calendário
 
 Em **Pausa → Banco e calendário**, deposite dinheiro da carteira para pagar parcelas e seguros. Use **Sacar** para voltar a ter dinheiro em espécie. As compras e entradas saem da carteira. O saldo anterior continua nela.

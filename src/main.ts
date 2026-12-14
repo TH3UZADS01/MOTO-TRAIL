@@ -43,6 +43,8 @@ import { coastalBlend } from "./coast";
 import { loadColors, applyBikeColor } from "./paint";
 import { makeSky, configureShadows, enableShadows } from "./graphics";
 import "./style.css";
+import "./phone.css";
+import {forecast,mountPhone} from "./phone";
 import * as T from "three";
 import { makeWorldProgressively, obstacles } from "./world";
 import { createBike, disposeBike } from "./vehicle-models";
@@ -1671,7 +1673,9 @@ async function boot() {
       Object.assign(ride,dest);
       ride.liftHere();ride.engine.stop();headlightOn=false;setBeam(false);
       camera.initialized=false;mapHeading=NaN;
-      towDialog.close();resume();syncGps();
+      towDialog.close();
+      if(phone.dialog.open)phone.dialog.close();else resume();
+      syncGps();
       notify('Guincho · −'+cash(quote.price)+' · '+(where==='pump'?'Desça com V para abastecer':'Abra a oficina com G'));
     });
   };
@@ -1705,7 +1709,16 @@ async function boot() {
   el("credits-open").onclick = () => el("credits").classList.remove("hidden");
   el("credits-close").onclick = () => el("credits").classList.add("hidden");
   window.addEventListener("keydown", (e) => {
-    if (towDialog.open || cloudMenu.dialog.open || network.recovery || roadLife.dialog.open || fuelDialog.open || chart.dialog.open) return;
+    if(phone.dialog.open&&e.code==='Escape'&&!network.recovery){
+      e.preventDefault();
+      if(e.repeat)return;
+      if(roadLife.dialog.open)roadLife.dialog.close();
+      else if(towDialog.open)towDialog.close();
+      else if(chart.dialog.open)chart.dialog.close();
+      else phone.back();
+      return;
+    }
+    if (phone.dialog.open || towDialog.open || cloudMenu.dialog.open || network.recovery || roadLife.dialog.open || fuelDialog.open || chart.dialog.open) return;
     if (
       [
         "ArrowUp",
@@ -1977,7 +1990,7 @@ async function boot() {
       pause();
       el("panel").classList.add("hidden");
     },
-    resume,
+    () => {if(phone.dialog.open)phone.refresh();else resume()},
     notify,
     refreshCareer,
     renderer,
@@ -2349,6 +2362,7 @@ async function boot() {
   }
   chart.dialog.onclose = () => {
     keys.clear();
+    if(phone.dialog.open){resumeAfterMap=false;return}
     if (resumeAfterMap && !document.hidden) resume();
     else el("panel").classList.remove("hidden");
     resumeAfterMap = false;
@@ -2357,6 +2371,55 @@ async function boot() {
   mapButton.textContent = "Mapa (M)";
   mapButton.onclick = openMap;
   el("resume").after(mapButton);
+  const phone=mountPhone({
+    forecast:()=>{
+      const solo=soloMode();
+      const clock=solo?(career.state.finance?.time??initial(career.state).time)+needsSeconds*1000-startTime+dayMs:network.clock;
+      return forecast(clock,person().y,solo?inspectWeather:undefined,
+        solo&&inspectHour!==undefined?worldTimeAt(inspectHour+(career.state.sleepHours??0)):clock);
+    },
+    balance:()=>cash((career.state.finance?.bank??0)/100),
+    position:person,
+    work:()=>[
+      ['Fretes',world.depots],['Mecânico',world.shops],
+      ['Entrega de comida',world.workplaces.filter(w=>w.profession==='food')],
+      ['Mototáxi',world.workplaces.filter(w=>w.profession==='taxi')],
+      ['Carteiro',world.workplaces.filter(w=>w.profession==='mail')],
+      ['Guia de turismo',world.workplaces.filter(w=>w.profession==='guide')],
+    ],
+    route:site=>{gps.mark(site);syncGps();notify('GPS · '+site.name)},
+    bank:roadLife.bank,manage:roadLife.manage,market:roadLife.classifieds,
+    map:()=>chart.open(),tow:()=>el('tow').click(),
+  });
+  let resumeAfterPhone=false;
+  function openPhone(){
+    if(!started||network.recovery||explorationPanel.isOpen||document.querySelector('dialog[open]'))return;
+    resumeAfterPhone=playing;
+    if(playing){pause();sound.update(0,ride.gear,0,true)}
+    el('panel').classList.add('hidden');
+    phone.open();
+  }
+  phone.dialog.onclose=()=>{
+    keys.clear();
+    if(resumeAfterPhone&&!document.hidden&&!network.recovery)resume();
+    else el('panel').classList.remove('hidden');
+    resumeAfterPhone=false;
+  };
+  const phoneMenu=document.createElement('button');
+  phoneMenu.textContent='Celular (N)';phoneMenu.onclick=openPhone;
+  mapButton.after(phoneMenu);
+  const phoneButton=document.createElement('button');
+  phoneButton.id='phone-open';phoneButton.className='icon';phoneButton.title='Celular (N)';
+  phoneButton.setAttribute('aria-label','Abrir celular');
+  phoneButton.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="M10 18h4M10 5h4"/></svg>';
+  phoneButton.onclick=openPhone;
+  el('pause').before(phoneButton);
+  window.addEventListener('keydown',e=>{
+    if(e.code!=='KeyN'||e.repeat||e.ctrlKey||e.altKey||e.metaKey||
+       (e.target instanceof HTMLElement&&e.target.closest('input,textarea,select,[contenteditable]')))return;
+    if(phone.dialog.open&&!document.querySelector('dialog[open]:not(.trail-phone)'))phone.dialog.close();
+    else if(playing||!el('panel').classList.contains('hidden'))openPhone();
+  });
   routeCanvas.tabIndex = 0;
   routeCanvas.setAttribute("role", "button");
   routeCanvas.title = "Abrir mapa (M)";
@@ -2617,8 +2680,8 @@ async function boot() {
       renderer.render(scene, camera.camera);
       return;
     }
-    if (roadLife.dialog.open || towDialog.open) {
-      const activeDialog=towDialog.open?towDialog:roadLife.dialog;
+    if (roadLife.dialog.open || towDialog.open || phone.dialog.open) {
+      const activeDialog=towDialog.open?towDialog:roadLife.dialog.open?roadLife.dialog:phone.dialog;
       ride.engine.cancelStarter();
       sound.setStarting(false);
       const actions = Array.from(
@@ -2629,7 +2692,9 @@ async function boot() {
       const focus = actions.indexOf(
         document.activeElement as HTMLButtonElement,
       );
-      if (pad.pause) activeDialog.close();
+      if (pad.pause) {
+        if(activeDialog===phone.dialog)phone.back();else activeDialog.close();
+      }
       else if (pad.next || pad.shiftDown)
         actions[(focus + 1) % actions.length]?.focus();
       else if (pad.previous || pad.shiftUp)
