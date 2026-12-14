@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as T from 'three';
 import {move,lots,occupants,fee,type Fleet} from '../src/parking.mjs';
 import {createBike,disposeBike} from '../src/vehicle-models';
+import {hideVehicle} from '../src/parked-bikes';
 import {applyBikePose} from '../src/bike-pose';
 import {vehicles} from '../src/vehicles';
 import {validateCareer} from '../src/save-schema';
@@ -97,7 +98,11 @@ test('every parked model rests on the stand and retracts it for riding',()=>{
    const bottom=new T.Box3().setFromObject(wheel,true).min.y;
    assert.ok(Math.abs(bottom)<.001,spec.id+' tyre '+bottom);
   }
+  hideVehicle(b,true);
+  assert.equal(b.stand.visible,false,spec.id+' stored');
+  assert.equal(b.rider.visible,true);
   applyBikePose(b,0,0,0);
+  hideVehicle(b,false);
   assert.equal(b.stand.visible,false);
   disposeBike(b);
  }

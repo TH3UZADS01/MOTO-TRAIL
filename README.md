@@ -182,6 +182,6 @@ Segure Espaço ou R3 para travar a roda traseira. Esterce em movimento para derr
 
 ### Lava-jato e oficina
 
-No mapa (M), escolha **Lava-jato** seguido do nome do posto. Estacione na área sinalizada, desça (V) e caminhe até a mangueira. Segure **E**, **X** no controle ou **Lavar** na tela. O jato percorre a moto automaticamente e você pode arrastar para mirar. Soltar o comando interrompe a lavagem sem perder a limpeza feita. A sujeira da moto fica salva por veículo e a da roupa acompanha o personagem.
+No mapa (M), escolha **Lava-jato** seguido do nome do posto. Estacione na área sinalizada, desça (V) e caminhe até a mangueira. Segure **E**, **X** no controle ou **Lavar** na tela. O jato percorre a moto automaticamente e você pode arrastar para mirar. Soltar o comando interrompe a lavagem sem perder a limpeza feita. O lava-jato limpa apenas a moto. Para limpar a roupa, use **Tomar banho e lavar a roupa** na sala de casa.
 
 Pare na **Oficina**, pressione **G** ou toque no botão da oficina e escolha **Personalizar**. Gire a prévia para conferir a pintura, o acabamento, os frisos e a cor do baú instalado. O preço mostrado cobre o pacote visual e só é cobrado ao aplicar a pintura. Para instalar um baú, abra **Serviços**.

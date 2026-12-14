@@ -20,6 +20,17 @@ test('wet trails soil bike and clothes faster, stopping adds no dirt',()=>{
  assert.ok(wash.rinse(.01,1)<.01);
 });
 
+test('the wash only rinses the bike even when clothes are dirtier',()=>{
+ const wash=new WashPass(),bike={value:.25},clothes={value:.95};
+ const stopped=roadGrime('asfalto',0,0);
+ wash.update(bike,clothes,stopped,1);
+ assert.ok(bike.value>0&&bike.value<.25);
+ assert.equal(clothes.value,.95);
+ wash.update(bike,clothes,stopped,2);
+ assert.equal(bike.value,0);
+ assert.equal(clothes.value,.95);
+});
+
 test('wash requires both the bike on the pad and a rider near the hose',()=>{
  const bay={x:5,z:1,angle:Math.PI/2};
  assert.equal(washStation([bay],5,1,5,4.6),bay);

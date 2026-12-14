@@ -13,6 +13,8 @@ const hidden=new WeakMap<T.Object3D,boolean>();
 export function hideVehicle(bike:Bike,stored:boolean){
  for(const parent of [bike.root,bike.body])for(const child of parent.children){
   if(child===bike.body||child===bike.rider)continue;
+  // The pose computes stand visibility each frame. Never restore a stale pose.
+  if(child===bike.stand){if(stored)child.visible=false;continue}
   if(stored){
    if(!hidden.has(child))hidden.set(child,child.visible);
    child.visible=false;

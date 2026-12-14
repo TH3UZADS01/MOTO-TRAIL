@@ -20,6 +20,11 @@ export function roadGrime(surface:keyof typeof metresToFull,wet:number,metres:nu
 export class WashPass {
  private start=0;
  reset(){this.start=0}
+ update(bike:{value:number},clothes:{value:number},layer:ReturnType<typeof roadGrime>,seconds:number){
+  const rinse=seconds?this.rinse(bike.value,seconds):0;
+  bike.value=T.MathUtils.clamp(bike.value+layer.bike-rinse,0,1);
+  clothes.value=T.MathUtils.clamp(clothes.value+layer.clothes,0,1);
+ }
  rinse(level:number,seconds:number){
   if(!this.start)this.start=level;
   return seconds*this.start/(2+3*this.start);

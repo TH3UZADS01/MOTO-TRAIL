@@ -2124,9 +2124,8 @@ async function boot() {
         Math.hypot(p.x - foot.x, p.z - foot.z) <= 3 &&
         Math.hypot(p.x - ride.x, p.z - ride.z) <= 9,
     );
-  const washInReach = () => !network.passengerOf && foot.mode === "WALKING"
+  const washInReach = () => !foot.stored && !network.passengerOf && foot.mode === "WALKING"
     ? washStation(world.washBays,ride.x,ride.z,foot.x,foot.z) : undefined;
-  const grime=()=>Math.max(bike.dirt.value,bike.riderRig.clothingDirt.value);
   const fuelDialog = document.createElement("dialog");
   fuelDialog.className = "career-dialog";
   fuelDialog.innerHTML = `
@@ -2514,7 +2513,6 @@ async function boot() {
       }
     }
     bike.headlight.update(1, headlightOn&&!foot.stored, highBeam);
-    hideVehicle(bike,foot.stored);
     world.updatePlaceLights(ride.x, ride.z, day.night);
     if (performancePanel.enabled)
       performancePanel.worldMs = performance.now() - worldStart;
@@ -2667,14 +2665,14 @@ async function boot() {
       const station = stations.find(
         (s) => Math.hypot(ride.x - s.x, ride.z - s.z) < 12,
       );
-      const atWash = world.washBays.some((b) => inWashBay(b, ride.x, ride.z));
+      const atWash = !foot.stored && world.washBays.some((b) => inWashBay(b, ride.x, ride.z));
       const pump = pumpInReach();
       serviceButton.classList.toggle("hidden", !pump && !atWash);
       if (serviceButton.textContent !== (atWash ? "Lavar" : "⛽")) {
         serviceButton.textContent = atWash ? "Lavar" : "⛽";
         serviceButton.setAttribute(
           "aria-label",
-          atWash ? "Lavar moto e roupa" : "Abastecer",
+          atWash ? "Lavar moto" : "Abastecer",
         );
       }
       if (!pump && !atWash) touchInputs.refuel = false;
@@ -2689,7 +2687,7 @@ async function boot() {
         !push &&
         (keys.has("KeyE") || pad.refuel || touchInputs.refuel);
       refueling = fuelDialog.open;
-      washing = service && !!washInReach() && grime()>0;
+      washing = service && !!washInReach() && bike.dirt.value>0;
       if(!washing)washPass.reset();
       const footHits = foot.riding ? [] : nearbyObstacles();
       const walkingPace=foot.mode==='WALKING'&&tired(career.state.needs)?.7:1;
@@ -2806,12 +2804,11 @@ async function boot() {
       if (ride.distance > before || washSeconds) {
         const layer=roadGrime(ride.sampleContact(ride.x,ride.z),weather.wet,ride.distance-before);
         const clothes=bike.riderRig.clothingDirt;
-        const rinse=washSeconds?washPass.rinse(grime(),washSeconds):0;
-        bike.dirt.value=dirtLevels[settings.vehicle]=T.MathUtils.clamp(bike.dirt.value+layer.bike-rinse,0,1);
-        clothes.value=T.MathUtils.clamp(clothes.value+layer.clothes-rinse,0,1);
-        if(washing&&grime()===0){
+        washPass.update(bike.dirt,clothes,layer,washSeconds);
+        dirtLevels[settings.vehicle]=bike.dirt.value;
+        if(washing&&bike.dirt.value===0){
           saveDirt(dirtLevels,clothes.value);
-          notify("Lavagem concluída · moto e roupa limpas!");
+          notify("Lavagem concluída · moto limpa!");
         }
       }
       wheelieDebugTimer += dt;
@@ -2996,6 +2993,8 @@ async function boot() {
         false,
         (ride.burnoutSpeed || ride.rearWheelSpeed) * dt,
       );
+    // Pose updates deploy the stand, so apply storage visibility last.
+    hideVehicle(bike,foot.stored);
     crashView.update(bike, ride, scene, foot, playing ? dt : 0);
     const contact = ride.rearContact.surface;
     tireParticles.update(
@@ -3241,7 +3240,7 @@ async function boot() {
       const next = stations
         .map((s) => ({ s, d: Math.hypot(s.x - ride.x, s.z - ride.z) }))
         .sort((a, b) => a.d - b.d)[0];
-      const atWash = world.washBays.some((b) => inWashBay(b, ride.x, ride.z));
+      const atWash = !foot.stored && world.washBays.some((b) => inWashBay(b, ride.x, ride.z));
       el("dirt-level").textContent =
         `Sujeira · moto ${Math.ceil(bike.dirt.value*100)}% · roupa ${Math.ceil(bike.riderRig.clothingDirt.value*100)}%`;
       el("fuel-hint").textContent = station
@@ -3279,10 +3278,10 @@ async function boot() {
       carpoolButton.hidden=!playing||(!network.passengerOf&&!nearbyDriver());
       carpoolButton.textContent=network.passengerOf?"Descer da garupa · V":"Pegar carona · J";
       if(atWash){
-        el("fuel-hint").textContent=grime()===0?"Moto e roupa limpas":
+        el("fuel-hint").textContent=bike.dirt.value===0?"Moto limpa":
           foot.riding?"Lava-jato · desça da moto com V":
-          washing?`Lavando ${washPass.progress(grime())}% · arraste para mirar`:
-          washInReach()?"Segure E / X ou Lavar · moto e roupa":"Caminhe até a mangueira do lava-jato";
+          washing?`Lavando ${washPass.progress(bike.dirt.value)}% · arraste para mirar`:
+          washInReach()?"Segure E / X ou Lavar · moto":"Caminhe até a mangueira do lava-jato";
       }else if (station || pumpInReach())
         el("fuel-hint").textContent = foot.riding
           ? "Desça da moto · V"
