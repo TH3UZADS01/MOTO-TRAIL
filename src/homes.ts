@@ -6,7 +6,7 @@ type Point={x:number;z:number};
 export const homeLots=[5,5,3,5,5];
 export type Home=ReturnType<typeof buildHome>;
 
-// All five street-facing lots point west. Local +Z leads out to the street.
+// All street-facing lots point west. Local +Z leads out to the street.
 export function buildHome(x:number,y:number,z:number,village:string,index:number,hits:Obstacle[]){
  const angle=-Math.PI/2,group=new T.Group();
  group.position.set(x,y,z);group.rotation.y=angle;
@@ -39,7 +39,7 @@ export function buildHome(x:number,y:number,z:number,village:string,index:number
   }
  }
  const stucco=0xf2e5ca,wood=0x975d39,dark=0x29373a,glass=0x67a9ab,cream=0xfff1cf;
- const accent=[0x246d64,0x984831,0x406181,0x237e95,0x627345][index%5];
+ const accent=[0x246d64,0x984831,0x406181,0x237e95,0x627345,0x493858][index];
  function wall(u:number,v:number,w:number,d:number,color=stucco){
   box(u,1.58,v,w,3.2,d,color);block(u,v,w,d,true);
   box(u,.095,v,w+.035,.19,d+.035,0x564c41);

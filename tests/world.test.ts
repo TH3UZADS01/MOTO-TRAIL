@@ -79,9 +79,25 @@ test('the new service buildings keep their existing interaction points clear',()
  }
 });
 
-test('five furnished homes have a walkable front door, inside passage and rideable garage',()=>{
+test('each village has four accessible hiring counters separate from regular freight',()=>{
+ const world=makeWorld(new T.Scene());
+ assert.equal(world.workplaces.length,20);
+ for(const w of world.workplaces){
+  settle(world,w.x,w.z);
+  for(let i=0;i<=9;i++){
+   assert.ok(!obstacles.some(o=>blocked(o,w.x+i*.5,w.z,.6)),w.name+' blocked at '+i);
+  }
+  assert.ok(world.depots.every(d=>Math.hypot(d.x-w.x,d.z-w.z)>12),w.name);
+ }
+});
+
+test('six furnished homes have a walkable front door, inside passage and rideable garage',()=>{
  const scene=new T.Scene(),world=makeWorld(scene);
- assert.equal(world.homes.length,5);
+ assert.equal(world.homes.length,6);
+ const city=world.homes[5];
+ assert.equal(city.entry.name,'Casa · São Bento do Horizonte · À venda');
+ assert.equal(city.garage.name,'Garagem · São Bento do Horizonte · Fechada');
+ assert.equal(nearestRoute(city.x-14,city.bay.z).track.name,'Avenida do Agreste');
  for(const home of world.homes){
   const {entry,bay,x,z}=home;
   settle(world,x,z);

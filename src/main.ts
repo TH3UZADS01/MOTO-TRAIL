@@ -1812,7 +1812,7 @@ async function boot() {
       walking:()=>foot.mode==='WALKING'&&!network.passengerOf,
       seatFree:()=>!network.hasPassenger&&!network.passengerOf,
       shower:()=>{bike.riderRig.clothingDirt.value=0;saveDirt(dirtLevels,0)},
-    },
+    },world.workplaces,
   );
   const petToggle = el("pet-active") as HTMLInputElement;
   petToggle.onchange = () => {
@@ -2066,7 +2066,7 @@ async function boot() {
   };
   const chart = worldMap(
     chartRoutes,
-    [...new Set([...pois, ...world.shops, ...world.depots, ...world.dealers, ...world.townStops, ...world.washBays, ...world.homes.flatMap(h=>[h.entry,h.garage])])],
+    [...new Set([...pois, ...world.workplaces, ...world.shops, ...world.depots, ...world.dealers, ...world.townStops, ...world.washBays, ...world.homes.flatMap(h=>[h.entry,h.garage])])],
     gps,
     person,
     () => (foot.riding ? ride.heading : foot.heading),
@@ -3021,7 +3021,7 @@ async function boot() {
           { x: ride.x, z: ride.z, name: "" },
           camera.camera,
           obstacles,
-          task?.profession==='mechanic'&&task.stage===1 ? target(task) : task?.returning ? task.from : null,
+          task?.profession==='mechanic' ? target(task) : task?.returning ? task.from : null,
           !!task,
           career.state.cooldowns,
         );

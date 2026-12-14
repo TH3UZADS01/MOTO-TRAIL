@@ -10,10 +10,10 @@ function profile(money=0){
 
 test('only Ipê starts unlocked, purchases survive a save and cannot charge twice',()=>{
  const s=profile();
- assert.deepEqual(homePrices.map((_,i)=>ownsHome(s,i)),[true,false,false,false,false]);
+ assert.deepEqual(homePrices.map((_,i)=>ownsHome(s,i)),[true,false,false,false,false,false]);
  assert.throws(()=>buyHome(s,1),/Saldo/);
  assert.throws(()=>buyHome(s,0));
- assert.throws(()=>buyHome(s,5));
+ assert.throws(()=>buyHome(s,homePrices.length));
  assert.throws(()=>sleepSixHours(s,1,true));
  s.money=homePrices[1]+50;
  buyHome(s,1);
@@ -21,6 +21,16 @@ test('only Ipê starts unlocked, purchases survive a save and cannot charge twic
  assert.equal(s.money,50);
  assert.deepEqual(validateCareer(s).homes,[1]);
  assert.deepEqual(validateCareer({homes:[0,1,1,10,'2']}).homes,[1]);
+});
+
+test('São Bento do Horizonte is a separate purchase from São Bento da Capela',()=>{
+ const s=profile(homePrices[5]);
+ buyHome(s,5);
+ const saved=validateCareer(s);
+ assert.equal(saved.money,0);
+ assert.ok(ownsHome(saved,5));
+ assert.ok(!ownsHome(saved,4));
+ assert.ok(ownsHome(saved,0));
 });
 
 test('rest advances the solo clock across midnight, never the network clock',()=>{

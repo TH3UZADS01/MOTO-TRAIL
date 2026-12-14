@@ -1,3 +1,4 @@
+import {jobLocations,type Workplace} from './professions';
 import {buildHome,homeLots,type Home} from './homes';
 import {interiorScenery,interiorWaters} from './interior-scenery';
 import {horizonRoads} from './horizon-roads';
@@ -36,7 +37,7 @@ export function* makeWorldSteps(scene:T.Scene){
   const halfX=rockBounds.x*model.scale.x,halfZ=rockBounds.z*model.scale.z;
   return {x:model.position.x,z:model.position.z,halfX,halfZ,angle:model.rotation.y,r:Math.hypot(halfX,halfZ)};
  }
- function sign(text:string,x:number,z:number,angle:number){const c=document.createElement('canvas');c.width=768;c.height=192;const ctx=c.getContext('2d')!;ctx.fillStyle='#304d40';ctx.fillRect(0,0,768,192);ctx.strokeStyle='#e5d8b4';ctx.lineWidth=8;ctx.strokeRect(8,8,752,176);ctx.fillStyle='#fff1cc';ctx.font='bold 40px sans-serif';ctx.textAlign='center';ctx.fillText(text,384,113,735);const texture=new T.CanvasTexture(c);texture.colorSpace=T.SRGBColorSpace;const mat=new T.MeshBasicMaterial({map:texture});const y=height(x,z);for(const side of [-1,1]){const m=new T.Mesh(new T.PlaneGeometry(5,1.25),mat);m.rotation.y=angle+(side<0?Math.PI:0);m.position.set(x+Math.sin(angle)*.07*side,y+2.5,z+Math.cos(angle)*.07*side);m.userData.label=text;scene.add(m)}box(x,y+.94,z,.18,1.88,.18,0x655744);block(x,z,.25)}
+ function sign(text:string,x:number,z:number,angle:number,fasciaY?:number){const c=document.createElement('canvas');c.width=768;c.height=192;const ctx=c.getContext('2d')!;ctx.fillStyle='#304d40';ctx.fillRect(0,0,768,192);ctx.strokeStyle='#e5d8b4';ctx.lineWidth=8;ctx.strokeRect(8,8,752,176);ctx.fillStyle='#fff1cc';ctx.font='bold 40px sans-serif';ctx.textAlign='center';ctx.fillText(text,384,113,735);const texture=new T.CanvasTexture(c);texture.colorSpace=T.SRGBColorSpace;const mat=new T.MeshBasicMaterial({map:texture});const y=height(x,z);for(const side of [-1,1]){const m=new T.Mesh(new T.PlaneGeometry(5,1.25),mat);m.rotation.y=angle+(side<0?Math.PI:0);m.position.set(x+Math.sin(angle)*.07*side,fasciaY??y+2.5,z+Math.cos(angle)*.07*side);m.userData.label=text;scene.add(m)}if(fasciaY!==undefined)return;box(x,y+.94,z,.18,1.88,.18,0x655744);block(x,z,.25)}
  // Paved and dirt routes share the exact geometry used by physics.
  const buildRoads=horizonRoads(),interiorProps=interiorScenery();
  interiorWaters(scene);
@@ -77,6 +78,7 @@ export function* makeWorldSteps(scene:T.Scene){
  const cobble=surfaceMaterial('cobble',0x9a9790);
  const vegetation=vegetationFactory();
  const homes:Home[]=[];
+ const workplaces:Workplace[]=[];
  const dealers:{x:number;z:number;name:string}[]=[];
  for(const [vIndex,v] of villages.entries()){yield;const villageStart=scene.children.length;access(v,60);
   for(const cross of [false,true]){
@@ -136,6 +138,33 @@ export function* makeWorldSteps(scene:T.Scene){
   dealers.push({x:lot.x,z:front-lot.side*5,name:v.name});
   // Village square, flower beds and a small roadside cafe.
   for(const side of [-1,1]){const x=v.x+side*(side>0?18:9),z=v.z-8,y=height(x,z);if(nearRoute(x,z,12))continue;box(x,y+.5,z,3,1,1,0x826345);block(x,z,1.7);for(let i=0;i<5;i++)box(x-1+i*.5,y+1.1,z,.25,.3,.25,0xe8bd64)}
+  // Service counters face the main cobbled street. Keep the entrance on its shoulder.
+  for(const [profession,dz,color] of [
+   ['food',-11,0xb3432e],['taxi',11,0xe0a51c],['mail',-41,0x25649b],['guide',41,0x227459]
+  ] as const){
+   const x=v.x+1,z=v.z+dz,y=height(x,z),title=jobLocations[profession];
+   workplaces.push({x:x+4.5,z,name:title+' · '+v.name,profession});
+   const stand=profession==='taxi';
+   box(x,y+.04,z,4.6,.16,6.4,0xc7c2ae);
+   box(x,y+3.17,z,5,.24,6.6,color);
+   if(stand){
+    box(x-1.6,y+1.5,z,.22,3,6,0x36505b);wall(x-1.6,z,.22,6);
+    box(x-.95,y+.55,z,1,.28,4,0xb57b50);wall(x-.95,z,1,4);
+    for(const side of [-1,1]){
+     box(x+1.7,y+1.5,z+side*2.75,.18,3,.18,color);block(x+1.7,z+side*2.75,.16);
+    }
+   }else{
+    box(x-.35,y+1.52,z,3.5,3.2,6,0xf3dfbb);wall(x-.35,z,3.5,6);
+    box(x+1.42,y+1.72,z,.08,1.3,4.95,0x254548);
+    box(x+1.6,y+1.01,z,.5,.16,5.25,color);
+    for(let i=-4;i<=4;i++)box(x+1.83,y+2.53,z+i*.65,1.25,.24,.65,i%2?color:0xffedca);
+    if(profession==='mail'){
+     box(x+1.82,y+.7,z-2.45,.6,1.35,.64,0xfbb92d);
+     box(x+2.13,y+1.08,z-2.45,.04,.12,.47,0x153458);block(x+1.82,z-2.45,.43);
+    }
+   }
+   sign(title.toLocaleUpperCase('pt-BR'),x+2.55,z,Math.PI/2,y+3.43);
+  }
   const saplings=[-1,1].flatMap(side=>[-41,-18,19,41].map((dz,i)=>{
    const x=v.x+side*17,z=v.z+dz;return {x,z,y:height(x,z),s:.59+.07*((i+vIndex)%4),r:.96,rotation:i+vIndex,tint:.3+.1*i};
   })).filter(p=>!nearRoute(p.x,p.z,12)&&!fixed.some(o=>Math.hypot(o.x-p.x,o.z-p.z)<o.r+1.6));
@@ -154,6 +183,9 @@ export function* makeWorldSteps(scene:T.Scene){
    for(const mesh of list){scene.remove(mesh);if(!mesh.userData.sharedGeometry)mesh.geometry.dispose()}
   }
  }
+ const cityLot=interiorProps.cityHome;
+ const cityHouse=buildHome(cityLot.x,height(cityLot.x,cityLot.z)+.07,cityLot.z,cityLot.name,5,fixed);
+ homes.push(cityHouse);scene.add(cityHouse.group);existing.add(cityHouse.group);
  dealers.push(...interiorProps.dealers);
  const shops:{x:number;z:number;name:string}[]=[],depots:typeof shops=[];
  const pumps:{x:number;z:number;station:typeof stations[number]}[]=[];
@@ -364,7 +396,7 @@ export function* makeWorldSteps(scene:T.Scene){
  }
  return {get ready(){return ready},queue,get activeChunks(){return activeChunks},get colliderMs(){return colliderMs},get chunkCount(){return chunks.size},homes,setHomeAccess(allowed:(index:number)=>boolean){
   for(const home of homes)if(home.setOwned(allowed(home.index)))physicsCell='';
- },dealers,shops,depots,pumps,washBays,townStops:interiorProps.townStops,updatePlaceLights,update(x:number,z:number,time:number,speed=0,heading=0){for(const home of homes)home.update(x,z,time);sea.update(time);if(lakeWater.map)lakeWater.map.offset.x=(time*.000018)%1;const gx=Math.round((x+Math.sin(heading)*Math.min(95,speed*2))/256),gz=Math.round((z+Math.cos(heading)*Math.min(95,speed*2))/256),key=gx+','+gz;if(key!==cell){cell=key;
+ },workplaces,dealers,shops,depots,pumps,washBays,townStops:interiorProps.townStops,updatePlaceLights,update(x:number,z:number,time:number,speed=0,heading=0){for(const home of homes)home.update(x,z,time);sea.update(time);if(lakeWater.map)lakeWater.map.offset.x=(time*.000018)%1;const gx=Math.round((x+Math.sin(heading)*Math.min(95,speed*2))/256),gz=Math.round((z+Math.cos(heading)*Math.min(95,speed*2))/256),key=gx+','+gz;if(key!==cell){cell=key;
   for(const g of landmarks.values())g.visible=Math.hypot(g.userData.center.x-x,g.userData.center.z-z)<1800;
   ridgeMesh.visible=x<-1800;
   queue.cancel('ridge');

@@ -23,13 +23,14 @@ test('tail pivot and mesh are centered across the seat',()=>{
 
 test('five professions can be accepted and pay exactly once after their final stop',()=>{
  const depots=stations.map(s=>({...s,x:s.x+16}));
- const jobs=professionOffers(depots[0],'pop',stations,depots);
+ const jobs=(['taxi','food','mail','mechanic','guide'] as const).flatMap(kind=>
+  professionOffers(depots[0],'pop',kind,depots));
  assert.deepEqual(jobs.map(j=>j.profession),['taxi','food','mail','mechanic','guide']);
  for(const job of jobs){
   const s=profile();
   acceptJob(s,job,'solo');
   assert.equal(arrive(s,job.id,target(s.job!),'wrong'),'');
-  const count=job.profession==='mechanic'?2:['mail','guide'].includes(job.profession!)?3:1;
+  const count=['mail','guide'].includes(job.profession!)?3:1;
   assert.equal(job.stops!.length,count);
   for(const stop of job.stops!){
    assert.deepEqual(target(s.job!),stop);

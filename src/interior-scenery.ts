@@ -196,6 +196,19 @@ export function interiorScenery(){
  const plaza=interior.sites[0],isCity=(p:Geo)=>Math.abs(p.x-town.x)<650&&Math.abs(p.z-town.z)<640;
  const emptyLot=(p:Geo,r:number)=>!nearRoute(p.x,p.z,r+5)&&clear(p.x,p.z)&&!stations.some(s=>Math.abs(s.x-p.x)<50&&Math.abs(s.z-p.z)<50);
  add(plaza,b=>townSquare(b,plaza),55);
+ // Reserve the east side of Avenida do Agreste for the player's west-facing home.
+ const avenue=interior.columns[2];
+ const curb=nearest(town.x,plaza.z+75,avenue.points);
+ const cityHome={x:curb.x+14,z:curb.z,name:plaza.name};
+ add(cityHome,b=>{
+  const y=height(cityHome.x,cityHome.z);
+  b.part('box',cityHome.x-7.3,y-.07,cityHome.z,5.6,.14,14,0xbfb5a6);
+  for(const side of [-1,1]){
+   const z=cityHome.z+side*6.8;
+   b.part('box',cityHome.x-.8,y+.43,z,11.6,.9,.23,0xf2e5ca,0,true);
+   b.part('box',cityHome.x-.8,y+.92,z,11.7,.1,.3,0x413840);
+  }
+ },14);
  for(const side of [-1,1]){
   const p=local(plaza,0,-19,side*5.3);
   lamps.push(new T.Vector3(p.x,height(p.x,p.z)+4.97,p.z));
@@ -389,7 +402,7 @@ export function interiorScenery(){
    }
   }
  }
- return {dealers,markets,townStops,lamps,entranceSigns,clear,build:function*(gx:number,gz:number,group:T.Group,hits:Obstacle[],details=group){
+ return {cityHome,dealers,markets,townStops,lamps,entranceSigns,clear,build:function*(gx:number,gz:number,group:T.Group,hits:Obstacle[],details=group){
   const jobs=cells.get(gx+','+gz);if(!jobs)return;
   const batch=new Batch(group,hits,details);
   for(const [i,draw] of jobs.entries()){draw(batch);if(i%6===0)yield}

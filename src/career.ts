@@ -161,7 +161,7 @@ export function arrive(state:Career,id:string,at:Site,session:string,conditionAt
  if(!session||!j||j.session!==session||j.id!==id||distance(at,target(j))>DELIVERY_RADIUS)return '';
  if(j.stops&&(j.stage??0)+1<j.stops.length){
   j.stage=(j.stage??0)+1;
-  return (j.profession==='mail'?'Correspondência entregue':j.profession==='mechanic'?'Peça retirada':'Parada concluída')+' · Siga para '+target(j).name;
+  return (j.profession==='mail'?'Correspondência entregue':'Parada concluída')+' · Siga para '+target(j).name;
  }
  if(j.pickup){j.pickup=false;return 'Item retirado. Volte ao motociclista.'}
  let bonus=j.difficultyBonus??0;

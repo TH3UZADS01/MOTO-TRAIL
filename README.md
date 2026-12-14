@@ -63,7 +63,7 @@ As mochilas são cosméticas e não alteram a capacidade de carga. Para que outr
 
 ## Profissões e necessidades
 
-Pare em **Fretes**, pressione **G** (ou **A** no controle) e escolha **Profissões**. Siga os marcadores dourados do GPS. A recompensa entra depois da última etapa. Para cancelar, abra **Viagens e carga** no menu de pausa.
+Abra **M** e procure a profissão pelo local. O ponto de mototáxi, o restaurante, os Correios e a agência de turismo ficam nas vilas. Para trabalhar como mecânico, vá à oficina e escolha **Trabalhar como mecânico**. Pare na frente do estabelecimento e pressione **G** (ou **A** no controle). Os depósitos continuam oferecendo fretes e expedições. Siga os marcadores dourados do GPS. A recompensa entra depois da última etapa. Para cancelar, abra **Viagens e carga** no menu de pausa.
 
 - **Mototáxi** leva um passageiro até a vila. A garupa precisa estar livre e o Caramelo sai do banco durante a corrida.
 - **Entregador de comida** ganha 5% de bônus por pontualidade. O prazo continua correndo durante a pausa.
@@ -71,13 +71,13 @@ Pare em **Fretes**, pressione **G** (ou **A** no controle) e escolha **Profissõ
 - **Mecânico** retira uma peça na oficina. No destino, desça da moto e use **G** para escolher o reparo de acordo com o defeito.
 - **Guia de expedições** faz três paradas turísticas. Desça da moto em cada uma.
 
-No menu de pausa, abra **Mochila e necessidades** para consumir itens ou desativar o sistema. A mochila comporta oito itens. Compre água, marmitas e café nas conveniências dos postos e nos restaurantes dos pontos de frete. O café alivia o cansaço por cinco minutos de jogo ativo. Fome ou sede acima de 85% e energia abaixo de 15% reduzem o ritmo da caminhada.
+No menu de pausa, abra **Mochila e necessidades** para consumir itens ou desativar o sistema. A mochila comporta oito itens. Compre água, marmitas e café nas conveniências dos postos e no cardápio dos restaurantes das vilas. O café alivia o cansaço por cinco minutos de jogo ativo. Fome ou sede acima de 85% e energia abaixo de 15% reduzem o ritmo da caminhada.
 
 Use **G** na sala de uma casa sua para comer, beber, descansar no sofá ou tomar banho e limpar a roupa. Dormir na cama recupera toda a energia.
 
 ## Casas e garagens
 
-A casa da Vila do Ipê já é sua. Abra o mapa com **M** para encontrar as outras casas à venda. Vá a pé até a fachada e pressione **G** (ou **A** no controle) para consultar o preço e comprar. A compra libera as duas entradas e fica salva na carreira.
+A casa da Vila do Ipê já é sua. Em São Bento do Horizonte, há uma casa com garagem na Avenida do Agreste, perto da praça, por R$ 36.000. Abra o mapa com **M** para encontrar as outras casas à venda. Vá a pé até a fachada e pressione **G** (ou **A** no controle) para consultar o preço e comprar. A compra libera as duas entradas e fica salva na carreira.
 
 No modo solo, aproxime-se da cama no quarto, pressione **G** e escolha **Dormir 6 horas**. O horário do multiplayer permanece sincronizado com o servidor. A troca de moto fica disponível apenas nas suas garagens. A concessionária compra e vende motos.
 
