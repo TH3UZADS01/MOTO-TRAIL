@@ -170,7 +170,7 @@ export function createCarameloPet(anchor: T.Object3D, color = 0xd9a555) {
   // Local Y=0 is the sole of the paws, both on the saddle and on the ground.
   const pose=new T.Group(),head=new T.Group(),tail=new T.Group();
   group.add(pose);pose.add(head,tail);
-  head.position.set(0,.294,.057);tail.position.set(.043,.084,-.098);
+  head.position.set(0,.294,.057);tail.position.set(0,.084,-.098);
   const coat=new T.Color(color),honey=coat.clone().multiplyScalar(.81);
   const cream=0xf2cb8f,umber=0x97623b,ink=0x332b27;
   // Bake rigid details into one vertex-coloured mesh per moving piece.
@@ -211,9 +211,9 @@ export function createCarameloPet(anchor: T.Object3D, color = 0xd9a555) {
     oval(ear,drop?honey:0xbc8262,side*.018,drop?-.022:.021,.017,.020,.032,.012,drop?-.45:.14,-side*.34);
     return ear;
   });
-  oval(tail,honey,.022,.008,-.040,.021,.021,.063,0,.1);
-  oval(tail,coat,.041,.036,-.086,.015,.042,.019,-.46);
-  oval(tail,cream,.042,.069,-.092,.011,.021,.012,.28);
+  oval(tail,honey,0,.008,-.040,.021,.021,.063);
+  oval(tail,coat,0,.036,-.086,.015,.042,.019,-.46);
+  oval(tail,cream,0,.069,-.092,.011,.021,.012,.28);
   for(const [parent,{p,c}] of patches){
     const geometry=new T.BufferGeometry();
     geometry.setAttribute('position',new T.Float32BufferAttribute(p,3));

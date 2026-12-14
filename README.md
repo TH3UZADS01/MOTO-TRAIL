@@ -61,6 +61,20 @@ Em **Personagem e capacete** ou **Configurações → Outros**, escolha um dos q
 
 As mochilas são cosméticas e não alteram a capacidade de carga. Para que outros jogadores vejam os estilos, use a versão atualizada do cliente e do servidor. Clientes antigos enviam apenas os campos anteriores e recebem o visual original por padrão.
 
+## Profissões e necessidades
+
+Pare em **Fretes**, pressione **G** (ou **A** no controle) e escolha **Profissões**. Siga os marcadores dourados do GPS. A recompensa entra depois da última etapa. Para cancelar, abra **Viagens e carga** no menu de pausa.
+
+- **Mototáxi** leva um passageiro até a vila. A garupa precisa estar livre e o Caramelo sai do banco durante a corrida.
+- **Entregador de comida** ganha 5% de bônus por pontualidade. O prazo continua correndo durante a pausa.
+- **Carteiro** entrega cartas em três endereços.
+- **Mecânico** retira uma peça na oficina. No destino, desça da moto e use **G** para escolher o reparo de acordo com o defeito.
+- **Guia de expedições** faz três paradas turísticas. Desça da moto em cada uma.
+
+No menu de pausa, abra **Mochila e necessidades** para consumir itens ou desativar o sistema. A mochila comporta oito itens. Compre água, marmitas e café nas conveniências dos postos e nos restaurantes dos pontos de frete. O café alivia o cansaço por cinco minutos de jogo ativo. Fome ou sede acima de 85% e energia abaixo de 15% reduzem o ritmo da caminhada.
+
+Use **G** na sala de uma casa sua para comer, beber, descansar no sofá ou tomar banho e limpar a roupa. Dormir na cama recupera toda a energia.
+
 ## Casas e garagens
 
 A casa da Vila do Ipê já é sua. Abra o mapa com **M** para encontrar as outras casas à venda. Vá a pé até a fachada e pressione **G** (ou **A** no controle) para consultar o preço e comprar. A compra libera as duas entradas e fica salva na carreira.

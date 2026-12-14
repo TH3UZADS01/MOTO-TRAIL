@@ -11,10 +11,10 @@ export type Condition='motor'|'freios'|'pneus';
 export type Equipment=import('./bike-style').BikeStyle & {forkCondition?:number;km?:number;prep?:Prep;box:boolean;tyre:Tyre;color?:string}&Record<Condition,number>;
 export const factory=():Equipment=>({box:false,tyre:'original',motor:100,freios:100,pneus:100});
 export type Site={x:number;z:number;name:string};
-export type Job={id:string;name:string;from:Site;to:Site;returning:boolean;pickup:boolean;referenceKm?:number;kg?:number;load:number;pay:number;vehicle:VehicleId;difficultyBonus?:number;falls?:number;conditionAtStart?:Partial<Record<Condition,number>>;deadline?:number;session?:string};
+export type Job={profession?:'taxi'|'food'|'mail'|'mechanic'|'guide';stops?:Site[];stage?:number;fault?:number;id:string;name:string;from:Site;to:Site;returning:boolean;pickup:boolean;referenceKm?:number;kg?:number;load:number;pay:number;vehicle:VehicleId;difficultyBonus?:number;falls?:number;conditionAtStart?:Partial<Record<Condition,number>>;deadline?:number;session?:string};
 export const freightSessionNotice='Frete cancelado devido à mudança de sessão.';
 export type RegionCooldown={x:number;z:number;until:number};
-export type Career={homes?:number[];sleepHours?:number;completedFreights?:number;market?:Market;expedition?:TripProgress;completedTrips?:string[];tanks?:Partial<Record<VehicleId,number>>;cubUnlocked?:boolean;money:number;owned:VehicleId[];garage:Partial<Record<VehicleId,Equipment>>;pet:boolean;job:Job|null;cooldowns:RegionCooldown[]};
+export type Career={needs?:import("./needs").Needs;homes?:number[];sleepHours?:number;completedFreights?:number;market?:Market;expedition?:TripProgress;completedTrips?:string[];tanks?:Partial<Record<VehicleId,number>>;cubUnlocked?:boolean;money:number;owned:VehicleId[];garage:Partial<Record<VehicleId,Equipment>>;pet:boolean;job:Job|null;cooldowns:RegionCooldown[]};
 export const payment=(base:number)=>base*19.5;
 export const baseBikePrices:Record<Exclude<VehicleId,'cub'>,number>={gsx750:42000,twister:18000,africaTwin:63000,r1200gs:65000,pop:0,caloi:100*21,urban:350*21,cg150:650*21,sahara:1250*21};
 export const cubBikePrice=12000;
@@ -107,7 +107,7 @@ export const capacity=(gear:Equipment,id?:VehicleId)=>id==='africaTwin'?58+(gear
 export const weightLimit=(gear:Equipment,id?:VehicleId)=>(id==='africaTwin'?12:0)+(gear.box?adventure.cargo.boxKg:adventure.cargo.baseKg);
 export const jobKg=(j:Job)=>j.kg??j.load*adventure.cargo.density;
 export const carriedKg=(j:Job|null,id:VehicleId)=>j?.vehicle===id&&!j.pickup?jobKg(j):0;
-export const target=(j:Job)=>j.returning&&!j.pickup?j.from:j.to;
+export const target=(j:Job)=>j.stops?.[j.stage??0]??(j.returning&&!j.pickup?j.from:j.to);
 export const DELIVERY_RADIUS=8;
 export const distance=(a:{x:number;z:number},b:{x:number;z:number})=>Math.hypot(a.x-b.x,a.z-b.z);
 export const eligibleFreight=(from:Site,to:Site)=>distance(from,to)>600;
@@ -159,6 +159,10 @@ export function cancelJob(state:Career,id:string){
 export function arrive(state:Career,id:string,at:Site,session:string,conditionAtFinish?:Partial<Record<Condition,number>>){
  const j=state.job;
  if(!session||!j||j.session!==session||j.id!==id||distance(at,target(j))>DELIVERY_RADIUS)return '';
+ if(j.stops&&(j.stage??0)+1<j.stops.length){
+  j.stage=(j.stage??0)+1;
+  return (j.profession==='mail'?'Correspondência entregue':j.profession==='mechanic'?'Peça retirada':'Parada concluída')+' · Siga para '+target(j).name;
+ }
  if(j.pickup){j.pickup=false;return 'Item retirado. Volte ao motociclista.'}
  let bonus=j.difficultyBonus??0;
  if(j.falls===0)bonus+=freightEconomy.qualityBonuses.noFalls;

@@ -1317,6 +1317,27 @@ select {
   padding: 22px;
   box-shadow: 0 10px 45px #182e2870;
 }
+.needs-bars {
+  display: grid;
+  gap: .65rem;
+  margin: 1rem 0;
+  padding: .85rem;
+  border-radius: .7rem;
+  background: #112e29;
+}
+.needs-bars label {
+  display: grid;
+  grid-template-columns: 6em 1fr 3em;
+  align-items: center;
+  gap: .6rem;
+  font-size: .84rem;
+  font-variant-numeric: tabular-nums;
+}
+.needs-bars meter {
+  width: 100%;
+  min-width: 0;
+  height: 1.1rem;
+}
 .career-dialog::backdrop {
   background: #122b25a8;
 }

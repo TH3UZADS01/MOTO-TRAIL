@@ -1,3 +1,5 @@
+import {advanceNeeds,needs,tired} from './needs';
+import {createRider} from './rider';
 import {ownsHome,soloOffset} from "./real-estate";
 import {blocked} from './obstacle';
 import {WashJet,washStation} from './wash-jet';
@@ -184,6 +186,14 @@ async function boot() {
   })]);
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   const career = openCareer();
+  let needsSeconds=0;
+  function flushNeeds(){
+    if(needsSeconds<=0)return;
+    const seconds=needsSeconds;
+    needsSeconds=0;
+    try{career.changeNow(s=>advanceNeeds(needs(s),seconds))}
+    catch{notify('Falha ao salvar necessidades')}
+  }
   world.setHomeAccess(index=>ownsHome(career.state,index));
   const bikeColors = loadColors(),
     dirtLevels = loadDirt();
@@ -362,6 +372,7 @@ async function boot() {
   }
   ride.fuel.bind(career);
   function flushLocalProgress(){
+    flushNeeds();
     saveTravel();
     ride.fuel.saveNow();
     saveDirt(dirtLevels,bike.riderRig.clothingDirt.value);
@@ -970,6 +981,7 @@ async function boot() {
       if(!ownsHome(career.state,home.index)){
         if(home.atEntrance(foot))return {home,mode:'Casa à venda' as const};
       }else if(home.byBed(foot))return {home,mode:'Descansar' as const};
+      else if(home.inside(foot)&&!home.inGarage(foot))return {home,mode:'Casa' as const};
     }
     const home=currentGarage();
     if(home)return {home,mode:'Garagem' as const};
@@ -1465,6 +1477,7 @@ async function boot() {
       save(settings);
     };
   function pause() {
+    flushNeeds();
     sound.updateWeather();
     aeroPosture.cancel();
     rearBrakeTuckContext = false;
@@ -1520,7 +1533,7 @@ async function boot() {
         braking: false,
         drifting: false,
         cargo: bike.cargo.visible,
-        petUnlocked: career.state.pet && caramelosMission.petUnlocked,
+        petUnlocked: career.state.job?.profession!=='taxi' && career.state.pet && caramelosMission.petUnlocked,
         revMatchSequence: ride.engine.revMatchSequence,
         x: ride.x,
         y: ride.visualY,
@@ -1768,7 +1781,8 @@ async function boot() {
     () => settings.vehicle,
     () =>
       playing && !network.passengerOf &&
-      (foot.riding || (foot.mode === "WALKING" && foot.near(ride)) || !!housing()) &&
+      (foot.riding || (foot.mode === "WALKING" && (foot.near(ride) ||
+        ((career.state.job?.profession==='guide'||career.state.job?.profession==='mechanic')&&Math.hypot(ride.x-foot.x,ride.z-foot.z)<25))) || !!housing()) &&
       !ride.burnoutSpeed &&
       Math.abs(ride.speed) < 0.5 &&
       !ride.fallen,
@@ -1794,7 +1808,11 @@ async function boot() {
     },
     () => !network.connecting && (!network.active || network.connected),
     cloudMenu.usedMarket,
-    housing,soloMode,
+    housing,soloMode,{
+      walking:()=>foot.mode==='WALKING'&&!network.passengerOf,
+      seatFree:()=>!network.hasPassenger&&!network.passengerOf,
+      shower:()=>{bike.riderRig.clothingDirt.value=0;saveDirt(dirtLevels,0)},
+    },
   );
   const petToggle = el("pet-active") as HTMLInputElement;
   petToggle.onchange = () => {
@@ -1803,6 +1821,7 @@ async function boot() {
         s.pet = petToggle.checked;
       });
   };
+  el("backpack").onclick = () => roadLife.backpack();
   el("journeys").onclick = () => roadLife.manage();
 
   function saveWear(id: VehicleId, immediate = false) {
@@ -1846,6 +1865,7 @@ async function boot() {
   pushButton.onclick = changePush;
   carpoolButton.classList.add("carpool-action");
   carpoolButton.onclick = changeCarpool;
+  let taxiPassenger:ReturnType<typeof createRider>|undefined;
   const passengerPosition = new T.Vector3();
   function nearbyDriver() {
     if (!network.connected || foot.mode !== "WALKING" || ride.fallen) return;
@@ -1865,6 +1885,7 @@ async function boot() {
   function changeCarpool() {
     if (!playing || !network.connected) return;
     if (network.passengerOf) return network.carpool();
+    if(career.state.job?.profession==='taxi')return notify('Conclua a corrida de mototáxi primeiro');
     const driver = nearbyDriver();
     if (driver) network.carpool(driver);
   }
@@ -2458,6 +2479,10 @@ async function boot() {
           ? cruise.update(Math.abs(ride.speed)*3.6, dt)
           : 0;
       }
+      if(needs(career.state).enabled){
+        needsSeconds+=dt;
+        if(needsSeconds>=20)flushNeeds();
+      }
       const station = stations.find(
         (s) => Math.hypot(ride.x - s.x, ride.z - s.z) < 12,
       );
@@ -2486,6 +2511,7 @@ async function boot() {
       washing = service && !!washInReach() && grime()>0;
       if(!washing)washPass.reset();
       const footHits = foot.riding ? [] : nearbyObstacles();
+      const walkingPace=foot.mode==='WALKING'&&tired(career.state.needs)?.7:1;
       const walkingForward =
         Math.max(throttle, Math.max(0, pad.body)) -
         Math.max(brakeRequest, Math.max(0, -pad.body));
@@ -2548,8 +2574,8 @@ async function boot() {
           foot.step(
             1 / 60,
             ride,
-            stopped ? 0 : walkingForward,
-            stopped ? 0 : turn,
+            stopped ? 0 : walkingForward*walkingPace,
+            stopped ? 0 : turn*walkingPace,
             footHits,
             camera.orbit,
             camera.firstPerson,
@@ -2717,7 +2743,17 @@ async function boot() {
       bike.root.rotation.y = ride.heading;
     }
     bike.rider.visible = true;
-    const petOnBike=career.state.pet && caramelosMission.petUnlocked && !ride.fallen &&
+    const taxi=career.state.job?.profession==='taxi'&&!network.hasPassenger&&!network.passengerOf;
+    if(taxi&&!taxiPassenger){
+      taxiPassenger=createRider(new T.Group(),1.48,1.02,0x377b70);
+      taxiPassenger.setFullFace(true);
+      scene.add(taxiPassenger.root);
+    }
+    if(taxiPassenger){
+      taxiPassenger.root.visible=taxi&&!ride.fallen;
+      if(taxiPassenger.root.visible)taxiPassenger.onPassenger(bike.passengerSeat);
+    }
+    const petOnBike=!taxi&&career.state.pet && caramelosMission.petUnlocked && !ride.fallen &&
       !network.hasPassenger && !network.passengerOf;
     bike.pet.setUnlocked(petOnBike);
     if (petOnBike)
@@ -2928,7 +2964,7 @@ async function boot() {
         drifting: playing && ride.drift.active,
         burnoutSpeed: playing ? ride.burnoutSpeed : 0,
         cargo: bike.cargo.visible,
-        petUnlocked: career.state.pet && caramelosMission.petUnlocked,
+        petUnlocked: career.state.job?.profession!=='taxi' && career.state.pet && caramelosMission.petUnlocked,
         revMatchSequence: ride.engine.revMatchSequence,
         gear: ride.gear,
         rpm: ride.engine.rpm,
@@ -2985,14 +3021,14 @@ async function boot() {
           { x: ride.x, z: ride.z, name: "" },
           camera.camera,
           obstacles,
-          task?.returning ? task.from : null,
+          task?.profession==='mechanic'&&task.stage===1 ? target(task) : task?.returning ? task.from : null,
           !!task,
           career.state.cooldowns,
         );
       if (performancePanel.enabled)
         performancePanel.npcMs = performance.now() - npcStart;
       roadLife.update(playing);
-      petToggle.disabled = !caramelosMission.petUnlocked || network.hasPassenger || !!network.passengerOf;
+      petToggle.disabled = taxi || !caramelosMission.petUnlocked || network.hasPassenger || !!network.passengerOf;
       petToggle.checked = caramelosMission.petUnlocked && career.state.pet;
       const icon=weather.rain>.68?"⛈":weather.rain>.03?"☂":weather.mist>.3?"≋":weather.clouds>.45?"☁":day.night>.5?"☾":"☀";
       const clock=el("world-time");

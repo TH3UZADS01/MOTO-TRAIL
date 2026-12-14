@@ -15,6 +15,7 @@ export function buyHome(state:Career,index:number){
 export function sleepSixHours(state:Career,index:number,solo:boolean){
  if(!solo)throw Error('Só é possível dormir no modo solo');
  if(!ownsHome(state,index))throw Error('Compre esta casa primeiro');
+ if(state.needs?.enabled){state.needs.energy=100;state.needs.coffee=0}
  state.sleepHours=((state.sleepHours??0)+6)%24;
 }
 export function soloOffset(state:Pick<Career,'sleepHours'>,solo:boolean,cycleSeconds:number){
