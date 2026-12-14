@@ -15,6 +15,7 @@ export function inBay(p,b){
  const dx=p.x-b.x,dz=p.z-b.z,c=Math.cos(b.heading),s=Math.sin(b.heading);
  return Math.abs(dx*s+dz*c)<2.25&&Math.abs(dx*c-dz*s)<1.15;
 }
+export function nearGarage(v,home){return lots[home].some(b=>distance(v,b)<=8)}
 export function fee(a,b){return Math.ceil(10+distance(a,b)*.004)}
 export function occupants(home,players){
  return lots[home].map(b=>players.find(p=>p.list.some(v=>inBay(v,b))||p.active&&inBay(p.active,b)));
@@ -34,8 +35,18 @@ export function move(players,owner,walker,request){
  }else{
   if(lots[home].every(b=>distance(b,walker)>6))fail('Entre na garagem.');
   if(action==='store'){
-   if(!source||!lots[home].some(b=>inBay(source,b)))fail('Estacione nesta garagem primeiro.');
+   if(!source||!nearGarage(source,home))fail('Aproxime a moto da garagem.');
    if(source===active)active=null;
+  }else if(action==='swap'){
+   const old=list.find(v=>v.id===request.replace)??(active?.id===request.replace?active:null);
+   if(source||!old||!nearGarage(old,home))fail('Localização alterada. Atualize a garagem.');
+   if(old===active)active=null;
+   else list.splice(list.indexOf(old),1);
+   const occupied=occupants(home,players.map(o=>o===p?{...o,active,list}:o));
+   const bay=lots[home].findIndex(b=>inBay(old,b));
+   const slot=bay<0?occupied.findIndex(o=>!o):bay;
+   if(slot<0||occupied[slot])fail(full);
+   list.push({...lots[home][slot],home,slot,id,style:request.style});
   }else{
    if(action==='draw'&&source||action==='transport'&&!source)fail('Localização alterada. Atualize a garagem.');
    if(!['park','draw','transport'].includes(action))fail('Operação inválida');

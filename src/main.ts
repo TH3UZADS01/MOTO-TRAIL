@@ -1805,7 +1805,7 @@ async function boot() {
     if(!career.state.owned.includes(id)||foot.mode!=='WALKING'||ride.fallen||network.passengerOf||network.hasPassenger)
       throw Error('Pare e desça da moto antes de usar a garagem.');
     if(action!=='take'&&currentGarage()?.index!==home)throw Error('Entre na garagem.');
-    if(career.state.job&&(action==='take'?career.state.job.vehicle!==id:career.state.job.vehicle===id))
+    if(career.state.job&&(action==='take'?career.state.job.vehicle!==id:career.state.job.vehicle===id||career.state.job.vehicle===request.replace))
       throw Error('Conclua o trabalho antes de mover a moto.');
     if(request.fee&&request.fee>career.state.money)throw Error('Saldo insuficiente.');
     const players=fleetPlayers(),mine=players.find(p=>p.owner===garageOwner());
@@ -1845,14 +1845,14 @@ async function boot() {
       }
       updateParking();
       saveTravel();
-      if(action==='draw'||action==='park'||action==='transport'){
+      if(action==='draw'||action==='swap'||action==='park'||action==='transport'){
         const placed=fleetPlayers().find(p=>p.owner===mine.owner)?.list.find(v=>v.id===id);
         if(placed&&Math.abs(foot.x-placed.x)<1.42&&Math.abs(foot.z-placed.z)<.55){
           foot.disembark(placed.x,placed.z-1.08,0,nearbyObstacles(),world.homes[home].y);
           saveTravel();
         }
       }
-      if(action!=='take')notify(action==='store'?'Moto guardada':action==='transport'?'Transporte concluído · −'+cash(result.charge):'Moto estacionada · V para montar');
+      if(action!=='take')notify(action==='store'?'Moto guardada':action==='swap'?'Moto trocada · V para montar':action==='transport'?'Transporte concluído · −'+cash(result.charge):'Moto estacionada · V para montar');
     }finally{garageBusy=false}
   }
   function selectParked(push:boolean){

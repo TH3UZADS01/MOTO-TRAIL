@@ -85,7 +85,7 @@ test('rentals preserve one free home, including after reload and eviction',()=>{
  assert.throws(()=>lease(s,2),/casa livre/);
  advanceCalendar(s,7*3600);
  evictTenant(s,0);
- assert.equal(s.finance!.bank,10000);
+ assert.equal(s.finance!.bank,20000);
  sleepSixHours(s,0,true);
 });
 
@@ -155,7 +155,7 @@ test('weekly deposits fund same-day debits, survive reload and stop on eviction'
  const store=openCareer();
  store.changeNow(s=>{
   s.homes=[1,2];lease(s,0);lease(s,1);
-  s.finance!.loans.home2={left:2,due:7,amount:22000,auto:true};
+  s.finance!.loans.home2={left:2,due:7,amount:44000,auto:true};
  });
  store.changeNow(s=>advanceCalendar(s,7*3600));
  assert.equal(store.state.finance!.bank,0);
@@ -164,22 +164,22 @@ test('weekly deposits fund same-day debits, survive reload and stop on eviction'
  store.changeNow(s=>advanceCalendar(s,7*3600));
  assert.equal(store.state.finance!.bank,0);
  store.changeNow(s=>advanceCalendar(s,9*3600));
- assert.equal(store.state.finance!.bank,22000);
+ assert.equal(store.state.finance!.bank,44000);
  assert.equal(store.state.finance!.loans.home2,undefined);
  const restored=openCareer();
  restored.collectAutopay();
- assert.equal(restored.state.finance!.bank,22000);
+ assert.equal(restored.state.finance!.bank,44000);
  restored.changeNow(s=>evictTenant(s,0));
  restored.changeNow(s=>advanceCalendar(s,5*3600));
- assert.equal(restored.state.finance!.bank,34000);
+ assert.equal(restored.state.finance!.bank,68000);
  assert.deepEqual(restored.state.finance!.leases,{1:{amount:12000,due:35}});
 });
 
-test('legacy leases keep the agreed rate and original weekday without duplicate deposits',()=>{
+test('legacy leases double the agreed rate and original weekday without duplicate deposits',()=>{
  const s=profile();s.homes=[1];
  advanceCalendar(s,23*3600);
  s.finance!.leases[1]=7;
  depositRent(s,1);depositRent(s,1);
- assert.equal(s.finance!.bank,54000);
+ assert.equal(s.finance!.bank,108000);
  assert.equal(s.finance!.leases[1],28);
 });

@@ -1,4 +1,4 @@
-import {fee,full,inBay,lots,occupants,type Fleet,type Request} from './parking.mjs';
+import {fee,inBay,lots,nearGarage,occupants,type Park,type Fleet,type Request} from './parking.mjs';
 import {cash,type Career} from './career';
 import {getVehicle} from './vehicles';
 
@@ -14,29 +14,52 @@ export function garageMenu(garage:Garage,home:number,name:(i:number)=>string,sta
  const occupied=occupants(home,players),slot=occupied.findIndex(o=>!o);
  const count=occupied.filter(Boolean).length;
  line('h3',count+'/'+occupied.length+' vagas ocupadas · '+(occupied.length-count)+' livres');
- occupied.forEach((p,i)=>{
-  const v=p&&[...p.list,p.active].find(v=>v&&inBay(v,lots[home][i]));
-  line('p','Vaga '+(i+1)+' · '+(v?getVehicle(v.id).name+' · '+p!.name:'Livre'));
- });
- if(slot<0)line('p',full);
  const execute=async(r:Request)=>{
   try{await garage.run(r);refresh()}
   catch(error){refresh();line('p',(error as Error).message)}
  };
+ const outside=[...mine.list,...(mine.active?[mine.active]:[])];
+ const stored=state.owned.filter(id=>id!==state.job?.vehicle&&!outside.some(v=>v.id===id));
+ function controls(v:Park,inSlot:boolean){
+  if(state.job?.vehicle===v.id){line('small','Em serviço');return}
+  button('Guardar moto',()=>void execute({action:'store',id:v.id,home}));
+  if(!inSlot&&slot<0)return;
+  if(!stored.length){line('small','Guarde outra moto para poder trocar.');return}
+  const swap=button('Trocar moto',()=>{
+   swap.disabled=true;
+   let previous=swap;
+   for(const id of stored){
+    const choice=button('Trocar por '+getVehicle(id).name,()=>void execute({action:'swap',id,replace:v.id,home}));
+    previous.after(choice);
+    previous=choice;
+   }
+   previous.after(button('Cancelar',refresh));
+  });
+ }
+ occupied.forEach((p,i)=>{
+  const v=p&&[...p.list,p.active].find(v=>v&&inBay(v,lots[home][i]));
+  line('p','Vaga '+(i+1)+' · '+(v?getVehicle(v.id).name+' · '+p!.name:'Livre'));
+  if(v&&p===mine)controls(v,true);
+ });
+ for(const v of outside){
+  if(nearGarage(v,home)&&!lots[home].some(b=>inBay(v,b))){
+   line('p','Perto da garagem · '+getVehicle(v.id).name);
+   controls(v,false);
+  }
+ }
+ if(slot<0)line('small','Garagem cheia. Guarde ou troque uma moto na vaga.');
  line('h3','Minha coleção');
  for(const id of state.owned){
   const current=mine.active?.id===id;
   const v=mine.list.find(p=>p.id===id)??(current?mine.active:null);
   const location=v?lots.findIndex(row=>row.some(b=>inBay(v,b))):-1;
-  const local=location===home;
+  if(v&&nearGarage(v,home))continue;
   const label=!v?'Guardada':location>=0?name(location)+' · vaga '+(1+lots[location].findIndex(b=>inBay(v,b))):
    'No mapa · '+(Math.hypot(v.x-lots[home][0].x,v.z-lots[home][0].z)/1000).toFixed(2)+' km daqui';
   line('p',getVehicle(id).name+' · '+label);
   if(state.job?.vehicle===id){line('small','Em serviço');continue}
-  if(local)button('Guardar moto',()=>void execute({action:'store',id,home}));
-  else if(!v)button('Puxar moto',()=>void execute({action:'draw',id,home})).disabled=slot<0;
-  else if(current&&lots[home].some(b=>Math.hypot(v.x-b.x,v.z-b.z)<8)){
-   line('small','Leve a moto até a faixa amarela e desça para estacionar.');
+  if(!v){
+   if(slot>=0)button('Puxar moto',()=>void execute({action:'draw',id,home}));
   }else{
    const price=fee(v,lots[home][Math.max(slot,0)]);
    const transfer=button('Transportar para esta garagem · '+cash(price),()=>{

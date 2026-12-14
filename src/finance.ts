@@ -155,16 +155,18 @@ export function leaseDue(contract?:Lease){return typeof contract==='number'?cont
 export function freeHomeCount(s:Account){
  return homePrices.filter((_,i)=>ownsHome(s,i)&&!s.finance?.leases[i]).length;
 }
-export function rentIncome(i:number,contract?:Lease){
+// Saves keep the original base in cents. Apply the increase only at payout/display.
+function baseRent(i:number,contract?:Lease){
  if(typeof contract==='number')return Math.round(homePrices[i]*1.5);
- // The starter home has no purchase price. Its weekly rent is R$ 100.
+ // The starter home has no purchase price.
  return contract?.amount??(i===0?10000:Math.round(homePrices[i]*weeklyRentPercent));
 }
+export function rentIncome(i:number,contract?:Lease){return 2*baseRent(i,contract)}
 export function lease(s:Career,i:number){
  if(!ownsHome(s,i))throw Error('Imóvel indisponível');
  if(s.finance?.leases[i])throw Error('Contrato em andamento');
  if(freeHomeCount(s)<=1)throw Error('Você precisa manter pelo menos uma casa livre.');
- ledger(s).leases[i]={due:today(s)+week,amount:rentIncome(i)};
+ ledger(s).leases[i]={due:today(s)+week,amount:baseRent(i)};
 }
 // Advance from the contracted date, even if a save missed several weeks.
 export function depositRent(s:Career,i:number){

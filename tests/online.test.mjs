@@ -456,6 +456,13 @@ test('shared parking serializes requests and releases disconnected riders withou
  const [winner,loser,w]=ra.error?[b,a,wb]:[a,b,wa];
  loser.send({...request,action:'store',owner:w.id});
  assert.ok((await loser.wait(m=>m.type==='parkingResult')).error);
+ const swap={...request,action:'swap',replace:'ktm450',id:'cg150'};
+ loser.send({...swap,owner:w.id});
+ assert.ok((await loser.wait(m=>m.type==='parkingResult')).error);
+ winner.send(swap);
+ const changed=await winner.wait(m=>m.type==='parkingResult');
+ assert.equal(changed.error,undefined);
+ assert.deepEqual(changed.parking.find(p=>p.owner===w.id).list.map(v=>v.id),['cg150']);
  winner.ws.terminate();
  await loser.wait(m=>m.type==='snapshot'&&!m.parking.some(p=>p.owner===w.id));
  loser.send(request);

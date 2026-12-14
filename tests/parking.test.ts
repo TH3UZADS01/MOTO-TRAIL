@@ -7,6 +7,54 @@ import {applyBikePose} from '../src/bike-pose';
 import {vehicles} from '../src/vehicles';
 import {validateCareer} from '../src/save-schema';
 import {initial} from '../src/finance';
+import {garageMenu} from '../src/garage-menu';
+import type {Career} from '../src/career';
+
+test('garage menu offers a swap and storage immediately after drawing the only bike in a bay',async()=>{
+ const p:Fleet={name:'Ana',owner:'a',list:[],active:null};
+ const state={owned:['pop','ktm450']} as Career;
+ const buttons=new Map<string,()=>void>();
+ function render(){
+  buttons.clear();
+  garageMenu({players:()=>[p],owner:()=>p.owner,run:async r=>{
+   Object.assign(p,move([p],p.owner,lots[0][0],r));
+  }},0,String,state,()=>{},(label,click)=>{
+   buttons.set(label,click);
+   return {after(){}} as HTMLButtonElement;
+  },render);
+ }
+ render();
+ buttons.get('Puxar moto')!();
+ await Promise.resolve();
+ assert.equal(p.list[0].id,'ktm450');
+ assert.ok(buttons.has('Guardar moto'));
+ buttons.get('Trocar moto')!();
+ const choice=[...buttons.keys()].find(k=>k.startsWith('Trocar por '))!;
+ buttons.get(choice)!();
+ await Promise.resolve();
+ assert.deepEqual(p.list.map(v=>[v.id,v.slot]),[['pop',0]]);
+ buttons.get('Guardar moto')!();
+ await Promise.resolve();
+ assert.equal(p.list.length,0);
+ assert.ok(buttons.has('Puxar moto'));
+});
+
+test('swap preserves the other beach bay and rejects stale, distant and duplicate bikes',()=>{
+ const [a,b]=lots[6];
+ const p:Fleet={name:'Ana',owner:'a',list:[{...a,id:'pop'},{...b,id:'cg150'}],active:null};
+ const swap={action:'swap',id:'ktm450',replace:'cg150',home:6} as const;
+ assert.throws(()=>move([p],'a',a,{...swap,id:'pop'}));
+ Object.assign(p,move([p],'a',a,swap));
+ assert.equal(p.list[0].id,'pop');
+ assert.equal(p.list[1].slot,1);
+ assert.throws(()=>move([p],'a',a,swap));
+ p.active={...a,x:a.x+9,id:'cg150'};
+ const store={action:'store',id:'cg150',home:6} as const;
+ assert.throws(()=>move([p],'a',a,store));
+ p.active.x=a.x+5;
+ assert.equal(move([p],'a',a,store).active,null);
+ assert.throws(()=>move([p],'a',a,{...swap,id:'twister'}),/Garagem ocupada/);
+});
 
 test('solo: both beach bays, vacancy on departure, return, transfer and storage',()=>{
  const p:Fleet={name:'Ana',owner:'a',list:[],active:null};
