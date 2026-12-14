@@ -584,7 +584,15 @@ async function boot() {
     if(network.active||network.connecting)network.leave();
     notify(message);
   });
-  career.onFreightChange(()=>network.syncCheckpoint());
+  career.onFreightChange(prioritized=>{
+    if(prioritized){
+      const manual=gps.manual;
+      gps.cancel();
+      syncGps();
+      if(manual)chart.clearDestination(manual);
+    }
+    network.syncCheckpoint();
+  });
   window.addEventListener("pagehide",()=>{
     flushLocalProgress();
     void cloudMenu.saveNow();

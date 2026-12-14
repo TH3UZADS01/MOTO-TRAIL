@@ -12,7 +12,7 @@ export type Condition='motor'|'freios'|'pneus';
 export type Equipment=import('./bike-style').BikeStyle & {forkCondition?:number;km?:number;prep?:Prep;box:boolean;tyre:Tyre;color?:string}&Record<Condition,number>;
 export const factory=():Equipment=>({box:false,tyre:'original',motor:100,freios:100,pneus:100});
 export type Site={x:number;z:number;name:string};
-export type Job={profession?:'taxi'|'food'|'mail'|'mechanic'|'guide';stops?:Site[];stage?:number;fault?:number;id:string;name:string;from:Site;to:Site;returning:boolean;pickup:boolean;referenceKm?:number;kg?:number;load:number;pay:number;vehicle:VehicleId;difficultyBonus?:number;falls?:number;conditionAtStart?:Partial<Record<Condition,number>>;deadline?:number;session?:string};
+export type Job={queued?:Job[];profession?:'taxi'|'food'|'mail'|'mechanic'|'guide';stops?:Site[];stage?:number;fault?:number;id:string;name:string;from:Site;to:Site;returning:boolean;pickup:boolean;referenceKm?:number;kg?:number;load:number;pay:number;vehicle:VehicleId;difficultyBonus?:number;falls?:number;conditionAtStart?:Partial<Record<Condition,number>>;deadline?:number;session?:string};
 export const freightSessionNotice='Frete cancelado devido à mudança de sessão.';
 export type RegionCooldown={x:number;z:number;until:number};
 export type Career={finance?:import('./finance').Finance;needs?:import("./needs").Needs;homes?:number[];sleepHours?:number;completedFreights?:number;market?:Market;expedition?:TripProgress;completedTrips?:string[];tanks?:Partial<Record<VehicleId,number>>;cubUnlocked?:boolean;money:number;owned:VehicleId[];garage:Partial<Record<VehicleId,Equipment>>;pet:boolean;job:Job|null;cooldowns:RegionCooldown[]};
@@ -110,7 +110,29 @@ export function repairComponent(state:Career,id:VehicleId,component:RepairCompon
 export const capacity=(gear:Equipment,id?:VehicleId)=>id==='africaTwin'?58+(gear.box?12:0):gear.box?12:2;
 export const weightLimit=(gear:Equipment,id?:VehicleId)=>(id==='africaTwin'?12:0)+(gear.box?adventure.cargo.boxKg:adventure.cargo.baseKg);
 export const jobKg=(j:Job)=>j.kg??j.load*adventure.cargo.density;
-export const carriedKg=(j:Job|null,id:VehicleId)=>j?.vehicle===id&&!j.pickup?jobKg(j):0;
+// The first job drives the GPS. Queued jobs are flat and share its vehicle and session.
+export const jobs=(j:Job|null):Job[]=>j?[j,...(j.queued??[])]:[];
+export const carriedKg=(j:Job|null,id:VehicleId)=>j?.vehicle===id&&!j.pickup?
+ jobKg(j)+(j.queued?.reduce((sum,v)=>sum+jobKg(v),0)??0):0;
+export function freightWeight(load:number){return load===1?2:load===2?4:load}
+export function depotJob(j:Job){return !j.profession&&!j.returning&&j.from.name!=='Motociclista'}
+export function canLoad(current:Job|null,job:Job,gear:Equipment){
+ if(current&&(!depotJob(current)||!depotJob(job)||current.vehicle!==job.vehicle))return false;
+ const cargo=jobs(current);
+ return !cargo.some(v=>v.id===job.id)&&
+  cargo.reduce((sum,v)=>sum+v.load,job.load)<=capacity(gear,job.vehicle)&&
+  carriedKg(current,job.vehicle)+jobKg(job)<=weightLimit(gear,job.vehicle);
+}
+function manifest(list:Job[]):Job|null{
+ if(!list.length)return null;
+ const [first,...rest]=list.map(({queued,...job})=>job);
+ return rest.length?{...first,queued:rest}:first;
+}
+export function prioritizeJob(state:Career,id:string){
+ const list=jobs(state.job),job=list.find(v=>v.id===id);
+ if(!job)throw Error('Entrega indisponível');
+ state.job=manifest([job,...list.filter(v=>v!==job)]);
+}
 export const target=(j:Job)=>j.stops?.[j.stage??0]??(j.returning&&!j.pickup?j.from:j.to);
 export const DELIVERY_RADIUS=8;
 export const distance=(a:{x:number;z:number},b:{x:number;z:number})=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -144,25 +166,26 @@ export function freightPay(km:number,load:number,vehicle:VehicleId='pop'){
 export function offer(name:string,from:Site,to:Site,load:number,vehicle:VehicleId,returning=false,difficult=false):Job{
  const km=freightDistance(from,to)/1000*(returning?2:1);
  if(!Number.isFinite(km))throw Error("Destino sem acesso rodoviário");
- return {id:crypto.randomUUID(),name,from,to,load,vehicle,returning,pickup:returning,kg:load*adventure.cargo.density,referenceKm:km,pay:freightPay(km,load,vehicle),difficultyBonus:difficult?freightEconomy.difficultyBonus:0};
+ return {id:crypto.randomUUID(),name,from,to,load,vehicle,returning,pickup:returning,kg:returning||from.name==='Motociclista'?load*adventure.cargo.density:freightWeight(load),referenceKm:km,pay:freightPay(km,load,vehicle),difficultyBonus:difficult?freightEconomy.difficultyBonus:0};
 }
 export function acceptJob(state:Career,job:Job,session:string){
  if(!session)throw Error('Sessão de frete indisponível');
- if(state.job||state.expedition&&!state.expedition.paused)throw Error('Pause a expedição ou conclua a viagem atual');
+ if(state.job&&state.job.session!==session||state.expedition&&!state.expedition.paused)throw Error('Pause a expedição ou conclua a viagem atual');
  const gear=equipment(state,job.vehicle);
- if(job.load>capacity(gear,job.vehicle)||jobKg(job)>weightLimit(gear,job.vehicle))throw Error('Instale um baú para esta carga');
- state.job={...job,session,falls:0,conditionAtStart:{motor:gear.motor,freios:gear.freios,pneus:gear.pneus}};
+ if(!canLoad(state.job,job,gear))throw Error('Carga incompatível ou espaço insuficiente no baú.');
+ state.job=manifest([...jobs(state.job),{...job,session,falls:0,conditionAtStart:{motor:gear.motor,freios:gear.freios,pneus:gear.pneus}}]);
 }
 export function recordJobFall(state:Career){
- if(state.job)state.job.falls=(state.job.falls??0)+1;
+ for(const job of jobs(state.job))job.falls=(job.falls??0)+1;
 }
 export function cancelJob(state:Career,id:string){
- if(state.job?.id!==id)throw Error('Entrega indisponível');
- state.job=null;
+ const remaining=jobs(state.job).filter(v=>v.id!==id);
+ if(remaining.length===jobs(state.job).length)throw Error('Entrega indisponível');
+ state.job=manifest(remaining);
 }
 export function arrive(state:Career,id:string,at:Site,session:string,conditionAtFinish?:Partial<Record<Condition,number>>){
- const j=state.job;
- if(!session||!j||j.session!==session||j.id!==id||distance(at,target(j))>DELIVERY_RADIUS)return '';
+ const j=jobs(state.job).find(v=>v.id===id);
+ if(!session||!j||j.session!==session||distance(at,target(j))>DELIVERY_RADIUS)return '';
  if(j.stops&&(j.stage??0)+1<j.stops.length){
   j.stage=(j.stage??0)+1;
   return (j.profession==='mail'?'Correspondência entregue':'Parada concluída')+' · Siga para '+target(j).name;
@@ -180,7 +203,7 @@ export function arrive(state:Career,id:string,at:Site,session:string,conditionAt
  if(j.deadline!==undefined&&Date.now()<=j.deadline)bonus+=freightEconomy.qualityBonuses.onTime;
  bonus=Math.min(freightEconomy.maxQualityBonus,bonus);
  const earned=Math.round(j.pay*(1+bonus));
- state.money+=earned;state.job=null;state.completedFreights=(state.completedFreights??0)+1;
+ state.money+=earned;cancelJob(state,id);state.completedFreights=(state.completedFreights??0)+1;
  if(j.from.name==='Motociclista')suppressRegion(state,j.from);
  return 'Serviço concluído · +'+cash(earned);
 }
@@ -218,7 +241,7 @@ export function openCareer(){
  let scope='solo',session=crypto.randomUUID();
  let freightEpoch=0;
  let onNewDay:(()=>void)|undefined;
- let onFreightChange:(()=>void)|undefined;
+ let onFreightChange:((prioritized?:boolean)=>void)|undefined;
  function readCurrent():Career {
   return {...loadCareer(),job:current.job?.session===session?current.job:null};
  }
@@ -253,14 +276,21 @@ export function openCareer(){
    if(data.soloPosition&&!career.owned.includes(data.soloPosition.id))delete data.soloPosition;
    temporary.job=job;
    temporary.cooldowns=cooldowns;
-  },undefined,liveJob);
-  const changed=current.job?.id!==temporary.job?.id||current.job?.pickup!==temporary.job?.pickup;
+  },undefined,()=>{
+   // Identify the paid parcel even when the rider stopped at a later destination first.
+   const remaining=jobs(temporary.job);
+   const paid=jobs(current.job).find(j=>!remaining.some(v=>v.id===j.id));
+   return paid?manifest([paid,...remaining]):null;
+  });
+  const prioritized=!!current.job?.queued&&current.job.id!==temporary.job?.id&&
+    current.job.queued.length===temporary.job?.queued?.length;
+  const changed=current.job?.queued?.length!==temporary.job?.queued?.length||current.job?.id!==temporary.job?.id||current.job?.pickup!==temporary.job?.pickup;
   current={...saved.data.career,...temporary};
   saveFreightCooldowns(temporary.cooldowns);
   rememberActiveFreight(!!temporary.job);
   collectAutopay();
   done?.();
-  if(changed)onFreightChange?.();
+  if(changed)onFreightChange?.(prioritized);
   if(today(current)!==day)onNewDay?.();
  }
  async function withSaveLock(commit:()=>void){
@@ -278,7 +308,7 @@ export function openCareer(){
  return {
   get state(){return current},get freightSession(){return session},canceledOnLoad,changeNow,change,collectAutopay,
   onNewDay(listener:()=>void){onNewDay=listener},
-  onFreightChange(listener:()=>void){onFreightChange=listener},
+  onFreightChange(listener:(prioritized?:boolean)=>void){onFreightChange=listener},
   interruptFreight(){freightEpoch++},
   verifyResumedFreight(checkpoint:{id:string;pickup:boolean;kg:number}|null|undefined,vehicle:VehicleId){
    const job=current.job;

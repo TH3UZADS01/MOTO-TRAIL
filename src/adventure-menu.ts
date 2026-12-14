@@ -1,14 +1,16 @@
 import {parts,partPrice,originalPrep,type Part} from './adventure-tuning';
 import {buyUsed,installPart,startTrip,pauseTrip,tripById,trips} from './adventures';
-import {cancelJob,carriedKg,cash,equipment,weightLimit,target,type Career,type openCareer} from './career';
+import {jobs,jobKg,prioritizeJob,cancelJob,carriedKg,cash,equipment,weightLimit,target,type Career,type openCareer} from './career';
 import {getVehicle,type VehicleId} from './vehicles';
 
 export function adventureMenu(tab:string,store:ReturnType<typeof openCareer>,id:VehicleId,line:(tag:string,text:string)=>void,button:(label:string,click:()=>void)=>HTMLButtonElement,act:(fn:(s:Career)=>void,msg:string)=>void){
  const s=store.state,g=equipment(s,id);
  if(tab==='trips'){
   line('p','Carga atual · '+carriedKg(s.job,id)+' / '+weightLimit(g,id)+' kg');
-  if(s.job){
-   const jobId=s.job.id;line('p',s.job.name+' → '+target(s.job).name);
+  for(const job of jobs(s.job)){
+   const jobId=job.id;
+   line('p',(job===s.job?'GPS · ':'')+job.name+' → '+target(job).name+' · '+jobKg(job)+' kg · '+cash(job.pay)+' base');
+   if(job!==s.job)button('Priorizar no GPS',()=>act(state=>prioritizeJob(state,jobId),'Destino atualizado'));
    button('Cancelar entrega',()=>act(state=>cancelJob(state,jobId),'Entrega cancelada'));
   }
   for(const option of trips){

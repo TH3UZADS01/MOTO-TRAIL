@@ -24,7 +24,7 @@ function storage(){
 }
 
 async function upgradeEconomy(pg:PGlite){
- for(const migration of ['005_life_progress','006_finance','007_overdue_loans','008_economy','009_ktm450','010_ktm450_price','011_home_rentals','012_autopay','013_recurring_rent','014_parking','015_double_rent']){
+ for(const migration of ['005_life_progress','006_finance','007_overdue_loans','008_economy','009_ktm450','010_ktm450_price','011_home_rentals','012_autopay','013_recurring_rent','014_parking','015_double_rent','016_shared_freight']){
   await pg.exec(await readFile(new URL('../supabase/migrations/'+migration+'.sql',import.meta.url),'utf8'));
  }
 }
@@ -63,6 +63,35 @@ test('008 preserves previously agreed loan payments and rent, then uses the new 
  const f=(await a.read(owner))!.document.data.career.finance!;
  assert.equal(f.bank,500000-259200+18000+12000);
  assert.deepEqual(f.loans.home1,{due:14,left:3,amount:259200});
+});
+
+test('two freight receipts share one ride without transferring mileage to unrelated orders',async t=>{
+ const seed=profileStore(storage(),null).read();
+ seed.data.career.garage.pop={...factory(),box:true,km:0};
+ const {pg,owner,a}=await cloudFixture(t,seed);
+ await pg.exec('reset role');
+ await pg.exec(await readFile(new URL('../supabase/migrations/004_progress_rewards.sql',import.meta.url),'utf8'));
+ await upgradeEconomy(pg);
+ await pg.exec('set role authenticated');
+ const disk=storage(),store=profileStore(disk,owner);
+ const sync=new ProgressSync(owner,disk,a,()=>true);t.after(()=>sync.stop());
+ await sync.sync({boot:true});
+ const parcel=(load:number)=>({vehicle:'pop',id:crypto.randomUUID(),referenceKm:5,load}) as Job;
+ const first=parcel(8),next=parcel(2);
+ first.queued=[next];
+ sync.record(store.read(),store.update(d=>{d.career.garage.pop!.km=5}));
+ function deliver(job:Job){
+  const before=store.read();
+  sync.record(before,store.update(d=>{
+   d.career.completedFreights=(d.career.completedFreights??0)+1;
+   d.career.money+=Math.round(freightPay(5,job.load,'pop')*1.1);
+  }),job);
+ }
+ deliver(first);deliver(next);
+ await sync.sync({inspect:true});assert.equal(sync.state,'clean',sync.message);
+ assert.equal((await a.read(owner))!.document.data.career.completedFreights,2);
+ deliver(parcel(2));
+ await sync.sync({inspect:true});assert.equal(sync.state,'conflict');
 });
 
 test('calendar and finance survive cloud retries, loans, rent, insurance and old saves',async t=>{

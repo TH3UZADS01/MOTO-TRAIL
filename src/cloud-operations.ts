@@ -7,7 +7,7 @@ import {capacities,GAS_PRICE} from './fuel';
 import {originalPrep} from './adventure-tuning';
 
 export type CloudAction={kind:string;bike?:VehicleId;field?:string;liters?:number;listing?:string;
- delivery?:Pick<Job,'id'|'vehicle'|'referenceKm'|'load'|'profession'>};
+ delivery?:Pick<Job,'id'|'vehicle'|'referenceKm'|'load'|'profession'>&{remaining?:Pick<Job,'id'|'load'|'referenceKm'>[]}};
 export type PendingOperation={id:string;origin:number;action:CloudAction;document:ProgressSave};
 
 // Match moto_commit's numeric tolerance when comparing browser and SQL balances.

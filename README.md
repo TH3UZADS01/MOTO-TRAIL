@@ -17,7 +17,7 @@ Cada parcela de financiamento vencida recebe uma multa única de 2% a partir do 
 
 Se a parcela mais antiga de uma moto ficar em aberto por mais de 14 dias, o banco recolhe a moto no 15º dia de atraso, inclusive ao dormir. A entrada e os pagamentos anteriores não são devolvidos. O contrato e o seguro são encerrados, e um trabalho em andamento com essa moto é cancelado. Sem outra moto, você recebe a Pop inicial. Casas não são recolhidas.
 
-Para contas do Moto Trail Cloud, aplique a [migração 006](supabase/migrations/006_finance.sql) após a 005, seguida da [007](supabase/migrations/007_overdue_loans.sql), da [008](supabase/migrations/008_economy.sql), da [009](supabase/migrations/009_ktm450.sql), da [010](supabase/migrations/010_ktm450_price.sql), da [011](supabase/migrations/011_home_rentals.sql), da [012](supabase/migrations/012_autopay.sql), da [013](supabase/migrations/013_recurring_rent.sql), da [014](supabase/migrations/014_parking.sql) e da [015](supabase/migrations/015_double_rent.sql). Consulte [CLOUD.md](CLOUD.md).
+Para contas do Moto Trail Cloud, aplique a [migração 006](supabase/migrations/006_finance.sql) após a 005, seguida da [007](supabase/migrations/007_overdue_loans.sql), da [008](supabase/migrations/008_economy.sql), da [009](supabase/migrations/009_ktm450.sql), da [010](supabase/migrations/010_ktm450_price.sql), da [011](supabase/migrations/011_home_rentals.sql), da [012](supabase/migrations/012_autopay.sql), da [013](supabase/migrations/013_recurring_rent.sql), da [014](supabase/migrations/014_parking.sql), da [015](supabase/migrations/015_double_rent.sql) e da [016](supabase/migrations/016_shared_freight.sql). Consulte [CLOUD.md](CLOUD.md).
 
 
 Jogo de exploração solo e multiplayer em navegador, TypeScript + Three.js + Vite. Projeto independente, sem vínculo com os fabricantes das referências.
@@ -82,13 +82,17 @@ Em **Personagem e capacete** ou **Configurações → Outros**, escolha um dos q
 
 Em **Mochila**, escolha **Pequena**, **Média**, **Grande**, **Entregador**, **Viajeiro** ou **Sem mochila**, com qualquer parte de cima. A prévia mostra as costas ao trocar o modelo. As mochilas são cosméticas e não alteram a capacidade de carga. Para que outros jogadores vejam os estilos, use a versão atualizada do cliente e do servidor. Clientes antigos enviam apenas os campos anteriores e recebem o visual original por padrão.
 
+## Fretes simultâneos
+
+Nos depósitos, aceite documentos (2 kg), ferramentas (4 kg) e caixas de mantimentos (8 kg) até preencher a capacidade da moto. Um baú de 12 kg comporta, por exemplo, uma caixa e um pacote de ferramentas. Cada entrega libera espaço e paga separadamente. Pare em qualquer destino para entregar ou abra **Pausa → Viagens e carga** para priorizar uma rota no GPS ou cancelar apenas uma entrega. Profissões e pedidos de motociclistas continuam individuais. A troca de sessão cancela toda a carga.
+
 ## Filtros do GPS
 
 Abra o mapa com **M** e use **Filtrar** para exibir uma categoria na lista, no mapa e no minimapa. Escolha um destino e um percurso e clique em **Traçar rota**. Trocar o filtro preserva a rota ativa. Selecione **Todos** para voltar a marcar pontos livres.
 
 ## Profissões e necessidades
 
-Abra **M** e procure a profissão pelo local. O ponto de mototáxi, o restaurante, os Correios e a agência de turismo ficam nas vilas. Para trabalhar como mecânico, vá à oficina e escolha **Trabalhar como mecânico**. Pare na frente do estabelecimento e pressione **G** (ou **A** no controle). Os depósitos continuam oferecendo fretes e expedições. Siga os marcadores dourados do GPS. A recompensa entra depois da última etapa. Para cancelar, abra **Viagens e carga** no menu de pausa.
+Abra **M** e procure a profissão pelo local. O ponto de mototáxi, o restaurante, os Correios e a agência de turismo ficam nas vilas. Para trabalhar como mecânico, vá à oficina e escolha **Trabalhar como mecânico**. Pare na frente do estabelecimento e pressione **G** (ou **A** no controle). Os depósitos oferecem fretes e expedições. Siga os marcadores dourados do GPS. A recompensa entra depois da última etapa. Para cancelar, abra **Viagens e carga** no menu de pausa.
 
 - **Mototáxi** leva um passageiro até a vila. A garupa precisa estar livre e o Caramelo sai do banco durante a corrida.
 - **Entregador de comida** ganha 5% de bônus por pontualidade. O prazo continua correndo durante a pausa.

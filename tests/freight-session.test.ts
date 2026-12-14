@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import {test,type TestContext} from 'node:test';
-import {acceptJob,arrive,carriedKg,loadCareer,offer,openCareer} from '../src/career';
+import {prioritizeJob,acceptJob,arrive,carriedKg,loadCareer,offer,openCareer} from '../src/career';
 import {destination} from '../src/adventures';
 import {RideNetwork,WORLD} from '../src/network';
 import {specials,villages} from '../src/map-layout';
 import {Navigation} from '../src/navigation';
-import {progressKey as saveKey,setBootOwner,profileKey} from '../src/save-store';
+import {observeLocalCommits,progressKey as saveKey,setBootOwner,profileKey} from '../src/save-store';
 
 const home=villages[0],farm=specials.find(site=>site.name==='Sítio do Milharal')!;
 function browser(t:TestContext,locks?:unknown){
@@ -45,6 +45,35 @@ function browser(t:TestContext,locks?:unknown){
  return {socket,welcome,offline:()=>{connection.onLine=false;windowEvents.dispatchEvent(new Event('offline'))},
   storageEvent:()=>windowEvents.dispatchEvent(Object.assign(new Event('storage'),{key:saveKey}))};
 }
+
+test('out-of-order cloud receipt identifies the delivered job and the freight still on board',t=>{
+ browser(t);
+ setBootOwner('shared-route');
+ t.after(()=>{observeLocalCommits();setBootOwner(null)});
+ const store=openCareer();
+ const large=offer('Caixa',home,farm,8,'pop'),medium=offer('Ferramentas',home,villages[1],2,'pop');
+ store.changeNow(s=>{
+  s.garage.pop!.box=true;
+  acceptJob(s,large,store.freightSession);
+  acceptJob(s,medium,store.freightSession);
+ });
+ let changes=0;
+ store.onFreightChange(priority=>{if(priority)changes++});
+ store.changeNow(s=>prioritizeJob(s,medium.id));
+ assert.equal(destination(store.state)?.name,medium.to.name);
+ store.changeNow(s=>prioritizeJob(s,large.id));
+ assert.equal(changes,2);
+ let recorded:string[]=[];
+ observeLocalCommits((_old,_next,job)=>{
+  if(job)recorded=[job.id,...(job.queued??[]).map(v=>v.id)];
+ });
+ assert.ok(pay(store,medium.id,medium.to));
+ assert.deepEqual(recorded,[medium.id,large.id]);
+ assert.equal(carriedKg(store.state.job,'pop'),8);
+ assert.equal(store.verifyResumedFreight({id:large.id,pickup:false,kg:8},'pop'),null);
+ assert.ok(pay(store,large.id,large.to));
+ assert.deepEqual(recorded,[large.id]);
+});
 
 type Store=ReturnType<typeof openCareer>;
 function contract(store:Store,from=home,to=farm){

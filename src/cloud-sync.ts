@@ -206,6 +206,7 @@ export class ProgressSync {
   if(action.kind==='freight' && job?.referenceKm){
    const {id,vehicle,referenceKm,load}=job;
    action.delivery={id,vehicle,referenceKm,load,...(job.profession?{profession:job.profession}:{})};
+   if(job.queued?.length)action.delivery.remaining=job.queued.map(({id,load,referenceKm})=>({id,load,referenceKm}));
   }
   const important=action.kind!=='checkpoint'||!sameBalance(old.data.career.money,next.data.career.money);
   if(important){

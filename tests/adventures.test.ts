@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
-import {acceptJob,cancelJob,arrive,buyVehicle,carriedKg,equipment,factory,offer,weightLimit,type Career} from '../src/career';
+import {prioritizeJob,recordJobFall,acceptJob,cancelJob,arrive,buyVehicle,carriedKg,equipment,factory,offer,weightLimit,type Career} from '../src/career';
 import {installPart,buyUsed,renewMarket,usedPrice,startTrip,pauseTrip,visitStop,trips,destination} from '../src/adventures';
 import {Ride} from '../src/riding';
 import {getVehicle,vehicles} from '../src/vehicles';
@@ -13,6 +13,34 @@ import {RoomTraffic} from '../server/traffic.mjs';
 
 const fresh=():Career=>({money:3000,owned:['pop','sahara'],garage:{},pet:true,job:null,cooldowns:[]});
 const saved=(s:Career):Career=>JSON.parse(JSON.stringify(s));
+
+test('8 + 4 kg fills a box, with independent deliveries, GPS, cancellation and fall history',()=>{
+ const s=fresh(),[a,b,c]=trips[1].stops;
+ equipment(s,'pop').box=true;
+ const large=offer('Caixa',a,b,8,'pop'),medium=offer('Peças',a,c,2,'pop'),small=offer('Envelope',a,b,1,'pop');
+ assert.deepEqual([small.kg,medium.kg,large.kg],[2,4,8]);
+ acceptJob(s,large,'solo');
+ acceptJob(s,medium,'solo');
+ assert.equal(carriedKg(s.job,'pop'),12);
+ assert.throws(()=>acceptJob(s,small,'solo'));
+ recordJobFall(s);
+ assert.ok(arrive(s,medium.id,c,'solo'));
+ const balance=s.money;
+ assert.equal(arrive(s,medium.id,c,'solo'),'');
+ assert.equal(s.money,balance);
+ assert.equal(carriedKg(s.job,'pop'),8);
+ assert.equal(s.job!.falls,1);
+ assert.throws(()=>acceptJob(s,{...small,profession:'food'},'solo'));
+ assert.throws(()=>acceptJob(s,small,'other'));
+ acceptJob(s,small,'solo');
+ prioritizeJob(s,small.id);
+ assert.equal(s.job!.id,small.id);
+ cancelJob(s,small.id);
+ assert.equal(s.job!.id,large.id);
+ assert.ok(arrive(s,large.id,b,'solo'));
+ assert.equal(s.job,null);
+ assert.equal(s.completedFreights,2);
+});
 
 test('pickup, completion and cancellation handle a single load within a session',()=>{
  const s=fresh(),a=trips[0].stops[0],b=trips[0].stops[1];

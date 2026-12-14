@@ -93,7 +93,7 @@ export class LocalProgressStore {
   return initial;
  }
 
- update(edit:(data:ProgressData)=>void,expected?:SaveReference,job?:Job|null):ProgressSave {
+ update(edit:(data:ProgressData)=>void,expected?:SaveReference,job?:Job|null|(()=>Job|null)):ProgressSave {
   const current=this.read();
   if(expected&&(current.progressId!==expected.progressId||current.revision!==expected.revision))throw new SaveConflict();
   const data=structuredClone(current.data);
@@ -115,7 +115,7 @@ export class LocalProgressStore {
   if(this.storage.getItem(progressKey)!==raw)throw new SaveConflict();
   this.storage.setItem(progressKey,JSON.stringify(next));
   // A notification failure must never turn an already committed purchase or payout into a failed transaction.
-  try{this.committed?.(current,next,job)}catch{console.warn('Progresso local salvo. Consulte o status da sincronização.')}
+  try{this.committed?.(current,next,typeof job==='function'?job():job)}catch{console.warn('Progresso local salvo. Consulte o status da sincronização.')}
   return next;
  }
 
