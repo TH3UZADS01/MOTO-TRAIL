@@ -704,6 +704,31 @@ select {
   border-radius: 10px;
   color: #fff1cc;
 }
+.sleep-shade {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+  background: radial-gradient(ellipse 75% 65%, transparent 40%, #0905098c 80%, #030204 100%);
+}
+.sleep-shade.asleep { z-index: 10; }
+.sleep-shade i {
+  position: absolute;
+  left: -10%;
+  width: 120%;
+  height: 64%;
+  top: 0;
+  background: linear-gradient(#020103 85%, transparent);
+  border-radius: 0 0 48% 48%;
+  transform: translateY(calc(-1 * var(--open)));
+}
+.sleep-shade i + i {
+  top: auto;
+  bottom: 0;
+  transform: translateY(var(--open)) rotate(180deg);
+}
+
 #needs-status {
   position: fixed;
   top: 20px;
@@ -1597,7 +1622,21 @@ select {
   cursor: grab;
 }
 .world-chart select {
-  max-width: 48vw;
+  max-width: min(42vw, 260px);
+}
+.world-chart footer label {
+  display: grid;
+  gap: 3px;
+  font-size: 13px;
+}
+.world-chart footer { align-items: end; }
+@media (max-width: 720px), (max-height: 540px) {
+  .world-chart[open] { padding: 8px; gap: 5px; overflow-y: auto; }
+  .world-chart footer { gap: 5px; flex-shrink: 0; }
+  .world-chart footer label { font-size: 11px; flex: 1 1 25%; min-width: 0; }
+  .world-chart footer select { width: 100%; min-width: 0; }
+  .world-chart footer button, .world-chart footer select { font-size: 12px; padding: 5px; }
+  .world-chart output { font-size: 12px; }
 }
 .world-chart output {
   min-height: 1.4em;

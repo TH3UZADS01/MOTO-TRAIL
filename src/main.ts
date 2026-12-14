@@ -1,3 +1,4 @@
+import {eyelids,nearestHome,recoverFromExhaustion,sleepiness} from './fatigue';
 import {advanceNeeds,needs,tired} from './needs';
 import {createRider} from './rider';
 import {ownsHome,soloOffset} from "./real-estate";
@@ -24,7 +25,7 @@ import { RoadEvents } from "./road-events";
 import { destination } from "./adventures";
 import { criticalCondition, carriedKg, recordJobFall, freightSessionNotice } from "./career";
 import { makeDeliveryMarker } from "./delivery-marker";
-import { openCareer, equipment, target, awardCub, canUseOwnedVehicle } from "./career";
+import { cash, openCareer, equipment, target, awardCub, canUseOwnedVehicle } from "./career";
 import { careerUI } from "./career-ui";
 import { Roadside } from "./roadside";
 import { inWashBay, loadDirt, roadGrime, saveDirt, WashPass } from "./bike-dirt";
@@ -186,6 +187,7 @@ async function boot() {
   })]);
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   const career = openCareer();
+  const eyes=eyelids();
   let needsSeconds=0;
   function flushNeeds(){
     if(needsSeconds<=0)return;
@@ -1477,6 +1479,7 @@ async function boot() {
       save(settings);
     };
   function pause() {
+    eyes.hide();
     flushNeeds();
     sound.updateWeather();
     aeroPosture.cancel();
@@ -1961,6 +1964,31 @@ async function boot() {
         hold: foot.hold,
       };
   }
+  function blackout(){
+    const home=nearestHome(person(),world.homes);
+    let charge:number|null=null;
+    try{
+      career.changeNow(s=>{
+        advanceNeeds(needs(s),needsSeconds);
+        charge=recoverFromExhaustion(s,soloMode());
+      });
+      needsSeconds=0;
+    }catch{notify('Não foi possível salvar o descanso.');return}
+    if(charge===null)return;
+    deactivateCruise();keys.clear();clearTouchInputs();accumulator=0;
+    crashView.reset();fallEventHandled=false;
+    const owned=ownsHome(career.state,home.index);
+    const parking=owned?home.bay:home.garage;
+    ride.x=parking.x;ride.z=parking.z;ride.y=ground(ride.x,ride.z);
+    ride.heading=home.bay.heading;ride.liftHere();ride.engine.stop();
+    world.setHomeAccess(index=>ownsHome(career.state,index));
+    world.update(ride.x,ride.z,performance.now());
+    const wake=owned?home.bedside:home.entry;
+    foot.disembark(wake.x,wake.z,Math.PI,nearbyObstacles(),home.y);
+    camera.initialized=false;mapHeading=NaN;
+    saveTravel();syncGps();
+    notify('Você apagou · '+home.group.name+(owned?'':' (entrada)')+' · −'+cash(charge)+' · Coma e beba água');
+  }
   function saveTravel() {
     if(!started||network.active||network.connecting||ride.fallen||ride.airborne)return;
     const position=validateSoloPosition(foot.snapshot(ride));
@@ -2064,9 +2092,25 @@ async function boot() {
     );
     updateRibbon(gps, settings.groundRoute);
   };
+  const properties=world.homes.flatMap(h=>[h.entry,h.garage]);
+  const workSites=[...world.workplaces,...world.shops,...world.depots];
   const chart = worldMap(
     chartRoutes,
-    [...new Set([...pois, ...world.workplaces, ...world.shops, ...world.depots, ...world.dealers, ...world.townStops, ...world.washBays, ...world.homes.flatMap(h=>[h.entry,h.garage])])],
+    {
+      'Todos':[...new Set([...pois,...workSites,...world.dealers,...world.townStops,...world.washBays,...properties])],
+      'Trabalhos':workSites,
+      'Postos':stations,
+      'Pontos turísticos':pois.filter(p=>['lookout','camp','waterfall'].includes(p.kind)||p.name==='Ferrovia Abandonada'),
+      'Casas e garagens':properties,
+      'Cidades e vilas':pois.filter(p=>p.kind==='village'),
+      'Restaurantes':world.workplaces.filter(p=>p.profession==='food'),
+      'Oficinas':world.shops,
+      'Fretes':world.depots,
+      'Concessionárias':world.dealers,
+      'Lava-jatos':world.washBays,
+      'Comércio e serviços':world.townStops,
+      'Fazendas':pois.filter(p=>p.kind==='farm'),
+    },
     gps,
     person,
     () => (foot.riding ? ride.heading : foot.heading),
@@ -2186,7 +2230,7 @@ async function boot() {
       );
     }
     c.setLineDash([]);
-    for (const spot of caramelosMission.visibleSpots(
+    if(!chart.filtered)for (const spot of caramelosMission.visibleSpots(
       settings.carameloMapMode === "easy",
     )) {
       if (!spot.discovered) continue;
@@ -2201,7 +2245,7 @@ async function boot() {
         c.stroke();
       }
     }
-    for (const dealer of world.dealers) {
+    if(!chart.filtered)for (const dealer of world.dealers) {
       const [x, z] = point(dealer.x, dealer.z);
       c.fillStyle = "#7fe4ea";
       c.beginPath();
@@ -2212,7 +2256,7 @@ async function boot() {
       c.closePath();
       c.fill();
     }
-    for (const s of stations) {
+    for (const s of chart.filtered??stations) {
       const [x, z] = point(s.x, s.z);
       c.fillStyle = "#f1cc82";
       c.fillRect(x - 3, z - 3, 6, 6);
@@ -2262,7 +2306,17 @@ async function boot() {
     const elapsed = Math.max(0, (now - last) / 1000),
       dt = Math.min(elapsed, 0.1);
     last = now;
-    if (network.recovery || chart.dialog.open) return;
+    if (network.recovery || chart.dialog.open){eyes.hide();return}
+    if(playing){
+      const n=needs(career.state);
+      if(n.enabled){
+        needsSeconds+=dt;
+        if(needsSeconds>=20)flushNeeds();
+      }
+      // Moving a shared motorcycle would also teleport the other player.
+      const shared=network.hasPassenger||network.passengerOf||network.connecting;
+      eyes.update(dt,shared?0:sleepiness(needs(career.state),needsSeconds),reducedMotion.matches,blackout);
+    }else eyes.hide();
     const worldStart = performancePanel.enabled ? performance.now() : 0;
     const avatar = person();
     const far =
@@ -2479,10 +2533,7 @@ async function boot() {
           ? cruise.update(Math.abs(ride.speed)*3.6, dt)
           : 0;
       }
-      if(needs(career.state).enabled){
-        needsSeconds+=dt;
-        if(needsSeconds>=20)flushNeeds();
-      }
+
       const station = stations.find(
         (s) => Math.hypot(ride.x - s.x, ride.z - s.z) < 12,
       );

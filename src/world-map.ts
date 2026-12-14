@@ -3,15 +3,32 @@ import {interior} from './map-layout';
 import {Navigation,roadPath,type RoutePreference,type RoadPath,type Destination,type MapPoint} from './navigation';
 import type {Track} from './map-layout';
 
-export function worldMap(roads:Track[],sites:Destination[],gps:Navigation,player:()=>MapPoint,heading:()=>number,sync:()=>void){
+export type MapFilters=Record<string,Destination[]>;
+export function worldMap(roads:Track[],filters:MapFilters,gps:Navigation,player:()=>MapPoint,heading:()=>number,sync:()=>void){
  const dialog=document.createElement('dialog');dialog.className='world-chart';
- dialog.innerHTML='<header><h2>Mapa do Horizonte</h2><div class="map-legend"><span>Asfalto</span><span>Terra</span><span>Trilha</span></div><button data-close aria-label="Fechar mapa">Fechar</button></header><canvas aria-label="Mapa das estradas e localidades"></canvas><footer><label>Destino <select><option value="">Selecione no mapa</option></select></label><label>Percurso <select data-preference><option value="curta">Mais curto</option><option value="rápida">Priorizar asfalto</option><option value="trilha">Priorizar trilhas</option></select></label><button data-go>Traçar rota</button><button data-clear>Cancelar GPS</button><button data-all>Mapa inteiro</button><button data-center>Centralizar</button><button data-out aria-label="Afastar">−</button><button data-in aria-label="Aproximar">+</button></footer><output aria-live="polite"></output>';
+ dialog.innerHTML='<header><h2>Mapa do Horizonte</h2><div class="map-legend"><span>Asfalto</span><span>Terra</span><span>Trilha</span></div><button data-close aria-label="Fechar mapa">Fechar</button></header><canvas aria-label="Mapa das estradas e localidades"></canvas><footer><label>Filtrar <select data-filter></select></label><label>Destino <select data-site><option value="">Selecione no mapa</option></select></label><label>Percurso <select data-preference><option value="curta">Mais curto</option><option value="rápida">Priorizar asfalto</option><option value="trilha">Priorizar trilhas</option></select></label><button data-go>Traçar rota</button><button data-clear>Cancelar GPS</button><button data-all>Mapa inteiro</button><button data-center>Centralizar</button><button data-out aria-label="Afastar">−</button><button data-in aria-label="Aproximar">+</button></footer><output aria-live="polite"></output>';
  document.body.append(dialog);
- const canvas=dialog.querySelector('canvas')!,ctx=canvas.getContext('2d')!,select=dialog.querySelector('select')!,info=dialog.querySelector('output')!;
+ const canvas=dialog.querySelector('canvas')!,ctx=canvas.getContext('2d')!,select=dialog.querySelector<HTMLSelectElement>('[data-site]')!,info=dialog.querySelector('output')!;
  const preference=dialog.querySelector<HTMLSelectElement>('[data-preference]')!;
  const water=basins.map(shoreline);
  const regions=interior.sites.filter(s=>['square','paddock','dam'].includes(s.feature)||s.name==='Ferrovia Abandonada'||s.name==='Serra das Águias'||s.name==='Zona Rural do Horizonte');
- sites.forEach((s,i)=>select.add(new Option(s.name,String(i))));
+ const category=dialog.querySelector<HTMLSelectElement>('[data-filter]')!;
+ const all=Object.keys(filters)[0];
+ for(const name of Object.keys(filters))category.add(new Option(name,name));
+ let sites=filters[all];
+ function refreshList(){
+  sites=filters[category.value];
+  select.replaceChildren(new Option('Selecione no mapa',''));
+  sites.forEach((s,i)=>select.add(new Option(s.name,String(i))));
+ }
+ function resetPreview(){
+  selected=null;preview=null;select.value='';
+  info.textContent=sites.length+' destinos · selecione na lista ou no mapa';
+  dialog.querySelector<HTMLButtonElement>('[data-go]')!.disabled=true;
+  draw();
+ }
+ category.onchange=()=>{refreshList();resetPreview()};
+
  const bounds={left:Infinity,right:-Infinity,top:Infinity,bottom:-Infinity};
  for(const r of roads)for(const p of r.points){bounds.left=Math.min(bounds.left,p.x);bounds.right=Math.max(bounds.right,p.x);bounds.top=Math.min(bounds.top,p.z);bounds.bottom=Math.max(bounds.bottom,p.z)}
  let center={x:(bounds.left+bounds.right)/2,z:(bounds.top+bounds.bottom)/2};
@@ -49,6 +66,7 @@ export function worldMap(roads:Track[],sites:Destination[],gps:Navigation,player
   // Reserve opposite sides of the valley for neighbouring names at overview scale.
   ctx.font='bold 11px sans-serif';
   for(const s of regions){
+   if(!sites.includes(s))continue;
    const [px,py]=xy(s);
    if(px<0||px>w||py<0||py>h)continue;
    const width=ctx.measureText(s.name).width;
@@ -72,7 +90,7 @@ export function worldMap(roads:Track[],sites:Destination[],gps:Navigation,player
   if(gps.path)stroke(gps.path.points,'#55dfff',3,gps.index,zoom>6?1:6);
   if(preview&&(selected!==gps.goal||preference.value!==gps.preference))stroke(preview.points,'#90e9e3',2.5,0,zoom>6?1:4);
   function dot(p:MapPoint,color:string,r:number){const [x,y]=xy(p);ctx.fillStyle=color;ctx.beginPath();ctx.arc(x,y,r,0,2*Math.PI);ctx.fill()}
-  for(const s of sites){dot(s,'profession' in s?'#ffcf65':s.name.startsWith('Casa ·')?'#a4e49a':s.name.startsWith('Garagem ·')?'#f2ac60':s.name.startsWith('Lava-jato')?'#5ce2ef':s.name.startsWith('Oficina')?'#a4c8ed':s.name.startsWith('Posto')?'#f6cd75':'#d9a982',zoom>2?3:2);if(zoom>3&&!regions.some(r=>r.name===s.name)){const [x,y]=xy(s);label(s.name,x+5,y+10,'#fff2d8')}}
+  for(const s of sites){dot(s,'profession' in s?'#ffcf65':s.name.startsWith('Casa ·')?'#a4e49a':s.name.startsWith('Garagem ·')?'#f2ac60':s.name.startsWith('Lava-jato')?'#5ce2ef':s.name.startsWith('Oficina')?'#a4c8ed':s.name.startsWith('Posto')?'#f6cd75':'#d9a982',category.value!==all?4:zoom>2?3:2);if(zoom>3&&!regions.some(r=>r.name===s.name)){const [x,y]=xy(s);label(s.name,x+5,y+10,'#fff2d8')}}
   for(const {name,x,y,width,color,region} of labels){
    ctx.font=region?'bold 11px sans-serif':'11px sans-serif';
    if(region){
@@ -89,7 +107,7 @@ export function worldMap(roads:Track[],sites:Destination[],gps:Navigation,player
   const route=preview=roadPath(player(),s,preference.value as RoutePreference);info.textContent=route?s.name+' · '+(route.metres/1000).toFixed(1)+' km por estrada':s.name+' · sem acesso pela malha rodoviária';
   dialog.querySelector<HTMLButtonElement>('[data-go]')!.disabled=!route;draw()}
  preference.onchange=()=>{if(selected)pick(selected)};
- select.onchange=()=>{if(select.value!=='')pick(sites[Number(select.value)])};
+ select.onchange=()=>{if(select.value!=='')pick(sites[Number(select.value)]);else resetPreview()};
  let drag:{x:number;y:number;ox:number;oz:number;moved:boolean}|null=null;
  canvas.onpointerdown=e=>{drag={x:e.clientX,y:e.clientY,ox:center.x,oz:center.z,moved:false};canvas.setPointerCapture(e.pointerId)};
  canvas.onpointermove=e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.hypot(dx,dy)>4)drag.moved=true;
@@ -97,8 +115,10 @@ export function worldMap(roads:Track[],sites:Destination[],gps:Navigation,player
  canvas.onpointercancel=()=>{drag=null};
  canvas.onpointerup=e=>{if(!drag)return;const click=!drag.moved;drag=null;if(!click)return;
   const rect=canvas.getBoundingClientRect(),p={x:center.x+(e.clientX-rect.left-w/2)/scale,z:center.z+(e.clientY-rect.top-h/2)/scale};
+  if(!sites.length)return;
   const nearest=sites.reduce((a,b)=>Math.hypot(a.x-p.x,a.z-p.z)<Math.hypot(b.x-p.x,b.z-p.z)?a:b);
-  pick(Math.hypot(nearest.x-p.x,nearest.z-p.z)*scale<12?nearest:{...p,name:'Ponto marcado'})};
+  if(Math.hypot(nearest.x-p.x,nearest.z-p.z)*scale<12)pick(nearest);
+  else if(category.value===all)pick({...p,name:'Ponto marcado'})};
  const magnify=(factor:number)=>{zoom=Math.max(.65,Math.min(160,zoom*factor));draw()};
  canvas.onwheel=e=>{e.preventDefault();magnify(e.deltaY<0?1.35:1/1.35)};
  function action(key:string,fn:()=>void){dialog.querySelector<HTMLButtonElement>('[data-'+key+']')!.onclick=fn}
@@ -108,13 +128,17 @@ export function worldMap(roads:Track[],sites:Destination[],gps:Navigation,player
  action('go',()=>{if(selected){gps.mark(selected,preference.value as RoutePreference);sync();dialog.close()}});
  action('clear',()=>{gps.cancel();sync();selected=null;preview=null;select.value='';info.textContent='GPS cancelado';dialog.querySelector<HTMLButtonElement>('[data-go]')!.disabled=true;draw()});
  new ResizeObserver(draw).observe(canvas);
- return {dialog,clearDestination(site:Destination){
+ return {dialog,get filtered(){return category.value===all?null:sites},clearDestination(site:Destination){
   if(selected?.x===site.x&&selected.z===site.z){
    selected=null;preview=null;select.value='';info.textContent='Selecione um local ou toque perto de uma estrada.';
    dialog.querySelector<HTMLButtonElement>('[data-go]')!.disabled=true;
   }
   draw();
  },open(){sync();
-  sites.forEach((s,i)=>{const option=select.querySelector<HTMLOptionElement>('option[value="'+i+'"]');if(option)option.text=s.name});
-  dialog.showModal();preview=null;selected=gps.goal;preference.value=gps.manual?gps.preference:'curta';select.value='';if(selected)pick(selected);else{info.textContent='Selecione um local ou toque perto de uma estrada.';dialog.querySelector<HTMLButtonElement>('[data-go]')!.disabled=true}draw()}};
+  refreshList();
+  dialog.showModal();
+  preference.value=gps.manual?gps.preference:'curta';
+  if(gps.goal&&(category.value===all||sites.includes(gps.goal)))pick(gps.goal);
+  else resetPreview();
+ }};
 }

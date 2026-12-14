@@ -1,3 +1,4 @@
+import {sleepyThreshold} from './fatigue';
 import type {Needs} from './needs';
 
 const indicators = [
@@ -29,10 +30,10 @@ export function bindNeedsPanel(panel:HTMLElement){
     label.textContent=value;
     row.style.setProperty('--amount',value);
    }
-   row.classList.toggle('critical',n[key]<15&&(key!=='energy'||!n.coffee));
+   row.classList.toggle('critical',key==='energy'?n.energy<sleepyThreshold&&!n.coffee:n[key]<15);
   }
-  coffee.hidden=n.coffee<=0;
-  const remaining='Café ativo · '+Math.ceil(n.coffee/60)+' min';
+  coffee.hidden=n.coffee<=0&&n.energy>=sleepyThreshold;
+  const remaining=n.coffee?'Café ativo · '+Math.ceil(n.coffee/60)+' min':'Sono · descanse ou tome café';
   if(!coffee.hidden&&coffee.textContent!==remaining)coffee.textContent=remaining;
  };
 }

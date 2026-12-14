@@ -83,6 +83,7 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
   if(n.coffee)line('p','Café ativo por mais '+Math.ceil(n.coffee/60)+' min');
 
   line('p','Com fome ou sede acima de 85% ou energia abaixo de 15%, você anda mais devagar. O café afasta o sono por 5 minutos.');
+  line('p','Abaixo de 25% de energia, os olhos começam a fechar. Com 0%, você acorda na casa mais próxima com fome e sede e perde até R$ 1.000.');
   line('h3',shop?mode:'Mochila · '+countItems(n)+'/8');
   for(const k of items){
    const {name,price}=supplies[k];

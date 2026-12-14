@@ -61,6 +61,10 @@ Em **Personagem e capacete** ou **Configurações → Outros**, escolha um dos q
 
 As mochilas são cosméticas e não alteram a capacidade de carga. Para que outros jogadores vejam os estilos, use a versão atualizada do cliente e do servidor. Clientes antigos enviam apenas os campos anteriores e recebem o visual original por padrão.
 
+## Filtros do GPS
+
+Abra o mapa com **M** e use **Filtrar** para exibir uma categoria na lista, no mapa e no minimapa. Escolha um destino e um percurso e clique em **Traçar rota**. Trocar o filtro preserva a rota ativa. Selecione **Todos** para voltar a marcar pontos livres.
+
 ## Profissões e necessidades
 
 Abra **M** e procure a profissão pelo local. O ponto de mototáxi, o restaurante, os Correios e a agência de turismo ficam nas vilas. Para trabalhar como mecânico, vá à oficina e escolha **Trabalhar como mecânico**. Pare na frente do estabelecimento e pressione **G** (ou **A** no controle). Os depósitos continuam oferecendo fretes e expedições. Siga os marcadores dourados do GPS. A recompensa entra depois da última etapa. Para cancelar, abra **Viagens e carga** no menu de pausa.
@@ -74,6 +78,8 @@ Abra **M** e procure a profissão pelo local. O ponto de mototáxi, o restaurant
 No menu de pausa, abra **Mochila e necessidades** para consumir itens ou desativar o sistema. A mochila comporta oito itens. Compre água, marmitas e café nas conveniências dos postos e no cardápio dos restaurantes das vilas. O café alivia o cansaço por cinco minutos de jogo ativo. Fome ou sede acima de 85% e energia abaixo de 15% reduzem o ritmo da caminhada.
 
 Use **G** na sala de uma casa sua para comer, beber, descansar no sofá ou tomar banho e limpar a roupa. Dormir na cama recupera toda a energia.
+
+Abaixo de 25% de energia, a visão começa a fechar. O café suspende a sonolência por cinco minutos. Com energia zerada, você perde até R$ 1.000 e acorda com 100% de energia, 90% de fome e 90% de sede. A moto acompanha você até a casa mais próxima. Se ela estiver à venda, você acorda na entrada. No modo solo, passam seis horas. Durante uma carona entre jogadores, o apagão aguarda o fim da carona.
 
 ## Casas e garagens
 

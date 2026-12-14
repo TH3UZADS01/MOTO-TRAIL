@@ -17,6 +17,7 @@ export function buildHome(x:number,y:number,z:number,village:string,index:number
  const garage={...point(3.25,6.6),get name(){return 'Garagem · '+village+(owned?'':' · Fechada')}};
  const inside=(p:Point)=>Math.abs(p.z-z)<6&&Math.abs(p.x-x)<4.5;
  const inGarage=(p:Point)=>inside(p)&&p.z>z+.55;
+ const bedside=point(-2.9,-2.5);
  const byBed=(p:Point)=>inside(p)&&p.z<z-2.35&&p.x>x+1.1;
  const atEntrance=(p:Point)=>p.x<x-4.4&&p.x>x-9.5&&p.z>z-3&&p.z<z+6;
  const barrier:Obstacle={...point(1.7,4.5),halfX:.12,halfZ:4,r:4.1};
@@ -203,5 +204,5 @@ export function buildHome(x:number,y:number,z:number,village:string,index:number
   if(inside(target))pos.y=Math.min(y+2.74,pos.y);
   camera.lookAt(target);
  }
- return {index,byBed,atEntrance,barrier,setOwned,get owned(){return owned},x,y,z,angle,halfWidth:6.4,halfDepth:5.1,entry,garage,bay,inside,inGarage,group,update,cameraLimit};
+ return {index,bedside,byBed,atEntrance,barrier,setOwned,get owned(){return owned},x,y,z,angle,halfWidth:6.4,halfDepth:5.1,entry,garage,bay,inside,inGarage,group,update,cameraLimit};
 }
