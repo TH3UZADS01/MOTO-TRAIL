@@ -22,7 +22,7 @@ import {reservoirBridge} from './reservoir-bridge';
 import {besideTrack} from './alem-da-rodovia';
 import { CrashView } from "./crash-view";
 import { OnFoot } from "./on-foot";
-import { GAS_PRICE, capacities } from "./fuel";
+import { GAS_PRICE, capacities, formatLiters, fuelCents, pumpCents, pumpQuote } from "./fuel";
 import { RoadEvents } from "./road-events";
 import { destination } from "./adventures";
 import { criticalCondition, carriedKg, recordJobFall, freightSessionNotice } from "./career";
@@ -2025,55 +2025,61 @@ async function boot() {
   const fuelDialog = document.createElement("dialog");
   fuelDialog.className = "career-dialog";
   fuelDialog.innerHTML =
-    '<form method="dialog"><h2>Abastecer</h2><label>Litros <input type="number" min="0.01" step="any" required></label><p></p><button type="submit">Confirmar pagamento</button><button type="button">Cancelar</button></form>';
+    '<form method="dialog"><h2>Abastecer</h2><label>Valor (R$) <input type="text" inputmode="decimal" autocomplete="off" required></label><p></p><output aria-live="polite"></output><button type="submit">Confirmar pagamento</button><button type="button">Cancelar</button></form>';
   document.body.append(fuelDialog);
-  const litres = fuelDialog.querySelector("input")!,
-    quote = fuelDialog.querySelector("p")!;
-  const displayPrice = () => {
-    quote.textContent =
-      "R$ " +
-      (Math.ceil((Number(litres.value) || 0) * GAS_PRICE * 100) / 100)
-        .toFixed(2)
-        .replace(".", ",") +
-      " · R$ 7,00/L";
+  const amount = fuelDialog.querySelector("input")!,
+    price = fuelDialog.querySelector("p")!,
+    volume = fuelDialog.querySelector("output")!,
+    confirmFuel = fuelDialog.querySelector<HTMLButtonElement>("button[type=submit]")!;
+  const pumpEstimate = () => pumpQuote(
+    capacities[settings.vehicle] - ride.fuel.get(settings.vehicle),
+    career.state.money, pumpCents(amount.value),
+  );
+  const displayVolume = () => {
+    const {limit,valid,liters}=pumpEstimate();
+    price.textContent = cash(GAS_PRICE)+"/L · Máximo "+cash(limit/100);
+    volume.textContent = valid ? "Gasolina · "+formatLiters(liters)
+      : pumpCents(amount.value)>limit ? "Valor acima do limite" : "Informe um valor em reais e centavos";
+    confirmFuel.disabled = !valid || pumpBusy;
   };
-  litres.oninput = displayPrice;
+  const setPumpAmount = (cents:number) => {
+    amount.value = (cents/100).toFixed(2).replace(".",",");
+    displayVolume();
+  };
+  amount.oninput = displayVolume;
   fuelDialog.querySelector<HTMLButtonElement>("button[type=button]")!.onclick =
     () => fuelDialog.close();
   let serviceHeld = false,
     pumpBusy = false;
   function openPump() {
-    const max = Math.min(
-      capacities[settings.vehicle] - ride.fuel.get(settings.vehicle),
-      career.state.money / GAS_PRICE,
-    );
-    if (max <= 0.00001) {
+    const {limit} = pumpEstimate();
+    if (!limit) {
       notify("Tanque cheio ou saldo insuficiente");
       return;
     }
-    litres.max = String(max);
-    litres.min = String(Math.min(0.01, max));
-    litres.value = String(max);
-    displayPrice();
+    setPumpAmount(limit);
     fuelDialog.showModal();
+    amount.select();
     keys.clear();
     clearTouchInputs();
   }
   fuelDialog.querySelector("form")!.onsubmit = async (e) => {
     e.preventDefault();
-    if (pumpBusy || !pumpInReach() || !litres.checkValidity()) return;
+    if (pumpBusy || !pumpInReach()) return;
+    const {valid,liters}=pumpEstimate();
+    if(!valid){displayVolume();return}
     pumpBusy = true;
+    confirmFuel.disabled = true;
     try {
-      const bought = await ride.fuel.buy(
-        settings.vehicle,
-        Number(litres.value),
-      );
-      notify(bought.toFixed(2) + " L abastecidos");
+      const bought = await ride.fuel.buy(settings.vehicle,liters);
+      notify(bought>0 ? formatLiters(bought)+" abastecidos · "+cash(fuelCents(bought)/100)
+        : "Tanque cheio ou saldo insuficiente");
       fuelDialog.close();
     } catch {
       notify("Falha ao salvar o abastecimento");
     } finally {
       pumpBusy = false;
+      if(fuelDialog.open)displayVolume();
     }
   };
   const gearIndicator = el("gear");
@@ -2403,16 +2409,8 @@ async function boot() {
       if (pad.pause || pad.push) fuelDialog.close();
       else if (pad.start) fuelDialog.querySelector("form")!.requestSubmit();
       else if (pad.previous || pad.next) {
-        litres.value = String(
-          Math.max(
-            Number(litres.min),
-            Math.min(
-              Number(litres.max),
-              Number(litres.value) + (pad.next ? 0.1 : -0.1),
-            ),
-          ),
-        );
-        displayPrice();
+        const {limit}=pumpEstimate();
+        setPumpAmount(Math.min(limit,Math.max(1,pumpCents(amount.value)+(pad.next?100:-100))));
       }
       renderer.render(scene, camera.camera);
       return;
@@ -3122,8 +3120,8 @@ async function boot() {
             : career.state.money < 0.01
               ? "Saldo insuficiente · R$ 7,00/L"
               : refueling
-                ? "Abastecendo · R$ 7,00/L · solte para parar"
-                : "R$ 7,00/L · pare e segure E / X ou Abastecer"
+                ? "Abastecendo · "+cash(GAS_PRICE)+"/L"
+                : cash(GAS_PRICE)+"/L · pare e escolha o valor"
           : fuel <= 0
             ? "Tanque vazio · desça com V e empurre com P"
             : `${next.s.name}: ${(next.d / 1000).toFixed(1)} km em linha reta`;
@@ -3159,7 +3157,7 @@ async function boot() {
         el("fuel-hint").textContent = foot.riding
           ? "Desça da moto · V"
           : pumpInReach()
-              ? "E · escolher litros e abastecer"
+              ? "E / X · escolher valor e abastecer"
               : "Aproxime a moto e caminhe até a bomba";
       el("route-progress").textContent =
         route.track.id === "main"

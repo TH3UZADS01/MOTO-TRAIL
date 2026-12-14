@@ -1504,6 +1504,7 @@ select {
 .career-dialog p {
   color: #f0ecdb;
 }
+.career-dialog input[inputmode="decimal"],
 .career-dialog input[type="number"] {
   max-width: 100%;
   padding: 6px 10px;

@@ -2,6 +2,17 @@ import {getVehicle,vehicles,type VehicleId} from './vehicles';
 import type {Career,openCareer} from './career';
 
 export const GAS_PRICE=7;
+export const fuelCents=(liters:number)=>Math.max(0,Math.ceil(liters*GAS_PRICE*100-1e-8));
+export const formatLiters=(liters:number)=>liters.toFixed(2).replace('.',',')+' L';
+export function pumpCents(input:string){
+ const value=input.trim();
+ return /^\d+(?:[.,]\d{1,2})?$/.test(value)?Math.round(Number(value.replace(',','.'))*100):0;
+}
+export function pumpQuote(space:number,wallet:number,cents:number){
+ const limit=Math.min(fuelCents(space),Math.max(0,Math.round(wallet*100)));
+ const valid=Number.isSafeInteger(cents)&&cents>0&&cents<=limit;
+ return {limit,valid,liters:valid?Math.min(space,cents/(GAS_PRICE*100)):0};
+}
 export const capacities:Record<VehicleId,number>={gsx750:17,twister:14.1,africaTwin:18.8,r1200gs:20,pop:4.2,cub:3.7,urban:3,caloi:2.7,cg150:14,sahara:13.8};
 export const kmPerLiter:Record<VehicleId,number>={gsx750:18,twister:30,africaTwin:20.4,r1200gs:20,pop:62.4,cub:100/1.5,urban:45,caloi:35,cg150:38,sahara:29};
 export const CONSUMPTION_MULTIPLIER=3;
@@ -51,7 +62,7 @@ export class Fuel {
    const available=Math.max(0,Math.round(s.money*100)),current=s.tanks![id]!;
    liters=Math.min(requested,capacities[id]-current,available/(GAS_PRICE*100));
    if(liters<=0)return;
-   const cents=Math.ceil(liters*GAS_PRICE*100-1e-8);
+   const cents=fuelCents(liters);
    if(cents<=0){liters=0;return}
    s.money=(available-cents)/100;
    s.tanks![id]=bounded(current+liters,id);

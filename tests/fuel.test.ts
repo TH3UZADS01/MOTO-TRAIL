@@ -1,8 +1,33 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {Fuel,capacities,kmPerLiter} from '../src/fuel';
+import {Fuel,capacities,kmPerLiter,formatLiters,pumpQuote,pumpCents,fuelCents} from '../src/fuel';
 import {vehicles} from '../src/vehicles';
 import {Ride} from '../src/riding';
+import {validateCareer} from '../src/save-schema';
+test('pump accepts reais and cents, rounding only the displayed volume',async()=>{
+ assert.equal(pumpCents('20,50'),2050);
+ assert.equal(pumpCents('20.5'),2050);
+ for(const value of ['','-2','0','1,234','1e2','3.4.5'])assert.equal(pumpCents(value),0);
+ const fuel=new Fuel(),state={...validateCareer({money:25,tanks:{pop:0}}),job:null,cooldowns:[]};
+ fuel.bind({state,async change(edit,done){edit(state);done?.()}} as Parameters<Fuel['bind']>[0]);
+ const q=pumpQuote(capacities.pop,state.money,pumpCents('20'));
+ assert.equal(q.limit,2500);
+ assert.equal(formatLiters(q.liters),'2,86 L');
+ assert.equal(await fuel.buy('pop',q.liters),20/7);
+ assert.equal(state.money,5);
+ assert.equal(formatLiters(1),'1,00 L');
+});
+test('pump respects balance and tank space including fractional last cents',()=>{
+ const room=1.23456;
+ const {limit,liters}=pumpQuote(room,100,865);
+ assert.equal(limit,865);
+ assert.equal(liters,room);
+ assert.equal(formatLiters(liters),'1,23 L');
+ assert.equal(pumpQuote(room,100,866).valid,false);
+ assert.equal(pumpQuote(room,2,201).valid,false);
+ assert.equal(pumpQuote(0,100,1).valid,false);
+ for(let cents=1;cents<=limit;cents++)assert.equal(fuelCents(pumpQuote(room,100,cents).liters),cents);
+});
 test('nominal autonomy follows tank and economy at reference cruise',()=>{for(const v of vehicles){
  const f=new Fuel(1);f.consume(v.id,capacities[v.id]*kmPerLiter[v.id]*1000,1,.4,v.maxSpeed*.55,0,false,v.redlineRpm*.5);
  assert.ok(f.get(v.id)<1e-10);

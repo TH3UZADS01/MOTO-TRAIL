@@ -74,7 +74,7 @@ const gamepad:CommandGroup[] = [
   [['Start / Menu'], 'Pausar, continuar ou fechar exploração, oficina ou abastecimento'],
   [['A'], 'Continuar, confirmar o abastecimento ou acionar o botão em foco na oficina'],
   [['B'], 'Cancelar o abastecimento'],
-  [['Direcional ←','/','Direcional →'], 'Diminuir ou aumentar os litros em 0,1 L no abastecimento'],
+  [['Direcional ←','/','Direcional →'], 'Diminuir ou aumentar o valor em R$ 1,00 no abastecimento'],
   [['←','/','↑'], 'Selecionar o botão anterior na oficina'],
   [['→','/','↓'], 'Selecionar o próximo botão na oficina'],
  ]],
