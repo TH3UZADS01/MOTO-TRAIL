@@ -17,6 +17,21 @@ test('pump accepts reais and cents, rounding only the displayed volume',async()=
  assert.equal(state.money,5);
  assert.equal(formatLiters(1),'1,00 L');
 });
+test('quick amounts and full tank use the same limits without confusing available cash with a full tank',()=>{
+ for(const cents of [1000,2000,5000]){
+  const q=pumpQuote(10,50,cents);
+  assert.equal(q.valid,true);
+  assert.equal(fuelCents(q.liters),cents);
+  assert.equal(pumpQuote(1,50,cents).valid,false);
+  assert.equal(pumpQuote(10,9,cents).valid,false);
+ }
+ const space=3.1234;
+ const partial=pumpQuote(space,20,2000);
+ assert.equal(partial.fullCents,2187);
+ assert.ok(partial.fullCents>partial.limit);
+ assert.equal(pumpQuote(space,20,partial.fullCents).valid,false);
+ assert.equal(pumpQuote(space,21.87,partial.fullCents).liters,space);
+});
 test('pump respects balance and tank space including fractional last cents',()=>{
  const room=1.23456;
  const {limit,liters}=pumpQuote(room,100,865);

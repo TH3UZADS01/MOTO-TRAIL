@@ -1530,6 +1530,14 @@ select {
   width: 26px;
   height: 26px;
 }
+.pump-presets {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.career-dialog .pump-presets button { margin: 0; min-height: 44px; }
+.career-dialog .pump-full { grid-column: 1 / -1; color: #ffda99; }
 .career-dialog output {
   display: block;
   color: #ffb69e;

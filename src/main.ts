@@ -2024,19 +2024,40 @@ async function boot() {
   const grime=()=>Math.max(bike.dirt.value,bike.riderRig.clothingDirt.value);
   const fuelDialog = document.createElement("dialog");
   fuelDialog.className = "career-dialog";
-  fuelDialog.innerHTML =
-    '<form method="dialog"><h2>Abastecer</h2><label>Valor (R$) <input type="text" inputmode="decimal" autocomplete="off" required></label><p></p><output aria-live="polite"></output><button type="submit">Confirmar pagamento</button><button type="button">Cancelar</button></form>';
+  fuelDialog.innerHTML = `
+    <form method="dialog">
+      <h2>Abastecer</h2>
+      <label>Valor (R$) <input type="text" inputmode="decimal" autocomplete="off" required></label>
+      <p></p>
+      <div class="pump-presets" role="group" aria-label="Valores rápidos">
+        <button type="button" data-cents="1000">R$ 10</button>
+        <button type="button" data-cents="2000">R$ 20</button>
+        <button type="button" data-cents="5000">R$ 50</button>
+        <button type="button" class="pump-full">Completar tanque</button>
+      </div>
+      <output aria-live="polite"></output>
+      <button type="submit">Confirmar pagamento</button>
+      <button type="button" class="pump-cancel">Cancelar</button>
+    </form>`;
   document.body.append(fuelDialog);
   const amount = fuelDialog.querySelector("input")!,
     price = fuelDialog.querySelector("p")!,
     volume = fuelDialog.querySelector("output")!,
+    presets = Array.from(fuelDialog.querySelectorAll<HTMLButtonElement>("[data-cents]")),
+    fillTank = fuelDialog.querySelector<HTMLButtonElement>(".pump-full")!,
     confirmFuel = fuelDialog.querySelector<HTMLButtonElement>("button[type=submit]")!;
   const pumpEstimate = () => pumpQuote(
     capacities[settings.vehicle] - ride.fuel.get(settings.vehicle),
     career.state.money, pumpCents(amount.value),
   );
   const displayVolume = () => {
-    const {limit,valid,liters}=pumpEstimate();
+    const {limit,fullCents,valid,liters}=pumpEstimate();
+    for(const button of presets){
+      button.disabled = pumpBusy || Number(button.dataset.cents)>limit;
+    }
+    fillTank.disabled = pumpBusy || !fullCents || fullCents>limit;
+    fillTank.textContent = "Completar tanque · "+cash(fullCents/100)
+      +(fullCents>limit?" · saldo insuficiente":"");
     price.textContent = cash(GAS_PRICE)+"/L · Máximo "+cash(limit/100);
     volume.textContent = valid ? "Gasolina · "+formatLiters(liters)
       : pumpCents(amount.value)>limit ? "Valor acima do limite" : "Informe um valor em reais e centavos";
@@ -2047,7 +2068,9 @@ async function boot() {
     displayVolume();
   };
   amount.oninput = displayVolume;
-  fuelDialog.querySelector<HTMLButtonElement>("button[type=button]")!.onclick =
+  for(const button of presets)button.onclick=()=>setPumpAmount(Number(button.dataset.cents));
+  fillTank.onclick=()=>setPumpAmount(pumpEstimate().fullCents);
+  fuelDialog.querySelector<HTMLButtonElement>(".pump-cancel")!.onclick =
     () => fuelDialog.close();
   let serviceHeld = false,
     pumpBusy = false;
@@ -2069,7 +2092,7 @@ async function boot() {
     const {valid,liters}=pumpEstimate();
     if(!valid){displayVolume();return}
     pumpBusy = true;
-    confirmFuel.disabled = true;
+    displayVolume();
     try {
       const bought = await ride.fuel.buy(settings.vehicle,liters);
       notify(bought>0 ? formatLiters(bought)+" abastecidos · "+cash(fuelCents(bought)/100)

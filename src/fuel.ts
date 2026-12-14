@@ -9,9 +9,10 @@ export function pumpCents(input:string){
  return /^\d+(?:[.,]\d{1,2})?$/.test(value)?Math.round(Number(value.replace(',','.'))*100):0;
 }
 export function pumpQuote(space:number,wallet:number,cents:number){
- const limit=Math.min(fuelCents(space),Math.max(0,Math.round(wallet*100)));
+ const fullCents=fuelCents(space);
+ const limit=Math.min(fullCents,Math.max(0,Math.round(wallet*100)));
  const valid=Number.isSafeInteger(cents)&&cents>0&&cents<=limit;
- return {limit,valid,liters:valid?Math.min(space,cents/(GAS_PRICE*100)):0};
+ return {limit,fullCents,valid,liters:valid?Math.min(space,cents/(GAS_PRICE*100)):0};
 }
 export const capacities:Record<VehicleId,number>={gsx750:17,twister:14.1,africaTwin:18.8,r1200gs:20,pop:4.2,cub:3.7,urban:3,caloi:2.7,cg150:14,sahara:13.8};
 export const kmPerLiter:Record<VehicleId,number>={gsx750:18,twister:30,africaTwin:20.4,r1200gs:20,pop:62.4,cub:100/1.5,urban:45,caloi:35,cg150:38,sahara:29};
