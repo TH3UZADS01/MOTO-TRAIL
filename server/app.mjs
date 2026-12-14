@@ -98,6 +98,9 @@ export function validState(s) {
     (s.verticalVelocity === undefined || finite(s.verticalVelocity, -100, 100)) &&
     (s.landingImpact === undefined || finite(s.landingImpact, 0, 100)) &&
     (s.cargo === undefined || typeof s.cargo === "boolean") &&
+    (s.clothingDirt === undefined || finite(s.clothingDirt,0,1)) &&
+    (s.finish === undefined || ['fosco','brilho','metalico'].includes(s.finish)) &&
+    [s.rimColor,s.boxColor].every(c=>c===undefined||typeof c==='string'&&/^#[0-9a-f]{6}$/i.test(c)) &&
     (s.dirt === undefined || finite(s.dirt, 0, 1)) &&
     (s.trailHelmet === undefined || typeof s.trailHelmet === "boolean") &&
     !(s.trailHelmet && s.fullFace) &&
@@ -678,6 +681,8 @@ export function createGameServer({
         landingImpact: state.landingImpact ?? 0,
         hornHeld: member.state.hornHeld,
         cargo: state.cargo === true,
+        clothingDirt: state.clothingDirt ?? 0,
+        finish: state.finish, rimColor: state.rimColor, boxColor: state.boxColor,
         dirt: state.dirt ?? 0,
         fullFace: state.trailHelmet ? false : state.fullFace ?? member.state.fullFace ?? false,
         trailHelmet: state.fullFace ? false : state.trailHelmet ?? member.state.trailHelmet ?? false,

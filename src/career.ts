@@ -8,7 +8,7 @@ import {consumeFreightNotice,localProgress,profileKey,progressKey,readFreightCoo
 
 export type Tyre='original'|'pista'|'trilha';
 export type Condition='motor'|'freios'|'pneus';
-export type Equipment={forkCondition?:number;km?:number;prep?:Prep;box:boolean;tyre:Tyre;color?:string}&Record<Condition,number>;
+export type Equipment=import('./bike-style').BikeStyle & {forkCondition?:number;km?:number;prep?:Prep;box:boolean;tyre:Tyre;color?:string}&Record<Condition,number>;
 export const factory=():Equipment=>({box:false,tyre:'original',motor:100,freios:100,pneus:100});
 export type Site={x:number;z:number;name:string};
 export type Job={id:string;name:string;from:Site;to:Site;returning:boolean;pickup:boolean;referenceKm?:number;kg?:number;load:number;pay:number;vehicle:VehicleId;difficultyBonus?:number;falls?:number;conditionAtStart?:Partial<Record<Condition,number>>;deadline?:number;session?:string};

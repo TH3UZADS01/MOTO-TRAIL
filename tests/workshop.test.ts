@@ -1,0 +1,71 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {Mesh,Scene} from 'three';
+import {roadGrime,WashPass} from '../src/bike-dirt';
+import {WashJet,washStation} from '../src/wash-jet';
+import {validateProgress} from '../src/save-schema';
+import {createBike,disposeBike} from '../src/vehicle-models';
+import {vehicles} from '../src/vehicles';
+
+test('wet trails soil bike and clothes faster, stopping adds no dirt',()=>{
+ const dry=roadGrime('terra',0,250),mud=roadGrime('terra',.8,250);
+ assert.ok(mud.bike>dry.bike&&mud.clothes>dry.clothes);
+ assert.ok(mud.bike>mud.clothes&&dry.clothes>roadGrime('asfalto',0,250).clothes);
+ assert.deepEqual(roadGrime('lama',1,0),{bike:0,clothes:0});
+ const wash=new WashPass();
+ assert.equal(wash.rinse(1,1),.2);
+ assert.equal(wash.progress(.8),20);
+ assert.equal(wash.rinse(.8,4),.8);
+ wash.reset();
+ assert.ok(wash.rinse(.01,1)<.01);
+});
+
+test('wash requires both the bike on the pad and a rider near the hose',()=>{
+ const bay={x:5,z:1,angle:Math.PI/2};
+ assert.equal(washStation([bay],5,1,5,4.6),bay);
+ assert.equal(washStation([bay],5,1,5,-2),undefined);
+ assert.equal(washStation([bay],5,9,5,4.6),undefined);
+ const scene=new Scene(),jet=new WashJet(scene),bike=createBike('pop');
+ scene.add(bike.root);
+ bike.riderRig.update(0,0,1/60);
+ bike.riderRig.onFoot(-2,0,0,1.57,1,1,0,0,0,undefined,true);
+ jet.aim(120,30);jet.update(.016,bike,bay);
+ assert.ok(scene.children[0].visible);
+ jet.update(0,bike);
+ assert.ok(!scene.children[0].visible);
+ disposeBike(bike);
+});
+
+test('visual upgrades and clothing dirt survive validation with invalid options removed',()=>{
+ const gear={finish:'metalico',rimColor:'#2266aa',boxColor:'#445566',box:true};
+ const data=validateProgress({career:{garage:{pop:gear}},clothingDirt:.57});
+ assert.equal(data.clothingDirt,.57);
+ const saved=data.career.garage.pop!;
+ assert.equal(saved.finish,gear.finish);
+ assert.equal(saved.rimColor,gear.rimColor);
+ assert.equal(saved.boxColor,gear.boxColor);
+ const invalid=validateProgress({career:{garage:{pop:{rimColor:'red',finish:'oops'}}},clothingDirt:-5});
+ assert.equal(invalid.career.garage.pop?.rimColor,undefined);
+ assert.equal(invalid.career.garage.pop?.finish,undefined);
+ assert.equal(invalid.clothingDirt,0);
+});
+
+test('wheel stripes and finish are reversible on every bike',()=>{
+ for(const spec of vehicles){
+  const bike=createBike(spec.id);
+  try{
+   const factory=bike.paintMaterials.map(m=>[m.roughness,m.metalness]);
+   bike.applyStyle({finish:'fosco',rimColor:'#fa3434',boxColor:'#113344'});
+   for(const wheel of bike.wheels){
+    const rings=wheel.children.filter(o=>o.name==='Friso de roda');
+    assert.equal(rings.length,2);
+    for(const ring of rings)assert.ok(ring instanceof Mesh&&ring.visible&&ring.material.color.getHexString()==='fa3434');
+   }
+   assert.ok(bike.paintMaterials.length>0,spec.id);
+   assert.ok(bike.paintMaterials.every(m=>m.roughness===.94));
+   bike.applyStyle({});
+   assert.deepEqual(bike.paintMaterials.map(m=>[m.roughness,m.metalness]),factory);
+   for(const wheel of bike.wheels)assert.equal(wheel.getObjectByName('Friso de roda')?.visible,false);
+  }finally{disposeBike(bike)}
+ }
+});

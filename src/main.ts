@@ -1,3 +1,4 @@
+import {WashJet,washStation} from './wash-jet';
 import {activeColors} from './outfits';
 import {mountOutfitMenu} from './outfit-menu';
 import {TrafficView} from './traffic-view';
@@ -22,7 +23,7 @@ import { makeDeliveryMarker } from "./delivery-marker";
 import { openCareer, equipment, target, awardCub, canUseOwnedVehicle } from "./career";
 import { careerUI } from "./career-ui";
 import { Roadside } from "./roadside";
-import { inWashBay, loadDirt, nextDirt, saveDirt } from "./bike-dirt";
+import { inWashBay, loadDirt, roadGrime, saveDirt, WashPass } from "./bike-dirt";
 import { DayCycle, DAY_TUNING } from "./day-cycle";
 import { Rain } from "./rain";
 import type { WeatherPreview } from "./weather";
@@ -146,6 +147,7 @@ async function boot() {
   await prepareCloudProfile();
   const settings=load();
   const scene = new T.Scene();
+  const washJet=new WashJet(scene),washPass=new WashPass();
   scene.background = new T.Color(0xd2ded3);
   scene.fog = new T.Fog(0xd2ded3, 150, 780);
   const renderer = createRenderer();
@@ -223,6 +225,7 @@ async function boot() {
   setBeam(false);
   let bike = createBike(settings.vehicle);
   bike.dirt.value = dirtLevels[settings.vehicle];
+  bike.riderRig.clothingDirt.value=localProgress().read().data.clothingDirt??0;
   bike.riderRig.setFemale(settings.femaleRider);
   bike.riderRig.setFullFace(settings.fullFace,settings.trailHelmet);
   bike.riderRig.setOutfit(settings.parts,activeColors(settings));
@@ -358,7 +361,7 @@ async function boot() {
   function flushLocalProgress(){
     saveTravel();
     ride.fuel.saveNow();
-    saveDirt(dirtLevels);
+    saveDirt(dirtLevels,bike.riderRig.clothingDirt.value);
     for (const id of pendingWear.keys()) saveWear(id, true);
   }
   const remoteRiders = new RemoteRiders(scene);
@@ -797,6 +800,7 @@ async function boot() {
     el("vehicle-current").textContent = "Moto atual · " + current.name;
     const g = equipment(career.state, settings.vehicle);
     bike.cargo.visible = g.box;
+    bike.applyStyle(g);
     ride.equipment = g;
     if (g.color) bikeColors[settings.vehicle] = g.color;
     applyBikeColor(bike, bikeColors[settings.vehicle]);
@@ -992,11 +996,13 @@ async function boot() {
     if (started) saveWear(settings.vehicle);
     crashView.reset();
     scene.remove(bike.root);
+    const clothingDirt=bike.riderRig.clothingDirt.value;
     disposeBike(bike);
     settings.vehicle = id;
     setBeam(false);
     bike = createBike(id);
     bike.dirt.value = dirtLevels[id];
+    bike.riderRig.clothingDirt.value=clothingDirt;
     bike.pet.setUnlocked(career.state.pet && caramelosMission.petUnlocked);
     bike.riderRig.setFemale(settings.femaleRider);
     bike.riderRig.setFullFace(settings.fullFace,settings.trailHelmet);
@@ -1429,9 +1435,10 @@ async function boot() {
     if (!ride.fallen) ride.resetBody();
     ride.brakeInput = 0;
     void ride.fuel.save().catch(() => notify("Falha ao salvar combustível"));
-    saveDirt(dirtLevels);
+    saveDirt(dirtLevels,bike.riderRig.clothingDirt.value);
     saveWear(settings.vehicle);
     washing = false;
+    washPass.reset();
     playing = false;
     padHorn = false;
     updateHorn();
@@ -1455,6 +1462,10 @@ async function boot() {
         verticalVelocity: ride.verticalVelocity,
         landingImpact: ride.landingImpact,
         dirt: bike.dirt.value,
+        clothingDirt: bike.riderRig.clothingDirt.value,
+        finish: ride.equipment.finish,
+        rimColor: ride.equipment.rimColor,
+        boxColor: ride.equipment.boxColor,
         femaleRider: settings.femaleRider,
         parts: settings.parts,
         riderColors: activeColors(settings),
@@ -1676,6 +1687,11 @@ async function boot() {
   });
   renderer.domElement.addEventListener("pointermove", (e) => {
     if (dragging) {
+      if(washing){
+        washJet.aim(e.clientX-oldX,e.clientY-oldY);
+        oldX=e.clientX;oldY=e.clientY;
+        return;
+      }
       camera.orbit -= (e.clientX - oldX) * 0.006;
       camera.pitch = T.MathUtils.clamp(
         camera.pitch - (e.clientY - oldY) * 0.004,
@@ -1723,7 +1739,7 @@ async function boot() {
     resume,
     notify,
     refreshCareer,
-    (color) => applyBikeColor(bike, color),
+    renderer,
     () => bikeColors[settings.vehicle],
     (id) => chooseVehicle(id, true),
     (id) => {
@@ -1905,16 +1921,9 @@ async function boot() {
         Math.hypot(p.x - foot.x, p.z - foot.z) <= 3 &&
         Math.hypot(p.x - ride.x, p.z - ride.z) <= 9,
     );
-  const washInReach = () =>
-    !network.passengerOf && foot.mode === "WALKING" &&
-    world.washBays.some(
-      (b) =>
-        inWashBay(b, ride.x, ride.z) &&
-        Math.hypot(
-          foot.x - (b.x - 3.6 * Math.cos(b.angle)),
-          foot.z - (b.z + 3.6 * Math.sin(b.angle)),
-        ) < 3,
-    );
+  const washInReach = () => !network.passengerOf && foot.mode === "WALKING"
+    ? washStation(world.washBays,ride.x,ride.z,foot.x,foot.z) : undefined;
+  const grime=()=>Math.max(bike.dirt.value,bike.riderRig.clothingDirt.value);
   const fuelDialog = document.createElement("dialog");
   fuelDialog.className = "career-dialog";
   fuelDialog.innerHTML =
@@ -1994,7 +2003,7 @@ async function boot() {
   };
   const chart = worldMap(
     chartRoutes,
-    [...new Set([...pois, ...world.shops, ...world.depots, ...world.dealers, ...world.townStops])],
+    [...new Set([...pois, ...world.shops, ...world.depots, ...world.dealers, ...world.townStops, ...world.washBays])],
     gps,
     person,
     () => (foot.riding ? ride.heading : foot.heading),
@@ -2236,6 +2245,7 @@ async function boot() {
       );
     const weather=dayCycle.weather;
     ride.wetness=weather.wet;
+    bike.dirt.wet.value=bike.riderRig.clothingDirt.wet.value=weather.wet;
     const trafficLights=Math.max(day.night,weather.visibility);
     renderer.toneMappingExposure = 0.95 + coast * 0.05 * day.daylight;
     if(network.session?.trafficEnabled){
@@ -2414,7 +2424,7 @@ async function boot() {
         serviceButton.textContent = atWash ? "Lavar" : "⛽";
         serviceButton.setAttribute(
           "aria-label",
-          atWash ? "Lavar moto" : "Abastecer",
+          atWash ? "Lavar moto e roupa" : "Abastecer",
         );
       }
       if (!pump && !atWash) touchInputs.refuel = false;
@@ -2429,7 +2439,8 @@ async function boot() {
         !push &&
         (keys.has("KeyE") || pad.refuel || touchInputs.refuel);
       refueling = fuelDialog.open;
-      washing = washInReach() && service && bike.dirt.value > 0;
+      washing = service && !!washInReach() && grime()>0;
+      if(!washing)washPass.reset();
       const footHits = foot.riding ? [] : nearbyObstacles();
       const walkingForward =
         Math.max(throttle, Math.max(0, pad.body)) -
@@ -2542,15 +2553,15 @@ async function boot() {
       if (performancePanel.enabled)
         performancePanel.physicsMs = performance.now() - physicsStart;
       if (ride.distance > before || washSeconds) {
-        const dirtSurface=ride.sampleContact(ride.x,ride.z);
-        bike.dirt.value = dirtLevels[settings.vehicle] = nextDirt(
-          bike.dirt.value,
-          dirtSurface==='terra' && weather.wet>.32 ? 'lama' : dirtSurface,
-          ride.distance - before,
-          washSeconds,
-        );
-        if (washing && bike.dirt.value === 0)
-          notify("Lavagem concluída · moto limpa!");
+        const layer=roadGrime(ride.sampleContact(ride.x,ride.z),weather.wet,ride.distance-before);
+        const clothes=bike.riderRig.clothingDirt;
+        const rinse=washSeconds?washPass.rinse(grime(),washSeconds):0;
+        bike.dirt.value=dirtLevels[settings.vehicle]=T.MathUtils.clamp(bike.dirt.value+layer.bike-rinse,0,1);
+        clothes.value=T.MathUtils.clamp(clothes.value+layer.clothes-rinse,0,1);
+        if(washing&&grime()===0){
+          saveDirt(dirtLevels,clothes.value);
+          notify("Lavagem concluída · moto e roupa limpas!");
+        }
       }
       wheelieDebugTimer += dt;
       if (wheelieDebugTimer >= 0.25) {
@@ -2774,13 +2785,14 @@ async function boot() {
         foot.x,
         foot.y,
         foot.z,
-        foot.heading,
+        washing?Math.atan2(ride.x-foot.x,ride.z-foot.z):foot.heading,
         foot.blend,
         foot.side,
         foot.phase,
         foot.stride,
         foot.hold,
         ground,
+        washing,
       );
       camera.followWalker(
         foot.x,
@@ -2850,6 +2862,10 @@ async function boot() {
         verticalVelocity: ride.verticalVelocity,
         landingImpact: ride.landingImpact,
         dirt: bike.dirt.value,
+        clothingDirt: bike.riderRig.clothingDirt.value,
+        finish: ride.equipment.finish,
+        rimColor: ride.equipment.rimColor,
+        boxColor: ride.equipment.boxColor,
         femaleRider: settings.femaleRider,
         parts: settings.parts,
         riderColors: activeColors(settings),
@@ -2882,7 +2898,8 @@ async function boot() {
     camera.camera.updateMatrixWorld();
     const sheltered=rain.update(weatherTime,weather.rain,day.daylight,camera.camera,
       camera.firstPerson && !crashView.active,settings.quality,renderer.domElement.height);
-    sound.updateWeather(playing&&!document.hidden ? weather : undefined,sheltered);
+    washJet.update(dt,bike,playing&&washing?washInReach():undefined);
+    sound.updateWeather(playing&&!document.hidden ? weather : undefined,sheltered,playing&&washing);
     sound.updateRemotes(
       camera.camera.position,
       camera.camera.matrixWorld.elements,
@@ -2896,7 +2913,7 @@ async function boot() {
       fuelSaveTimer = 0;
       saveTravel();
       void ride.fuel.save().catch(() => notify("Falha ao salvar combustível"));
-      saveDirt(dirtLevels);
+      saveDirt(dirtLevels,bike.riderRig.clothingDirt.value);
       saveWear(settings.vehicle);
     }
     // A shift rebounds faster than the map and the rest of the HUD refresh.
@@ -2961,14 +2978,8 @@ async function boot() {
         .sort((a, b) => a.d - b.d)[0];
       const atWash = world.washBays.some((b) => inWashBay(b, ride.x, ride.z));
       el("dirt-level").textContent =
-        `Sujeira · ${Math.round(bike.dirt.value * 100)}%`;
-      el("fuel-hint").textContent = atWash
-        ? bike.dirt.value === 0
-          ? "Moto limpa"
-          : washing
-            ? "Lavando… mantenha pressionado"
-            : "Pare e segure E / X ou Lavar"
-        : station
+        `Sujeira · moto ${Math.ceil(bike.dirt.value*100)}% · roupa ${Math.ceil(bike.riderRig.clothingDirt.value*100)}%`;
+      el("fuel-hint").textContent = station
           ? ratio >= 1 - 1e-9
             ? "Tanque cheio"
             : career.state.money < 0.01
@@ -3002,12 +3013,15 @@ async function boot() {
         foot.mode === "PUSHING" ? "Soltar moto · P" : "Empurrar moto · P";
       carpoolButton.hidden=!playing||(!network.passengerOf&&!nearbyDriver());
       carpoolButton.textContent=network.passengerOf?"Descer da garupa · V":"Pegar carona · J";
-      if (station || atWash || pumpInReach())
+      if(atWash){
+        el("fuel-hint").textContent=grime()===0?"Moto e roupa limpas":
+          foot.riding?"Lava-jato · desça da moto com V":
+          washing?`Lavando ${washPass.progress(grime())}% · arraste para mirar`:
+          washInReach()?"Segure E / X ou Lavar · moto e roupa":"Caminhe até a mangueira do lava-jato";
+      }else if (station || pumpInReach())
         el("fuel-hint").textContent = foot.riding
           ? "Desça da moto · V"
-          : washInReach()
-            ? "Segure E para lavar"
-            : pumpInReach()
+          : pumpInReach()
               ? "E · escolher litros e abastecer"
               : "Aproxime a moto e caminhe até a bomba";
       el("route-progress").textContent =

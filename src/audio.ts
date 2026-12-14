@@ -217,11 +217,11 @@ export function parkedEngineGain(distance: number) {
 }
 export class Sound {
   private weatherAudio?:WeatherAudio;
-  updateWeather(weather?:Weather,sheltered=false){
+  updateWeather(weather?:Weather,sheltered=false,washing=false){
     if(!this.ctx||!this.output)return;
-    if(weather && weather.rain>.001 && this.ambience>0)
+    if(weather && (weather.rain>.001||washing) && this.ambience>0)
       this.weatherAudio??=new WeatherAudio(this.ctx,this.output);
-    this.weatherAudio?.update(weather,this.ambience,sheltered);
+    this.weatherAudio?.update(weather,this.ambience,sheltered,washing);
   }
   private enginePan?: StereoPannerNode;
   private engineVolume?: GainNode;

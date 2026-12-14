@@ -4,14 +4,34 @@ import {localProgress} from './save-store';
 
 const metresToFull={asfalto:144000,paralelepipedo:144000,grama:12000,terra:6500,cascalho:7200,areia:5500,lama:3200};
 export function nextDirt(level:number,surface:keyof typeof metresToFull,metres:number,washSeconds:number){
- return T.MathUtils.clamp(level+metres/metresToFull[surface]-washSeconds/5,0,1);
+ return T.MathUtils.clamp(level+roadGrime(surface,0,metres).bike-washSeconds/5,0,1);
+}
+// Dry dust settles slowly on clothes. Wet trails throw heavier mud.
+export function roadGrime(surface:keyof typeof metresToFull,wet:number,metres:number){
+ const paved=surface==='asfalto'||surface==='paralelepipedo';
+ const muddy=surface==='lama'||(surface==='terra'&&wet>.32);
+ const rate=metresToFull[muddy?'lama':surface];
+ const spray=1+wet*(paved?3:muddy?.5:1);
+ const dirt=Math.max(0,metres)*spray/rate;
+ return {bike:dirt,clothes:dirt*(muddy?.81:paved?.24:.52)};
+}
+// A light coat still takes a full pass of the lance. Heavier grime
+// extends the wash to five seconds. A released trigger preserves progress.
+export class WashPass {
+ private start=0;
+ reset(){this.start=0}
+ rinse(level:number,seconds:number){
+  if(!this.start)this.start=level;
+  return seconds*this.start/(2+3*this.start);
+ }
+ progress(level:number){return this.start?Math.round(100*(1-level/this.start)):0}
 }
 export function loadDirt(){
  const levels=Object.fromEntries(vehicles.map(v=>[v.id,0])) as Record<VehicleId,number>;
  return {...levels,...localProgress().read().data.dirt};
 }
-export function saveDirt(levels:Record<VehicleId,number>){
- try{localProgress().update(data=>{data.dirt=levels})}catch{}
+export function saveDirt(levels:Record<VehicleId,number>,clothingDirt?:number){
+ try{localProgress().update(data=>{data.dirt=levels;if(clothingDirt!==undefined)data.clothingDirt=clothingDirt})}catch{}
 }
 
 export function inWashBay(bay:{x:number;z:number;angle:number},x:number,z:number){
@@ -21,7 +41,7 @@ export function inWashBay(bay:{x:number;z:number;angle:number},x:number,z:number
 
 // Object-space splashes stay on each moving part and blend over its current paint and maps.
 export function bindDirt(body:T.Group,excluded:T.Object3D[]){
- const level={value:0},materials=new Set<T.MeshStandardMaterial>();
+ const materials=new Set<T.MeshStandardMaterial>();
  function visit(object:T.Object3D){
   if(excluded.includes(object))return;
   if(object instanceof T.Mesh && object.material instanceof T.MeshStandardMaterial && !object.material.transparent){
@@ -30,11 +50,16 @@ export function bindDirt(body:T.Group,excluded:T.Object3D[]){
   object.children.forEach(visit);
  }
  visit(body);
+ return soilMaterials(materials);
+}
+export function soilMaterials(materials:Iterable<T.MeshStandardMaterial>){
+ const level={value:0,wet:{value:0}};
  for(const material of materials){
   material.onBeforeCompile=shader=>{
    shader.uniforms.bikeDirt=level;
-   shader.vertexShader='varying vec3 dirtPosition;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ndirtPosition=position;');
-   shader.fragmentShader=`uniform float bikeDirt;
+   shader.uniforms.soilWet=level.wet;
+   shader.vertexShader='varying vec3 dirtPosition;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ndirtPosition=position*vec3(length(modelMatrix[0].xyz),length(modelMatrix[1].xyz),length(modelMatrix[2].xyz));');
+   shader.fragmentShader=`uniform float bikeDirt,soilWet;
 varying vec3 dirtPosition;
 float soilHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float soilNoise(vec2 p){
@@ -45,8 +70,9 @@ float soilNoise(vec2 p){
 if(bikeDirt>0.0){
  vec2 p=dirtPosition.zy+dirtPosition.x*vec2(.72,.43);
  float mud=.65*soilNoise(p*18.0)+.35*soilNoise(p*85.0);
- float cover=bikeDirt*smoothstep(.76-bikeDirt*.50,.92-bikeDirt*.42,mud);
- diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.18,.095,.042)*(.65+.65*mud),cover*.9);
+ float cover=sqrt(bikeDirt)*smoothstep(.68-bikeDirt*.34,.84-bikeDirt*.25,mud);
+ vec3 soil=mix(vec3(.33,.209,.11),vec3(.098,.044,.016),soilWet);
+ diffuseColor.rgb=mix(diffuseColor.rgb,soil*(.65+.65*mud),cover*.9);
 }`);
   };
  }

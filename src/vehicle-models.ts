@@ -1,3 +1,4 @@
+import {bindBikeStyle} from './bike-style';
 import {createImportedBike} from './imported-bike';
 import {bindSteering,rakeDegrees} from './steering';
 import {bindDirt} from './bike-dirt';
@@ -53,10 +54,12 @@ export function createBike(id:VehicleId='pop'){
   const piece=new T.Mesh(new T.BoxGeometry(w,h,d),shell);piece.position.y=y;piece.castShadow=true;cargo.add(piece);
  }
  bike.body.add(cargo);
- const dirt=bindDirt(bike.body,[bike.rider,passengerPetAnchor,headlight.lens,brakeLight.lens]);
+
  // Measure each rolling radius from the neutral contact plane, including
  // the front fork's parent transform. Leave the calibrated gearing alone.
  const radii=bike.wheels.map((wheel,i)=>wheel.position.y+(i===1?bike.steering.position.y:0));
+ const applyStyle=bindBikeStyle(bike.wheels,radii,bike.paintMaterials,shell);
+ const dirt=bindDirt(bike.body,[bike.rider,passengerPetAnchor,headlight.lens,brakeLight.lens]);
  function roll(distance:number,rearLocked:boolean,rearDistance=distance){
   bike.wheels.forEach((wheel,i)=>{if(i!==0||!rearLocked)wheel.rotation.x+=(i===0?rearDistance:distance)/radii[i]});
  }
@@ -79,7 +82,7 @@ export function createBike(id:VehicleId='pop'){
    rearAssembly.position.copy(pivot).applyAxisAngle(axis,angle).negate().add(pivot);
   }
  }
- return {...bike,setSuspension,headlight,brakeLight,passengerSeat,passengerPetAnchor,pet,cargo,dirt,roll,setSteering:bindSteering(bike.steering,id)};
+ return {...bike,applyStyle,setSuspension,headlight,brakeLight,passengerSeat,passengerPetAnchor,pet,cargo,dirt,roll,setSteering:bindSteering(bike.steering,id)};
 }
 function createBrakeLight(body:T.Group,rearZ:number,glowScale=1){
  const imported=body.getObjectByName('Body_TailLens') as T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>|undefined;

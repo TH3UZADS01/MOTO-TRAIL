@@ -3,21 +3,22 @@ import {freightEconomy} from './economy-tuning';
 import {destination,renewMarket,tripById,visitStop,type Market} from './adventures';
 import {adventureMenu} from './adventure-menu';
 import {eligibleFreight,acceptJob,weightLimit,jobKg,carriedKg,buyVehicle,bikePrices,arrive,capacity,cash,DELIVERY_RADIUS,distance,equipment,factory,offer,prices,repairPrice,repairComponent,purchase,resaleAssessment,sellVehicle,target,type Job,type Site,type Condition,type Career,type ResaleAssessment,type openCareer} from './career';
-import {PALETTE} from './paint';
+import {workshop} from './workshop';
 import {freightDistance,villages,specials,stations} from './terrain';
 import {getVehicle,type VehicleId} from './vehicles';
 import type {Roadside} from './roadside';
 
-export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:Site[],depots:Site[],dealers:Site[],id:()=>VehicleId,parked:()=>boolean,position:()=>Site,pause:()=>void,resume:()=>void,notify:(s:string)=>void,refresh:()=>void,paint:(color:string)=>void,currentColor:()=>string,useVehicle:(id:VehicleId)=>boolean,deliveryCondition:(id:VehicleId)=>Partial<Record<Condition,number>>|undefined,freightAvailable:()=>boolean,cloudMarket?:()=>Promise<Market|undefined>){
+export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:Site[],depots:Site[],dealers:Site[],id:()=>VehicleId,parked:()=>boolean,position:()=>Site,pause:()=>void,resume:()=>void,notify:(s:string)=>void,refresh:()=>void,renderer:import("three").WebGLRenderer,currentColor:()=>string,useVehicle:(id:VehicleId)=>boolean,deliveryCondition:(id:VehicleId)=>Partial<Record<Condition,number>>|undefined,freightAvailable:()=>boolean,cloudMarket?:()=>Promise<Market|undefined>){
  const dialog=document.createElement('dialog');dialog.className='career-dialog';document.body.append(dialog);
  const prompt=document.createElement('button');prompt.className='career-action';prompt.hidden=true;document.querySelector('#hud')!.append(prompt);
  const wallet=document.getElementById('wallet')!,mission=document.getElementById('job-target')!;
  const guidance=document.createElement('div');guidance.className='delivery-guide';guidance.hidden=true;document.querySelector('#hud')!.append(guidance);
  let busy=false,mode='',site:Site|null=null,dealerInteractionActive=false,switchBusy=false,pendingSale:ResaleAssessment|null=null;
+ let releasePreview:(()=>void)|undefined;
  const gear=()=>equipment(store.state,id());
  function close(){dealerInteractionActive=false;dialog.close()}
  let marketTimer:ReturnType<typeof setTimeout>|undefined;
- dialog.onclose=()=>{dealerInteractionActive=false;clearTimeout(marketTimer);refresh();resume()};
+ dialog.onclose=()=>{releasePreview?.();releasePreview=undefined;dealerInteractionActive=false;clearTimeout(marketTimer);refresh();resume()};
  function button(text:string,fn:()=>void,parent:HTMLElement=dialog){
   const b=document.createElement('button');b.textContent=text;b.onclick=fn;parent.append(b);return b;
  }
@@ -61,9 +62,10 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
   clearTimeout(marketTimer);
   if(!site)return;
   if(tab==='used'&&store.state.market)marketTimer=setTimeout(showUsed,Math.max(1,store.state.market.until-Date.now()));
+  releasePreview?.();releasePreview=undefined;
   dialog.replaceChildren();line('h2',mode);line('p',site.name+' · '+cash(store.state.money));
   if(mode==='Oficina'){
-   button('Serviços',()=>render());button('Preparação',()=>render('prep'));
+   button('Serviços',()=>render());button('Personalizar',()=>render('visual'));button('Preparação',()=>render('prep'));
    const km=gear().km;
    line('p','Quilometragem · '+(km===undefined?'não registrada':km.toFixed(1)+' km'));
   }
@@ -129,6 +131,12 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
      });
     }
    }
+  }else if(mode==='Oficina'&&tab==='visual'){
+   const vehicle=id();
+   line('h3',getVehicle(vehicle).name);
+   releasePreview=workshop(dialog,renderer,vehicle,gear(),currentColor(),store.state.money,style=>{
+    void transaction(s=>purchase(s,prices.paint,()=>Object.assign(equipment(s,vehicle),style)),'Visual atualizado');
+   });
   }else if(tab)adventureMenu(tab,store,id(),line,button,(fn,msg)=>void transaction(fn,msg));
   else if(mode==='Oficina'){
    const install=(label:string,price:number,action:(g:ReturnType<typeof gear>)=>void)=>button(label+' · '+cash(price),()=>void transaction(s=>purchase(s,price,()=>action(equipment(s,id()))),'Serviço concluído'));
@@ -145,11 +153,6 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
       s=>repairComponent(s,vehicle,part,target,cost),'Serviço concluído')).disabled=value>=100||store.state.money<cost;
     }
    }
-   line('h3','Personalização');
-   const preview=document.createElement('input');preview.type='color';preview.value=currentColor();preview.oninput=()=>paint(preview.value);preview.setAttribute('aria-label','Prévia da pintura');dialog.append(preview);
-   const palette=document.createElement('div');palette.className='paint-palette';dialog.append(palette);
-   for(const color of PALETTE){const b=button('',()=>{preview.value=color;paint(color)},palette);b.style.background=color;b.setAttribute('aria-label',color)}
-   install('Pintar',prices.paint,g=>{g.color=preview.value});
    line('h3','Acessórios');install(gear().box?'Baú instalado':'Instalar baú de 12 L',prices.box,g=>{if(g.box)throw Error('Baú já instalado');g.box=true}).disabled=gear().box;
    line('h3','Pneus');for(const tyre of ['pista','trilha'] as const)install('Instalar pneu de '+tyre,prices.tyre,g=>{if(g.tyre===tyre)throw Error('Pneu já instalado');g.tyre=tyre;g.pneus=100}).disabled=gear().tyre===tyre;
   }else if(mode==='Fretes'){

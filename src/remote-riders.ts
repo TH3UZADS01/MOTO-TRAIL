@@ -25,6 +25,8 @@ export class RemoteRiders {
    if(peer.name!==p.name||peer.connected!==p.connected){this.scene.remove(peer.label);peer.label.material.map?.dispose();peer.label.material.dispose();peer.label=this.label(p.name+(p.connected?'':' · reconectando'));this.scene.add(peer.label);peer.name=p.name;peer.connected=p.connected;}
    const sequence=p.state.revMatchSequence??0;if(sequence>peer.blipSequence&&p.connected)peer.blipTime=ENGINE_TUNING.revMatchDuration;peer.blipSequence=sequence;
    peer.bike.cargo.visible=p.state.cargo===true;
+   peer.bike.applyStyle(p.state);
+   peer.bike.riderRig.clothingDirt.value=p.state.clothingDirt??0;
    peer.bike.dirt.value=p.state.dirt??0;
    applyBikeColor(peer.bike,p.state.color||DEFAULT_COLORS[p.state.vehicleId]);
    peer.bike.riderRig.setFullFace(p.state.fullFace===true,p.state.trailHelmet===true);
@@ -44,6 +46,7 @@ export class RemoteRiders {
   }
   for(const [id,p] of this.peers){const frames=p.frames;if(!frames.length)continue;while(frames.length>2&&frames[1].time<target)frames.shift();const a=frames[0],b=frames[1]||a,t=T.MathUtils.clamp((target-a.time)/Math.max(1,b.time-a.time),0,1),s=a.state,e=b.state;
    p.blipTime=Math.max(0,p.blipTime-dt);const blip=p.connected&&!e.fallen?ENGINE_TUNING.blipThrottle*Math.sin(Math.PI*(1-p.blipTime/ENGINE_TUNING.revMatchDuration)):0;
+   p.bike.dirt.wet.value=p.bike.riderRig.clothingDirt.wet.value=wet;
    const teleport=Math.hypot(s.x-e.x,s.z-e.z)>12,u=teleport?1:t;
    if(!e.crash&&p.bike.rider.parent!==p.bike.body)p.bike.body.attach(p.bike.rider);
    p.bike.root.position.set(T.MathUtils.lerp(s.x,e.x,u),T.MathUtils.lerp(s.y,e.y,u),T.MathUtils.lerp(s.z,e.z,u));

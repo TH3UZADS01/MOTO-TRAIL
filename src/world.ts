@@ -149,7 +149,7 @@ export function* makeWorldSteps(scene:T.Scene){
  dealers.push(...interiorProps.dealers);
  const shops:{x:number;z:number;name:string}[]=[],depots:typeof shops=[];
  const pumps:{x:number;z:number;station:typeof stations[number]}[]=[];
- const washBays:{x:number;z:number;angle:number}[]=[];
+ const washBays:{x:number;z:number;angle:number;name:string}[]=[];
  const services=serviceBuildings(),serviceFixtures:T.Vector3[]=[...interiorProps.lamps];
  for(const s of stations){yield;access(s,22);const y=height(s.x,s.z),n=nearestRoute(s.x,s.z),angle=Math.atan2(s.x-n.x,s.z-n.z),at=(x:number,z:number)=>({x:s.x+Math.cos(angle)*x+Math.sin(angle)*z,z:s.z-Math.sin(angle)*x+Math.cos(angle)*z});
   const part=(x:number,h:number,z:number,w:number,t:number,d:number,color:number)=>{const p=at(x,z),m=box(p.x,h,p.z,w,t,d,color);m.rotation.y=angle;return m};
@@ -172,7 +172,7 @@ export function* makeWorldSteps(scene:T.Scene){
     wall(p.x,p.z,footprint.width,footprint.depth,yaw);
    }
   }
-  const bay=at(-16,0);washBays.push({...bay,angle});
+  const bay=at(-16,0);washBays.push({...bay,angle,name:'Lava-jato · '+s.name});
   const along=[-4,-2,0,2,4].map(z=>{const p=at(-16,z);return new T.Vector3(p.x,0,p.z)});
   scene.add(ribbon(along,6,0x829d99,.115));
   const pump=at(-19.6,0),py=height(pump.x,pump.z);

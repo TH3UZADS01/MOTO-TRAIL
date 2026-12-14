@@ -33,9 +33,9 @@ export class WeatherAudio {
     this.thunder=loop(true);
   }
 
-  update(w:Weather|undefined,volume:number,sheltered:boolean) {
+  update(w:Weather|undefined,volume:number,sheltered:boolean,washing=false) {
     const now=this.ctx.currentTime;
-    this.rain.gain.setTargetAtTime((w?.rain??0)*volume*(sheltered ? .21 : .52),now,.12);
+    this.rain.gain.setTargetAtTime(((w?.rain??0)*(sheltered ? .21 : .52)+(w&&washing?.72:0))*volume,now,.12);
     this.thunder.gain.setTargetAtTime((w?.thunder??0)*volume*.94,now,.055);
   }
 }

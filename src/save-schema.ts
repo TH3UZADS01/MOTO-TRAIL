@@ -12,6 +12,7 @@ export type ProgressData={
  career:PersistentCareer;
  settings?:Partial<Settings>;
  colors:Partial<Record<VehicleId,string>>;
+ clothingDirt?:number;
  dirt:Partial<Record<VehicleId,number>>;
  explored:string[];
  caramelos:{found:string[];discovered:string[]};
@@ -55,6 +56,9 @@ function validateEquipment(value:unknown):Equipment|undefined {
   motor:condition(saved.motor)??100,freios:condition(saved.freios)??100,pneus:condition(saved.pneus)??100,
  };
  if(validColor(color))gear.color=color;
+ if(validColor(saved.rimColor))gear.rimColor=saved.rimColor;
+ if(validColor(saved.boxColor))gear.boxColor=saved.boxColor;
+ if(saved.finish==='brilho'||saved.finish==='fosco'||saved.finish==='metalico')gear.finish=saved.finish;
  if(finite(saved.km))gear.km=nonnegative(saved.km);
  if(finite(saved.forkCondition))gear.forkCondition=condition(saved.forkCondition);
  if(prep&&typeof prep==='object'&&!Array.isArray(prep)){
@@ -133,6 +137,7 @@ export function validateProgress(value:unknown):ProgressData {
  const found=ids(Array.isArray(saved.caramelos)?saved.caramelos:caramelos.found);
  const data:ProgressData={
   career,colors:byVehicle(saved.colors,value=>validColor(value)?value:undefined),
+  clothingDirt:bounded(saved.clothingDirt,0,1),
   dirt:byVehicle(saved.dirt,value=>bounded(value,0,1)),explored:ids(saved.explored),
   caramelos:{found,discovered:[...new Set([...ids(caramelos.discovered),...found])]},
  };
