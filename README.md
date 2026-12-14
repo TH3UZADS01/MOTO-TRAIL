@@ -9,14 +9,14 @@ O calendário começa em 1º de janeiro de 2026. O dia vai das 06h às 18h em 40
 - Na concessionária de motos novas ou na entrada de uma casa à venda, abra **Financiar**. A entrada é de 20%. Escolha 4, 8 ou 12 parcelas semanais com juros simples de 5% por semana sobre o valor financiado.
 - Em **Calendário**, selecione um dia sublinhado para ver os compromissos. Na agenda abaixo do mês, pague manualmente ou adiante parcelas. Parcelas em atraso impedem novos financiamentos. Quite a moto antes de vendê-la.
 - Em **Conta** ou **Calendário**, ative o débito automático separadamente para cada financiamento. O banco paga as parcelas no vencimento e tenta quitar as atrasadas assim que houver saldo suficiente, incluindo multas. A carteira não é usada. Desative a opção para voltar ao pagamento manual.
-- Casas não geram contas de água ou luz. Em **Banco e calendário → Patrimônio**, alugue casas por sete dias mantendo pelo menos uma livre. A garagem continua disponível. Ao fim do contrato, receba 1% do preço da casa ou R$ 100 pela Vila do Ipê. Despejar o morador antes do prazo libera a casa imediatamente e cancela o pagamento.
+- Casas não geram contas de água ou luz. Em **Banco e calendário → Patrimônio**, alugue casas mantendo pelo menos uma livre. A garagem continua disponível. A cada sete dias do jogo, o banco deposita automaticamente 1% do preço da casa ou R$ 100 pela Vila do Ipê. O contrato continua até o despejo. Os depósitos entram antes dos débitos automáticos do dia.
 - O seguro custa R$ 120 por moto por sete dias. A oficina aplica 50% de desconto nos reparos de componentes durante a cobertura.
 
 Cada parcela de financiamento vencida recebe uma multa única de 2% a partir do dia seguinte ao vencimento. O banco mostra o total com multa. O próximo vencimento mantém a data original, então confira se ainda há parcelas atrasadas.
 
 Se a parcela mais antiga de uma moto ficar em aberto por mais de 14 dias, o banco recolhe a moto no 15º dia de atraso, inclusive ao dormir. A entrada e os pagamentos anteriores não são devolvidos. O contrato e o seguro são encerrados, e um trabalho em andamento com essa moto é cancelado. Sem outra moto, você recebe a Pop inicial. Casas não são recolhidas.
 
-Para contas do Moto Trail Cloud, aplique a [migração 006](supabase/migrations/006_finance.sql) após a 005, seguida da [007](supabase/migrations/007_overdue_loans.sql), da [008](supabase/migrations/008_economy.sql), da [009](supabase/migrations/009_ktm450.sql), da [010](supabase/migrations/010_ktm450_price.sql), da [011](supabase/migrations/011_home_rentals.sql) e da [012](supabase/migrations/012_autopay.sql). Consulte [CLOUD.md](CLOUD.md).
+Para contas do Moto Trail Cloud, aplique a [migração 006](supabase/migrations/006_finance.sql) após a 005, seguida da [007](supabase/migrations/007_overdue_loans.sql), da [008](supabase/migrations/008_economy.sql), da [009](supabase/migrations/009_ktm450.sql), da [010](supabase/migrations/010_ktm450_price.sql), da [011](supabase/migrations/011_home_rentals.sql), da [012](supabase/migrations/012_autopay.sql) e da [013](supabase/migrations/013_recurring_rent.sql). Consulte [CLOUD.md](CLOUD.md).
 
 
 Jogo de exploração solo e multiplayer em navegador, TypeScript + Three.js + Vite. Projeto independente, sem vínculo com os fabricantes das referências.

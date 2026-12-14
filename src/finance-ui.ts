@@ -1,6 +1,6 @@
 import {cash,type Career} from './career';
 import {getVehicle,type VehicleId} from './vehicles';
-import {graceDays,lateFee,dateLabel,dateOf,financePurchase,initial,insured,insure,lease,endLease,freeHomeCount,leaseDue,nextDue,setAutopay,payLoan,premium,quote,rentIncome,terms,today,transfer,week,weeklyInterest} from './finance';
+import {graceDays,lateFee,dateLabel,dateOf,financePurchase,initial,insured,insure,lease,evictTenant,freeHomeCount,leaseDue,nextDue,setAutopay,payLoan,premium,quote,rentIncome,terms,today,transfer,week,weeklyInterest} from './finance';
 
 type Edit=(s:Career)=>void;
 type Run=(edit:Edit,message:string)=>void;
@@ -37,7 +37,7 @@ export function bankPanel(dialog:HTMLElement,s:Career,home:(i:number)=>string,ru
  node(card,'span','Carteira · '+cash(s.money));
  const tabs=node(panel,'div','','bank-tabs');
  ['Conta','Calendário','Patrimônio'].forEach((label,i)=>action(tabs,label,()=>select(i),tab===i?'selected':''));
- const events:{loan?:string;due:number;label:string;cost:number;pay:Edit;button:string}[]=[];
+ const events:{loan?:string;due:number;label:string;cost:number;pay?:Edit;button?:string}[]=[];
  for(const [key,l] of Object.entries(f.loans)){
   const name=key.startsWith('home')?home(Number(key.slice(4))):getVehicle(key as VehicleId).name;
   const fee=lateFee(l,day),deadline=l.due+graceDays;
@@ -46,7 +46,7 @@ export function bankPanel(dialog:HTMLElement,s:Career,home:(i:number)=>string,ru
   events.push({loan:key,due:l.due,label:name+' · '+l.left+' restantes'+penalty+warning,cost:l.amount+fee,pay:x=>payLoan(x,key),button:'Pagar parcela'});
  }
  for(const i of homes){
-  if(f.leases[i])events.push({due:leaseDue(f.leases[i]),label:home(i)+' · aluguel',cost:-rentIncome(i,f.leases[i]),pay:x=>endLease(x,i),button:'Receber e encerrar'});
+  if(f.leases[i])events.push({due:leaseDue(f.leases[i]),label:home(i)+' · Depósito automático de '+money(rentIncome(i,f.leases[i])),cost:-rentIncome(i,f.leases[i])});
  }
  events.sort((a,b)=>a.due-b.due);
  const due=events.filter(e=>e.due<=day);
@@ -87,7 +87,8 @@ export function bankPanel(dialog:HTMLElement,s:Career,home:(i:number)=>string,ru
       labels.push((key.startsWith('home')?home(Number(key.slice(4))):getVehicle(key as VehicleId).name)+' · '+money(l.amount+lateFee({...l,due:d},day))+(l.auto?' · Débito automático':''));
     }
     for(const i of homes){
-     if(f.leases[i]&&leaseDue(f.leases[i])===d)labels.push('Receber aluguel · '+home(i)+' · '+money(rentIncome(i,f.leases[i])));
+     const next=leaseDue(f.leases[i]);
+     if(next&&d>=next&&(d-next)%week===0)labels.push('Depósito de aluguel · '+home(i)+' · '+money(rentIncome(i,f.leases[i])));
     }
     for(const id of s.owned)if(f.insurance[id]===d)labels.push('Fim do seguro · '+getVehicle(id).name);
     const cell=action(grid,String(d-first+1),()=>{
@@ -110,24 +111,22 @@ export function bankPanel(dialog:HTMLElement,s:Career,home:(i:number)=>string,ru
   }
   node(panel,'h3','Aluguel de casas');
   const free=freeHomeCount(s);
-  node(panel,'p','Contratos de 7 dias. Você mantém a garagem e precisa deixar uma casa livre para morar.');
+  node(panel,'p','O aluguel cai na conta a cada 7 dias até você despejar o morador. Você mantém a garagem e precisa deixar uma casa livre para morar.');
   if(homes.length===1)node(panel,'p','Compre uma segunda casa para começar a alugar.');
   else if(free===1)node(panel,'p','Só resta uma casa livre. Encerre outro contrato ou compre mais uma casa para alugá-la.');
   for(const i of homes){
    const contract=f.leases[i],end=leaseDue(contract),amount=money(rentIncome(i,contract));
    const item=node(panel,'div','','bank-event');
-   node(item,'small',contract?(end<=day?'ALUGUEL DISPONÍVEL':'ALUGADA ATÉ '+dateLabel(end)):free===1?'ÚLTIMA CASA LIVRE':'LIVRE');
-   node(item,'p',home(i)+' · '+amount+' por 7 dias');
+   node(item,'small',contract?'PRÓXIMO DEPÓSITO · '+dateLabel(end):free===1?'ÚLTIMA CASA LIVRE':'LIVRE');
+   node(item,'p',home(i)+' · '+amount+' por semana');
    if(!contract){
-    action(item,'Alugar casa',()=>run(x=>lease(x,i),'Casa alugada por 7 dias')).disabled=free<=1;
-   }else if(end<=day){
-    action(item,'Receber e encerrar',()=>run(x=>endLease(x,i),'Aluguel recebido · casa livre'));
+    action(item,'Alugar casa',()=>run(x=>lease(x,i),'Casa alugada · depósitos semanais')).disabled=free<=1;
    }else{
     const evict=action(item,'Despejar morador',()=>{
      evict.remove();
      const prompt=node(item,'div');
-     node(prompt,'p','Despejar agora libera a casa, mas você perde os '+amount+' deste contrato.');
-     action(prompt,'Confirmar despejo',()=>run(x=>endLease(x,i,true),'Morador despejado · casa livre'),'confirm');
+     node(prompt,'p','Despejar agora libera a casa e cancela os próximos depósitos. Você mantém os aluguéis já recebidos.');
+     action(prompt,'Confirmar despejo',()=>run(x=>evictTenant(x,i),'Morador despejado · casa livre'),'confirm');
      action(prompt,'Cancelar',()=>{prompt.replaceWith(evict)});
     });
    }
@@ -141,7 +140,8 @@ export function bankPanel(dialog:HTMLElement,s:Career,home:(i:number)=>string,ru
   const item=node(panel,'div','','bank-event');
   node(item,'small',(e.due<day?(e.cost>0?'VENCIDA':'DISPONÍVEL'):e.due===day?'HOJE':'PREVISTO')+' · '+dateLabel(e.due));
   node(item,'p',e.label);
-  action(item,e.button+' · '+money(Math.abs(e.cost)),()=>run(e.pay,'Operação concluída')).disabled=e.cost<0&&e.due>day;
+  const pay=e.pay;
+  if(pay)action(item,e.button+' · '+money(e.cost),()=>run(pay,'Operação concluída'));
   const id=e.loan;
   if(id){
    const enabled=!!f.loans[id].auto;

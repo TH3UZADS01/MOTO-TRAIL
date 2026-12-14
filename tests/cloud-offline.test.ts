@@ -13,7 +13,7 @@ import {awardCub,freightPay,type Job} from '../src/career';
 import {places} from '../src/map-layout';
 import {trips} from '../src/adventures';
 import {buyHome,sleepSixHours} from '../src/real-estate';
-import {financePurchase,advanceCalendar,transfer,setAutopay,nextAutopay,payLoan,lease,endLease,insure,today,quote} from '../src/finance';
+import {financePurchase,advanceCalendar,transfer,setAutopay,nextAutopay,payLoan,lease,evictTenant,depositRent,insure,today,quote} from '../src/finance';
 import {normalizeNeeds} from '../src/needs';
 import {Fuel} from '../src/fuel';
 
@@ -23,7 +23,7 @@ function storage(){
 }
 
 async function upgradeEconomy(pg:PGlite){
- for(const migration of ['005_life_progress','006_finance','007_overdue_loans','008_economy','009_ktm450','010_ktm450_price','011_home_rentals','012_autopay']){
+ for(const migration of ['005_life_progress','006_finance','007_overdue_loans','008_economy','009_ktm450','010_ktm450_price','011_home_rentals','012_autopay','013_recurring_rent']){
   await pg.exec(await readFile(new URL('../supabase/migrations/'+migration+'.sql',import.meta.url),'utf8'));
  }
 }
@@ -53,10 +53,10 @@ test('008 preserves previously agreed loan payments and rent, then uses the new 
  await install('008_economy');
  edit(s=>advanceCalendar(s,7*3600));
  edit(s=>payLoan(s,'home1'));
- edit(s=>endLease(s,1));
+ edit(s=>evictTenant(s,1));
  edit(s=>lease(s,1));
  edit(s=>advanceCalendar(s,7*3600));
- edit(s=>endLease(s,1));
+ edit(s=>evictTenant(s,1));
  await sync.sync({inspect:true});assert.equal(sync.state,'clean',sync.message);
  const f=(await a.read(owner))!.document.data.career.finance!;
  assert.equal(f.bank,500000-259200+18000+12000);
@@ -92,7 +92,7 @@ test('calendar and finance survive cloud retries, loans, rent, insurance and old
  invalid.finance!.leases[1]={due:7,amount:12000};
  const validation=await pg.query<{valid:boolean}>('select public.moto_valid_finance($1) as valid',[JSON.stringify(invalid)]);
  assert.equal(validation.rows[0].valid,false);
- edit(s=>endLease(s,0,true));
+ edit(s=>evictTenant(s,0));
  await send();
  edit(s=>lease(s,1));
  edit(s=>insure(s,'pop'));
@@ -101,11 +101,10 @@ test('calendar and finance survive cloud retries, loans, rent, insurance and old
  await send();
  assert.throws(()=>edit(s=>sellVehicle(s,'twister','pop')),/financiamento/);
  assert.throws(()=>edit(s=>sleepSixHours(s,1,true)),/alugada/);
- assert.throws(()=>edit(s=>endLease(s,1)),/andamento/);
  edit(s=>sleepSixHours(s,0,true));
  edit(s=>advanceCalendar(s,7*3600));
  assert.equal(today(store.read().data.career),7);
- edit(s=>endLease(s,1));
+ edit(s=>depositRent(s,1));
  assert.equal(nextAutopay(store.read().data.career),'home1');
  edit(s=>payLoan(s,'home1'));
  assert.equal(nextAutopay(store.read().data.career),undefined);
@@ -124,6 +123,11 @@ test('calendar and finance survive cloud retries, loans, rent, insurance and old
  const amount=quote(bikePrices.twister,8).amount;
  assert.equal(paid.finance!.bank,c.finance!.bank-amount-Math.round(amount*.02));
  edit(s=>advanceCalendar(s,20*3600));
+ edit(s=>depositRent(s,1));
+ await send();
+ assert.equal(store.read().data.career.finance!.bank,paid.finance!.bank+3*12000);
+ assert.deepEqual(store.read().data.career.finance!.leases[1],{amount:12000,due:35});
+ edit(s=>evictTenant(s,1));
  await send();
  const before=(await a.read(owner))!;
  assert.equal(today(before.document.data.career),28);
@@ -136,7 +140,7 @@ test('calendar and finance survive cloud retries, loans, rent, insurance and old
  await send();
  const after=store.read().data.career;
  assert.deepEqual(after.owned,['pop']);
- assert.equal(after.money,paid.money);assert.equal(after.finance!.bank,paid.finance!.bank);
+ assert.equal(after.money,paid.money);assert.equal(after.finance!.bank,paid.finance!.bank+3*12000);
  assert.ok(!after.finance!.loans.twister);
  assert.ok(!after.garage.twister);
  const saved=(await a.read(owner))!,forged=structuredClone(saved.document);

@@ -1,4 +1,4 @@
-import {repairCost,today,overdueBikes,nextAutopay,payLoan} from './finance';
+import {repairCost,today,overdueBikes,nextAutopay,payLoan,depositRent,leaseDue} from './finance';
 import {freightDistance} from './navigation';
 import {adventure,retailPrice,workshopMultiplier,type Prep} from './adventure-tuning';
 import {freightEconomy,resaleEconomy} from './economy-tuning';
@@ -223,12 +223,16 @@ export function openCareer(){
   return {...loadCareer(),job:current.job?.session===session?current.job:null};
  }
  window.addEventListener('storage',e=>{if(e.key===profileKey(progressKey))current=readCurrent()});
- // Each debit gets its own cloud receipt, including catch-up payments after a deposit.
+ // Each rental and installment needs a separate receipt. Rent funds same-day debits.
  let collecting=false;
  function collectAutopay(){
   if(collecting)return;
   collecting=true;
   try{
+   const day=today(current);
+   for(const [key,contract] of Object.entries(current.finance?.leases??{})){
+    if(leaseDue(contract)<=day)changeNow(s=>depositRent(s,Number(key)));
+   }
    for(let id=nextAutopay(current);id;id=nextAutopay(current)){
     const key=id;
     changeNow(s=>payLoan(s,key));

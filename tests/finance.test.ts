@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {validateCareer} from '../src/save-schema';
 import {advanceCalendar,dateLabel,financePurchase,insure,nextDue,setAutopay,nextAutopay,quote,repairCost,today,transfer} from '../src/finance';
 import {buyHome,sleepSixHours} from '../src/real-estate';
-import {lease,endLease,freeHomeCount,payLoan,lateFee,overdueBikes} from '../src/finance';
+import {lease,evictTenant,depositRent,freeHomeCount,payLoan,lateFee,overdueBikes} from '../src/finance';
 import {openCareer,repossess,factory,type Job,type Career} from '../src/career';
 
 test('a single fee per overdue installment, repossession after day 14 only, never for a house',()=>{
@@ -78,14 +78,13 @@ test('rentals preserve one free home, including after reload and eviction',()=>{
  assert.throws(()=>lease(s,1),/casa livre/);
  assert.throws(()=>sleepSixHours(s,0,true),/alugada/);
  assert.deepEqual(validateCareer(s).finance!.leases,s.finance!.leases);
- assert.throws(()=>endLease(s,2),/andamento/);
- endLease(s,2,true);
+ evictTenant(s,2);
  assert.equal(s.finance!.bank,0);
- assert.throws(()=>endLease(s,2,true),/sem contrato/);
+ assert.throws(()=>evictTenant(s,2),/sem contrato/);
  lease(s,1);
  assert.throws(()=>lease(s,2),/casa livre/);
  advanceCalendar(s,7*3600);
- endLease(s,0);
+ evictTenant(s,0);
  assert.equal(s.finance!.bank,10000);
  sleepSixHours(s,0,true);
 });
@@ -120,12 +119,7 @@ test('automatic debit is per contract and retries funded installments without ad
 });
 
 test('career saves automatic debits once, retries on deposit and stops on payoff',t=>{
- const saved=new Map<string,string>();
- const storage={getItem:(key:string)=>saved.get(key)??null,removeItem:(key:string)=>saved.delete(key),setItem:(key:string,value:string)=>saved.set(key,value)};
- const before=new Map(['localStorage','sessionStorage','window'].map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)]));
- for(const [key,value] of [['localStorage',storage],['sessionStorage',storage],['window',new EventTarget()]] as const)
-  Object.defineProperty(globalThis,key,{configurable:true,value});
- t.after(()=>{for(const [key,descriptor] of before){if(descriptor)Object.defineProperty(globalThis,key,descriptor);else Reflect.deleteProperty(globalThis,key)}});
+ mockCareerStorage(t);
  const store=openCareer();
  store.changeNow(s=>{s.money=20000;financePurchase(s,'home1',12000,4,x=>buyHome(x,1))});
  store.changeNow(s=>setAutopay(s,'home1',true));
@@ -145,4 +139,47 @@ test('career saves automatic debits once, retries on deposit and stops on payoff
  restored.changeNow(s=>advanceCalendar(s,7*3600));
  assert.equal(restored.state.finance!.bank,0);
  assert.equal(openCareer().state.finance!.loans.home1,undefined);
+});
+
+function mockCareerStorage(t:import('node:test').TestContext){
+ const saved=new Map<string,string>();
+ const storage={getItem:(key:string)=>saved.get(key)??null,removeItem:(key:string)=>saved.delete(key),setItem:(key:string,value:string)=>saved.set(key,value)};
+ const before=new Map(['localStorage','sessionStorage','window'].map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)]));
+ for(const [key,value] of [['localStorage',storage],['sessionStorage',storage],['window',new EventTarget()]] as const)
+  Object.defineProperty(globalThis,key,{configurable:true,value});
+ t.after(()=>{for(const [key,descriptor] of before){if(descriptor)Object.defineProperty(globalThis,key,descriptor);else Reflect.deleteProperty(globalThis,key)}});
+}
+
+test('weekly deposits fund same-day debits, survive reload and stop on eviction',t=>{
+ mockCareerStorage(t);
+ const store=openCareer();
+ store.changeNow(s=>{
+  s.homes=[1,2];lease(s,0);lease(s,1);
+  s.finance!.loans.home2={left:2,due:7,amount:22000,auto:true};
+ });
+ store.changeNow(s=>advanceCalendar(s,7*3600));
+ assert.equal(store.state.finance!.bank,0);
+ assert.equal(store.state.finance!.loans.home2.left,1);
+ assert.deepEqual(store.state.finance!.leases[0],{amount:10000,due:14});
+ store.changeNow(s=>advanceCalendar(s,7*3600));
+ assert.equal(store.state.finance!.bank,0);
+ store.changeNow(s=>advanceCalendar(s,9*3600));
+ assert.equal(store.state.finance!.bank,22000);
+ assert.equal(store.state.finance!.loans.home2,undefined);
+ const restored=openCareer();
+ restored.collectAutopay();
+ assert.equal(restored.state.finance!.bank,22000);
+ restored.changeNow(s=>evictTenant(s,0));
+ restored.changeNow(s=>advanceCalendar(s,5*3600));
+ assert.equal(restored.state.finance!.bank,34000);
+ assert.deepEqual(restored.state.finance!.leases,{1:{amount:12000,due:35}});
+});
+
+test('legacy leases keep the agreed rate and original weekday without duplicate deposits',()=>{
+ const s=profile();s.homes=[1];
+ advanceCalendar(s,23*3600);
+ s.finance!.leases[1]=7;
+ depositRent(s,1);depositRent(s,1);
+ assert.equal(s.finance!.bank,54000);
+ assert.equal(s.finance!.leases[1],28);
 });

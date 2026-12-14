@@ -148,12 +148,22 @@ export function lease(s:Career,i:number){
  if(freeHomeCount(s)<=1)throw Error('Você precisa manter pelo menos uma casa livre.');
  ledger(s).leases[i]={due:today(s)+week,amount:rentIncome(i)};
 }
-export function endLease(s:Career,i:number,evict=false){
+// Advance from the contracted date, even if a save missed several weeks.
+export function depositRent(s:Career,i:number){
  const f=s.finance,contract=f?.leases[i];
- if(!f||!contract||!ownsHome(s,i))throw Error('Casa sem contrato de aluguel');
- if(today(s)>=leaseDue(contract))f.bank+=rentIncome(i,contract);
- else if(!evict)throw Error('Contrato em andamento');
- delete f.leases[i];
+ if(!f||!contract||!ownsHome(s,i))return;
+ const due=leaseDue(contract),day=today(s);
+ if(day<due)return;
+ const weeks=1+Math.floor((day-due)/week);
+ f.bank+=weeks*rentIncome(i,contract);
+ const next=due+weeks*week;
+ // Numeric contracts retain their original 1.5% rent.
+ f.leases[i]=typeof contract==='number'?next:{...contract,due:next};
+}
+export function evictTenant(s:Career,i:number){
+ if(!s.finance?.leases[i]||!ownsHome(s,i))throw Error('Casa sem contrato de aluguel');
+ depositRent(s,i);
+ delete s.finance.leases[i];
 }
 export function insured(s:Account,id:string){return (s.finance?.insurance[id]??0)>today(s)}
 export function insure(s:Career,id:VehicleId){
