@@ -239,7 +239,7 @@ export function openCareer(){
    }
   }finally{collecting=false}
  }
- function changeNow(edit:(s:Career)=>void,done?:()=>void){
+ function changeNow(edit:(s:Career)=>void,done?:()=>void,travel?:import('./save-schema').SoloPosition){
   const day=today(current);
   const liveJob=current.job?.session===session?structuredClone(current.job):null;
   const temporary={job:liveJob,cooldowns:readFreightCooldowns()};
@@ -248,6 +248,7 @@ export function openCareer(){
    edit(next);
    const {job,cooldowns,...career}=next;
    data.career=career;
+   if(travel){data.soloPosition=travel;if(data.settings)data.settings.vehicle=travel.id}
    if(data.settings?.vehicle&&!career.owned.includes(data.settings.vehicle))data.settings.vehicle=career.owned[0];
    if(data.soloPosition&&!career.owned.includes(data.soloPosition.id))delete data.soloPosition;
    temporary.job=job;

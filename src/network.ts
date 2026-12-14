@@ -1,3 +1,4 @@
+import type {Fleet,Request} from './parking.mjs';
 import type {BikeStyle} from './bike-style';
 import type {RoadNotice} from './road-events';
 import {defaultTrafficDensity,isTrafficDensity,trafficDensities,type TrafficDensity} from './traffic-density.mjs';
@@ -5,15 +6,30 @@ import type {VehicleId} from './vehicles';
 export const WORLD='vale-horizonte-v11';
 export type WalkerPose={x:number;y:number;z:number;heading:number;blend:number;side:number;phase:number;stride:number;hold:number};
 export type CrashPose={bike:{p:number[];q:number[]};rider:{p:number[];q:number[]}};
-export interface RiderState extends BikeStyle {clothingDirt?:number;passengerOf?:string;crash?:CrashPose;pose?:import("./rider-posture").RiderPose;walker?:WalkerPose;frontCompression?:number;rearCompression?:number;frontWheelSpeed?:number;rearWheelSpeed?:number;airborne?:boolean;verticalVelocity?:number;landingImpact?:number;hornHeld?:boolean;cargo?:boolean;dirt?:number;fullFace?:boolean;trailHelmet?:boolean;femaleRider?:boolean;skinTone?:number;outfit?:import('./outfits').Outfit;parts?:import("./outfits").Parts;riderColors?:import('./outfits').RiderColors;vehicleId:VehicleId;color?:string;bodyLean?:number;wheelie?:number;fallen?:boolean;headlightOn?:boolean;highBeam?:boolean;braking?:boolean;drifting?:boolean;burnoutSpeed?:number;petUnlocked?:boolean;revMatchSequence?:number;gear?:number;rpm?:number;x:number;y:number;z:number;heading:number;speed:number;pitch:number;lean:number;steer:number;sequence:number}
+export interface RiderState extends BikeStyle {stored?:boolean;clothingDirt?:number;passengerOf?:string;crash?:CrashPose;pose?:import("./rider-posture").RiderPose;walker?:WalkerPose;frontCompression?:number;rearCompression?:number;frontWheelSpeed?:number;rearWheelSpeed?:number;airborne?:boolean;verticalVelocity?:number;landingImpact?:number;hornHeld?:boolean;cargo?:boolean;dirt?:number;fullFace?:boolean;trailHelmet?:boolean;femaleRider?:boolean;skinTone?:number;outfit?:import('./outfits').Outfit;parts?:import("./outfits").Parts;riderColors?:import('./outfits').RiderColors;vehicleId:VehicleId;color?:string;bodyLean?:number;wheelie?:number;fallen?:boolean;headlightOn?:boolean;highBeam?:boolean;braking?:boolean;drifting?:boolean;burnoutSpeed?:number;petUnlocked?:boolean;revMatchSequence?:number;gear?:number;rpm?:number;x:number;y:number;z:number;heading:number;speed:number;pitch:number;lean:number;steer:number;sequence:number}
 export interface RemotePlayer {id:string;name:string;connected:boolean;state:RiderState}
 export type TrafficImpact={id:number;playerId:string;carId:number;kind:'front'|'rear'|'side';fallen:boolean;intensity:number;x:number;z:number;nx:number;nz:number;vx:number;vz:number;speed:number};
 export interface RideCheckpoint {fuel:number;condition:Record<'motor'|'freios'|'pneus'|'forkCondition',number>;job:{id:string;pickup:boolean;kg:number}|null}
 export interface Recovery {cause:'offline'|'timeout'|'interrupted';end?:'closed'|'expired'|'invalid';deadline:number;attemptFailed?:boolean}
 interface Session {trafficEnabled:boolean;trafficDensity:TrafficDensity;code:string;instance:string;id:string;token:string;name:string;vehicleId:VehicleId;url:string;deadline?:number;serverDeadline?:number;reservationMs:number}
-interface Events {recovery?:(value:Recovery|null)=>void;checkpoint?:()=>RideCheckpoint;sessionChanged?:(scope:string)=>void;carpool?:(driverId:string|undefined,walker?:WalkerPose)=>void;carpoolNotice?:(message:string)=>void;impact?:(event:TrafficImpact)=>void;traffic?:(packet:{at?:unknown;cars?:unknown})=>void;clearTraffic?:()=>void;roads?:(notices:RoadNotice[])=>void;horn:(id:string)=>void;status:(text:string)=>void;welcome:(state:RiderState,code:string,id:string,checkpoint?:RideCheckpoint,resumed?:boolean)=>void;players:(players:RemotePlayer[])=>void;ended:()=>void}
+interface Events {bayBlocked?:(x:number,z:number)=>void;haul?:(r:{key:string;amount:number})=>boolean;recovery?:(value:Recovery|null)=>void;checkpoint?:()=>RideCheckpoint;sessionChanged?:(scope:string)=>void;carpool?:(driverId:string|undefined,walker?:WalkerPose)=>void;carpoolNotice?:(message:string)=>void;impact?:(event:TrafficImpact)=>void;traffic?:(packet:{at?:unknown;cars?:unknown})=>void;clearTraffic?:()=>void;roads?:(notices:RoadNotice[])=>void;horn:(id:string)=>void;status:(text:string)=>void;welcome:(state:RiderState,code:string,id:string,checkpoint?:RideCheckpoint,resumed?:boolean)=>void;players:(players:RemotePlayer[])=>void;ended:()=>void}
 export class RideNetwork {
  socket?:WebSocket;session?:Session;connecting=false;recovery?:Recovery;private wanted=false;private timer?:ReturnType<typeof setTimeout>;private expiry?:ReturnType<typeof setTimeout>;private sequence=0;private lastSent=0;private lastBraking?:boolean;private generation=0;private name='';private vehicleId:VehicleId='pop';
+ parking:Fleet[]=[];
+ private pendingParking?:{id:string;finish:(error?:string)=>void};
+ async garage(request:Request){
+  if(!this.connected||this.pendingParking)throw Error('Aguarde a sincronização da garagem.');
+  return new Promise<void>((resolve,reject)=>{
+   const id=crypto.randomUUID();
+   if(request.action==='transport')sessionStorage.setItem('garage-quote',JSON.stringify({key:id,amount:request.fee}));
+   const timer=setTimeout(()=>this.pendingParking?.finish('Confira a garagem após reconectar.'),8000);
+   this.pendingParking={id,finish:error=>{
+    clearTimeout(timer);this.pendingParking=undefined;
+    if(error)reject(Error(error));else resolve();
+   }};
+   this.socket!.send(JSON.stringify({...request,type:'parking',request:id}));
+  });
+ }
  private lastMessage=0;
  private endsAt=0;
  get remaining(){return Math.max(0,this.endsAt-performance.now())}
@@ -38,6 +54,7 @@ export class RideNetwork {
   this.name=name.trim();this.vehicleId=vehicleId;this.wanted=true;this.open(type,code.trim().toUpperCase(),trafficEnabled,trafficDensity);
  }
  private detach(){
+  this.pendingParking?.finish('Conexão interrompida.');this.parking=[];
   ++this.generation;clearTimeout(this.timer);this.connecting=false;
   const ws=this.socket;this.socket=undefined;ws?.close();
  }
@@ -111,8 +128,25 @@ export class RideNetwork {
     }
     welcomeAfterConfirm=m;ws.send(JSON.stringify({type:'resumeReady'}));return;
    }
-   if(m.type==='resumed' && welcomeAfterConfirm){m=welcomeAfterConfirm;welcomeAfterConfirm=undefined}
+   if(m.type==='resumed' && welcomeAfterConfirm){m={...welcomeAfterConfirm,parking:m.parking,state:m.state??welcomeAfterConfirm.state,haul:m.haul};welcomeAfterConfirm=undefined}
    if(this.connecting&&m.type!=='welcome')return;
+   if(Array.isArray(m.parking)){
+    this.parking=m.parking;
+   }
+   if(m.haul){
+    const approved=JSON.parse(sessionStorage.getItem('garage-quote')||'null');
+    if(approved?.key===m.haul.key&&approved.amount===m.haul.amount&&this.events.haul?.(approved))
+     ws.send(JSON.stringify({type:'parkingAck',key:approved.key}));
+    else m.error='Não foi possível confirmar o frete. Reconecte para conferir a garagem.';
+   }
+   if(m.type==='bayBlocked'){
+    if(Number.isFinite(m.x)&&Number.isFinite(m.z))this.events.bayBlocked?.(m.x,m.z);
+    return;
+   }
+   if(m.type==='parkingResult'){
+    if(this.pendingParking&&m.request===this.pendingParking.id)this.pendingParking.finish(m.error);
+    return;
+   }
    if(m.type==='welcome'){
     if(!this.connecting)return;
     clearTimeout(this.timer);if(m.world!==WORLD||!m.instance||m.reservationMs!==300000){this.fail('Versão diferente do servidor. Recarregue o jogo.');return}

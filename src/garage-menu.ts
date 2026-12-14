@@ -1,0 +1,53 @@
+import {fee,full,inBay,lots,occupants,type Fleet,type Request} from './parking.mjs';
+import {cash,type Career} from './career';
+import {getVehicle} from './vehicles';
+
+export interface Garage {
+ players:()=>Fleet[];
+ owner:()=>string;
+ run:(request:Request)=>Promise<void>;
+}
+export function garageMenu(garage:Garage,home:number,name:(i:number)=>string,state:Career,
+ line:(tag:string,text:string)=>void,button:(text:string,action:()=>void)=>HTMLButtonElement,refresh:()=>void){
+ const players=garage.players(),mine=players.find(p=>p.owner===garage.owner());
+ if(!mine){line('p','Sincronizando vagas…');return}
+ const occupied=occupants(home,players),slot=occupied.findIndex(o=>!o);
+ const count=occupied.filter(Boolean).length;
+ line('h3',count+'/'+occupied.length+' vagas ocupadas · '+(occupied.length-count)+' livres');
+ occupied.forEach((p,i)=>{
+  const v=p&&[...p.list,p.active].find(v=>v&&inBay(v,lots[home][i]));
+  line('p','Vaga '+(i+1)+' · '+(v?getVehicle(v.id).name+' · '+p!.name:'Livre'));
+ });
+ if(slot<0)line('p',full);
+ const execute=async(r:Request)=>{
+  try{await garage.run(r);refresh()}
+  catch(error){refresh();line('p',(error as Error).message)}
+ };
+ line('h3','Minha coleção');
+ for(const id of state.owned){
+  const current=mine.active?.id===id;
+  const v=mine.list.find(p=>p.id===id)??(current?mine.active:null);
+  const location=v?lots.findIndex(row=>row.some(b=>inBay(v,b))):-1;
+  const local=location===home;
+  const label=!v?'Guardada':location>=0?name(location)+' · vaga '+(1+lots[location].findIndex(b=>inBay(v,b))):
+   'No mapa · '+(Math.hypot(v.x-lots[home][0].x,v.z-lots[home][0].z)/1000).toFixed(2)+' km daqui';
+  line('p',getVehicle(id).name+' · '+label);
+  if(state.job?.vehicle===id){line('small','Em serviço');continue}
+  if(local)button('Guardar moto',()=>void execute({action:'store',id,home}));
+  else if(!v)button('Puxar moto',()=>void execute({action:'draw',id,home})).disabled=slot<0;
+  else if(current&&lots[home].some(b=>Math.hypot(v.x-b.x,v.z-b.z)<8)){
+   line('small','Leve a moto até a faixa amarela e desça para estacionar.');
+  }else{
+   const price=fee(v,lots[home][Math.max(slot,0)]);
+   const transfer=button('Transportar para esta garagem · '+cash(price),()=>{
+    transfer.disabled=true;
+    const confirm=button('Confirmar transporte · '+cash(price),()=>void execute({action:'transport',home,id,fee:price}));
+    transfer.after(confirm);
+    const cancel=button('Cancelar',refresh);confirm.after(cancel);
+   });
+   transfer.disabled=slot<0||price>state.money;
+   if(price>state.money)line('small','Saldo insuficiente na carteira.');
+  }
+ }
+ line('small','Aproxime-se da moto e use V para montar ou P para empurrar.');
+}

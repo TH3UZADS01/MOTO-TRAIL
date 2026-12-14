@@ -1,3 +1,4 @@
+import {blockedBay,fleets,parkingCommand,restoreParking} from './parking.mjs';
 import {RoomTraffic} from './traffic.mjs';
 import {reservationMs, trackReturnPoint, parkedState, checkpoint} from './ride-reservation.mjs';
 import {trafficDensities,defaultTrafficDensity,isTrafficDensity,maxRoomTraffic} from '../src/traffic-density.mjs';
@@ -165,6 +166,7 @@ const publicMember = (p) => ({
   connected: !!p.socket && !p.offlineAt,
   state: {
     ...p.state,
+    stored:!!p.stored,
     passengerOf:p.passengerOf,
     braking: !!(p.state.braking ?? (p.state.brake ?? 0) > 0.05),
   },
@@ -275,6 +277,7 @@ export function createGameServer({
       world: WORLD,
       at: Date.now(),
       roadEvents: roomRoads(r, Date.now()),
+      parking:fleets(r),
       players: [...r.members.values()].map(publicMember),
     };
     for (const p of r.members.values()) send(p.socket, message);
@@ -487,6 +490,7 @@ export function createGameServer({
           trafficEnabled: room.trafficEnabled,
           trafficDensity: room.trafficDensity,
           state: member.state,
+          parking:fleets(room),
         });
         if(room.trafficEnabled){
           activateTraffic(room);
@@ -507,12 +511,25 @@ export function createGameServer({
           return fail("O prazo para reconexão expirou.",true,"expired");
         if (message.type !== "resumeReady") return;
         const offlineAt=member.offlineAt;
+        restoreParking(room,member);
         member.offlineAt=0;dirty=true;
         try {persist()} catch {
           member.offlineAt=offlineAt;
           return fail("Não foi possível confirmar a reconexão. Tente novamente.",true,"busy");
         }
-        send(ws,{type:"resumed"});return;
+        send(ws,{type:"resumed",parking:fleets(room),haul:member.haul,state:member.state});broadcast(room);return;
+      }
+      if(message.type==='parkingAck'){
+        if(member.haul?.key===message.key){delete member.haul;dirty=true}
+        return;
+      }
+      if(message.type==='parking'){
+        let error;
+        try{parkingCommand(room,member,message,validVehicle,()=>{dirty=true;persist()})}
+        catch(e){error=e.message}
+        send(ws,{type:'parkingResult',request:message.request,error,parking:fleets(room),haul:member.haul});
+        if(!error)broadcast(room);
+        return;
       }
       if (message.type === "rideCheckpoint") {
         if(member.state===member.returnState){
@@ -640,6 +657,12 @@ export function createGameServer({
       const state = message.state;
       if (state.sequence <= member.state.sequence) return;
       if(member.passengerOf&&!state.walker)return;
+      if(blockedBay(room,member,state)){
+        send(ws,{type:'bayBlocked',x:member.state.x,z:member.state.z});
+        return;
+      }
+      if(member.stored&&!state.walker||member.parked?.some(v=>v.id===state.vehicleId)&&!member.stored)return;
+      if(!member.stored&&member.parked?.length&&member.state.vehicleId!==state.vehicleId&&state.walker)return;
       if(awaitFallUntil>now && !state.fallen)return;
       if(state.fallen)awaitFallUntil=0;
       // Compare against the car frame the rider actually saw, within the recent server history.

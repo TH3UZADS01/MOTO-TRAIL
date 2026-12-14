@@ -1,3 +1,4 @@
+import {BODY_TUNING} from './body-control';
 import {bindBikeStyle} from './bike-style';
 import {createImportedBike} from './imported-bike';
 import {bindSteering,rakeDegrees} from './steering';
@@ -11,8 +12,26 @@ import * as T from 'three';
 import {createPop} from './vehicle';
 import {getVehicle,type VehicleId} from './vehicles';
 import {CARAMELO_PET_TUNING,createCarameloPet} from './caramelos-mission';
+// Neutral tyre contact offsets (rear / front, metres) measured at parkLean.
+const contactOffsets:Record<VehicleId,[number,number]>={
+ sahara:[-.0022,-.0007],cg150:[-.0054,.0199],pop:[0,.0054],cub:[-.0036,-.0018],
+ urban:[0,0],caloi:[0,0],gsx750:[-.0098,-.0036],twister:[-.0056,-.0025],
+ r1200gs:[-.0016,-.0039],africaTwin:[-.0041,-.0006],ktm450:[-.0051,-.0041]
+};
 export function createBike(id:VehicleId='pop'){
  const bike=id==='gsx750'||id==='twister'||id==='r1200gs'||id==='africaTwin'||id==='ktm450'?createImportedBike(id):id==='sahara'?createSahara():id==='cub'?createCub():buildBike(id),brakeLight=createBrakeLight(bike.body,bike.wheels[0].position.z-(id==='pop'?.115:id==='cg150'?.135:id==='cub'?.14:id==='sahara'?.16:id==='ktm450'?.18:0),id==='r1200gs'||id==='gsx750'?.08:1);
+ // The deployed foot ends on the ground after the chassis rolls onto its stand.
+ const spec=getVehicle(id),stand=new T.Group();
+ const hinge=new T.Vector3(.095,spec.wheelRadius*.79,-spec.wheelbase*.13);
+ const tip=new T.Vector3(.29+spec.wheelbase*.07,.012,hinge.z+.08)
+  .applyAxisAngle(new T.Vector3(0,0,1),BODY_TUNING.parkLean);
+ const shaft=tip.clone().sub(hinge),metal=new T.MeshStandardMaterial({color:0x33383b,metalness:.62});
+ const leg=new T.Mesh(new T.CylinderGeometry(.014,.011,shaft.length(),8),metal);
+ leg.position.lerpVectors(hinge,tip,.5);
+ leg.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),shaft.normalize());
+ const footplate=new T.Mesh(new T.BoxGeometry(.072,.024,.09),metal);
+ footplate.position.copy(tip);footplate.rotation.z=BODY_TUNING.parkLean;
+ stand.add(leg,footplate);stand.visible=false;bike.body.add(stand);
  const passengerPetAnchor=new T.Group();passengerPetAnchor.name='passenger-pet-anchor';
  // Saddle, rack height and longitudinal centres measured in neutral chassis space.
  const mounts:Record<VehicleId,[number,number,number,number]>={
@@ -82,7 +101,7 @@ export function createBike(id:VehicleId='pop'){
    rearAssembly.position.copy(pivot).applyAxisAngle(axis,angle).negate().add(pivot);
   }
  }
- return {...bike,applyStyle,setSuspension,headlight,brakeLight,passengerSeat,passengerPetAnchor,pet,cargo,dirt,roll,setSteering:bindSteering(bike.steering,id)};
+ return {...bike,stand,contactOffsets:contactOffsets[id],applyStyle,setSuspension,headlight,brakeLight,passengerSeat,passengerPetAnchor,pet,cargo,dirt,roll,setSteering:bindSteering(bike.steering,id)};
 }
 function createBrakeLight(body:T.Group,rearZ:number,glowScale=1){
  const imported=body.getObjectByName('Body_TailLens') as T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>|undefined;

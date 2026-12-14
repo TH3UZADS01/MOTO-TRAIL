@@ -1,6 +1,7 @@
 import {test,type TestContext} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
+import {lots} from '../src/parking.mjs';
 import {PGlite} from '@electric-sql/pglite';
 import {ProgressSync,type SyncBackend} from '../src/cloud-sync';
 import {WriterConflict,RejectedProgress,type Snapshot} from '../src/cloud-progress';
@@ -23,7 +24,7 @@ function storage(){
 }
 
 async function upgradeEconomy(pg:PGlite){
- for(const migration of ['005_life_progress','006_finance','007_overdue_loans','008_economy','009_ktm450','010_ktm450_price','011_home_rentals','012_autopay','013_recurring_rent']){
+ for(const migration of ['005_life_progress','006_finance','007_overdue_loans','008_economy','009_ktm450','010_ktm450_price','011_home_rentals','012_autopay','013_recurring_rent','014_parking']){
   await pg.exec(await readFile(new URL('../supabase/migrations/'+migration+'.sql',import.meta.url),'utf8'));
  }
 }
@@ -85,6 +86,13 @@ test('calendar and finance survive cloud retries, loans, rent, insurance and old
  edit(s=>financePurchase(s,'home1',12000,4,x=>buyHome(x,1)));
  edit(s=>financePurchase(s,'twister',bikePrices.twister,8,x=>buyVehicle(x,'twister')));
  edit(s=>setAutopay(s,'home1',true));
+ edit(s=>{s.finance!.parking={stored:true,list:[{home:0,slot:0,id:'pop',...lots[0][0]}]}});
+ await send();
+ edit(s=>{
+  s.finance!.parking={stored:true,list:[{home:1,slot:0,id:'pop',...lots[1][0]}],receipt:{key:crypto.randomUUID(),amount:23}};
+  s.money-=23;
+ });
+ await send();
  edit(s=>lease(s,0));
  await send();
  assert.throws(()=>edit(s=>lease(s,1)),/casa livre/);

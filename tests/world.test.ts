@@ -1,3 +1,4 @@
+import {homePrices} from '../src/home-catalog';
 import {roadPath} from '../src/navigation';
 import {coastTown} from '../src/map-layout';
 import {test} from 'node:test';
@@ -107,6 +108,11 @@ test('each village has four accessible hiring counters separate from regular fre
 test('seven furnished homes have a walkable front door, inside passage and rideable garage',()=>{
  const scene=new T.Scene(),world=makeWorld(scene);
  assert.equal(world.homes.length,7);
+ const ordered=[...world.homes].sort((a,b)=>homePrices[a.index]-homePrices[b.index]);
+ for(let i=1;i<ordered.length;i++){
+  const area=(h:typeof villa)=>h.halfWidth*h.halfDepth;
+  assert.ok(area(ordered[i])>area(ordered[i-1]),ordered[i].entry.name+' floor area');
+ }
  const lamp=scene.getObjectByName('Luz residencial') as T.PointLight;
  const lightCount=()=>{
   let count=0;
@@ -124,11 +130,12 @@ test('seven furnished homes have a walkable front door, inside passage and ridea
  assert.equal(city.garage.name,'Garagem · São Bento do Horizonte · Fechada');
  assert.equal(nearestRoute(city.x-14,city.bay.z).track.name,'Avenida do Agreste');
  for(const home of world.homes){
-  const {entry,bay,x,z}=home;
+  const {entry,bay,x,z,bedside}=home;
+  const {x:sx,z:sz}=home.group.scale;
   settle(world,x,z);
   assert.equal(home.owned,home.index===0);
   assert.equal(home.atEntrance(entry),true);
-  assert.equal(home.byBed({x:x+2.5,z:z-2.9}),true);
+  assert.equal(home.byBed(bedside),true);
   assert.equal(home.byBed({x,z:z-3}),false);
   for(const front of [entry,...home.bays]){
    assert.equal(obstacles.some(o=>blocked(o,entry.x+2.1,front.z,.23)),home.index!==0);
@@ -147,14 +154,14 @@ test('seven furnished homes have a walkable front door, inside passage and ridea
   assert.ok(underRoof(home,bay.x,bay.z));
   assert.ok(!underRoof(home,entry.x,entry.z));
   const free=(a:number,b:number,r:number)=>!obstacles.some(o=>blocked(o,a,b,r));
-  assert.ok(!free(x+4.5,z,.23),'rear wall');
-  assert.ok(!free(x-1.74,z-5.23,.23),'sofa');
+  assert.ok(!free(x+4.5*sz,z,.23),'rear wall');
+  assert.ok(!free(x-1.74*sz,z-5.23*sx,.23),'sofa');
   for(let i=0;i<=100;i++){
    const t=i/100;
    assert.ok(free(entry.x+(x-entry.x-.2)*t,entry.z,.23),entry.name+' door');
    assert.ok(free(x-.25,z-1.3+3.5*t,.23),entry.name+' hallway');
-   assert.ok(free(x-.25+2.75*t,z-1.3,.23),entry.name+' bedroom entrance');
-   assert.ok(free(x+2.5,z-1.3-1.6*t,.23),entry.name+' bed');
+   assert.ok(free(x-.25+(bedside.x-x+.25)*t,z-1.3,.23),entry.name+' bedroom entrance');
+   assert.ok(free(bedside.x,z-1.3+(bedside.z-z+1.3)*t,.23),entry.name+' bed');
    for(const slot of home.bays)assert.ok(free(slot.x+1.3-(home.index===6?19:13)*t,slot.z,.58),entry.name+' driveway');
   }
   const b=new Ride(),f=new OnFoot();
@@ -167,6 +174,6 @@ test('seven furnished homes have a walkable front door, inside passage and ridea
   const camera=new T.PerspectiveCamera();
   camera.position.set(x+8,2+home.y,z+2);
   home.cameraLimit(camera,new T.Vector3(x,home.y+1,z+2));
-  assert.ok(camera.position.x<x+4.5);
+  assert.ok(camera.position.x<x+4.5*sz);
  }
 });

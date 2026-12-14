@@ -22,6 +22,7 @@ export function operationBetween(before:ProgressSave,after:ProgressSave):CloudAc
  if(overdueBikes(a).some(id=>!b.owned.includes(id)))return {kind:'repossession'};
  const f=b.finance,oldFinance=a.finance;
  if(f&&a.owned.length===b.owned.length){
+  if(JSON.stringify(oldFinance?.parking)!==JSON.stringify(f.parking))return {kind:'parking'};
   for(const field of ['loans','insurance','leases'] as const){
    const prior=oldFinance?.[field]??{};
    const key=Object.keys({...prior,...f[field]}).find(k=>{

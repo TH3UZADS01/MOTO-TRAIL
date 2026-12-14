@@ -20,7 +20,8 @@ export class OnFoot {
   const lateral=pushing?PUSH_STANCE.lateral:.72,forward=pushing?PUSH_STANCE.forward:b.spec.wheelbase*.09;
   return {x:x+side*lateral*Math.cos(heading)+forward*Math.sin(heading),z:z-side*lateral*Math.sin(heading)+forward*Math.cos(heading)};
  }
- near(b:Ride){return Math.abs(this.y-b.y)<.8&&Math.hypot(this.x-b.x,this.z-b.z)<1.55}
+ stored=false;
+ near(b:Ride){return !this.stored&&Math.abs(this.y-b.y)<.8&&Math.hypot(this.x-b.x,this.z-b.z)<1.55}
  private passage(b:Ride,end:Point,obs:readonly Obstacle[]){
   for(let i=1;i<=6;i++){const t=i/6;if(!this.clear(approach(b.x,end.x,t),approach(b.z,end.z,t),.23,obs,b.y))return false}return true;
  }
@@ -91,7 +92,7 @@ export class OnFoot {
    const dx=(Math.sin(h)*forward+Math.cos(h)*turn)*2.25*dt/norm,dz=(Math.cos(h)*forward-Math.sin(h)*turn)*2.25*dt/norm;
    const can=(x:number,z:number)=>{const rx=x-b.x,rz=z-b.z;
     const side=rx*Math.cos(b.heading)-rz*Math.sin(b.heading),along=rx*Math.sin(b.heading)+rz*Math.cos(b.heading);
-    return (Math.abs(side)>.40||Math.abs(along)>b.spec.wheelbase*.72)&&this.clear(x,z,.23,obs)&&ground(x,z,this.y)<this.y+.28};
+    return (this.stored||Math.abs(side)>.40||Math.abs(along)>b.spec.wheelbase*.72)&&this.clear(x,z,.23,obs)&&ground(x,z,this.y)<this.y+.28};
    const prevX=this.x,prevZ=this.z;if(can(this.x+dx,this.z))this.x+=dx;if(can(this.x,this.z+dz))this.z+=dz;
    travel=Math.hypot(this.x-prevX,this.z-prevZ);
    if(firstPerson)this.heading=h;

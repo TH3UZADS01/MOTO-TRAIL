@@ -1,6 +1,7 @@
 import {bindNeedsPanel} from './needs-hud';
 import {foodTime,instruction,professionOffers,repairs,jobLocations,type Workplace} from './professions';
 import {countItems,items,needs,status,supplies,supply} from './needs';
+import {garageMenu,type Garage} from './garage-menu';
 import {bankPanel,plans} from './finance-ui';
 import {insured,repairCost,nextDue,today} from './finance';
 import {buyHome,homePrices,sleepSixHours} from './real-estate';
@@ -16,7 +17,7 @@ import {freightDistance,villages,specials,stations} from './terrain';
 import {getVehicle,type VehicleId} from './vehicles';
 import type {Roadside} from './roadside';
 
-export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:Site[],depots:Site[],dealers:Site[],id:()=>VehicleId,parked:()=>boolean,position:()=>Site,pause:()=>void,resume:()=>void,notify:(s:string)=>void,refresh:()=>void,renderer:import("three").WebGLRenderer,currentColor:()=>string,useVehicle:(id:VehicleId)=>boolean,deliveryCondition:(id:VehicleId)=>Partial<Record<Condition,number>>|undefined,freightAvailable:()=>boolean,cloudMarket?:()=>Promise<Market|undefined>,housing:()=>HomeAction|undefined=()=>undefined,solo:()=>boolean=()=>false,player={walking:()=>false,seatFree:()=>true,shower:()=>{}},workplaces:Workplace[]=[],homeName=(i:number)=>'Casa '+i){
+export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:Site[],depots:Site[],dealers:Site[],id:()=>VehicleId,parked:()=>boolean,position:()=>Site,pause:()=>void,resume:()=>void,notify:(s:string)=>void,refresh:()=>void,renderer:import("three").WebGLRenderer,currentColor:()=>string,parking:Garage,deliveryCondition:(id:VehicleId)=>Partial<Record<Condition,number>>|undefined,freightAvailable:()=>boolean,cloudMarket?:()=>Promise<Market|undefined>,housing:()=>HomeAction|undefined=()=>undefined,solo:()=>boolean=()=>false,player={walking:()=>false,seatFree:()=>true,shower:()=>{}},workplaces:Workplace[]=[],homeName=(i:number)=>'Casa '+i){
  let bankTab=0;
  function bank(){mode='Banco e calendário';bankTab=0;site=position();dialog.showModal();render()}
  const dialog=document.createElement('dialog');dialog.className='career-dialog';document.body.append(dialog);
@@ -24,7 +25,7 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
  const updateNeeds=bindNeedsPanel(document.getElementById('needs-status')!);
  const wallet=document.getElementById('wallet')!,mission=document.getElementById('job-target')!;
  const guidance=document.createElement('div');guidance.className='delivery-guide';guidance.hidden=true;document.querySelector('#hud')!.append(guidance);
- let busy=false,mode='',site:Site|null=null,switchBusy=false,pendingSale:ResaleAssessment|null=null;
+ let busy=false,mode='',site:Site|null=null,pendingSale:ResaleAssessment|null=null;
  let releasePreview:(()=>void)|undefined;
  const gear=()=>equipment(store.state,id());
  function close(){dialog.close()}
@@ -195,18 +196,7 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
     sleepSixHours(s,index,solo());
    },'Você dormiu 6 horas')).disabled=!solo();
   }else if(mode==='Garagem'){
-   line('h3','Minhas motos');
-   line('p',action?.home.bays.length===2?'A moto vai para a vaga amarela mais próxima de você.':'Escolha uma moto para estacionar na vaga amarela, pronta para sair.');
-   for(const vehicle of store.state.owned){
-    const current=vehicle===id();
-    const b=button(getVehicle(vehicle).name+(current?' · Estacionar':' · Usar'),()=>{
-     if(switchBusy||housing()?.mode!=='Garagem')return;
-     switchBusy=true;
-     try{if(useVehicle(vehicle))close()}finally{switchBusy=false}
-    });
-    b.disabled=!!store.state.job&&store.state.job.vehicle!==vehicle;
-   }
-   if(store.state.job)line('p','Conclua o trabalho para trocar de moto.');
+   if(action)garageMenu(parking,action.home.index,homeName,store.state,line,button,()=>{if(dialog.open)render()});
   }
   else if(tab==='trips'||tab==='prep'||tab==='used')adventureMenu(tab,store,id(),line,button,(fn,msg)=>void transaction(fn,msg));
   else if(mode==='Concessionária'&&tab==='sell-confirm'&&pendingSale){
@@ -234,7 +224,9 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
     line('p','Preço novo · '+cash(quote.newPrice)+' · Desvalorização total · '+(quote.totalDepreciation*100).toFixed(1)+'%');
     line('p','Oferta da concessionária · '+cash(quote.value));
     const sell=button('Vender motocicleta',()=>{pendingSale=quote;render('sell-confirm')});
-    sell.disabled=last||current||working||!!state.finance?.loans[vehicleId];
+    const parked=parking.players().find(p=>p.owner===parking.owner())?.list.some(v=>v.id===vehicleId);
+    sell.disabled=last||current||working||!!parked||!!state.finance?.loans[vehicleId];
+    if(parked)line('p','Guarde esta moto na garagem antes da venda.');
     if(state.finance?.loans[vehicleId])line('p','Quite o financiamento antes de vender.');
     if(last)line('p','Você precisa manter pelo menos uma motocicleta na garagem.');
     if(current)line('p','Troque de motocicleta antes de vender este veículo.');
@@ -301,7 +293,7 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
  }
  prompt.onclick=open;
  window.addEventListener('keydown',e=>{if(e.code==='KeyG'&&!e.repeat&&!prompt.hidden&&document.querySelector('#hud')?.classList.contains('hidden')===false)open()});
- return {dialog,open,manage,bank,backpack,isGarageActive:()=>dialog.open&&mode==='Garagem',clearFreight(){
+ return {dialog,open,manage,bank,backpack,refreshGarage(){if(dialog.open&&mode==='Garagem')render()},isGarageActive:()=>dialog.open&&mode==='Garagem',clearFreight(){
   mission.textContent='';
   guidance.textContent='';
   guidance.hidden=true;

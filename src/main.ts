@@ -1,7 +1,9 @@
 import {eyelids,nearestHome,recoverFromExhaustion,sleepiness} from './fatigue';
 import {advanceNeeds,needs,tired} from './needs';
 import {createRider} from './rider';
-import {graceDays,overdueBikes,advanceCalendar,dateLabel,initial,nextDue,today} from './finance';
+import {hideVehicle,ParkedBikes} from './parked-bikes';
+import {move,inBay,lots,type Fleet,type Request as ParkingRequest} from './parking.mjs';
+import {graceDays,ledger,overdueBikes,advanceCalendar,dateLabel,initial,nextDue,today} from './finance';
 import {dayMs,startTime,worldTimeAt} from './world-clock';
 import {ownsHome} from "./real-estate";
 import {blocked} from './obstacle';
@@ -27,7 +29,7 @@ import { RoadEvents } from "./road-events";
 import { destination } from "./adventures";
 import { criticalCondition, carriedKg, recordJobFall, freightSessionNotice } from "./career";
 import { makeDeliveryMarker } from "./delivery-marker";
-import { cash, repossess, openCareer, equipment, target, awardCub, canUseOwnedVehicle } from "./career";
+import { type Career, cash, repossess, openCareer, equipment, target, awardCub } from "./career";
 import { careerUI } from "./career-ui";
 import { Roadside } from "./roadside";
 import { inWashBay, loadDirt, roadGrime, saveDirt, WashPass } from "./bike-dirt";
@@ -421,6 +423,17 @@ async function boot() {
   let onlinePosition=false;
   let lastOnlinePosition:ReturnType<OnFoot['snapshot']>|undefined;
   const network:RideNetwork = new RideNetwork({
+    bayBlocked:(x,z)=>{
+      if(foot.stored||Math.hypot(ride.x-x,ride.z-z)>10)return;
+      ride.x=x;ride.z=z;ride.speed=0;ride.contact();
+      notify('Vaga ocupada por outro jogador.');
+    },
+    haul:r=>{
+      try{
+        if(career.state.finance?.parking?.receipt?.key!==r.key)career.changeNow(s=>chargeTransport(s,r));
+        return true;
+      }catch{notify('Não foi possível confirmar o transporte.');return false}
+    },
     sessionChanged: scope => clearCanceledFreight(career.switchFreightSession(scope)),
     checkpoint: ():RideCheckpoint => {
       const id=settings.vehicle, gear=equipment(career.state,id), wear=pendingWear.get(id);
@@ -467,11 +480,13 @@ async function boot() {
     },
     welcome: (state, code, _member, checkpoint, resumed) => {
       onlinePosition=true;
+      foot.stored=network.parking.find(p=>p.owner===_member)?.active===null;
       if(resumed)clearCanceledFreight(career.verifyResumedFreight(checkpoint?.job,state.vehicleId));
       foot.reset();
       roadEvents.clear();
       network.horn(hornHeld);
       if(!resumed || settings.vehicle!==state.vehicleId)chooseVehicle(state.vehicleId);
+      if(foot.stored){ride.engine.stop();headlightOn=false}
       if(resumed && checkpoint && career.state.owned.includes(state.vehicleId)){
         // A stale checkpoint must never refund consumed fuel, wear, or purchases.
         ride.fuel.saveNow();saveWear(state.vehicleId,true);
@@ -526,6 +541,7 @@ async function boot() {
         );
         foot.heading=w.heading;
       }
+      if(foot.stored&&foot.riding)foot.disembark(state.x,state.z-1.15,0,obstacles,state.y);
       const invite = new URL(location.href);
       invite.search = "";
       invite.hash = "";
@@ -540,13 +556,16 @@ async function boot() {
     },
     players: (players) => {
       remoteRiders.update(players);
-      sound.setRemotePlayers(players);
+      sound.setRemotePlayers(players.filter(p=>!p.state.stored));
       el("online-members").textContent = network.active
         ? `${players.length + 1}/4 viajantes · Você${players.length ? " · " + players.map((p) => p.name + (p.connected ? "" : " (reconectando)")).join(" · ") : ""}`
         : "";
     },
     ended: () => {
       if(onlinePosition){
+        const solo=career.state.finance?.parking;
+        foot.stored=!!solo?.stored||!!solo?.list.some(v=>v.id===settings.vehicle);
+        if(foot.stored&&foot.riding)foot.disembark(ride.x,ride.z-1.1,ride.heading,obstacles,ride.y);
         lastOnlinePosition=foot.snapshot(ride);
         onlinePosition=false;
       }
@@ -995,34 +1014,10 @@ async function boot() {
   }
   function currentGarage(){
     if(foot.mode!=='WALKING'||network.passengerOf||ride.fallen||crashView.active)return;
-    return world.homes.find(home=>ownsHome(career.state,home.index)&&home.inGarage(foot)&&Math.hypot(ride.x-home.x,ride.z-home.z)<25);
+    return world.homes.find(home=>ownsHome(career.state,home.index)&&home.inGarage(foot));
   }
-  function chooseVehicle(id: VehicleId, voluntary = false): boolean {
-    const garage=voluntary&&roadLife.isGarageActive()?currentGarage():undefined;
-    if (voluntary && (network.passengerOf || network.hasPassenger)) {
-      notify("Libere a garupa antes de trocar de moto.");
-      return false;
-    }
+  function chooseVehicle(id: VehicleId): boolean {
     deactivateCruise();
-    if (voluntary) {
-      if (!garage) {
-        notify("Troque de moto na garagem da sua casa");
-        return false;
-      }
-      if (!canUseOwnedVehicle(career.state, id)) {
-        notify("Adquira esta moto antes de utilizá-la");
-        return false;
-      }
-      if (
-        crashView.active ||
-        ride.fallen ||
-        ride.burnoutSpeed > 0 ||
-        Math.abs(ride.speed) > 0.5
-      ) {
-        notify("Pare a moto em segurança para trocar");
-        return false;
-      }
-    }
     if (career.state.job && career.state.job.vehicle !== id) {
       notify("Conclua o trabalho antes de trocar de moto");
       return false;
@@ -1035,16 +1030,6 @@ async function boot() {
       )
     ) {
       return false;
-    }
-    if(garage){
-      const {x,z,heading}=garage.bays.reduce((a,b)=>Math.abs(foot.z-a.z)<=Math.abs(foot.z-b.z)?a:b);
-      const obstacles=nearbyObstacles();
-      if(obstacles.some(o=>[-.85,0,.85].some(dx=>blocked(o,x+dx,z,.52))||blocked(o,x,z-1.08,.26))){
-        notify('Vaga ocupada. Libere a faixa amarela para estacionar.');
-        return false;
-      }
-      ride.x=x;ride.z=z;ride.heading=heading;ride.y=ground(x,z);
-      foot.disembark(x,z-1.08,0,obstacles,ride.y);
     }
     aeroPosture.cancel();
     rearBrakeTuckContext = false;
@@ -1083,10 +1068,6 @@ async function boot() {
       "Moto atual · " + ride.spec.name;
     refreshCareer();
     save(settings);
-    if(garage){
-      saveTravel();
-      notify('Moto na vaga · V para montar');
-    }
     return true;
   }
   let padHorn = false,
@@ -1614,6 +1595,7 @@ async function boot() {
     riderMenu.focus();
   };
   el("recover").onclick = () => {
+    if(foot.stored||garageBusy){notify("Retire uma moto na garagem.");return}
     if (network.passengerOf) {
       notify("Desça da garupa para reposicionar sua moto.");
       return;
@@ -1708,7 +1690,7 @@ async function boot() {
       }
     }
     if (e.code === "KeyF" && playing) collectNearbyCaramelo();
-    if (e.code === "KeyR" && playing && !network.passengerOf) {
+    if (e.code === "KeyR" && playing && !foot.stored && !garageBusy && !network.passengerOf) {
       deactivateCruise();
       crashView.reset();
       foot.reset();
@@ -1780,6 +1762,128 @@ async function boot() {
   ride.eventObstacles = roadEvents.hits;
   const updateDeliveryMarker = makeDeliveryMarker(scene);
   const pendingWear = new Map<VehicleId, WearDelta>();
+  const parkedBikes=new ParkedBikes(scene);
+  let garageBusy=false,lastParkingKey='',autoParkAttempt='',lastFleetUpdate=-Infinity;
+  const garageOwner=()=>network.session?.id??'solo';
+  function appearance(id:VehicleId){
+    const g=career.state.garage[id];
+    return {color:g?.color??bikeColors[id],cargo:g?.box,dirt:dirtLevels[id],
+      finish:g?.finish,rimColor:g?.rimColor,boxColor:g?.boxColor};
+  }
+  function fleetPlayers():Fleet[]{
+    if(network.active)return network.parking;
+    const id=settings.vehicle;
+    return [{owner:'solo',name:'Você',list:career.state.finance?.parking?.list??[],
+      active:foot.stored?null:{id,x:ride.x,z:ride.z,heading:ride.heading,style:appearance(id)}}];
+  }
+  function parkedNear(){
+    if(foot.mode!=='WALKING'||network.passengerOf)return;
+    return fleetPlayers().find(p=>p.owner===garageOwner())?.list.find(v=>
+      career.state.owned.includes(v.id)&&Math.hypot(foot.x-v.x,foot.z-v.z)<1.55);
+  }
+  function chargeTransport(s:Career,r:{key:string;amount:number}){
+    const parking=ledger(s).parking??={list:[],stored:false};
+    if(parking.receipt?.key===r.key)return;
+    if(!Number.isSafeInteger(r.amount)||r.amount<10||r.amount>s.money)throw Error('Saldo insuficiente.');
+    s.money-=r.amount;
+    parking.receipt=r;
+  }
+  function updateParking(){
+    const players=fleetPlayers();
+    parkedBikes.update(players,person(),garageOwner(),v=>appearance(v.id));
+    const shared:typeof obstacles=[];
+    for(const p of players){
+      const v=p.active;
+      if(v&&p.owner!==garageOwner()&&lots.some(row=>row.some(b=>inBay(v,b))))
+        shared.push({x:v.x,z:v.z,halfX:.24,halfZ:1.05,r:1.1,angle:v.heading});
+    }
+    ride.eventObstacles=parkedBikes.hits.length||shared.length?roadEvents.hits.concat(parkedBikes.hits,shared):roadEvents.hits;
+  }
+  async function garageAction(request:ParkingRequest){
+    if(garageBusy)throw Error('Aguarde a operação anterior.');
+    const {id,action,home}=request;
+    if(!career.state.owned.includes(id)||foot.mode!=='WALKING'||ride.fallen||network.passengerOf||network.hasPassenger)
+      throw Error('Pare e desça da moto antes de usar a garagem.');
+    if(action!=='take'&&currentGarage()?.index!==home)throw Error('Entre na garagem.');
+    if(career.state.job&&(action==='take'?career.state.job.vehicle!==id:career.state.job.vehicle===id))
+      throw Error('Conclua o trabalho antes de mover a moto.');
+    if(request.fee&&request.fee>career.state.money)throw Error('Saldo insuficiente.');
+    const players=fleetPlayers(),mine=players.find(p=>p.owner===garageOwner());
+    if(!mine)throw Error('Aguarde a sincronização.');
+    request.style=appearance(id);
+    const result=move(players,mine.owner,foot,request);
+    garageBusy=true;
+    try{
+      if(network.active){
+        await network.garage(request);
+        const confirmed=network.parking.find(p=>p.owner===mine.owner);
+        if(!confirmed)throw Error('Aguardando reconexão.');
+        result.active=confirmed.active;
+      }else{
+        const travel=foot.snapshot(ride);
+        if(result.active)Object.assign(travel,{id:result.active.id,bx:result.active.x,bz:result.active.z,
+          bh:result.active.heading,by:ground(result.active.x,result.active.z)});
+        if(!result.active||action==='take')travel.engineRunning=false;
+        career.changeNow(s=>{
+          if(JSON.stringify(s.finance?.parking)!==JSON.stringify(career.state.finance?.parking))
+            throw Error('Garagem alterada. Abra o menu novamente.');
+          const f=ledger(s);
+          f.parking={list:result.list,stored:!result.active,receipt:f.parking?.receipt};
+          if(result.charge)chargeTransport(s,{key:crypto.randomUUID(),amount:result.charge});
+        },undefined,validateSoloPosition(travel));
+      }
+      foot.stored=!result.active;
+      if(foot.stored){ride.engine.stop();headlightOn=false;setBeam(false);ride.speed=0}
+      if(action==='take'&&result.active){
+        autoParkAttempt=home+':'+lots[home].findIndex(b=>inBay(result.active!,b));
+        const v=result.active;
+        if(id!==settings.vehicle)chooseVehicle(id);
+        ride.x=v.x;ride.z=v.z;ride.heading=v.heading;ride.y=ground(v.x,v.z);
+        ride.speed=0;ride.engine.stop();ride.contact();
+        hideVehicle(bike,false);
+        refreshCareer();
+      }
+      updateParking();
+      saveTravel();
+      if(action==='draw'||action==='park'||action==='transport'){
+        const placed=fleetPlayers().find(p=>p.owner===mine.owner)?.list.find(v=>v.id===id);
+        if(placed&&Math.abs(foot.x-placed.x)<1.42&&Math.abs(foot.z-placed.z)<.55){
+          foot.disembark(placed.x,placed.z-1.08,0,nearbyObstacles(),world.homes[home].y);
+          saveTravel();
+        }
+      }
+      if(action!=='take')notify(action==='store'?'Moto guardada':action==='transport'?'Transporte concluído · −'+cash(result.charge):'Moto estacionada · V para montar');
+    }finally{garageBusy=false}
+  }
+  function selectParked(push:boolean){
+    const target=parkedNear();
+    if(!target||foot.near(ride)&&Math.hypot(foot.x-ride.x,foot.z-ride.z)<Math.hypot(foot.x-target.x,foot.z-target.z))return false;
+    void garageAction({id:target.id,home:target.home??0,action:'take'}).then(()=>{
+      if(push)foot.push(ride,nearbyObstacles());
+      else if(foot.mount(ride,nearbyObstacles())){keys.clear();clearTouchInputs()}
+    }).catch(e=>notify(e.message));
+    return true;
+  }
+  function checkParking(now:number){
+    const home=playing&&!foot.stored&&!career.state.job&&currentGarage();
+    const slot=home?home.bays.findIndex(b=>inBay(ride,b)):-1;
+    if(!home||slot<0)autoParkAttempt='';
+    else if(!garageBusy&&autoParkAttempt!==home.index+':'+slot){
+      autoParkAttempt=home.index+':'+slot;
+      void garageAction({id:settings.vehicle,home:home.index,action:'park'}).catch(e=>{
+        notify(e.message);
+        if(network.active)setTimeout(()=>{autoParkAttempt=''},1000);
+      });
+    }
+    if(now-lastFleetUpdate>180){
+      updateParking();lastFleetUpdate=now;
+      if(network.active&&roadLife.isGarageActive()){
+        const key=JSON.stringify(network.parking.map(p=>[p.owner,p.list,p.active&&lots.flat().findIndex(b=>inBay(p.active!,b))]));
+        if(lastParkingKey&&lastParkingKey!==key)roadLife.refreshGarage();
+        lastParkingKey=key;
+      }
+    }
+  }
   const roadLife = careerUI(
     career,
     npc,
@@ -1804,7 +1908,7 @@ async function boot() {
     refreshCareer,
     renderer,
     () => bikeColors[settings.vehicle],
-    (id) => chooseVehicle(id, true),
+    {players:fleetPlayers,owner:garageOwner,run:garageAction},
     (id) => {
       if (id !== settings.vehicle) return undefined;
       const current = equipment(career.state, id), wear = pendingWear.get(id);
@@ -1902,7 +2006,7 @@ async function boot() {
     const hits = obstacles.concat(ride.eventObstacles);
     if (npc.site) hits.push({ ...npc.site, r: 0.65 });
     for (const p of remoteRiders.peers.values()) {
-      hits.push({
+      if(!p.frames.at(-1)?.state.stored)hits.push({
         x: p.bike.root.position.x,
         z: p.bike.root.position.z,
         r: 0.6,
@@ -1914,6 +2018,7 @@ async function boot() {
   }
   function changeMount() {
     if (!playing || crashView.active) return;
+    if(garageBusy||selectParked(false))return;
     if (network.passengerOf || (!foot.riding && !foot.near(ride))) {
       changeCarpool();
       return;
@@ -1938,7 +2043,7 @@ async function boot() {
     clearTouchInputs();
   }
   function changePush() {
-    if (playing && !ride.fallen && !network.passengerOf) foot.push(ride, nearbyObstacles());
+    if (playing && !ride.fallen && !network.passengerOf && !garageBusy && !selectParked(true)) foot.push(ride, nearbyObstacles());
   }
   function crashPose() {
     if (!ride.fallen || !ride.crash) return;
@@ -1985,7 +2090,7 @@ async function boot() {
     deactivateCruise();keys.clear();clearTouchInputs();accumulator=0;
     crashView.reset();fallEventHandled=false;
     const owned=ownsHome(career.state,home.index);
-    const parking=owned?home.bay:home.garage;
+    const parking=owned?home.bays.find(b=>!fleetPlayers().some(p=>p.list.some(v=>inBay(v,b))))??home.garage:home.garage;
     ride.x=parking.x;ride.z=parking.z;ride.y=ground(ride.x,ride.z);
     ride.heading=home.bay.heading;ride.liftHere();ride.engine.stop();
     world.setHomeAccess(index=>ownsHome(career.state,index));
@@ -2351,6 +2456,7 @@ async function boot() {
       eyes.update(dt,shared?0:sleepiness(needs(career.state),needsSeconds),reducedMotion.matches,blackout);
     }else eyes.hide();
     const worldStart = performancePanel.enabled ? performance.now() : 0;
+    checkParking(now);
     const avatar = person();
     const far =
       avatar.x < -1800 ? 5200 : settings.quality === "ultra-baixo" ? 380 : settings.quality === "baixo" ? 550 : 900;
@@ -2407,7 +2513,8 @@ async function boot() {
         traffic.render(soloTraffic.clock,camera.camera.position,trafficLights);
       }
     }
-    bike.headlight.update(1, headlightOn, highBeam);
+    bike.headlight.update(1, headlightOn&&!foot.stored, highBeam);
+    hideVehicle(bike,foot.stored);
     world.updatePlaceLights(ride.x, ride.z, day.night);
     if (performancePanel.enabled)
       performancePanel.worldMs = performance.now() - worldStart;
@@ -2997,7 +3104,7 @@ async function boot() {
       ride.speed,
       ride.gear,
       ride.pushing || ride.fallen ? 0 : ride.engineThrottle,
-      !playing || ride.fuel.get(settings.vehicle) <= 0,
+      !playing || foot.stored || ride.fuel.get(settings.vehicle) <= 0,
       ride.brakeInput,
       ride.engine,
       ride.suspension.acceleration,
@@ -3154,7 +3261,7 @@ async function boot() {
         !!network.passengerOf ||
         (foot.riding
           ? Math.abs(ride.speed) > 0.12
-          : foot.mode !== "WALKING" || !foot.near(ride));
+          : foot.mode !== "WALKING" || (!foot.near(ride)&&!parkedNear()));
       footButton.textContent = ride.fallen
         ? "Levantar moto · V"
         : foot.riding
@@ -3165,7 +3272,7 @@ async function boot() {
         !!network.passengerOf ||
         !(
           foot.mode === "PUSHING" ||
-          (foot.mode === "WALKING" && foot.near(ride))
+          (foot.mode === "WALKING" && (foot.near(ride)||!!parkedNear()))
         );
       pushButton.textContent =
         foot.mode === "PUSHING" ? "Soltar moto · P" : "Empurrar moto · P";
@@ -3242,6 +3349,16 @@ async function boot() {
         foot.restore(ride,{...saved,id:settings.vehicle,engineRunning:saved.id===settings.vehicle&&saved.engineRunning!==false},obstacles);
       }
     } catch {}
+  const parkedSave=career.state.finance?.parking;
+  foot.stored=!!parkedSave?.stored||!!parkedSave?.list.some(v=>v.id===settings.vehicle);
+  if(foot.stored){
+    ride.engine.stop();
+    if(foot.riding){
+      const home=world.homes[0];
+      foot.disembark(home.bay.x,home.bay.z-1.15,0,obstacles,home.y);
+    }
+  }
+  updateParking();
   // Prepare the initial neighbourhood before handing control to the rider.
   world.update(ride.x, ride.z, performance.now());
   while (world.queue.pending) {

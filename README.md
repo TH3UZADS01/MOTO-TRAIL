@@ -16,7 +16,7 @@ Cada parcela de financiamento vencida recebe uma multa única de 2% a partir do 
 
 Se a parcela mais antiga de uma moto ficar em aberto por mais de 14 dias, o banco recolhe a moto no 15º dia de atraso, inclusive ao dormir. A entrada e os pagamentos anteriores não são devolvidos. O contrato e o seguro são encerrados, e um trabalho em andamento com essa moto é cancelado. Sem outra moto, você recebe a Pop inicial. Casas não são recolhidas.
 
-Para contas do Moto Trail Cloud, aplique a [migração 006](supabase/migrations/006_finance.sql) após a 005, seguida da [007](supabase/migrations/007_overdue_loans.sql), da [008](supabase/migrations/008_economy.sql), da [009](supabase/migrations/009_ktm450.sql), da [010](supabase/migrations/010_ktm450_price.sql), da [011](supabase/migrations/011_home_rentals.sql), da [012](supabase/migrations/012_autopay.sql) e da [013](supabase/migrations/013_recurring_rent.sql). Consulte [CLOUD.md](CLOUD.md).
+Para contas do Moto Trail Cloud, aplique a [migração 006](supabase/migrations/006_finance.sql) após a 005, seguida da [007](supabase/migrations/007_overdue_loans.sql), da [008](supabase/migrations/008_economy.sql), da [009](supabase/migrations/009_ktm450.sql), da [010](supabase/migrations/010_ktm450_price.sql), da [011](supabase/migrations/011_home_rentals.sql), da [012](supabase/migrations/012_autopay.sql), da [013](supabase/migrations/013_recurring_rent.sql) e da [014](supabase/migrations/014_parking.sql). Consulte [CLOUD.md](CLOUD.md).
 
 
 Jogo de exploração solo e multiplayer em navegador, TypeScript + Three.js + Vite. Projeto independente, sem vínculo com os fabricantes das referências.
@@ -105,7 +105,7 @@ Abaixo de 25% de energia, a visão começa a fechar. O café suspende a sonolên
 
 Use **Mapa → Cidades e vilas → Costa da Brisa**. A cidade tem três acessos pela Estrada da Brisa, a Avenida Beira-Mar, a Rua das Palmeiras e um calçadão na Praia da Brisa. Procure os quatro pontos de trabalho nas fachadas da avenida.
 
-A casa de praia custa **R$ 75.000**. Compre na entrada usando **G**. O portão externo e o portão da garagem abrem automaticamente. Há duas vagas e uma moto ativa por vez. Fique perto da vaga desejada ao escolher a moto.
+A casa de praia custa **R$ 75.000**. Compre na entrada usando **G**. O portão externo e o portão da garagem abrem automaticamente. As duas vagas aceitam duas motos suas ou uma de cada jogador da sala.
 
 ## Casas e garagens
 
@@ -113,7 +113,11 @@ A casa da Vila do Ipê já é sua. Em São Bento do Horizonte, há uma casa com 
 
 No modo solo, aproxime-se da cama no quarto, pressione **G** e escolha **Dormir 6 horas**. O horário do multiplayer permanece sincronizado com o servidor. A troca de moto fica disponível apenas nas suas garagens. A concessionária compra e vende motos.
 
-Deixe a moto parada a menos de 25 m do centro da casa. Entre a pé na garagem e pressione **G** (ou **A** no controle). Escolha **Estacionar** para colocar a moto atual na vaga amarela ou **Usar** para trazer outra moto sua. Pressione **V** para montar. Durante um trabalho, só fica disponível a moto do serviço.
+Entre a pé na garagem, pressione **G** (ou **A** no controle) e escolha **Puxar moto**. A moto aparece na primeira vaga livre. As casas comuns têm uma vaga e a Costa da Brisa tem duas. Para devolver uma moto, pare dentro da faixa amarela e desça ou solte a moto depois de empurrá-la. O cavalete baixa automaticamente. Aproxime-se e use **V** para montar ou **P** para empurrar. A vaga só é liberada ao sair fisicamente dela ou ao usar **Guardar moto**.
+
+A coleção mostra a localização de cada moto. **Transportar para esta garagem** custa R$ 10 mais R$ 4 por quilômetro em linha reta, com o total arredondado para cima em reais. Confira o preço antes de confirmar o débito na carteira. Conclua o serviço ativo antes de mover a moto do trabalho pelo menu.
+
+As posições do solo ficam no save. Cada sala online tem sua própria distribuição de motos. As vagas são compartilhadas e o menu identifica o dono. A desconexão libera os espaços. Se outra moto ocupar a vaga antes da reconexão, a sua volta para a coleção. A identidade de cada moto combina o dono e o modelo, pois a coleção permite uma unidade de cada modelo.
 
 ## Mundo e áudio
 

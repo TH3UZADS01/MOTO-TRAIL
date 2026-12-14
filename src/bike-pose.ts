@@ -2,13 +2,16 @@ import * as T from 'three';
 import {BODY_TUNING,clamp} from './body-control';
 // Rotate around the rear axle, not the centre: the rear tyre stays on its original contact.
 const terrainQ=new T.Quaternion(),liftQ=new T.Quaternion(),pivot=new T.Vector3(),offset=new T.Vector3(),xAxis=new T.Vector3(1,0,0),euler=new T.Euler();
-export function applyBikePose(bike:{body:T.Group;wheels:T.Group[];setSuspension?:(front:number,rear:number)=>void},pitch:number,lean:number,wheelie:number,stopPose=0,front=0,rear=0,wheelbase=1,fallen=false,pushSide=0,dismount=0){
- bike.setSuspension?.(front,rear);
+export function applyBikePose(bike:{stand?:T.Group;contactOffsets?:[number,number];body:T.Group;wheels:T.Group[];setSuspension?:(front:number,rear:number)=>void},pitch:number,lean:number,wheelie:number,stopPose=0,front=0,rear=0,wheelbase=1,fallen=false,pushSide=0,dismount=0){
  pitch+=Math.atan2(rear-front,wheelbase);
  if(fallen&&wheelie<BODY_TUNING.loopOutAngle)lean*=1.7;
  // Lower onto the left stand once the swinging leg clears the saddle.
  // The same blend lifts the bike on mounting, regardless of the rider's side.
  const parked=fallen?0:T.MathUtils.smoothstep(dismount,.55,1);
+ const supported=parked*(1-Math.abs(pushSide));
+ if(bike.stand)bike.stand.visible=supported>.85;
+ const correction=supported/Math.cos(BODY_TUNING.parkLean);
+ bike.setSuspension?.(front-(bike.contactOffsets?.[1]??0)*correction,rear-(bike.contactOffsets?.[0]??0)*correction);
  const rest=T.MathUtils.lerp(clamp(stopPose,0,1)*.08,BODY_TUNING.parkLean,parked);
  const roll=lean-rest*(1-Math.abs(pushSide))-.27*pushSide;
  const angle=Math.max(0,wheelie);terrainQ.setFromEuler(euler.set(-pitch,0,roll));liftQ.setFromAxisAngle(xAxis,-angle);

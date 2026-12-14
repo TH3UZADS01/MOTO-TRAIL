@@ -1,0 +1,13 @@
+import type {VehicleId} from './vehicles';
+import type {BikeStyle} from './bike-style';
+export type Point={x:number;z:number};
+export type Bay=Point&{heading:number};
+export type Park=Bay&{id:VehicleId;home?:number;slot?:number;style?:BikeStyle&{color?:string;dirt?:number;cargo?:boolean}};
+export type Fleet={owner:string;name:string;list:Park[];active:Park|null};
+export type Request={id:VehicleId;home:number;action:'draw'|'store'|'take'|'park'|'transport';fee?:number;style?:Park['style']};
+export const lots:Bay[][];
+export const full:string;
+export function fee(a:Point,b:Point):number;
+export function inBay(a:Point,b:Bay):boolean;
+export function occupants(home:number,players:Fleet[]):(Fleet|undefined)[];
+export function move(players:Fleet[],owner:string,walker:Point,request:Request):Pick<Fleet,'list'|'active'>&{charge:number};

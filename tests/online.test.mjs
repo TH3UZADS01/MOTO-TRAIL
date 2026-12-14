@@ -430,3 +430,81 @@ test('a fast near miss and a fast parallel scrape do not throw the rider',async(
  // Resolving an initial intersection after a correction cannot prove a second impact.
  assert.equal(trafficContact({...start,x:1.1,z:0},{...start,x:-1,z:0},car,car,.1)?.fallen,false);
 });
+
+test('shared parking serializes requests and releases disconnected riders without overwriting a new owner',async t=>{
+ const dir=mkdtempSync(join(tmpdir(),'mototrail-garage-'));
+ const game=createGameServer({dataDir:dir,origins:[origin]});
+ const {port}=await game.listen(0),connections=[];
+ async function open(){const c=await client(port);connections.push(c.ws);return c}
+ t.after(async()=>{for(const ws of connections)ws.terminate();await game.close();rmSync(dir,{recursive:true,force:true})});
+ const a=await open(),b=await open();
+ a.send(hello('create','Ana',{trafficEnabled:false}));
+ const wa=await a.wait(m=>m.type==='welcome');
+ b.send(hello('join','Beto',{code:wa.code}));
+ const wb=await b.wait(m=>m.type==='welcome');
+ const {lots,full}=await import('../src/parking.mjs');
+ const spot=lots[0][0];
+ for(const [c,w] of [[a,wa],[b,wb]]){
+  c.send({type:'state',state:{...state(spot.x-8,1),vehicleId:'pop',speed:0,z:spot.z,
+   walker:{x:spot.x,y:12,z:spot.z-1,heading:1,blend:1,side:1,phase:0,stride:0,hold:0}}});
+  await c.wait(m=>m.type==='snapshot'&&m.players.some(p=>p.id===w.id&&p.state.walker));
+ }
+ const request={type:'parking',action:'draw',home:0,id:'ktm450',request:'x'};
+ a.send(request);b.send(request);
+ const [ra,rb]=await Promise.all([a,b].map(c=>c.wait(m=>m.type==='parkingResult')));
+ assert.equal([ra,rb].filter(m=>m.error===full).length,1);
+ const [winner,loser,w]=ra.error?[b,a,wb]:[a,b,wa];
+ loser.send({...request,action:'store',owner:w.id});
+ assert.ok((await loser.wait(m=>m.type==='parkingResult')).error);
+ winner.ws.terminate();
+ await loser.wait(m=>m.type==='snapshot'&&!m.parking.some(p=>p.owner===w.id));
+ loser.send(request);
+ assert.equal((await loser.wait(m=>m.type==='parkingResult')).error,undefined);
+ const back=await open();
+ back.send(hello('resume',w===wa?'Ana':'Beto',{code:w.code,id:w.id,instance:w.instance,token:w.token}));
+ const resumed=await back.wait(m=>m.type==='resumed');
+ assert.equal(resumed.parking.find(p=>p.owner===w.id).list.length,0);
+ assert.equal(resumed.parking.flatMap(p=>p.list).length,1);
+});
+
+test('beach double garage and a transport receipt survive room restart without duplicating a bike',async t=>{
+ const {lots,fee}=await import('../src/parking.mjs');
+ const dir=mkdtempSync(join(tmpdir(),'mototrail-haul-'));
+ const start=()=>createGameServer({dataDir:dir,origins:[origin]});
+ let game=start();
+ t.after(async()=>{await game.close();rmSync(dir,{recursive:true,force:true})});
+ const {port}=await game.listen(0),a=await client(port);
+ a.send(hello('create','Eva',{trafficEnabled:false}));
+ const w=await a.wait(m=>m.type==='welcome');
+ const walk=async (spot,sequence)=>{
+  a.send({type:'state',state:{...state(spot.x-8,sequence),vehicleId:'pop',speed:0,z:spot.z,
+   walker:{x:spot.x,y:12,z:spot.z-1,heading:1,blend:1,side:1,phase:0,stride:0,hold:0}}});
+  await a.wait(m=>m.type==='snapshot'&&m.players.some(p=>p.state.sequence===sequence));
+ };
+ const act=async (id,action,home,extra={})=>{
+  a.send({type:'parking',action,id,home,request:crypto.randomUUID(),...extra});
+  return a.wait(m=>m.type==='parkingResult');
+ };
+ await walk(lots[6][0],1);
+ assert.equal((await act('ktm450','draw',6,{style:{color:'#ff9200'}})).error,undefined);
+ assert.equal((await act('cg150','draw',6)).parking[0].list.length,2);
+ assert.ok((await act('twister','draw',6)).error);
+ await walk(lots[0][0],2);
+ assert.ok((await act('ktm450','transport',0,{fee:1})).error);
+ const cost=fee(lots[6][0],lots[0][0]);
+ const result=await act('ktm450','transport',0,{fee:cost});
+ assert.equal(result.haul.amount,cost);
+ await game.close();game=start();
+ const back=await client((await game.listen(0)).port);
+ back.send(hello('resume','Eva',{code:w.code,id:w.id,instance:w.instance,token:w.token}));
+ const resumed=await back.wait(m=>m.type==='resumed');
+ assert.deepEqual(resumed.haul,result.haul);
+ assert.equal(resumed.parking[0].list.length,2);
+ const bike=resumed.parking[0].list.find(v=>v.id==='ktm450');
+ assert.equal(bike.home,0);assert.equal(bike.style.color,'#ff9200');
+ back.send({type:'parkingAck',key:resumed.haul.key});
+ back.send({type:'parking',action:'store',id:'ktm450',home:0,request:crypto.randomUUID()});
+ const stored=await back.wait(m=>m.type==='parkingResult');
+ assert.equal(stored.haul,undefined);assert.equal(stored.parking[0].list.length,1);
+ back.ws.terminate();
+});

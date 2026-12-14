@@ -1,4 +1,5 @@
 import {homePrices,ownsHome} from './home-catalog';
+import {lots,type Park} from './parking.mjs';
 import type {Career} from './career';
 import type {VehicleId} from './vehicles';
 
@@ -12,7 +13,9 @@ const weeklyRentPercent=1;
 // Older contracts stored just the due day and paid 1.5% of the house price.
 type Lease=number|{due:number;amount:number};
 export type Loan={auto?:true;amount:number;left:number;due:number};
+export type Parking={list:Park[];stored:boolean;receipt?:{key:string;amount:number}};
 export type Finance={
+ parking?:Parking;
  time:number; bank:number; loans:Record<string,Loan>;
  // Legacy save field, retained only to round-trip old cloud documents.
  bills:Record<string,number>; leases:Record<string,Lease>; insurance:Record<string,number>;
@@ -61,6 +64,21 @@ export function readFinance(value:unknown,s:Account & Pick<Career,'owned'>){
   const owned=bikes.has(key)||(key.startsWith('home')&&houses.has(key.slice(4)));
   if(owned&&v&&valid(v.amount)&&v.amount>0&&valid(v.left)&&v.left>0&&v.left<=12&&valid(v.due)&&v.due<=1e8)
    out.loans[key]={amount:v.amount,left:v.left,due:v.due,...(v.auto===true?{auto:true as const}:{})};
+ }
+ if(Array.isArray(f.parking?.list)){
+  const list:Park[]=[],parking:Parking={list,stored:f.parking.stored===true};
+  for(const v of f.parking.list){
+   if(!v||!bikes.has(v.id)||list.some(p=>p.id===v.id))continue;
+   if(v.home!==undefined){
+    const bay=lots[v.home]?.[v.slot!];
+    if(bay&&ownsHome(s,v.home)&&!list.some(p=>p.home===v.home&&p.slot===v.slot))
+     list.push({...bay,id:v.id,home:v.home,slot:v.slot});
+   }else if([v.x,v.z,v.heading].every(n=>Number.isFinite(n)&&Math.abs(n)<40000))
+    list.push({x:v.x,z:v.z,heading:v.heading,id:v.id});
+  }
+  const r=f.parking.receipt;
+  if(r&&typeof r.key==='string'&&valid(r.amount))parking.receipt={key:r.key,amount:r.amount};
+  out.parking=parking;
  }
  return out;
 }

@@ -1,6 +1,7 @@
 import {getVehicle} from './vehicles';
 import {ENGINE_TUNING} from './powertrain';
 import {TireParticles} from './tire-particles';
+import {hideVehicle} from './parked-bikes';
 import {applyBikePose} from './bike-pose';
 import {steeringAngle} from './riding';
 import {applyBikeColor,DEFAULT_COLORS} from './paint';
@@ -83,6 +84,7 @@ export class RemoteRiders {
    p.bike.pet.setUnlocked(petActive);
    if(petActive)p.bike.pet.update(T.MathUtils.lerp(s.bodyLean??0,e.bodyLean??0,u), Number(e.braking??false), dt);
    if(!e.fallen)p.bike.roll((p.connected?(e.frontWheelSpeed??e.speed):0)*dt,false,(p.connected?(burnout||(e.rearWheelSpeed??e.speed)):0)*dt);
+   hideVehicle(p.bike,!!e.stored);
    const distance=listener?listener.distanceTo(p.bike.root.position):0;
    const riding=p.connected&&!e.fallen&&!e.walker;
    const soil=riding&&distance<85?contactSurface(e.x,e.z):'asfalto';
