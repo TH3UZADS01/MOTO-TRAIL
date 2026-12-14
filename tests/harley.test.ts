@@ -1,9 +1,28 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {Box3,Vector3} from 'three';
+import {Box3,Mesh,Vector3} from 'three';
 import {createBike} from '../src/vehicle-models';
 import {getVehicle} from '../src/vehicles';
+
+test('Harley speedometer stays centered on the tank when steering',()=>{
+ const bike=createBike('harley');
+ const gauge=bike.body.getObjectByName('Speedometer')!;
+ assert.equal(gauge.parent,bike.body);
+ const glass=gauge.getObjectByName('Speedometer_spdglass') as Mesh;
+ assert.ok(!Array.isArray(glass.material) && glass.material.transparent && !glass.material.depthWrite && !glass.castShadow);
+ const center=(name:string)=>new Box3().setFromObject(gauge.getObjectByName('Speedometer_'+name)!,true).getCenter(new Vector3());
+ bike.root.updateMatrixWorld(true);
+ const rest=center('spdglass');
+ assert.ok(Math.abs(rest.x)<.001);
+ for(const angle of [-.5,0,.5]){
+  bike.setSteering(angle);
+  bike.root.updateMatrixWorld(true);
+  assert.ok(center('spdglass').distanceTo(rest)<1e-6);
+  for(const part of ['chrome','texture2mate','texture3aluminium'])
+   assert.ok(center(part).distanceTo(rest)<.02,part);
+ }
+});
 
 test('Harley uses separate copies of the three temporary Africa Twin samples',()=>{
  const {audio}=getVehicle('harley');

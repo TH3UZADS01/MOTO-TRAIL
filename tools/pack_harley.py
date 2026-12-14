@@ -69,8 +69,12 @@ def components(v,faces):
 
 # Remove the parking lean and straighten the raked front assembly around its axle.
 scale=1.525/front[2]
+glass=meshes['spdglass'][0]
+gaugeCenter=center(glass)
+gaugeExtent=np.ptp(glass,axis=0)/2+.015/scale
 origins={
     'Body':(None,[0,0,0]),'Steering':('Body',[0,.86,.401]),
+    'Speedometer':('Body',gaugeCenter*scale+[0,.297,-.7625]),
     'RearWheel':('Body',[0,.297,-.7625]),'FrontWheel':('Steering',[0,.312,.7625]),
     'RearSuspension':('Body',[0,0,0]),'FrontSuspension':('Steering',[0,.86,.401])
 }
@@ -80,7 +84,9 @@ def classify(k,w):
     # The game animates its own side stand.
     if k=='chrome' and x>.18 and w[:,1].min()<-.31:return
     if k=='wingblackmate':return  # invisible duplicate of the painted front fender
-    if k in ('seat','brakelight','spdglass'):return 'Body'
+    # Keep the bezel, dial and needle with the tank, even above the steering cutoff.
+    if np.all(np.abs(w-gaugeCenter)<=gaugeExtent):return 'Speedometer'
+    if k in ('seat','brakelight'):return 'Body'
     if k=='body_color':return 'FrontSuspension' if z>1.45 else 'Body'
     if k=='texture1gloss' and z>1.55 and y<.42:return 'FrontSuspension'  # caliper
     if k=='chrome' and np.ptp(w[:,2])>1:return 'Body'  # exhaust

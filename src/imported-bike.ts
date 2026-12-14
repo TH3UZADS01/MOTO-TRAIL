@@ -37,6 +37,10 @@ export function createImportedBike(id:'gsx750'|'twister'|'r1200gs'|'africaTwin'|
    material.color.setHex(0x8ca8ac);material.metalness=0;material.roughness=.2;
   }
   if(id==='africaTwin'&&name.startsWith('glass_')){material.transparent=true;material.opacity=.18;material.depthWrite=false;}
+  if(id==='harley'&&name==='spdglass'){
+   material.transparent=true;material.opacity=.12;material.depthWrite=false;
+   material.side=T.FrontSide;
+  }
   const url=(model.textures as Record<string,string>)[name];
   if(url&&typeof document!=='undefined'){
    let texture=textures.get(url);
@@ -100,6 +104,7 @@ export function createImportedBike(id:'gsx750'|'twister'|'r1200gs'|'africaTwin'|
    if(id==='africaTwin'&&m.material==='tailLens')mesh.name='Body_TailLens';
    if(id==='twister'&&m.material==='FarolCB')mesh.name='Steering_Headlamp';
    if(p.name==='Body'&&((id==='twister'&&m.material==='LanternaCB')))mesh.name='Body_TailLens';mesh.castShadow=mesh.receiveShadow=true;group.add(mesh);
+   if(id==='harley'&&m.material==='spdglass')mesh.castShadow=false;
   }
  }
  const body=groups.get('Body')!,steering=groups.get('Steering')!;
