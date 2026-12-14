@@ -1,7 +1,7 @@
 export const freightEconomy = {
-  globalMultiplier: 1,
+  globalMultiplier: 0.70,
   perKm: 140,
-  minimumPay: 250,
+  minimumPay: 175,
   loadBonusPerUnit: 8,
   estimatedCruiseKmh: 40,
   timeAllowancePerHour: 1000,

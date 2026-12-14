@@ -6,16 +6,16 @@ Em **Pausa → Banco e calendário**, deposite dinheiro da carteira para pagar c
 
 O calendário começa em 1º de janeiro de 2026. O dia vai das 06h às 18h em 40 minutos reais. A noite vai das 18h às 06h em 20 minutos. O ciclo completo dura uma hora de passeio. A pausa e o jogo fechado não avançam a data. Dormir no solo adianta seis horas. No multiplayer, a data financeira acompanha seu tempo de jogo e o horário do cenário continua compartilhado.
 
-- Na concessionária de motos novas ou na entrada de uma casa à venda, abra **Financiar**. A entrada é de 20%. Escolha 4, 8 ou 12 parcelas semanais com juros simples de 2% por semana sobre o valor financiado.
+- Na concessionária de motos novas ou na entrada de uma casa à venda, abra **Financiar**. A entrada é de 20%. Escolha 4, 8 ou 12 parcelas semanais com juros simples de 5% por semana sobre o valor financiado.
 - Em **Calendário**, selecione um dia sublinhado para ver os compromissos. Na agenda abaixo do mês, pague manualmente ou adiante parcelas. Contas em atraso impedem novos financiamentos. Quite a moto antes de vendê-la.
-- Cada casa custa R$ 18 de água e R$ 42 de luz a cada sete dias. Em **Patrimônio**, alugue a parte residencial de uma casa comprada por sete dias. A garagem continua disponível. Receba 1,5% do preço do imóvel pela agenda para encerrar o contrato.
+- Cada casa custa R$ 18 de água e R$ 42 de luz a cada sete dias. Em **Patrimônio**, alugue a parte residencial de uma casa comprada por sete dias. A garagem continua disponível. Receba 1% do preço do imóvel pela agenda para encerrar o contrato.
 - O seguro custa R$ 120 por moto por sete dias. A oficina aplica 50% de desconto nos reparos de componentes durante a cobertura.
 
 Cada parcela de financiamento vencida recebe uma multa única de 2% a partir do dia seguinte ao vencimento. O banco mostra o total com multa. O próximo vencimento mantém a data original, então confira se ainda há parcelas atrasadas.
 
 Se a parcela mais antiga de uma moto ficar em aberto por mais de 14 dias, o banco recolhe a moto no 15º dia de atraso, inclusive ao dormir. A entrada e os pagamentos anteriores não são devolvidos. O contrato e o seguro são encerrados, e um trabalho em andamento com essa moto é cancelado. Sem outra moto, você recebe a Pop inicial. Casas não são recolhidas.
 
-Para contas do Moto Trail Cloud, aplique a [migração 006](supabase/migrations/006_finance.sql) após a 005 e depois a [migração 007](supabase/migrations/007_overdue_loans.sql). Consulte [CLOUD.md](CLOUD.md).
+Para contas do Moto Trail Cloud, aplique a [migração 006](supabase/migrations/006_finance.sql) após a 005, seguida da [007](supabase/migrations/007_overdue_loans.sql), da [008](supabase/migrations/008_economy.sql), da [009](supabase/migrations/009_ktm450.sql) e da [010](supabase/migrations/010_ktm450_price.sql). Consulte [CLOUD.md](CLOUD.md).
 
 
 Jogo de exploração solo e multiplayer em navegador, TypeScript + Three.js + Vite. Projeto independente, sem vínculo com os fabricantes das referências.
@@ -65,6 +65,7 @@ Em Configurações, escolha câmbio automático ou manual e ative opcionalmente 
 
 Seletores no menu inicial e na pausa; escolha salva localmente. Trocar de moto preserva o local e zera a velocidade.
 
+- KTM 450 EXC de enduro com seis marchas e som provisório da Sahara.
 - Honda CG 150 2008: placeholder de rua com tanque, farol redondo e rodas raiadas; ajuste de jogo até 132 km/h.
 - Pop 110i ES: aproximação estilizada, ajuste de jogo até 115 km/h.
 - Cub clássica: amarela, escudo creme, banco curto marrom, bagageiro, rodas raiadas e farol redondo; até 82,8 km/h.

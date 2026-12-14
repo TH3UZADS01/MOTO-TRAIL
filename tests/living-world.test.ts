@@ -15,14 +15,14 @@ import {scars,pavementRelief,onCobbles} from '../src/pavement';
 import {villages} from '../src/map-layout';
 
 test('new jobs and bikes get one multiplier, accepted jobs retain their agreed payment',()=>{
- assert.deepEqual(bikePrices,{pop:0,caloi:2478,urban:8673,cg150:16107,sahara:30975,twister:21240,gsx750:49560,r1200gs:76700,cub:12000});
+ assert.deepEqual(bikePrices,{pop:0,caloi:2478,urban:8673,cg150:16107,ktm450:30000,sahara:30975,twister:21240,gsx750:49560,r1200gs:76700,africaTwin:74340,cub:12000});
  const from=villages[0],to=villages[1],job=offer('Carta',from,to,1,'pop');
  assert.equal(eligibleFreight(from,{...from,x:from.x+600}),false);assert.equal(eligibleFreight(from,{...from,x:from.x+600.01}),true);
  const km=job.referenceKm!;assert.ok(km>3);
  assert.equal(job.pay,freightPay(km,1,'pop'));
  const state:Career={job:{...job,pay:11,session:'solo'},money:40,owned:['pop'],garage:{},cooldowns:[],pet:false};
  arrive(state,job.id,to,'solo');assert.equal(state.money,51);
- const t=trips[0];assert.equal(t.pay,Math.round(t.km*5+t.stops.length*3)*19.5);
+ const t=trips[0];assert.equal(t.pay,Math.round(t.km*5+t.stops.length*3)*1365/100);
  renewMarket(state,100);const l=state.market!.list[0];assert.equal(l.price,usedPrice(l.vehicle,l.km,(l.motor+l.freios+l.pneus)/3));
  delete state.market!.pricing;l.price=1;renewMarket(state,101);const updated=l.price;renewMarket(state,102);assert.ok(updated>100);assert.equal(l.price,updated);
  state.market!.pricing=2;l.price=4271;renewMarket(state,103);renewMarket(state,104);

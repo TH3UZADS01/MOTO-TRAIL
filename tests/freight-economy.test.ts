@@ -8,6 +8,11 @@ import {vehicles} from '../src/vehicles';
 
 const fresh=():Career=>({money:0,owned:['pop'],garage:{},pet:true,job:null,cooldowns:[]});
 
+test('rebalanced delivery rates apply to minimum and distance fares',()=>{
+ assert.equal(freightPay(.7,1,'pop'),175);
+ assert.equal(freightPay(5,1,'pop'),595);
+});
+
 test('road-distance freight rates keep short work worthwhile without favoring repeatable short routes',()=>{
  const home=villages[0],short=villages[1],far=specials.find(p=>p.name==='Sítio do Milharal')!;
  const shortKm=freightDistance(home,short)/1000,longKm=freightDistance(home,far)/1000;

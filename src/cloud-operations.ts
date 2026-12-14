@@ -25,6 +25,11 @@ export function operationBetween(before:ProgressSave,after:ProgressSave):CloudAc
   for(const field of ['loans','insurance','leases','bills'] as const){
    const prior=oldFinance?.[field]??{};
    const key=Object.keys({...prior,...f[field]}).find(k=>{
+    if(field==='leases'){
+     const prev=oldFinance?.leases[k],next=f.leases[k];
+     if(typeof prev==='number'||typeof next==='number')return prev!==next;
+     return prev?.due!==next?.due||prev?.amount!==next?.amount;
+    }
     if(field!=='loans')return oldFinance?.[field][k]!==f[field][k];
     // JSONB can reorder keys even if the installment is unchanged.
     const prev=oldFinance?.loans[k],next=f.loans[k];

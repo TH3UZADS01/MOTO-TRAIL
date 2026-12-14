@@ -138,6 +138,8 @@ export const AUDIO_ASSETS = [
 
   { name: "cg150-off-high", bank: "cg150", load: false },
 
+  { name: "ktm450-on-high", bank: "ktm450", load: true },
+  { name: "ktm450-off-high", bank: "ktm450", load: false },
   { name: "sahara-on-high", bank: "sahara", load: true },
   { name: "sahara-off-high", bank: "sahara", load: false },
   { name: "twister-on", bank: "twister", load: true },
@@ -153,6 +155,7 @@ type AudioBank =
   | "moped"
   | "wind"
   | "cg150"
+  | "ktm450"
   | "sahara"
   | "twister"
   | "r1200gs"
@@ -162,6 +165,7 @@ type IdleSoundName =
   | "pop-idle"
   | "cg150-idle"
   | "caloi-idle"
+  | "ktm450-idle"
   | "sahara-idle"
   | "twister-idle"
   | "gs-idle"
@@ -184,6 +188,7 @@ const IDLE_SOUND_BY_BANK: Partial<Record<AudioBank, IdleSoundName>> = {
   engine: "pop-idle",
   moped: "caloi-idle",
   cg150: "cg150-idle",
+  ktm450: "ktm450-idle",
   sahara: "sahara-idle",
   twister: "twister-idle",
   r1200gs: "gs-idle",
@@ -537,7 +542,7 @@ export class Sound {
             ? CG_AUDIO_TUNING.filter
             : asset.bank === "gsx750"
           ? GSX_AUDIO_TUNING.filter
-          : asset.bank === "sahara" || asset.bank === "r1200gs"
+          : asset.bank === "sahara" || asset.bank === "ktm450" || asset.bank === "r1200gs"
             ? SAHARA_AUDIO_TUNING.filter
               : 1800;
       // Todos os arquivos da Sahara passam pelo mesmo filtro; ajuste se o seu projeto usa equalização própria.
@@ -625,7 +630,7 @@ export class Sound {
           ? AFRICA_AUDIO_TUNING.filter
           : bank === "gsx750"
           ? GSX_AUDIO_TUNING.filter
-          : bank === "sahara" || bank === "r1200gs"
+          : bank === "sahara" || bank === "ktm450" || bank === "r1200gs"
             ? SAHARA_AUDIO_TUNING.filter
           : bank === "cg150" || bank === "twister"
             ? CG_AUDIO_TUNING.filter
@@ -837,7 +842,7 @@ export class Sound {
         ? AFRICA_AUDIO_TUNING
         : spec.audio === "gsx750"
           ? GSX_AUDIO_TUNING
-          : spec.audio === "sahara" || spec.audio === "r1200gs"
+          : spec.audio === "sahara" || spec.audio === "ktm450" || spec.audio === "r1200gs"
             ? SAHARA_AUDIO_TUNING
         : spec.audio === "cg150" || spec.audio === "twister"
           ? CG_AUDIO_TUNING

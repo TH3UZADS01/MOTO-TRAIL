@@ -60,6 +60,10 @@ Arquivos fornecidos pelo usuário, copiados sem edição de `D:/mods/bikes/titan
 Origem indicada: mod local `titan150luquine`. Autoria e licença não foram informadas; estes dois arquivos não estão incluídos na atribuição CC0 dos sons acima. Ambos são PCM mono de 44.100 Hz, preservados como recebidos. A alternância é feita por crossfade no jogo; ajustes em `CG_AUDIO_TUNING`, no topo de `src/audio.ts`. As outras motos mantêm seus bancos e o online continua reproduzindo apenas buzinas remotas.
 
 
+## KTM 450 EXC
+
+[KTM 450 EXC](https://sketchfab.com/3d-models/ktm-450-exc-d4a99a39c0ff48378ba47af8f8b74dea) por [Motocross 3D](https://sketchfab.com/mx-3d), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Modelo alinhado e separado para animação das rodas, direção e suspensão, com materiais adaptados.
+
 ## Modelo da Super Cub
 
 [Honda Super cub](https://sketchfab.com/3d-models/honda-super-cub-9ce554228fc746c89f6d02b995f43c41), de [Aleksandr Sagidullin](https://sketchfab.com/jintrim3), licenciado sob [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). GLB fornecido pelo usuário; atribuição confirmada nos metadados do arquivo. Modificações: redução de polígonos, acabamento facetado, adaptação de escala, pivôs e pintura personalizável.

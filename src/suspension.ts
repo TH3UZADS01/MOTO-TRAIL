@@ -13,7 +13,7 @@ export function trailRelief(surface:ContactSurface,x:number,z:number){
 }
 
 // Available compression from normal ride height, in metres.
-const travel:Record<VehicleId,number>={gsx750:.065,twister:.075,africaTwin:.135,r1200gs:.12,sahara:.135,cg150:.083,pop:.063,cub:.06,urban:.052,caloi:.047};
+const travel:Record<VehicleId,number>={gsx750:.065,twister:.075,africaTwin:.135,r1200gs:.12,ktm450:.15,sahara:.135,cg150:.083,pop:.063,cub:.06,urban:.052,caloi:.047};
 // Dynamic travel per unit of weight moved between axles (fraction of total weight).
 export const loadTuning={gravity:9.81,response:9,frontTravel:1.35,rearTravel:1.05,steeringFeedback:.14};
 class Axle {
@@ -70,7 +70,7 @@ export class Suspension {
  }
  step(dt:number,spec:VehicleSpec,frontHeight:number,rearHeight:number,acceleration:number,cargo:number,lift:number,travelScale=1,frequencyScale=1,pitch=0,riderRise=0,climb=0,frontContact=true,rearContact=true,frontRelief=0,rearRelief=0){
   if(dt<=0)return;
-  const limit=travel[spec.id]*travelScale,frequency=(spec.id==='sahara'?12:15)*frequencyScale;
+  const limit=travel[spec.id]*travelScale,frequency=(spec.id==='sahara'||spec.id==='ktm450'?12:15)*frequencyScale;
   const tractive=acceleration+loadTuning.gravity*Math.sin(pitch);
   const airborne=Math.min(1,lift/.20);
   const mass=(spec.mass??100)+spec.riderMass+cargo;

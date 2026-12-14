@@ -1,7 +1,7 @@
 import {cash,type Career} from './career';
 import {getVehicle,type VehicleId} from './vehicles';
 import {homePrices} from './real-estate';
-import {graceDays,lateFee,dateLabel,dateOf,financePurchase,initial,insured,insure,lease,nextDue,payBills,payLoan,powerFee,premium,quote,rentIncome,terms,today,transfer,waterFee,week} from './finance';
+import {graceDays,lateFee,dateLabel,dateOf,financePurchase,initial,insured,insure,lease,leaseDue,nextDue,payBills,payLoan,powerFee,premium,quote,rentIncome,terms,today,transfer,waterFee,week,weeklyInterest} from './finance';
 
 type Edit=(s:Career)=>void;
 type Run=(edit:Edit,message:string)=>void;
@@ -16,7 +16,7 @@ export function plans(parent:HTMLElement,s:Career,key:string,price:number,name:s
  if(!price)return;
  const panel=node(parent,'details','','credit');
  node(panel,'summary','Financiar '+name+' · entrada de '+money(quote(price,4).down));
- node(panel,'p','Juros simples de 2% por semana sobre o valor financiado. Primeira parcela em '+dateLabel(today(s)+week)+'.');
+ node(panel,'p','Juros simples de '+weeklyInterest+'% por semana sobre o valor financiado. Primeira parcela em '+dateLabel(today(s)+week)+'.');
  node(panel,'p','Multa única de 2% por parcela atrasada.'+(key.startsWith('home')?'':' Após 14 dias de atraso, a moto será recolhida sem devolução da entrada ou das parcelas.'));
  if(nextDue(s)<today(s)){node(panel,'p','Regularize as contas vencidas para financiar.');return}
  for(const count of terms){
@@ -48,7 +48,7 @@ export function bankPanel(dialog:HTMLElement,s:Career,home:(i:number)=>string,ru
  }
  for(const i of homes){
   events.push({limit:day+week,due:f.bills[i]??week,label:home(i)+' · Água '+money(waterFee)+' + luz '+money(powerFee),cost:waterFee+powerFee,pay:x=>payBills(x,i),button:'Pagar contas'});
-  if(f.leases[i])events.push({due:f.leases[i],label:home(i)+' · aluguel',cost:-rentIncome(homePrices[i]),pay:x=>lease(x,i,homePrices[i]),button:'Receber e encerrar'});
+  if(f.leases[i])events.push({due:leaseDue(f.leases[i]),label:home(i)+' · aluguel',cost:-rentIncome(homePrices[i],f.leases[i]),pay:x=>lease(x,i,homePrices[i]),button:'Receber e encerrar'});
  }
  events.sort((a,b)=>a.due-b.due);
  const due=events.filter(e=>e.due<=day);
@@ -90,7 +90,7 @@ export function bankPanel(dialog:HTMLElement,s:Career,home:(i:number)=>string,ru
     for(const i of homes){
      const due=f.bills[i]??week;
      if(d>=due&&(d-due)%week===0)labels.push('Água e luz · '+home(i)+' · '+money(waterFee+powerFee));
-     if(f.leases[i]===d)labels.push('Receber aluguel · '+home(i)+' · '+money(rentIncome(homePrices[i])));
+     if(f.leases[i]&&leaseDue(f.leases[i])===d)labels.push('Receber aluguel · '+home(i)+' · '+money(rentIncome(homePrices[i],f.leases[i])));
     }
     for(const id of s.owned)if(f.insurance[id]===d)labels.push('Fim do seguro · '+getVehicle(id).name);
     const cell=action(grid,String(d-first+1),()=>{
@@ -112,9 +112,9 @@ export function bankPanel(dialog:HTMLElement,s:Career,home:(i:number)=>string,ru
     ()=>run(x=>insure(x,id),'Seguro contratado')).disabled=covered;
   }
   node(panel,'h3','Aluguel de casas');
-  node(panel,'p','Alugue a parte residencial por 7 dias e receba pelo calendário. A garagem fica livre. A casa inicial é reservada para você.');
+  node(panel,'p','Novos aluguéis rendem 1% do preço do imóvel a cada contrato de 7 dias. Receba pelo calendário. A garagem fica livre e a casa inicial é reservada para você.');
   for(const i of s.homes??[]){
-   const end=f.leases[i];
+   const end=leaseDue(f.leases[i]);
    action(panel,home(i)+(end?' · contrato até '+dateLabel(end):' · Alugar por '+money(rentIncome(homePrices[i]))),
     ()=>run(x=>lease(x,i,homePrices[i]),'Casa alugada')).disabled=!!end;
   }

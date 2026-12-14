@@ -52,8 +52,10 @@ test('overdue utilities block financing until paid and the down payment leaves t
  assert.throws(buy,/vencidas/);
  transfer(s,6000);payBills(s,0);buy();
  assert.equal(s.money,3540);
- assert.deepEqual(quote(12000,4),{amount:259200,down:240000,total:1276800});
- assert.deepEqual(s.finance!.loans.home1,{amount:259200,left:4,due:15});
+ assert.deepEqual(quote(12000,4),{amount:288000,down:240000,total:1392000});
+ assert.deepEqual(quote(12000,8),{amount:168000,down:240000,total:1584000});
+ assert.deepEqual(quote(12000,12),{amount:128000,down:240000,total:1776000});
+ assert.deepEqual(s.finance!.loans.home1,{amount:288000,left:4,due:15});
  assert.throws(()=>transfer(s,-1),/insuficiente/);
  assert.throws(()=>transfer(s,354001),/insuficiente/);
 });

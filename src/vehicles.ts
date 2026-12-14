@@ -8,6 +8,7 @@ export type VehicleId =
   | "urban"
   | "caloi"
   | "cg150"
+  | "ktm450"
   | "sahara";
 
 export interface TorquePoint {
@@ -51,6 +52,7 @@ export interface VehicleSpec {
     | "engine"
     | "moped"
     | "cg150"
+    | "ktm450"
     | "sahara"
     | "gsx750"
     | "twister"
@@ -432,6 +434,17 @@ vehicles.push({
   torqueCurve:[{rpm:1200,torqueNm:45},{rpm:3000,torqueNm:80},{rpm:5000,torqueNm:94},
     {rpm:6250,torqueNm:105},{rpm:7500,torqueNm:75e3/(7500*Math.PI/30)},{rpm:8500,torqueNm:76}],
   centerOfMassHeight:.72,centerOfMassRearDistance:.79,audio:"africaTwin",pitch:1
+});
+// Enduro setup tuned for the game. Shares the Sahara's manual transmission logic.
+vehicles.push({
+  ...vehicles.find(v=>v.id==="sahara")!,
+  id:"ktm450",name:"KTM 450 EXC",note:"450 cc · enduro · 6 marchas",
+  mass:118,wheelbase:1.50,wheelRadius:.341,power:2.8,stability:1.05,
+  gearRatios:[2.5,1.875,1.5,1.25,1.06,.90],finalDrive:8.1,
+  idleRpm:1600,peakPowerRpm:8500,redlineRpm:9500,
+  torqueCurve:[{rpm:1600,torqueNm:15},{rpm:3500,torqueNm:32},{rpm:6000,torqueNm:41},
+    {rpm:8500,torqueNm:37},{rpm:9500,torqueNm:30}],
+  centerOfMassHeight:.74,centerOfMassRearDistance:.75,audio:"ktm450"
 });
 export const getVehicle = (id: string) =>
   vehicles.find((v) => v.id === id) || vehicles.find((v) => v.id === "pop")!;

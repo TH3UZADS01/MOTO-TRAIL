@@ -22,13 +22,53 @@ function storage(){
  return {getItem:(k:string)=>m.get(k)??null,setItem:(k:string,v:string)=>{m.set(k,v)},removeItem:(k:string)=>{m.delete(k)}};
 }
 
+async function upgradeEconomy(pg:PGlite){
+ for(const migration of ['005_life_progress','006_finance','007_overdue_loans','008_economy','009_ktm450','010_ktm450_price']){
+  await pg.exec(await readFile(new URL('../supabase/migrations/'+migration+'.sql',import.meta.url),'utf8'));
+ }
+}
+
+test('008 preserves previously agreed loan payments and rent, then uses the new rate on renewal',async t=>{
+ const seed=profileStore(storage(),null).read();seed.data.career.money=10000;
+ const {pg,owner,a}=await cloudFixture(t,seed);
+ async function install(file:string){
+  await pg.exec('reset role');
+  await pg.exec(await readFile(new URL('../supabase/migrations/'+file+'.sql',import.meta.url),'utf8'));
+  await pg.exec('set role authenticated');
+ }
+ for(const file of ['004_progress_rewards','005_life_progress','006_finance','007_overdue_loans'])await install(file);
+ const disk=storage(),store=profileStore(disk,owner);
+ const sync=new ProgressSync(owner,disk,a,()=>true);t.after(()=>sync.stop());
+ await sync.sync({boot:true});
+ function edit(fn:(s:Career)=>void){
+  const old=store.read();sync.record(old,store.update(d=>fn(d.career as Career)));
+ }
+ edit(s=>transfer(s,500000));
+ edit(s=>{
+  s.homes=[1];s.money-=2400;s.finance!.bills[1]=7;
+  s.finance!.loans.home1={due:7,left:4,amount:259200};
+ });
+ edit(s=>{s.finance!.leases[1]=7});
+ await sync.sync({inspect:true});assert.equal(sync.state,'clean',sync.message);
+ await install('008_economy');
+ edit(s=>advanceCalendar(s,7*3600));
+ edit(s=>payLoan(s,'home1'));
+ edit(s=>lease(s,1,12000));
+ edit(s=>lease(s,1,12000));
+ edit(s=>advanceCalendar(s,7*3600));
+ edit(s=>lease(s,1,12000));
+ await sync.sync({inspect:true});assert.equal(sync.state,'clean',sync.message);
+ const f=(await a.read(owner))!.document.data.career.finance!;
+ assert.equal(f.bank,500000-259200+18000+12000);
+ assert.deepEqual(f.loans.home1,{due:14,left:3,amount:259200});
+});
+
 test('calendar and finance survive cloud retries, loans, rent, insurance and old saves',async t=>{
  const seed=profileStore(storage(),null).read();seed.data.career.money=50000;
  const {pg,owner,a,loseNextReply}=await cloudFixture(t,seed);
  await pg.exec('reset role');
- for(const migration of ['004_progress_rewards','005_life_progress','006_finance','007_overdue_loans']){
-  await pg.exec(await readFile(new URL('../supabase/migrations/'+migration+'.sql',import.meta.url),'utf8'));
- }
+ await pg.exec(await readFile(new URL('../supabase/migrations/004_progress_rewards.sql',import.meta.url),'utf8'));
+ await upgradeEconomy(pg);
  await pg.exec('set role authenticated');
  const disk=storage(),store=profileStore(disk,owner);
  const sync=new ProgressSync(owner,disk,a,()=>true);t.after(()=>sync.stop());
@@ -63,7 +103,7 @@ test('calendar and finance survive cloud retries, loans, rent, insurance and old
  loseNextReply();await sync.sync({inspect:true});assert.equal(sync.state,'failed');
  await send();
  const c=store.read().data.career;
- assert.equal(c.finance!.bank,2000000-12000+18000-12000-4*quote(12000,4).amount-10000);
+ assert.equal(c.finance!.bank,2000000-12000+12000-12000-4*quote(12000,4).amount-10000);
  assert.ok(!c.finance!.loans.home1);
  edit(s=>advanceCalendar(s,3600));
  edit(s=>payLoan(s,'twister'));
@@ -102,16 +142,7 @@ async function cloudFixture(t:TestContext,seed:ProgressSave){
  for(const file of ['001_initial_progress','002_progress_sync','003_writer_and_transactions']){
   await pg.exec(await readFile(new URL('../supabase/migrations/'+file+'.sql',import.meta.url),'utf8'));
  }
- // Compare the server catalog with actual in-game invoices, including model-specific workshop pricing.
- for(const bike of Object.keys(bikePrices) as VehicleId[]){
-  const g={...factory(),km:825,motor:64.5,pneus:85,forkCondition:76};
-  const expected=resaleAssessment({garage:{[bike]:g}} as Career,bike);
-  const {rows}=await pg.query<{price:string;services:number[];resale:string}>(
-   'select moto_private.price($1) price,moto_private.service_prices($1) services,moto_private.resale($1,$2) resale',[bike,JSON.stringify(g)]);
-  assert.equal(Number(rows[0].price),bikePrices[bike],bike);
-  assert.equal(Number(rows[0].resale),expected.value,bike);
-  assert.deepEqual(rows[0].services,(['motor','freios','pneus','forkCondition'] as const).map(part=>repairPrice(0,bike,part)),bike);
- }
+
  await pg.query('insert into auth.users values ($1)',[owner]);
  await pg.query('insert into auth.sessions values($1,$3),($2,$3)',[deviceA,deviceB,owner]);
  await pg.exec('set role authenticated');
@@ -147,6 +178,32 @@ async function cloudFixture(t:TestContext,seed:ProgressSave){
  return {pg,owner,deviceA,a,b,loseNextReply:()=>{loseReply=true}};
 }
 
+test('010 accepts a KTM purchase at the new price and persists its tank and garage',async t=>{
+ const seed=profileStore(storage(),null).read();
+ seed.data.career.money=bikePrices.ktm450+123;
+ const {pg,owner,a}=await cloudFixture(t,seed);
+ await pg.exec('reset role');
+ await pg.exec(await readFile(new URL('../supabase/migrations/004_progress_rewards.sql',import.meta.url),'utf8'));
+ await upgradeEconomy(pg);
+ await pg.exec('set role authenticated');
+ const disk=storage(),store=profileStore(disk,owner);
+ const sync=new ProgressSync(owner,disk,a,()=>true);t.after(()=>sync.stop());
+ await sync.sync({boot:true});
+ const before=store.read();
+ sync.record(before,store.update(d=>{buyVehicle(d.career as Career,'ktm450')}));
+ await sync.sync({inspect:true});
+ assert.equal(sync.state,'clean',sync.message);
+ const bought=store.read();
+ sync.record(bought,store.update(d=>{d.career.tanks={...d.career.tanks,ktm450:8.4}}));
+ await sync.sync({inspect:true});
+ assert.equal(sync.state,'clean',sync.message);
+ const saved=(await a.read(owner))!.document.data.career;
+ assert.equal(saved.money,123);
+ assert.ok(saved.owned.includes('ktm450'));
+ assert.equal(saved.garage.ktm450?.km,0);
+ assert.equal(saved.tanks?.ktm450,8.4);
+});
+
 test('after refuelling a legacy balance, ordinary ride checkpoints keep syncing without another purchase',async t=>{
  const seed=profileStore(storage(),null).read();
  seed.data.career.money=13495.910000000002;
@@ -157,6 +214,7 @@ test('after refuelling a legacy balance, ordinary ride checkpoints keep syncing 
  const {pg,owner,a,loseNextReply}=await cloudFixture(t,seed);
  await pg.exec('reset role');
  await pg.exec(await readFile(new URL('../supabase/migrations/004_progress_rewards.sql',import.meta.url),'utf8'));
+ await upgradeEconomy(pg);
  await pg.exec('set role authenticated');
  const disk=storage(),store=profileStore(disk,owner);
  const sync=new ProgressSync(owner,disk,a,()=>true);t.after(()=>sync.stop());
@@ -267,7 +325,18 @@ test('offline journal, price checks, receipt replay, device handoff and isolated
  assert.equal((await a.read(owner))!.document.data.career.completedFreights,undefined);
  await pg.exec('reset role');
  await pg.exec(await readFile(new URL('../supabase/migrations/004_progress_rewards.sql',import.meta.url),'utf8'));
- for(const bike of Object.keys(bikePrices) as VehicleId[])for(const load of [1,2,8]){
+ await upgradeEconomy(pg);
+ // Compare the server catalog with actual in-game invoices, including model-specific workshop pricing.
+ for(const bike of Object.keys(bikePrices) as VehicleId[]){
+  const g={...factory(),km:825,motor:64.5,pneus:85,forkCondition:76};
+  const expected=resaleAssessment({garage:{[bike]:g}} as Career,bike);
+  const {rows}=await pg.query<{price:string;services:number[];resale:string}>(
+   'select moto_private.price($1) price,moto_private.service_prices($1) services,moto_private.resale($1,$2) resale',[bike,JSON.stringify(g)]);
+  assert.equal(Number(rows[0].price),bikePrices[bike],bike);
+  assert.equal(Number(rows[0].resale),expected.value,bike);
+  assert.deepEqual(rows[0].services,(['motor','freios','pneus','forkCondition'] as const).map(part=>repairPrice(0,bike,part)),bike);
+ }
+ for(const bike of Object.keys(bikePrices) as VehicleId[])for(const load of [0,1,2,8]){
   const km=71.45;
   const fare=await pg.query<{pay:string}>('select moto_private.delivery_pay($1,$2,$3) pay',[bike,load,km]);
   assert.equal(Number(fare.rows[0].pay),freightPay(km,load,bike),bike);
@@ -328,6 +397,9 @@ test('4341: retry a rejected ride after upgrading the server, keeping the origin
  const pending=JSON.parse(disk.getItem(profileKey('cloud-request',owner))!);
  assert.equal(pending.document.revision,4341);
  await migrate('005_life_progress');
+ await migrate('006_finance');
+ await migrate('007_overdue_loans');
+ await migrate('008_economy');
  loseNextReply();await sync.sync({inspect:true});assert.equal(sync.state,'failed',sync.message);
  await sync.sync({inspect:true});assert.equal(sync.state,'clean',sync.message);
  const saved=(await a.read(owner))!;

@@ -6,10 +6,14 @@ import {dayMs,hourOfDay,startHour,timeOfDay} from './world-clock';
 // All ledger amounts are cents.
 export const week=7, premium=12000, waterFee=1800, powerFee=4200;
 export const terms=[4,8,12];
+export const weeklyInterest=5;
+const weeklyRentPercent=1;
+// Older contracts stored just the due day and paid 1.5% of the house price.
+type Lease=number|{due:number;amount:number};
 export type Loan={amount:number;left:number;due:number};
 export type Finance={
  time:number; bank:number; loans:Record<string,Loan>;
- bills:Record<string,number>; leases:Record<string,number>; insurance:Record<string,number>;
+ bills:Record<string,number>; leases:Record<string,Lease>; insurance:Record<string,number>;
 };
 type Account=Pick<Career,'finance'|'sleepHours'|'homes'>;
 export function initial(s:Account):Finance{
@@ -36,7 +40,14 @@ export function readFinance(value:unknown,s:Account & Pick<Career,'owned'>){
  const out=initial(s);
  if(valid(f.time)&&f.time<dayMs*99000000)out.time=f.time;
  if(valid(f.bank))out.bank=f.bank;
- for(const key of ['bills','leases','insurance'] as const){
+ for(const [id,v] of Object.entries(f.leases??{})){
+  if(!houses.has(id))continue;
+  const due=leaseDue(v);
+  if(!valid(due)||due<=0||due>1e8)continue;
+  if(typeof v==='number')out.leases[id]=due;
+  else if(valid(v.amount)&&v.amount>0)out.leases[id]={due,amount:v.amount};
+ }
+ for(const key of ['bills','insurance'] as const){
   for(const [id,v] of Object.entries(f[key]??{})){
    const owned=key==='insurance'?bikes.has(id):houses.has(id)||(key==='bills'&&id==='0');
    if(owned&&valid(v)&&v>0&&v<=1e8)out[key][id]=v;
@@ -52,7 +63,7 @@ export function readFinance(value:unknown,s:Account & Pick<Career,'owned'>){
 export function quote(price:number,count:number){
  if(!terms.includes(count)||price<=0)throw Error('Plano indisponível');
  const down=Math.round(price*20),principal=Math.round(price*100)-down;
- const amount=Math.round(principal*(100+count*2)/(100*count));
+ const amount=Math.round(principal*(100+count*weeklyInterest)/(100*count));
  return {down,amount,total:down+amount*count};
 }
 export function nextDue(s:Account){
@@ -108,14 +119,19 @@ export function payBills(s:Career,i:number){
  if((i!==0&&!s.homes?.includes(i))||due>today(s)+week)throw Error('Conta indisponível');
  debit(f,waterFee+powerFee);f.bills[i]=due+week;
 }
-export function rentIncome(price:number){return Math.round(price*1.5)}
+export function leaseDue(contract?:Lease){return typeof contract==='number'?contract:contract?.due??0}
+export function rentIncome(price:number,contract?:Lease){
+ if(typeof contract==='number')return Math.round(price*1.5);
+ // The price is in reais, the result is in cents.
+ return contract?.amount??Math.round(price*weeklyRentPercent);
+}
 export function lease(s:Career,i:number,price:number){
  if(!i||!s.homes?.includes(i))throw Error('Imóvel indisponível');
- const f=ledger(s),due=f.leases[i];
- if(!due)f.leases[i]=today(s)+week;
+ const f=ledger(s),contract=f.leases[i];
+ if(!contract)f.leases[i]={due:today(s)+week,amount:rentIncome(price)};
  else{
-  if(today(s)<due)throw Error('Contrato em andamento');
-  f.bank+=rentIncome(price);delete f.leases[i];
+  if(today(s)<leaseDue(contract))throw Error('Contrato em andamento');
+  f.bank+=rentIncome(price,contract);delete f.leases[i];
  }
 }
 export function insured(s:Account,id:string){return (s.finance?.insurance[id]??0)>today(s)}

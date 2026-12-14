@@ -12,12 +12,12 @@ import {createPop} from './vehicle';
 import {getVehicle,type VehicleId} from './vehicles';
 import {CARAMELO_PET_TUNING,createCarameloPet} from './caramelos-mission';
 export function createBike(id:VehicleId='pop'){
- const bike=id==='gsx750'||id==='twister'||id==='r1200gs'||id==='africaTwin'?createImportedBike(id):id==='sahara'?createSahara():id==='cub'?createCub():buildBike(id),brakeLight=createBrakeLight(bike.body,bike.wheels[0].position.z-(id==='pop'?.115:id==='cg150'?.135:id==='cub'?.14:id==='sahara'?.16:0),id==='r1200gs'||id==='gsx750'?.08:1);
+ const bike=id==='gsx750'||id==='twister'||id==='r1200gs'||id==='africaTwin'||id==='ktm450'?createImportedBike(id):id==='sahara'?createSahara():id==='cub'?createCub():buildBike(id),brakeLight=createBrakeLight(bike.body,bike.wheels[0].position.z-(id==='pop'?.115:id==='cg150'?.135:id==='cub'?.14:id==='sahara'?.16:id==='ktm450'?.18:0),id==='r1200gs'||id==='gsx750'?.08:1);
  const passengerPetAnchor=new T.Group();passengerPetAnchor.name='passenger-pet-anchor';
  // Saddle, rack height and longitudinal centres measured in neutral chassis space.
  const mounts:Record<VehicleId,[number,number,number,number]>={
   pop:[.857,-.66,.868,-1.00], cub:[.854,-.65,.866,-.99],
-  cg150:[.891,-.67,.946,-1.04], sahara:[1.073,-.655,1.145,-1.055],
+  cg150:[.891,-.67,.946,-1.04], ktm450:[1.03,-.565,1.06,-.90], sahara:[1.073,-.655,1.145,-1.055],
   urban:[.836,-.63,.845,-.985], caloi:[.81,-.65,.824,-1.01],
   gsx750:[.9,-.65,.93,-.95],twister:[.905,-.68,.916,-1.055], africaTwin:[1.00,-.54,1.025,-.88],r1200gs:[1.077,-.70,1.107,-1.09]
  };
