@@ -15,6 +15,8 @@ Abra o endereço indicado pelo Vite. `npm run build` gera `dist/` para servir po
 
 ## Pilotagem e câmeras
 
+O Simcade é o único modelo de pilotagem. A aderência de cada roda, a transferência de peso e a curva de torque da moto influenciam as curvas, a frenagem e a aceleração. O câmbio pode ser manual ou automático. Segure Shift ou RB para acionar a embreagem. Os saves antigos mantêm a escolha de câmbio e descartam os antigos seletores de física.
+
 | Ação | Teclado / mouse | Controle padrão Xbox / equivalente |
 | --- | --- | --- |
 | Acelerar | W / ↑ | RT / R2 |
@@ -53,7 +55,23 @@ Seletores no menu inicial e na pausa; escolha salva localmente. Trocar de moto p
 
 Todos são modelos procedurais estilizados, não réplicas dimensionais certificadas. Valores de desempenho e transmissão são ajustes de jogo, não fichas técnicas dos veículos fotografados. Não foi inferido um ano específico para as três referências novas. Os modelos possuem geometria distinta e recursos GPU são descartados ao trocar.
 
+## Estilos do personagem
+
+Em **Personagem e capacete** ou **Configurações → Outros**, escolha a parte de cima, a parte de baixo, os calçados, as luvas e o capacete. Os shorts têm barra até o joelho e a personagem feminina também pode usar shorts curtos. Use **Girar** para ver o caimento e ajuste as cores por peça. As escolhas ficam salvas no perfil.
+
+As mochilas são cosméticas e não alteram a capacidade de carga. Para que outros jogadores vejam os estilos, use a versão atualizada do cliente e do servidor. Clientes antigos enviam apenas os campos anteriores e recebem o visual original por padrão.
+
 ## Mundo e áudio
+
+### Clima dinâmico
+
+O tempo muda automaticamente no solo e no multiplayer. Cada intervalo de 14 minutos reais tem uma frente de chuva com início, duração e intensidade variáveis. A chuva dura de 2min35s a 4min50s. A sala usa o relógio do servidor, inclusive para quem entra com a chuva em andamento. A neblina da madrugada depende da altitude.
+
+Observe o ícone ao lado do relógio. Depois que a chuva passa, as poças diminuem e a aderência volta aos poucos. Na terra molhada, a moto enfrenta mais resistência e acumula sujeira mais rápido. Em primeira pessoa, a cobertura das bombas de combustível protege a viseira das gotas. O controle **Ambiente** regula chuva e trovões. A preferência de movimento reduzido do sistema desativa os clarões.
+
+Para conferir no servidor de desenvolvimento em solo, use `?weather=storm&hour=12`, `?weather=rain&hour=22`, `?weather=fog&hour=6`, `?weather=drying` ou `?weather=clear`. Remova os parâmetros para voltar ao ciclo automático. Os testes específicos ficam em `tests/weather.test.ts`.
+
+### Estradas e exploração
 
 Circuito contínuo de aproximadamente 20,1 km, medido em metros no terreno, em um vale de 16 × 16 km. Curvas em S, serra com subidas e descidas, quatro vilas e cinco postos. Quatro ligações asfaltadas atravessam o interior; cinco trilhas de terra somam aproximadamente 8,6 km. Fazenda, camping, cachoeira cenográfica, lago e três pontes sobre um rio contínuo. O traçado parte do conceito aprovado em artifacts/map-v5/conceito-aprovado.png. Terreno em trechos de 256 m carregados ao redor da moto; vegetação instanciada, estrada dividida para descarte de trechos fora da câmera. Edificações com fundações, áreas niveladas e acessos; sinalização legível dos dois lados. Minimapa com asfalto, terra tracejada, rio, postos e posição. O HUD identifica a estrada atual; a distância ao posto mais próximo é em linha reta. Terra tem menos aderência, frenagem mais longa e resistência maior. A recuperação procura a estrada mais próxima de toda a rede. Água profunda bloqueia a moto, mas os tabuleiros das pontes permitem atravessar.
 

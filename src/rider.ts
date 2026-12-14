@@ -1,19 +1,22 @@
+import {helmets} from './outfits';
+import {trailHelmetGeometry} from './trail-helmet';
+import {wardrobe} from './rider-outfit';
 import {joint,rigidChain} from './rider-anatomy';
 import {pivotCounterweight,seatedCornerLean} from './rider-posture';
 import {BODY_TUNING} from './body-control';
 import * as T from 'three';
 import {roadHelmetGeometry} from './road-helmet';
-import {fittedJacket,jeansLeg,napeHair,openFace,ponytail,ridingJeans} from './female-rider';
+import {fittedJacket,jeansLeg,napeHair,tiedBun,openFace,ponytail,ridingJeans} from './female-rider';
 import traveller from './assets/traveller.json';
 
 export const FIRST_PERSON_CAMERA_HEIGHT_OFFSET=.15;
-// Ankle path in bike coordinates from the far peg, around the back of
-// the saddle and over the panniers. Reverse it to mount, mirror for either side.
+// Ankle path in bike coordinates from the far peg, just behind the saddle. Allow a little
+// overlap with the seat to keep the thigh below the hip. Reverse it to mount, mirror for either side.
 const saddleSweep=new T.CatmullRomCurve3([
- new T.Vector3(-.22,.31,-.06),new T.Vector3(-.47,.58,-.32),
- new T.Vector3(-.54,1.03,-.62),new T.Vector3(-.32,1.24,-.86),
- new T.Vector3(.06,1.29,-1.05),new T.Vector3(.48,1.21,-.99),
- new T.Vector3(.79,.91,-.66),new T.Vector3(.74,.41,-.28),
+ new T.Vector3(-.22,.31,-.06),new T.Vector3(-.34,.42,-.22),
+ new T.Vector3(-.32,.53,-.47),new T.Vector3(-.22,.75,-.76),
+ new T.Vector3(.04,.90,-.94),new T.Vector3(.31,.83,-.91),
+ new T.Vector3(.51,.54,-.58),new T.Vector3(.55,.23,-.20),
  new T.Vector3(.60,.07,.12)
 ]);
 
@@ -51,6 +54,8 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
  const hips=joint(root,'Pelvis'),spine=joint(hips,'Spine',0,.025*size),chest=joint(spine,'Chest',0,.24*size);
  const pants=ell(hips,cloth,0,0,0,.14,.11,.14,'hips');
  const jacket=ell(chest,cloth,0,0,0,.175,.25,.12,'torso');
+ const {bind,bindHelmet,setOutfit:dress,updateHood,setTiedHair,hasHood}=wardrobe(chest,cloth,size,jacket);
+ bind(jacket,'torso');bind(pants,'hips');
  const neckJoint=joint(chest,'Neck',0,.205*size),skull=joint(neckJoint,'Head',0,.145*size,.015*size);
  skull.add(headRollPivot);
  const collar=mesh(neckJoint,new T.CylinderGeometry(1,1,1,8),skin);
@@ -74,7 +79,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   neck.quaternion.copy(torso.quaternion);
   neckTop.set(0,-.12*size,0).applyQuaternion(head.quaternion).add(head.position);
   skull.visible=head.visible;collar.visible=neck.visible;
-  if(isFemale&&female){
+  if(female?.tail.visible){
    // Stay outside the jacket even when the rider tucks with the head upright.
    const back=T.MathUtils.clamp(torso.rotation.x-head.rotation.x,0,1.25);
    const lift=Math.min(1.38,back+wind*(.85+.045*Math.sin(hairPhase*1.7)));
@@ -84,10 +89,20 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
  const openHelmet=ell(headModel,cloth,0,0,0,.133,.156,.133,"helmet");
  const integral=mesh(headModel,roadHelmetGeometry(),new T.MeshStandardMaterial({vertexColors:true,roughness:.35,metalness:.15}));
  integral.scale.copy(openHelmet.scale);integral.visible=false;
- function setFullFace(enabled:boolean){
-  integral.visible=enabled;
-  openHelmet.visible=!enabled&&!isFemale;
-  if(female)female.helmet.visible=!enabled&&isFemale;
+ bindHelmet(openHelmet,helmets.open.shell,helmets.open.decal);
+ bindHelmet(integral,helmets.full.shell,helmets.full.decal,0x373940);
+ let trail:T.Mesh|undefined;
+ function setFullFace(enabled:boolean,offRoad=false){
+  if(offRoad&&!trail){
+   trail=mesh(headModel,trailHelmetGeometry(),new T.MeshStandardMaterial({vertexColors:true,roughness:.56,metalness:.08,side:T.DoubleSide}));
+   bindHelmet(trail,helmets.trail.shell,helmets.trail.decal,0xb1b6b5);
+   trail.name='Capacete de trilha';
+   trail.scale.copy(openHelmet.scale);trail.layers.mask=openHelmet.layers.mask;
+  }
+  if(trail)trail.visible=offRoad;
+  integral.visible=enabled&&!offRoad;
+  openHelmet.visible=!enabled&&!offRoad&&!isFemale;
+  if(female)female.helmet.visible=!enabled&&!offRoad&&isFemale;
  }
  // Lazily attach the alternative clothing to the same joints, preserving
  // the existing camera, hand/foot targets and rear-view mirror layers.
@@ -100,33 +115,48 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   }
   const top=part(chest,'Riding jacket',fittedJacket());
   const jeans=part(hips,'Riding jeans',ridingJeans());
+  bind(top,'torso');bind(jeans,'hips');
   const legs=limbs.map(l=>{
    const leg=part(l.leg.upper,'Jeans leg',jeansLeg());
    leg.position.copy(l.thighSkin.position);leg.scale.copy(l.thighSkin.scale);
-   return leg;
+   return bind(leg,'thigh');
   });
   const helmet=part(headModel,'Open helmet',travellerGeometry('helmet',openFace));
+  bindHelmet(helmet,helmets.open.shell,helmets.open.decal);
   helmet.scale.copy(openHelmet.scale);
   const hair=part(headModel,'Nape',napeHair());
   const tail=part(headModel,'Ponytail',ponytail());
-  hair.userData.hair=tail.userData.hair=true;
+  const bun=part(headModel,'Coque',tiedBun());
+  bun.position.set(0,-.041*size,-.006*size);
+  bun.userData.hair=hair.userData.hair=tail.userData.hair=true;
   tail.position.set(0,-.113*size,-.145*size);
-  return {top,jeans,legs,helmet,hair,tail};
+  return {top,jeans,legs,helmet,hair,tail,bun};
  }
  let female:ReturnType<typeof femaleModel>|undefined,isFemale=false,wind=0,hairPhase=0;
+ function syncHair(){
+  if(!female)return;
+  female.bun.visible=isFemale&&hasHood();
+  setTiedHair(female.bun.visible);
+  female.hair.visible=female.tail.visible=isFemale&&!hasHood();
+ }
+ function setOutfit(...args:Parameters<typeof dress>){
+  dress(...args);
+  syncHair();
+ }
  function setFemale(enabled:boolean){
   if(enabled===isFemale)return;
   isFemale=enabled;
   female??=femaleModel();
   jacket.visible=pants.visible=!enabled;
-  female.top.visible=female.jeans.visible=female.hair.visible=female.tail.visible=enabled;
+  female.top.visible=female.jeans.visible=enabled;
+  syncHair();
   for(const leg of female.legs)leg.visible=enabled;
   for(const limb of limbs){
    limb.thighSkin.visible=!enabled;
    // Let the glove cuff overlap the sleeve when the relaxed wrist turns in.
    limb.glove.scale.z=limb.gloveDepth*(enabled?1.16:1);
   }
-  setFullFace(integral.visible);
+  setFullFace(integral.visible,trail?.visible);
   wind=hairPhase=0;
   placeHead();
  }
@@ -134,9 +164,10 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   const label=side===1?'Left':'Right';
   const shoulderJoint=joint(chest,label+' Shoulder',side*.16*size,.14*size,.05*size);
   const hipJoint=joint(hips,label+' Hip',side*.12,-.02,.01);
-  const piece=(name:keyof typeof traveller)=>mesh(root,travellerGeometry(name),cloth);
+  const piece=(name:'upperArm'|'forearm'|'thigh'|'shin')=>bind(mesh(root,travellerGeometry(name),cloth),name,side);
   const glove=ell(root,cloth,0,0,0,.045,.04,.055,'glove');glove.scale.x*=-side;
   const boot=ell(root,cloth,0,0,0,.055,.04,.09,'boot');
+  bind(glove,'glove');bind(boot,'boot',side);
   const arm=rigidChain(shoulderJoint,piece('upperArm'),piece('forearm'),glove,label+' Arm',
    RIDER_TUNING.upperArmLength,RIDER_TUNING.forearmLength,.051*size,.043*size,new T.Vector3(0,0,RIDER_TUNING.wristOffset),.45,Math.PI-.085);
   const thighSkin=piece('thigh');
@@ -284,6 +315,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   head.rotation.z=torso.rotation.z*(pose?.75:1);headRollPivot.rotation.z=headRollCompensation;head.rotation.x=fallen?0:Math.min(wheelie,Math.PI/2)+flex*.5;
   head.rotation.y=Math.PI*.75*reverseBlend;
   head.visible=neck.visible=!firstPerson;
+  updateHood(fallen?0:speed,Math.max(0,dt),lean);
   if(isFemale){
    wind+=(T.MathUtils.smoothstep(speed,0,26)-wind)*(1-Math.exp(-5*Math.max(0,dt)));
    hairPhase=(hairPhase+dt*(6+wind*6))%(Math.PI*20);
@@ -446,12 +478,11 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
     hip.copy(l.leg.socket.position).applyQuaternion(hips.quaternion).add(hips.position);
     // Guide the knee out past the seat instead of folding it into the tank.
     a.copy(hip).lerp(ankle,.5);
-    const across=T.MathUtils.smoothstep(sweep,.28,.75);
-    a.x+=side*.46*(2*across-1)*raised;
-    a.y+=.19*raised**4;
-    a.z+=.42-.33*raised**4;
+    a.x-=side*.34*raised;
+    a.y-=.26*raised**2-.14*raised**6;
+    a.z+=.42-.34*raised**2;
     l.knee.lerp(a,pickup*(1-land));
-    bootTurn.setFromEuler(bootAngles.set(raised*.95,-side*raised*.72,side*raised*.28,'YXZ'));
+    bootTurn.setFromEuler(bootAngles.set(raised*.63,-side*raised*.42,side*raised*.16,'YXZ'));
    }else if(crossing){
     const settle=T.MathUtils.smoothstep(mix,.87,1);
     ankle.lerp(plant,T.MathUtils.smoothstep(mix,0,.13)).lerp(a,settle);
@@ -492,6 +523,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   }
  }
  function accident(dt:number,grounded:boolean,restingSide=0,recovery=0){
+  updateHood(0,dt,0);
   wind*=Math.exp(-9*dt);
   const blend=1-Math.exp(-(grounded?12:7)*dt);
   const tuck=Math.sin(Math.PI*recovery),rise=T.MathUtils.smoothstep(recovery,.4,1);
@@ -522,7 +554,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
  }
  update(0,0,0);
  return {anatomy:{pelvis:hips,spine,chest,neck:neckJoint,head:skull},accident,onFoot,onPassenger,
-  root,head,headRollPivot,setFullFace,setFemale,neck,neckPivot,hips,torso,limbs,eye,update,
+  root,head,headRollPivot,setFullFace,setFemale,setOutfit,neck,neckPivot,hips,torso,limbs,eye,update,
   get lean(){return lean},get foreAft(){return foreAft},get stopPose(){return stopPose},
   get restPose(){return stopPose*(1-pivotWeight)}
  };

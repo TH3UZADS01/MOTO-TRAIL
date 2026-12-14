@@ -5,7 +5,7 @@ import * as T from 'three';
 type Section = [height:number, halfWidth:number, back:number, front:number, offsetX?:number];
 type Point = [number,number,number];
 
-function surface(){
+export function surface(){
  const positions:number[]=[],colors:number[]=[];
  const palette=new Map<number,T.Color>();
  function triangle(a:Point,b:Point,c:Point,hex:number){
@@ -160,5 +160,22 @@ export function ponytail(){
  }
  hair.loft([[-.041,.043,-.066,.009],[-.014,.039,-.049,.024],[.014,.031,-.026,.029]],
   12,band=>band===0?0xeb8d42:0x41241b);
+ return hair.geometry();
+}
+
+// Gather the hair at the nape, with a narrow elastic around the folded lock.
+export function tiedBun(){
+ const hair=surface();
+ hair.loft([
+  [-.111,.028,-.117,-.069],[-.096,.064,-.145,-.046],
+  [-.068,.087,-.132,-.028],[-.046,.078,-.108,-.037],
+ ],16,(_,side)=>chestnut[side%chestnut.length]);
+ hair.loft([
+  [-.106,.019,-.166,-.123],[-.098,.044,-.181,-.113],
+  [-.081,.055,-.194,-.108],[-.076,.056,-.195,-.107],
+  [-.066,.056,-.195,-.107],[-.061,.055,-.194,-.108],
+  [-.043,.046,-.185,-.111],[-.033,.025,-.168,-.125],
+ ],20,(band,side)=>band===3?0x241918:chestnut[side%chestnut.length],
+  (p,row,a)=>{p[1]+=p[0]*.16;p[0]+=.006*Math.sin(a*2+row*.5)});
  return hair.geometry();
 }

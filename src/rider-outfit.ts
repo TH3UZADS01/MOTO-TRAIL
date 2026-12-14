@@ -1,0 +1,262 @@
+import {bootFoot,bootShaft} from './riding-boots';
+import {oversized,shortsLeg} from './loose-clothing';
+import {cloudSlide} from './cloud-slide';
+import {quilted} from './bobojaco';
+import * as T from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { partKeys,type Parts,clothingKeys, helmetKeys, type RiderColors, outfits, type PieceId } from './outfits';
+
+type Piece='torso'|'hips'|'upperArm'|'forearm'|'glove'|'thigh'|'shin'|'boot';
+const skin=0xb97d55,black=0x1c2229;
+
+// Each rider owns their geometry. Keep the authored colours and silhouettes
+// so switching back restores the original, including the fitted outfit.
+function garment(mesh:T.Mesh, piece:Piece,side:number){
+ const g=mesh.geometry, pos=g.getAttribute('position'), color=g.getAttribute('color');
+ const original=color.array.slice(), coords=pos.array.slice();
+ const tint=new T.Color();
+ return (choice:PieceId,paint:RiderColors,scale:number)=>{
+  const id=choice==='curto'?'cria':choice;
+  if(mesh.geometry!==g){mesh.geometry.dispose();mesh.geometry=g}
+  if(id==='cria'&&piece==='thigh'){
+   const female=mesh.name==='Jeans leg';
+   mesh.geometry=shortsLeg(female&&choice==='curto',female,paint.pants??outfits.cria.pants);
+   return;
+  }
+  if(id==='cria'&&(piece==='torso'||piece==='upperArm')){
+   mesh.geometry=oversized(piece,paint.top??outfits.cria.top,paint.trim??outfits.cria.trim);
+   if(piece==='torso')mesh.geometry.scale(scale/mesh.scale.x,scale/mesh.scale.y,scale/mesh.scale.z);
+   return;
+  }
+  if(piece==='boot'&&id!=='casual'&&id!=='cria'){
+   mesh.geometry=bootFoot(paint.shoes??outfits.original.shoes);
+   return;
+  }
+  if(piece==='boot'&&id==='cria'){
+   mesh.geometry=cloudSlide(paint.shoes??outfits.cria.shoes,side);
+   return;
+  }
+  if(id==='bobojaco'&&(piece==='torso'||piece==='upperArm'||piece==='forearm')){
+   const p={...outfits.bobojaco,...paint};
+   mesh.geometry=quilted(piece,p.top,p.trim);
+   if(piece==='torso')mesh.geometry.scale(scale/mesh.scale.x,scale/mesh.scale.y,scale/mesh.scale.z);
+   return;
+  }
+  color.array.set(original);
+  pos.array.set(coords);
+  if(id==='original'){
+   for(let i=0;i<pos.count;i++){
+    const source=tint.fromBufferAttribute(color,i).getHex();
+    let hex:number|undefined,shade=1;
+    switch(piece){
+     case 'torso': case 'upperArm': case 'forearm':
+      if([0xe0cba1,0xb5a580,0xe99044,0xf7e7c7,0xd4c29b].includes(source))hex=paint.trim;
+      else {
+       hex=paint.top;
+       if(source!==0x506e5f&&source!==0x507767)shade=.48;
+      }
+      break;
+     case 'glove':hex=paint.gloves;break;
+     default:
+      if([0x684430,0x694430,0xc4b8a3].includes(source))continue;
+      hex=paint.pants;
+      if([0x435c73,0x49617a,0x405873].includes(source))shade=1.24;
+      if([0x2a3b50,0x304459].includes(source))shade=.72;
+    }
+    if(hex===undefined)continue;
+    tint.setHex(hex).multiplyScalar(shade);
+    color.setXYZ(i,tint.r,tint.g,tint.b);
+   }
+  }else{
+   const p={...outfits[id],...paint}, short=id==='cria'||id==='casual',sport=id==='esportivo';
+   for(let i=0;i<pos.count;i+=3){
+    // Both triangles of a band share the same endpoints.
+    const a=pos.getY(i),b=pos.getY(i+1),c=pos.getY(i+2);
+    const y=(Math.min(a,b,c)+Math.max(a,b,c))/2;
+    const x=(pos.getX(i)+pos.getX(i+1)+pos.getX(i+2))/3;
+    const source=tint.fromBufferAttribute(color,i).getHex();
+    let hex:number=p.top;
+    switch(piece){
+     case 'torso': {
+      const panel=[0x374f43,0x334746,0x25373a,0x263d3c].includes(source);
+      const stripe=[0xe0cba1,0xb5a580,0xe99044,0xf7e7c7,0xd4c29b].includes(source);
+      if(!short && stripe)hex=p.trim;
+      else if(!short && panel)hex=black;
+      else if(sport && Math.abs(x*mesh.scale.x)>.099)hex=black;
+      break;
+     }
+     case 'upperArm':
+      if(short && y>0)hex=skin;
+      else if(!short && y>0)hex=sport?p.trim:black;
+      break;
+     case 'forearm': hex=short?skin:y>.3?p.trim:sport?p.top:black;break;
+     case 'glove': hex=skin;break;
+     case 'hips': case 'thigh': hex=p.pants;break;
+     case 'shin': hex=id==='cria'?skin:p.pants;break;
+     case 'boot': hex=y<-.68?black:p.shoes;break;
+    }
+    tint.setHex(hex);
+    if((piece==="thigh"||piece==="shin") && hex===p.pants && [0x435c73,0x49617a,0x405873].includes(source))tint.multiplyScalar(1.24);
+    for(let j=i;j<i+3;j++){
+     color.setXYZ(j,tint.r,tint.g,tint.b);
+     if(short&&piece==='forearm')pos.setX(j,pos.getX(j)*.86);
+    }
+   }
+  }
+  color.needsUpdate=pos.needsUpdate=true;
+  g.computeVertexNormals();
+  g.computeBoundingSphere();
+ };
+}
+
+// Batch the details on each bone into one vertex-coloured mesh.
+function accessory(parent:T.Object3D,material:T.Material,scale:number,mask:number){
+ const xyz:number[]=[],rgb:number[]=[];
+ function add(g:T.BufferGeometry,hex:number,x:number,y:number,z:number,rz=0,rx=0){
+  g.rotateZ(rz).rotateX(rx).translate(x,y,z);
+  const p=g.attributes.position,c=new T.Color(hex);
+  for(let i=0;i<(g.index?.count??p.count);i++){
+   const j=g.index?g.index.getX(i):i;
+   xyz.push(p.getX(j),p.getY(j),p.getZ(j));rgb.push(c.r,c.g,c.b);
+  }
+  g.dispose();
+ }
+ function box(hex:number,x:number,y:number,z:number,w:number,h:number,d:number,r=.005,rz=0,rx=0){
+  add(new RoundedBoxGeometry(w,h,d,1,r),hex,x,y,z,rz,rx);
+ }
+ function finish(name:string){
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
+  g.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
+  g.computeVertexNormals();
+  const m=new T.Mesh(g,material);
+  m.scale.setScalar(scale);m.layers.mask=mask;m.castShadow=m.receiveShadow=true;
+  m.name=name;m.userData.cosmetic=true;parent.add(m);
+  return m;
+ }
+ return {add,box,finish};
+}
+
+export function wardrobe(chest:T.Group,material:T.Material,scale:number,reference:T.Mesh){
+ const clothes:(()=>void)[]=[];
+ let parts:Parts={},hood:T.Mesh|undefined,lift=0,phase=0,tiedHair=false;
+ function updateHood(speed:number,dt:number,lean:number){
+  if(!hood)return;
+  const target=T.MathUtils.smoothstep(speed,9,30);
+  lift+=(target-lift)*(1-Math.exp(-dt*(target>lift?5:3.6)));
+  phase=(phase+dt*(10+lift*13))%(Math.PI*20);
+  const flutter=.059*Math.sin(phase)+.029*Math.sin(phase*1.7);
+  // Let the fold open below the nape as the wind catches the hood.
+  hood.position.y=(tiedHair?.187-.048*lift:.217)*scale;
+  hood.scale.z=scale*(tiedHair?1-.3*lift:1);
+  hood.rotation.set(.07+lift*((tiedHair?1.06:1.23)+flutter),lift*(.07*Math.sin(phase*.6)-.22*lean),lift*.045*Math.cos(phase),'YXZ');
+ }
+ const extras:T.Mesh[]=[];
+ let paint:RiderColors={};
+ const helmets:((colors:RiderColors)=>void)[]=[];
+ function bindHelmet(mesh:T.Mesh,shell:number,decal:number,highlight?:number){
+  const attr=mesh.geometry.getAttribute('color'),original=attr.array.slice();
+  const tint=new T.Color();
+  function apply(colors:RiderColors){
+   attr.array.set(original);
+   for(let i=0;i<attr.count;i++){
+    const source=tint.fromBufferAttribute(attr,i).getHex();
+    const hex=source===shell||source===highlight?colors.shell:source===decal?colors.decal:undefined;
+    if(hex===undefined)continue;
+    tint.setHex(hex);
+    if(source===highlight)tint.lerp(white,.12);
+    attr.setXYZ(i,tint.r,tint.g,tint.b);
+   }
+   attr.needsUpdate=true;
+  }
+  const white=new T.Color(0xffffff);
+  helmets.push(apply);
+  if(paint.shell!==undefined||paint.decal!==undefined)apply(paint);
+ }
+ function bind(mesh:T.Mesh,piece:Piece,side=1){
+  const apply=garment(mesh,piece,side);
+  const slot=piece==='boot'?'shoes':piece==='glove'?'gloves':
+   piece==='hips'||piece==='thigh'||piece==='shin'?'pants':'top';
+  let shaft:T.Mesh|undefined;
+  const dress=()=>{
+   apply(parts[slot]??'original',paint,scale);
+   if(piece!=='shin')return;
+   const boots=parts.shoes!=='casual'&&parts.shoes!=='cria';
+   if(shaft)shaft.visible=boots;
+   if(!boots)return;
+   const color=paint.shoes??outfits.original.shoes;
+   if(shaft?.userData.color===color)return;
+   const geometry=bootShaft(color,side);
+   if(shaft){
+    shaft.geometry.dispose();
+    shaft.geometry=geometry;
+   }else{
+    shaft=new T.Mesh(geometry,material);
+    shaft.name='Cano da bota';
+    shaft.castShadow=shaft.receiveShadow=shaft.userData.cosmetic=true;
+    shaft.layers.mask=mesh.layers.mask;
+    mesh.add(shaft);
+   }
+   shaft.userData.color=color;
+  };
+  clothes.push(dress);
+  if(piece==='boot'||piece==='shin'||(parts[slot]??'original')!=='original'||clothingKeys.some(k=>paint[k]!==undefined))dress();
+  return mesh;
+ }
+ function setOutfit(mix:Parts={},colors:RiderColors={}){
+  const clothingChanged=partKeys.some(k=>parts[k]!==mix[k])||clothingKeys.some(k=>colors[k]!==paint[k]);
+  const helmetChanged=helmetKeys.some(k=>colors[k]!==paint[k]);
+  if(!clothingChanged&&!helmetChanged)return;
+  paint={...colors};
+  if(helmetChanged)for(const apply of helmets)apply(paint);
+  if(!clothingChanged)return;
+  parts={...mix};
+  const id=parts.top==='curto'?'original':parts.top??'original';
+  for(const dress of clothes)dress();
+  for(const mesh of extras){mesh.removeFromParent();mesh.geometry.dispose()}
+  extras.length=0;
+  hood=undefined;
+  const p={...outfits[id],...paint},mask=reference.layers.mask;
+  if(id==='bobojaco'){
+   hood=new T.Mesh(quilted('hood',p.top,p.trim),material);
+   hood.name='Capuz Bobojaco';
+   hood.scale.setScalar(scale);
+   hood.position.z=-.095*scale;
+   hood.layers.mask=mask;
+   hood.castShadow=hood.receiveShadow=hood.userData.cosmetic=true;
+   chest.add(hood);
+   extras.push(hood);
+   updateHood(0,0,0);
+   return;
+  }
+  lift=phase=0;
+  if(id==='original'||id==='casual'||id==='cria'||id==='trilheiro')return;
+  const body=accessory(chest,material,scale,mask);
+  if(id==='motoboy'||id==='viajeiro'){
+   const delivery=id==='motoboy',w=delivery?.39:.29,h=delivery?.395:.35,d=delivery?.28:.17;
+   const back=-.103-d;
+   body.box(delivery?p.top:paint.top??0x454e3f,0,-.025,back+d/2,w,h,d,.032);
+   body.box(black,0,.113,back+d/2,w+.009,.025,d+.008);
+   body.box(black,0,-.071,back,w-.048,.181,.036,.014);
+   body.box(delivery?p.trim:paint.trim??0xb58455,0,-.122,back-.02,w-.054,.026,.006);
+   for(const side of [-1,1]){
+    body.box(black,side*.117,.063,.092,.035,.252,.031,.009,-side*.125);
+    body.box(black,side*(w/2-.04),-.032,back-.018,.022,.304,.012);
+    if(delivery)body.box(p.trim,side*w/2,-.122,back+d/2,.005,.029,d-.032);
+   }
+   if(delivery)for(const x of [-.05,0,.05])body.box(p.top,x,-.048,back-.023,.026,.073,.007,.003,-.48);
+  }else{
+   for(const side of [-1,1]){
+    body.box(p.trim,side*.063,.045,-.119,.119,.026,.009,.004,side*.34);
+    body.box(id==='esportivo'?black:p.trim,side*.063,.005,-.121,.119,.018,.009,.004,side*.34);
+   }
+  }
+  extras.push(body.finish(id));
+ }
+ function setTiedHair(enabled:boolean){
+  if(enabled===tiedHair)return;
+  tiedHair=enabled;
+  updateHood(0,0,0);
+ }
+ return {bind,bindHelmet,setOutfit,updateHood,setTiedHair,hasHood:()=>!!hood};
+}

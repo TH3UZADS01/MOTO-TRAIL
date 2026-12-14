@@ -9,12 +9,12 @@ const spec = getVehicle('africaTwin');
 const sampleFrames = [5, 11, 17, 21];
 
 test('upshift dips, rebounds and settles at the new RPM without moving the torque curve', () => {
-  for (const automatic of [false, true]) for (const realistic of [false, true]) {
+  for (const automatic of [false, true]) {
     for (const hz of [30, 60, 120]) {
       const e = new Powertrain();
       const speed = e.speedAtRpm(spec.redlineRpm - 100, spec);
-      const tick = () => e.update(1/hz, speed, spec, spec.maxSpeed, 1, 0, false, automatic, realistic);
-      if (!automatic) assert.ok(e.requestShift(1, speed, spec, spec.maxSpeed, realistic));
+      const tick = () => e.update(1/hz, speed, spec, spec.maxSpeed, 1, 0, false, automatic);
+      if (!automatic) assert.ok(e.requestShift(1, speed, spec, spec.maxSpeed));
       let ticks = 0;
       do { tick(); } while (e.gear === 1 && ++ticks < hz);
       assert.equal(e.gear, 2);
@@ -60,8 +60,8 @@ test('manual downshift waits for clutch engagement, respects auto-blip and stops
     e.autoBlip = blip;
     e.gear = 2;
     const speed = e.speedAtRpm(6500, spec, 1);
-    const tick = (lever: number) => e.update(1/60, speed, spec, spec.maxSpeed, 0, 0, false, false, true, lever);
-    assert.ok(e.requestShift(-1, speed, spec, spec.maxSpeed, true));
+    const tick = (lever: number) => e.update(1/60, speed, spec, spec.maxSpeed, 0, 0, false, false, lever);
+    assert.ok(e.requestShift(-1, speed, spec, spec.maxSpeed));
     assert.equal(e.revMatchSequence, Number(blip));
     for (let i = 0; i < 20; i++) {
       tick(1);

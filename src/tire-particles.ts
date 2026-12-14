@@ -2,10 +2,12 @@ import * as T from 'three';
 
 export const TIRE_PARTICLE_CONFIG={capacity:288,dustSmokeMultiplier:3,minimumSpeed:.5,dirtParticlesPerMeter:.9,grassParticlesPerMeter:.55,maximumParticlesPerSecond:32} as const;
 const SMOKE_COLOR=new T.Color(0xe8e8e8);
+const SPRAY_COLOR=new T.Color(0xbdd8e6);
 const SAND_COLOR=new T.Color(0xd4b780),MUD_COLOR=new T.Color(0x503924);
 const DIRT_COLOR=new T.Color(0xc18c61),GRASS_COLOR=new T.Color(0x548542),CAPACITY=TIRE_PARTICLE_CONFIG.capacity;
 
 export function tireParticleEmissionRate(surface:string,speed:number){
+ if(surface==='spray')return Math.min(76,Math.max(0,Math.abs(speed)-1)*4);
  if(surface==='smoke')return Math.abs(speed)>.8?Math.min(32,Math.abs(speed)*4):0;
  if(surface!=='terra'&&surface!=='grama'&&surface!=='areia'&&surface!=='cascalho'&&surface!=='lama')return 0;
  const magnitude=Math.abs(speed);
@@ -91,7 +93,7 @@ void main(){
  get count(){return this.activeCount}
  get surface(){return this.currentSurface}
 
- update(surface:string,speed:number,rearWheel:T.Object3D,heading:number,dt:number,smoking=false,slip=0,acceleration=0,distance=0,grounded=true){
+ update(surface:string,speed:number,rearWheel:T.Object3D,heading:number,dt:number,smoking=false,slip=0,acceleration=0,distance=0,grounded=true,wet=0){
   dt=T.MathUtils.clamp(dt,0,.1);
   if(distance>=90){this.clearParticles();return}
   // A spinning wheel in the air cannot disturb the surface. Leave the old
@@ -102,6 +104,8 @@ void main(){
    return;
   }
   if(surface==="paralelepipedo")surface="asfalto";
+  if(surface==='asfalto'&&wet>.12)surface='spray';
+  if((surface==='terra'||surface==='cascalho')&&wet>.32)surface='lama';
   const dry=surface==="terra"||surface==="cascalho";
   if(smoking&&surface==="asfalto")surface="smoke";
   if(surface!==this.currentSurface){
@@ -113,7 +117,7 @@ void main(){
   const equivalentSpeed=Math.abs(speed)+agitation*8;
   const proximity=1-T.MathUtils.smoothstep(distance,35,85);
   // Triplica poeira e fumaça após o limite-base, preservando folhas e respingos de lama.
-  const densityMultiplier=dry||surface==='areia'||surface==='smoke'?TIRE_PARTICLE_CONFIG.dustSmokeMultiplier:1;
+  const densityMultiplier=surface==='spray'?wet*2:dry||surface==='areia'||surface==='smoke'?TIRE_PARTICLE_CONFIG.dustSmokeMultiplier:1;
   const rate=densityMultiplier*proximity*Math.min(TIRE_PARTICLE_CONFIG.maximumParticlesPerSecond,tireParticleEmissionRate(surface,equivalentSpeed)*(dry?1+.45*agitation+.25*T.MathUtils.clamp(acceleration/4,0,1):1));
   const intensity=Math.min(1,equivalentSpeed/26+agitation*.35);
   if(rate>0&&dt>0){
@@ -162,6 +166,13 @@ void main(){
   this.colors[index*4+3]=dry?.42:1;
   this.sizes[index]=dry||isSmoke?(.48+this.random()*.58)*(.65+.9*intensity):isLeaf?.14+this.random()*.1:.12+this.random()*.1;
   this.leaves[index]=isLeaf?1:dry||isSmoke?0:-1;
+  if(surface==='spray'){
+   p.life=p.duration=.18+this.random()*.32;
+   p.vy=.45+this.random()*1.8*intensity;
+   this.colors.set([SPRAY_COLOR.r,SPRAY_COLOR.g,SPRAY_COLOR.b,.36],index*4);
+   this.sizes[index]=.035+this.random()*.13;
+   this.leaves[index]=0;
+  }
   this.rotations[index]=this.random()*Math.PI*2;
   if(direction<0)this.rotations[index]+=Math.PI;
  }

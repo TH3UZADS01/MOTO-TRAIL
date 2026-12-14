@@ -1,27 +1,25 @@
 import * as T from 'three';
 import {CrashState,type CrashKind} from './crash';
-import {SimcadeHandling,defaultHandlingMode,type HandlingMode} from './simcade';
+import {SimcadeHandling} from './simcade';
 import {SteeringInstability} from './steering-instability';
-import {RiderPosture,ergonomics,sportBankRelief,seatedCornerLean,pivotCounterweight} from './rider-posture';
-import {WheelContact,surfaces,touringAssist} from './traction';
+import {RiderPosture,ergonomics,sportBankRelief,pivotCounterweight} from './rider-posture';
+import {WheelContact,surfaces,touringAssist,rainGrip} from './traction';
 import {pavementRelief} from './pavement';
 import {overlapsHeight,wallImpact} from './obstacle';
 import {Suspension,loadTuning,trailRelief} from './suspension';
 import {adventure} from './adventure-tuning';
-import {conditionFactor,criticalCondition,factory,tyreResponse} from './career';
+import {conditionFactor,criticalCondition,factory} from './career';
 import {Powertrain} from './powertrain';
 import {Drift} from './drift';
 import {BODY_TUNING,bodyDragMultiplier,clamp,counterweightBlend} from './body-control';
 import {Fuel} from './fuel';
 import {getVehicle,type VehicleSpec} from './vehicles';
-import {nearestTravelRoute,groundOnRoute,contactSurface,surface,SIZE,cliffAt,deepWater} from './terrain';
+import {nearestTravelRoute,groundOnRoute,contactSurface,SIZE,cliffAt,deepWater} from './terrain';
 import {AIR_WHEEL_TUNING,VERTICAL_TUNING,VerticalPhysics} from './vertical-physics';
 import {groundWithSpeedHumps} from './speed-humps';
 import type {Obstacle} from './world';
 const flatTyreKmh={gsx750:48,twister:48,africaTwin:50,r1200gs:50,caloi:30,urban:35,cub:38,pop:42,cg150:46,sahara:50};
 const CRASH_SPEED=35/3.6; // Closing speed perpendicular to the obstacle, in m/s.
-export const TOP_SPEED=100/3.6;
-export const ACCELERATION_SCALE=.8; // 20% slower acceleration for every motorcycle.
 export const BRAKING_TUNING={deceleration:7.5,inputResponse:20,gripReserve:.96};
 const TUCKED_REAR_BRAKE_GAIN=.30;
 const TUCKED_REAR_BRAKE_RELEASE_THRESHOLD=.01;
@@ -69,7 +67,7 @@ export class CruiseControl {
  }
 }
 const rollingDeceleration=.22;
-function airResistance(speed:number,aerodynamicDrag:number,topSpeed:number){
+export function airResistance(speed:number,aerodynamicDrag:number,topSpeed:number){
   const ratio=clamp(speed/(topSpeed*.85),0,1);
   const windScale=.7*(.16+.54*ratio*ratio*(3-2*ratio));
   return speed*speed*aerodynamicDrag*windScale;
@@ -90,33 +88,23 @@ function roadDrag(spec:VehicleSpec,engine:Powertrain,speed:number,topSpeed:numbe
   const ceiling=.8*available/airResistance(topSpeed,1,topSpeed);
   return T.MathUtils.lerp(drag,Math.min(drag,ceiling*(1-.2*clamp(lean,0,1))),blend);
 }
-export function acceleration(speed:number,throttle:number,brake:number,pitch:number,grip:number,aerodynamicDrag=.002,topSpeed=TOP_SPEED){
-  const drive=throttle*4.8*Math.max(0,1-speed/48);
-  const net=drive-brake*BRAKING_TUNING.deceleration-rollingDeceleration-airResistance(speed,aerodynamicDrag,topSpeed)-speed*speed*(1-grip)*.012-9.81*Math.sin(pitch)-(1-grip)*1.7;
-  // Scale positive acceleration under power, preserving terminal speed, coasting and braking.
-  return throttle>0&&brake===0&&net>0?net*ACCELERATION_SCALE:net;
+function coastingAcceleration(speed:number,grip:number,drag:number,topSpeed:number){
+  return -rollingDeceleration-airResistance(speed,drag,topSpeed)-speed*speed*(1-grip)*.012-(1-grip)*1.7;
 }
 function applyServiceBrake(speed:number,deceleration:number,dt:number){
   return speed-Math.sign(speed)*Math.min(Math.abs(speed),deceleration*dt);
 }
 export class Ride {
-  handlingMode:HandlingMode=defaultHandlingMode;
   readonly instability=new SteeringInstability();
   readonly handling=new SimcadeHandling();
   private trailBlend=0;
   get handlebarAngle(){
-    const extraLock=this.trailBlend*(this.handlingMode==='simcade'?.17:.25);
+    const extraLock=this.trailBlend*.17;
     return steeringAngle(this.speed,this.steer,this.wheelie,extraLock);
-  }
-  setHandlingMode(mode:HandlingMode){
-    if(this.handlingMode===mode)return;
-    this.trailBlend=0;
-    this.instability.reset();
-    this.frontContact=new WheelContact();this.rearContact=new WheelContact();this.assistedSlide=0;this.posture.reset();this.tuckedBrakePressure=0;this.handlingMode=mode;this.engine.resetEngineBrake();this.suspension.resetLoads();
-    this.handling.reset(this.lean);
   }
   frontContact=new WheelContact();
   rearContact=new WheelContact();
+  wetness=0;
   readonly posture=new RiderPosture();
   assistedSlide=0;
   setBrakingDiagnostics(enabled:boolean){this.brakingDiagnosticsEnabled=enabled;if(!enabled)this.brakingDiagnostics=undefined}
@@ -216,7 +204,7 @@ export class Ride {
       const deltaSpin=this.frontWheelSpeed+this.rearWheelSpeed-previousSpin*drag;
       const reaction=.7*wheelMass*this.spec.wheelRadius*deltaSpin/inertia;
       this.vertical.applySpinReaction(reaction*AIR_WHEEL_TUNING.pitchResponse,
-        this.spec.wheelbase,this.spec.centerOfMassRearDistance,this.handlingMode);
+        this.spec.wheelbase,this.spec.centerOfMassRearDistance);
     }
   }
   constructor(private readonly sampleGround:(x:number,z:number,y?:number)=>number=groundWithSpeedHumps){this.recover()}
@@ -247,7 +235,7 @@ export class Ride {
     if(this.fuel.get(this.spec.id)<=0)this.engine.stop();
   }
   liftHere(){this.fallen=false;this.crash=undefined;this.slipTime=0;this.speed=0;this.lean=0;this.steer=0;this.resetBody();this.engine.reset(this.spec.idleRpm);this.contact()}
-  step(dt:number,throttle:number,brake:number,turn:number,obstacles:Obstacle[],push=false,bodyInput=0,automatic=true,realistic=false,servicing=false,clutchLever=0,rearBrakeHeld=false,combinedBrakes=false,rearBrakeTuckContext=false){
+  step(dt:number,throttle:number,brake:number,turn:number,obstacles:Obstacle[],push=false,bodyInput=0,automatic=true,servicing=false,clutchLever=0,rearBrakeHeld=false,combinedBrakes=false,rearBrakeTuckContext=false){
     const prep=this.equipment.prep;
     this.engine.torqueScale=prep?.engine==='cam'?adventure.camTorqueGain:1;
     this.engine.finalRatioScale=adventure.gearing[prep?.gearing??'original'];
@@ -280,9 +268,8 @@ export class Ride {
     throttle=Math.max(0,Math.min(1,throttle));if(this.engine.running&&(this.fuel.get(this.spec.id)<=0||this.equipment.motor<=0))this.engine.stop();
     if(!this.engine.running)throttle=0;
     const before=this.distance;
-    const simcade=this.handlingMode==='simcade';
-    const tucked=simcade&&!this.posture.standing&&bodyInput>0;
-    const tuckedRearBrakeContext=simcade&&(tucked||rearBrakeTuckContext);
+    const tucked=!this.posture.standing&&bodyInput>0;
+    const tuckedRearBrakeContext=tucked||rearBrakeTuckContext;
     const rearBrakeRequested=rearBrakeHeld&&!push&&!servicing&&this.wheelie<=.08;
     const tuckedRearBrake=tuckedRearBrakeContext&&rearBrakeRequested&&Math.abs(this.drift.slip)<TUCKED_REAR_BRAKE_RELEASE_THRESHOLD;
     this.tuckedBrakePressure+=(Number(tuckedRearBrake)-this.tuckedBrakePressure)*(1-Math.exp(-BRAKING_TUNING.inputResponse*dt));
@@ -295,23 +282,21 @@ export class Ride {
     const halfAxle=this.spec.wheelbase*Math.cos(this.pitch)/2,ax=Math.sin(this.heading)*halfAxle,az=Math.cos(this.heading)*halfAxle;
     const frontSurface=this.sampleContact(this.x+ax,this.z+az);
     const rearSurface=this.sampleContact(this.x-ax,this.z-az);
-    const type=simcade?rearSurface:this.softGround?'terra':surface(this.x,this.z);
     const brakeSurface=this.sampleContact(this.x,this.z);
+    this.frontContact.wetness=this.rearContact.wetness=this.wetness;
+    const wetGrip=rainGrip(brakeSurface,this.wetness);
     const brakeGain=(prep?.brakes==='improved'?adventure.brakeGain:1)/(1+adventure.cargo.braking*loadRatio);
     const effectiveBrake=brake*brakeGain;
     const specBrake=this.spec.braking??1;
     const groundedBrakeInput=(this.frontWheelGrounded?this.brakePressure:0)+(this.rearWheelGrounded?rearBrakeInput:0);
-    const serviceBrakeDeceleration=groundedBrakeInput*conditionFactor('freios',this.equipment.freios)*brakeGain*specBrake*BRAKING_TUNING.deceleration*surfaces[brakeSurface].brake;
-    const paved=type==='asfalto'||type==='paralelepipedo';
-    const tyre=tyreResponse(this.equipment,paved,this.speed,this.steer,throttle);
-    const surfaceGrip=simcade||paved?1:type==='terra'?.7:.5;
+    const serviceBrakeDeceleration=groundedBrakeInput*conditionFactor('freios',this.equipment.freios)*brakeGain*specBrake*BRAKING_TUNING.deceleration*surfaces[brakeSurface].brake*wetGrip;
+    const paved=rearSurface==='asfalto'||rearSurface==='paralelepipedo';
     const health=conditionFactor('pneus',this.equipment.pneus);
-    const grip=simcade?health:surfaceGrip*tyre.grip;
-    const unwornGrip=simcade?1:surfaceGrip*tyre.baseGrip;
+    const grip=health;
     // A flat tyre loses cornering grip much faster than it loses forward traction.
     const damage=clamp(1-this.equipment.pneus/criticalCondition,0,1);
-    const rollingGrip=grip+.95*(unwornGrip-grip);
-    const driveGrip=grip+.74*(unwornGrip-grip);
+    const rollingGrip=grip+.95*(1-grip);
+    const driveGrip=grip+.74*(1-grip);
     const rearTraction=this.rearWheelGrounded?1:0;
     const roadPitch=this.airborne?0:this.pitch;
     const tyreLimit=this.topSpeed+(flatTyreKmh[this.spec.id]/3.6-this.topSpeed)*damage;
@@ -322,38 +307,37 @@ export class Ride {
     const agility=terrainResponse*T.MathUtils.smoothstep(v,.5,5)*(1-.85*T.MathUtils.smoothstep(v,15,32));
     this.trailBlend+=(agility-this.trailBlend)*(1-Math.exp(-dt*24));
     const response=(paved?suspension.road:suspension.dirt)*(1+.45*this.trailBlend)/(1+adventure.cargo.steering*loadRatio);
-    if(simcade)this.steer=this.handling.steer(dt,this.steer,turn,this.speed,this.spec,response/(1+.4*this.frontContact.rollingResistance)*(1-loadTuning.steeringFeedback*this.suspension.loadShift));
-    else this.steer+=(turn-this.steer)*(1-Math.exp(-dt*response*(4+6/(1+(this.speed/15)**2))/(this.spec.stability??1)));
+    this.steer=this.handling.steer(dt,this.steer,turn,this.speed,this.spec,response/(1+.4*this.frontContact.rollingResistance)*(1-loadTuning.steeringFeedback*this.suspension.loadShift));
     this.pushing=push;
     // Use the last completed suspension sample for both tyre demand and yaw this tick.
-    const disturbance=simcade&&!push&&this.wheelie<.20?this.instability.physicalAngle:0;
+    const disturbance=!push&&this.wheelie<.20?this.instability.physicalAngle:0;
     // With the driven tyre off the ground, use the free-rev response
     // without shifting out of gear. A front-first landing still has no load.
-    const lever=this.rearWheelGrounded?(simcade?clamp(clutchLever,0,1):0):1;
+    const lever=this.rearWheelGrounded?clamp(clutchLever,0,1):1;
     const staticRear=(baseMass+this.cargoLoad)*9.81*(1-this.spec.centerOfMassRearDistance/this.spec.wheelbase);
-    const rearLoad=this.rearWheelGrounded?(simcade&&this.rearContact.normalLoad>0?this.rearContact.normalLoad/staticRear:1):0;
+    const rearLoad=this.rearWheelGrounded?(this.rearContact.normalLoad>0?this.rearContact.normalLoad/staticRear:1):0;
     const previousSlip=this.drift.slip;
     if(this.airborne)this.drift.active=false;
-    else this.drift.update(dt,locked&&this.rearWheelGrounded,this.speed,this.steer,rearSurface,simcade?this.rearContact.lateralGrip:tyre.grip,rearLoad);
+    else this.drift.update(dt,locked&&this.rearWheelGrounded,this.speed,this.steer,rearSurface,this.rearContact.lateralGrip,rearLoad);
     if(locked)this.brakeInput=1;
     const burnout=this.rearWheelGrounded&&!locked&&lever===0&&!push&&Math.abs(this.speed)<.20&&this.wheelie<.02&&throttle*motor>=.18&&brake>=.25&&this.gear>0&&!this.engine.stalled;
     if(burnout){
       const target=this.engine.speedAtRedline(this.spec,this.gear)*(.35+.45*throttle);
       this.burnoutSpeed+=(target-this.burnoutSpeed)*(1-Math.exp(-8*dt));
     }else this.burnoutSpeed=0;
-    const drivenSpeed=simcade?this.speed*(1+this.rearContact.slipRatio):this.speed;
-    this.engine.update(dt,burnout?this.burnoutSpeed:drivenSpeed,this.spec,this.topSpeed,throttle,brake,push,automatic&&lever===0,realistic,lever);
+    const drivenSpeed=this.speed*(1+this.rearContact.slipRatio);
+    this.engine.update(dt,burnout?this.burnoutSpeed:drivenSpeed,this.spec,this.topSpeed,throttle,brake,push,automatic&&lever===0,lever);
      this.engine.updateClutchKick(dt,this.spec,this.speed,throttle,brake,bodyInput,this.wheelie<BODY_TUNING.airborneThreshold,push||lever>0);
     if(this.fuel.get(this.spec.id)<=0||push||this.engine.stalled)this.engine.cancelBlip();
     this.engineThrottle=push||!this.engine.running||this.fuel.get(this.spec.id)<=0?0:this.engine.effectiveThrottle(throttle);
-    const coastForce=this.engine.updateEngineBrake(dt,this.spec,this.speed,this.engineThrottle,simcade&&!push&&!burnout&&!servicing&&this.fuel.get(this.spec.id)>0)*(this.rearWheelGrounded?1:0);
+    const coastForce=this.engine.updateEngineBrake(dt,this.spec,this.speed,this.engineThrottle,!push&&!burnout&&!servicing&&this.fuel.get(this.spec.id)>0)*(this.rearWheelGrounded?1:0);
     const gearMax=this.engine.speedAtRedline(this.spec,this.engine.gear);
     const speedLimit=this.gear===0?this.topSpeed:Math.min(this.topSpeed,gearMax);
     if(this.airborne){
       const drag=airResistance(this.speed,this.spec.aerodynamicDrag*bodyDragMultiplier(this.bodyLean),this.topSpeed);
       this.speed-=Math.sign(this.speed)*Math.min(Math.abs(this.speed),drag*dt);
-      this.frontContact.update(dt,frontSurface,this.equipment.tyre,health,0,0,0,this.speed,simcade);
-      this.rearContact.update(dt,rearSurface,this.equipment.tyre,health,0,0,0,this.speed,simcade);
+      this.frontContact.update(dt,frontSurface,this.equipment.tyre,health,0,0,0,this.speed);
+      this.rearContact.update(dt,rearSurface,this.equipment.tyre,health,0,0,0,this.speed);
     }else if(burnout){
       this.speed=0;
     }else if(push){
@@ -368,39 +352,24 @@ export class Ride {
     }
     else if(this.speed<.15&&(throttle===0||locked)){this.speed=0;}
     else {
-      const stalled=realistic&&this.engine.stalled;
+      const stalled=this.engine.stalled;
       const gearThrottle=locked||this.gear===0||stalled||(!automatic&&this.speed>speedLimit)?0:this.engineThrottle*motor;
       const mass=baseMass+adventure.cargo.inertia*this.cargoLoad;
       const sideAcceleration=this.speed*this.speed*Math.tan(this.handlebarAngle+disturbance)/this.spec.wheelbase;
       debugRequestedLateralForce=sideAcceleration*mass;
       debugAppliedLateralForce=debugRequestedLateralForce;
-      const frontLoadShare=clamp(this.spec.centerOfMassRearDistance/this.spec.wheelbase,0,1);
       const drag=roadDrag(this.spec,this.engine,this.speed,this.topSpeed,this.bodyLean);
-      const baseAcceleration=acceleration(this.speed,0,0,0,rollingGrip,drag,this.topSpeed);
-      const arcadeTorque=realistic?1:this.engine.torqueAtRpm(this.engine.torqueRpm,this.spec)/this.engine.torqueAtRpm(this.spec.peakPowerRpm,this.spec);
-      const gearedDrive=realistic||this.spec.id==='gsx750';
-      const driveAcceleration=stalled?0:gearedDrive
-        ?this.engine.wheelForce(this.spec,this.speed,gearThrottle)*driveGrip*rearTraction/mass
-        :acceleration(this.speed,gearThrottle*(1-lever)*(1-.2*damage)*this.engine.torqueScale*this.engine.finalRatioScale*baseMass/mass*(.85+.15*arcadeTorque)*this.engine.driveFactor*this.spec.power*100/(this.spec.mass??100)*rearTraction,0,0,rollingGrip,drag,this.topSpeed);
-        const netAcceleration=!this.engine.running?baseAcceleration:stalled?Math.min(0,baseAcceleration):gearedDrive?baseAcceleration+driveAcceleration:driveAcceleration*this.engine.clutchKickGain;
-        const profile=this.spec.accelerationProfile;
-        const profileMode=realistic?'realistic':'arcade';
-        const profileGains=simcade&&profile?.simcade?profile.simcade:profile;
-        const profileScale=profile?T.MathUtils.lerp(profileGains!.low[profileMode]*(1+2*(1-T.MathUtils.smoothstep(this.speed*3.6,0,100))),profileGains!.high[profileMode],
-          T.MathUtils.smoothstep(this.speed*3.6,...profile.transitionKmh)):1;
-        const scale=gearThrottle>0&&netAcceleration>0&&brake===0
-          ?(this.spec.accelerationScale?.[profileMode]??1)*profileScale:1;
-        let accelerationApplied=netAcceleration*scale-coastForce/(baseMass+this.cargoLoad);
-        // At highway speeds the arcade drive curve runs out at 48 m/s regardless of engine size.
-        // Blend into geared tractive force so acceleration tapers against actual drag.
-        if(this.engine.running&&!gearedDrive){
-          const blend=T.MathUtils.smoothstep(this.speed,this.spec.maxSpeed*.62,this.spec.maxSpeed*.9);
-          const geared=baseAcceleration+this.engine.wheelForce(this.spec,this.speed,gearThrottle*(1-lever))*driveGrip*rearTraction/mass;
-          accelerationApplied+=(geared-netAcceleration)*scale*blend;
-        }
-        const lockBrake=locked&&this.rearWheelGrounded?Math.max(0,4*conditionFactor('freios',this.equipment.freios)-8*.32*effectiveBrake)*grip*(this.spec.braking??1):0;
-        accelerationApplied-=lockBrake;
-        if(simcade){
+      const baseAcceleration=coastingAcceleration(this.speed,rollingGrip,drag,this.topSpeed);
+      const driveAcceleration=stalled?0:this.engine.wheelForce(this.spec,this.speed,gearThrottle)*driveGrip*rearTraction/mass;
+      const netAcceleration=!this.engine.running?baseAcceleration:stalled?Math.min(0,baseAcceleration):baseAcceleration+driveAcceleration;
+      const profile=this.spec.accelerationProfile;
+      const profileScale=profile?T.MathUtils.lerp(profile.low*(1+2*(1-T.MathUtils.smoothstep(this.speed*3.6,0,100))),profile.high,
+        T.MathUtils.smoothstep(this.speed*3.6,...profile.transitionKmh)):1;
+      const scale=gearThrottle>0&&netAcceleration>0&&brake===0?(this.spec.accelerationScale??1)*profileScale:1;
+      let accelerationApplied=netAcceleration*scale-coastForce/(baseMass+this.cargoLoad);
+      const lockBrake=locked&&this.rearWheelGrounded?Math.max(0,4*conditionFactor('freios',this.equipment.freios)-8*.32*effectiveBrake)*grip*rainGrip(rearSurface,this.wetness)*(this.spec.braking??1):0;
+      accelerationApplied-=lockBrake;
+      {
           const totalMass=baseMass+this.cargoLoad,weight=totalMass*9.81*Math.cos(this.pitch);
           const bias=this.spec.centerOfMassRearDistance/this.spec.wheelbase;
           const loaded=this.suspension.front.normalLoad+this.suspension.rear.normalLoad>0;
@@ -438,8 +407,8 @@ export class Ride {
             debugFrontForceScale=frontScale;debugRearForceScale=rearScale;
             const requestedSide=frontSideForce+rearSideForce;
             if(Math.abs(requestedSide)>.01)lateralForceScale=clamp((frontLateral+rearLateral)/requestedSide,0,1);
-            this.frontContact.update(dt,frontSurface,this.equipment.tyre,health,frontLoad,frontForce,frontLateral,this.speed,true);
-            this.rearContact.update(dt,rearSurface,this.equipment.tyre,health,rearLoad,rearForce,rearLateral,this.speed,true);
+            this.frontContact.update(dt,frontSurface,this.equipment.tyre,health,frontLoad,frontForce,frontLateral,this.speed);
+            this.rearContact.update(dt,rearSurface,this.equipment.tyre,health,rearLoad,rearForce,rearLateral,this.speed);
             const rolling=(frontLoad*this.frontContact.rollingResistance+rearLoad*this.rearContact.rollingResistance)/weight;
             accelerationApplied-=rolling*(.65+.055*this.speed)*Math.min(1,this.speed);
             if(frontLoad+rearLoad===0)accelerationApplied=baseAcceleration;
@@ -452,8 +421,8 @@ export class Ride {
           // A sliding rear tyre shares its grip between slowing down and
           // cornering. Limit the extra braking only as lateral demand builds.
           const corner=T.MathUtils.smoothstep(Math.abs(sideAcceleration),0,4);
-          const boost=-accelerationApplied*(simcade?6.5:3.2)*lockShare;
-          const available=Math.max(0,6.5*surfaces[rearSurface].brake+accelerationApplied);
+          const boost=-accelerationApplied*6.5*lockShare;
+          const available=Math.max(0,6.5*surfaces[rearSurface].brake*rainGrip(rearSurface,this.wetness)+accelerationApplied);
           accelerationApplied-=T.MathUtils.lerp(boost,Math.min(boost,available),corner);
         }
         // Gravity acts on the entire bike, independently of the selected
@@ -468,16 +437,16 @@ export class Ride {
         debugAppliedLongitudinalForce=dt>0?appliedBrake/dt*mass:0;
     }
     speedAfterIntegration=this.speed;
-    if(simcade&&(burnout||push||this.speed<=0)){
+    if(burnout||push||this.speed<=0){
      const weight=(baseMass+this.cargoLoad)*9.81,bias=this.spec.centerOfMassRearDistance/this.spec.wheelbase;
-     this.frontContact.update(dt,frontSurface,this.equipment.tyre,health,this.frontWheelGrounded?weight*bias:0,0,0,this.speed,true);
-     this.rearContact.update(dt,rearSurface,this.equipment.tyre,health,this.rearWheelGrounded?weight*(1-bias):0,burnout&&this.rearWheelGrounded?weight:0,0,this.speed,true);
+     this.frontContact.update(dt,frontSurface,this.equipment.tyre,health,this.frontWheelGrounded?weight*bias:0,0,0,this.speed);
+     this.rearContact.update(dt,rearSurface,this.equipment.tyre,health,this.rearWheelGrounded?weight*(1-bias):0,burnout&&this.rearWheelGrounded?weight:0,0,this.speed);
     }
     // Front-wheel steering has less authority while lifted; retain assisted balance.
     const steeringGrip=1-(1-BODY_TUNING.wheelieSteering)*clamp(this.wheelie/BODY_TUNING.balancePoint,0,1);
     const postureGain=this.posture.stand*ergonomics[this.spec.id].assist;
     const uprightSteering=paved?1-postureGain*clamp(this.speed/24,0,1):1+postureGain*Math.abs(this.frontContact.lateralSlip);
-    const contactSteering=simcade?uprightSteering*(1-.55*Math.abs(this.frontContact.lateralSlip)):1;
+    const contactSteering=uprightSteering*(1-.55*Math.abs(this.frontContact.lateralSlip));
     // A locked rear lets the front wheel pull the bike around a tighter arc.
     // The gain rises as the bike slows; translation still determines all turning.
     const skidSteering=this.drift.active?1+.75/(1+(this.speed/9)**2):1;
@@ -490,9 +459,9 @@ export class Ride {
     const moving=this.speed>.15&&!this.airborne;
     if(!this.airborne&&!moving)this.drift.reset();
     this.heading+=burnout?BODY_TUNING.burnoutYawRate*this.steer*throttle*dt:moving?this.drift.chassisTurn(yaw*dt,previousSlip):yaw*dt;
-    const slideTarget=simcade&&!burnout&&!push?this.rearContact.lateralSlip*.16:0;
+    const slideTarget=!burnout&&!push?this.rearContact.lateralSlip*.16:0;
     this.assistedSlide+=(slideTarget-this.assistedSlide)*(1-Math.exp(-dt*9));
-    const travelHeading=this.airborne?this.flightHeading:this.heading-this.drift.slip-(simcade?0:tyre.slip)-this.assistedSlide*(1-this.slideAssist);
+    const travelHeading=this.airborne?this.flightHeading:this.heading-this.drift.slip-this.assistedSlide*(1-this.slideAssist);
     let x=this.x+Math.sin(travelHeading)*this.speed*dt,z=this.z+Math.cos(travelHeading)*this.speed*dt;
     if(burnout){
       // Keep the inside boot fixed in world space as the chassis rotates around it.
@@ -593,7 +562,7 @@ export class Ride {
     this.fuel.consume(this.spec.id,this.distance-before,dt,this.engineThrottle,this.speed,this.pitch,push||!this.engine.running||servicing,this.engine.rpm,this.cargoLoad);
     if(dt>0){
      if(!this.airborne)this.flightHeading=travelHeading;
-     const verticalImpact=this.vertical.step(dt,verticalStartX,verticalStartZ,this.x,this.z,this.heading,this.spec.wheelbase,this.wheelie,this.handlingMode,this.groundAt,this.spec.centerOfMassRearDistance);
+     const verticalImpact=this.vertical.step(dt,verticalStartX,verticalStartZ,this.x,this.z,this.heading,this.spec.wheelbase,this.wheelie,this.groundAt,this.spec.centerOfMassRearDistance);
      if(this.vertical.frontLandingAngle>=VERTICAL_TUNING.noseDiveAngle){
       this.beginCrash('nose-dive',travelHeading);
       return;
@@ -621,33 +590,27 @@ export class Ride {
      const suspensionLift=this.airborne?Math.max(this.wheelie,.20):this.wheelie;
      const climb=((this.x-verticalStartX)*Math.sin(this.heading)+(this.z-verticalStartZ)*Math.cos(this.heading))*Math.tan(this.pitch);
      this.suspension.step(dt,this.spec,this.groundAt(fx,fz)+pavement,this.groundAt(rx,rz)+pavementRelief(rx,rz),
-       dt>0?(this.speed-initialSpeed)/dt:0,this.cargoLoad,suspensionLift,suspension.travel,suspension.frequency,simcade,this.pitch,this.posture.rise,
+       dt>0?(this.speed-initialSpeed)/dt:0,this.cargoLoad,suspensionLift,suspension.travel,suspension.frequency,this.pitch,this.posture.rise,
        climb,this.frontWheelGrounded,this.rearWheelGrounded,frontBump,rearBump);
      if(push||this.fallen||servicing)this.instability.reset();
-     else this.instability.step(dt,this.spec,this.speed,this.suspension,this.frontContact,this.equipment,this.cargoLoad,this.handling.assist,this.steer,this.wheelie,frontRelief,simcade,type==='paralelepipedo'?.9:type!=='asfalto'&&type!=='grama'?.72:1,frontSurface);
+     else this.instability.step(dt,this.spec,this.speed,this.suspension,this.frontContact,this.equipment,this.cargoLoad,this.handling.assist,this.steer,this.wheelie,frontRelief,rearSurface==='paralelepipedo'?.9:rearSurface!=='asfalto'&&rearSurface!=='grama'?.72:1,frontSurface);
     }
     this.updateWheelSpin(dt,rearBrakeInput,locked);
     const {front,rear}=this.suspension;
-    if(simcade){
-     this.posture.step(dt,this.spec.id,this.speed,this.lean,yaw*this.speed,this.suspension.acceleration,!paved,this.rearContact.lateralSlip,front.travel,rear.travel,this.bodyLean,this.steer,this.frontWheelGrounded,this.rearWheelGrounded);
-    }else{
-     this.posture.stepAbsorption(dt,this.speed,front.travel,rear.travel,this.frontWheelGrounded,this.rearWheelGrounded);
-     this.posture.sideLean=seatedCornerLean(this.speed,this.steer,this.lean,this.bodyLean);
-    }
+    this.posture.step(dt,this.spec.id,this.speed,this.lean,yaw*this.speed,this.suspension.acceleration,!paved,this.rearContact.lateralSlip,front.travel,rear.travel,this.bodyLean,this.steer,this.frontWheelGrounded,this.rearWheelGrounded);
     if(burnout)this.posture.sideLean=pivotCounterweight(this.steer);
     const cornerPose=this.posture.sideLean;
     const bodyRelief=sportBankRelief(this.spec,cornerPose,this.bodyLean,this.posture.stand,this.speed,yaw*this.speed,this.cargoLoad);
     const bankResponse=1+.30*this.trailBlend;
-    if(simcade&&!burnout){
+    if(!burnout){
      this.lean=this.handling.bank(dt,this.lean,yaw*this.speed,this.speed,this.steer,this.spec,bodyRelief,bankResponse);
     }else{
-    const bank=burnout?-BODY_TUNING.burnoutLean*this.steer:clamp(-yaw*this.speed*.044-.068*this.steer*counterweightBlend(this.speed,this.wheelie),-.46,.46);
-    const adjusted=burnout?bank:bank+Math.sign(bodyRelief)*Math.min(Math.abs(bodyRelief),Math.abs(bank)*.2);
-    this.lean+=(adjusted-this.lean)*(1-Math.exp(-dt*(burnout?BODY_TUNING.burnoutLeanResponse:7*bankResponse)));
-    if(simcade)this.handling.reset(this.lean);
+     const bank=-BODY_TUNING.burnoutLean*this.steer;
+     this.lean+=(bank-this.lean)*(1-Math.exp(-dt*BODY_TUNING.burnoutLeanResponse));
+     this.handling.reset(this.lean);
     }
 
-    const lost=simcade&&!push&&!burnout&&this.speed>6&&Math.abs(this.lean)>.22&&Math.abs(this.frontContact.lateralSlip)>.72;
+    const lost=!push&&!burnout&&this.speed>6&&Math.abs(this.lean)>.22&&Math.abs(this.frontContact.lateralSlip)>.72;
     this.slipTime=lost?this.slipTime+dt:Math.max(0,this.slipTime-dt*2);
     if(this.slipTime>.55)this.beginCrash('slide',travelHeading);
     if(this.brakingDiagnosticsEnabled)this.brakingDiagnostics={

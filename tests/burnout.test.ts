@@ -15,7 +15,7 @@ test('a stationary burnout spins the rear wheel and pivots around the inside boo
    z:ride.z-(turn||1)*.48*Math.sin(ride.heading)+.05*Math.cos(ride.heading)
   });
   const initial=boot(),heading=ride.heading;
-  for(let i=0;i<120;i++)ride.step(1/60,1,1,turn,[],false,0,true,true);
+  for(let i=0;i<120;i++)ride.step(1/60,1,1,turn,[],false,0,true);
   assert.ok(ride.burnoutSpeed>1);
   assert.equal(ride.speed,0);
   assert.equal(ride.distance,0);
@@ -40,10 +40,10 @@ test('quick turns counterbalance outwards with hands on the bars and the inside 
  for(const spec of vehicles){
   const bike=createBike(spec.id),rig=bike.riderRig;
   try{
-   for(const mode of ['arcade','simcade'] as const)for(const side of [-1,1]){
+   for(const side of [-1,1]){
     const ride=new Ride(()=>0);
-    ride.spec=spec;ride.setHandlingMode(mode);
-    const start=ride.heading,label=spec.id+' '+mode+' '+side;
+    ride.spec=spec;
+    const start=ride.heading,label=spec.id+' '+side;
     const animate=(throttle:number)=>{
      bike.setSteering(ride.handlebarAngle);
      rig.update(ride.speed,ride.steer,1/60,false,0,throttle,false,0,ride.lean,ride.burnoutSpeed>0,ride.posture);
@@ -51,7 +51,7 @@ test('quick turns counterbalance outwards with hands on the bars and the inside 
      for(const limb of rig.limbs)assert.ok(limb.hand.position.distanceTo(limb.gripTarget)<1e-6,label+' grip');
     };
     for(let i=0;i<120;i++){
-     ride.step(1/60,1,1,side,[],false,0,false,true);
+     ride.step(1/60,1,1,side,[],false,0,false);
      if(i===89)assert.ok(side*(ride.heading-start)>Math.PI,label);
      animate(1);
      if(i===29||i===89){
@@ -94,5 +94,5 @@ test('rolling, pushing and neutral do not engage a burnout',()=>{
  const ride=new Ride();ride.speed=4;
  ride.step(1/60,1,1,1,[]);assert.equal(ride.burnoutSpeed,0);
  ride.speed=0;ride.step(1/60,1,1,1,[],true);assert.equal(ride.burnoutSpeed,0);
- ride.speed=0;ride.gear=0;ride.step(1/60,1,1,1,[],false,0,false,true);assert.equal(ride.burnoutSpeed,0);
+ ride.speed=0;ride.gear=0;ride.step(1/60,1,1,1,[],false,0,false);assert.equal(ride.burnoutSpeed,0);
 });

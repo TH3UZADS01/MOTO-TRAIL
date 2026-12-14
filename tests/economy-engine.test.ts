@@ -13,7 +13,7 @@ test('Pop fourth-gear roll-on at 40 km/h stays coupled until road speed changes'
  for(const [kmh,throttle] of [[40,0],[40,1],[40,.3],[42,1]]){
   const speed=kmh/3.6;
   for(let i=0;i<60;i++){
-   engine.update(1/60,speed,pop,pop.maxSpeed,throttle,0,false,false,true);
+   engine.update(1/60,speed,pop,pop.maxSpeed,throttle,0,false,false);
    assert.equal(engine.clutch,1);
    assert.ok(Math.abs(engine.rpm-engine.wheelRpmFromSpeed(speed,pop))<1e-6);
   }

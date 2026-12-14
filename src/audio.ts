@@ -1,4 +1,6 @@
 import { STARTER, prepareStarter } from "./starter";
+import { WeatherAudio } from "./weather-audio";
+import type { Weather } from "./weather";
 import { ENGINE_TUNING, type Powertrain } from "./powertrain";
 
 import { DISCOVERY_SOUND_DURATION } from "./exploration";
@@ -214,6 +216,13 @@ export function parkedEngineGain(distance: number) {
   return 1 / (1 + (beyond * beyond) / 64);
 }
 export class Sound {
+  private weatherAudio?:WeatherAudio;
+  updateWeather(weather?:Weather,sheltered=false){
+    if(!this.ctx||!this.output)return;
+    if(weather && weather.rain>.001 && this.ambience>0)
+      this.weatherAudio??=new WeatherAudio(this.ctx,this.output);
+    this.weatherAudio?.update(weather,this.ambience,sheltered);
+  }
   private enginePan?: StereoPannerNode;
   private engineVolume?: GainNode;
   positionEngine(

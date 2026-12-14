@@ -11,6 +11,12 @@ const state=(x,sequence=0)=>({vehicleId:'cub',x,y:12,z:0,heading:1,speed:9,pitch
 test('rider selection supports older clients and only accepts booleans',()=>{
  for(const femaleRider of [true,false,undefined])assert.ok(validState({...state(0),femaleRider}));
  assert.equal(validState({...state(0),femaleRider:'false'}),false);
+ assert.equal(validState({...state(0),trailHelmet:'yes'}),false);
+ assert.equal(validState({...state(0),trailHelmet:true,fullFace:true}),false);
+ for(const parts of [{top:'unknown'},{shoes:4},{extra:'cria'},[]])assert.ok(!validState({...state(0),parts}));
+ for(const riderColors of [{top:-1},{shell:0x1000000},{decal:'red'},{extra:1},[],null])assert.ok(!validState({...state(0),riderColors}));
+ for(const outfit of ['original','cria','trilheiro','viajeiro','esportivo','casual','motoboy'])assert.ok(validState({...state(0),outfit}));
+ for(const outfit of ['toString','unknown',1,null])assert.equal(validState({...state(0),outfit}),false);
 });
 test('network accepts each engine at its own cutoff',()=>{
  for(const [vehicleId,rpm] of Object.entries({sahara:8500,cg150:9500,pop:8500,cub:8500,urban:9000,caloi:6500})){
@@ -33,9 +39,12 @@ test('a reserved rider resumes at the validated frame, at rest, with private fre
  friend.send(hello('join','Beto',{code:w.code}));const guest=await friend.wait(m=>m.type==='welcome');
  const walker={x:-305,y:12,z:0,heading:1.1,blend:1,side:1,phase:0,stride:0,hold:0};
  const checkpoint={fuel:2.3,condition:{motor:88,pneus:84,freios:81,forkCondition:90},job:{id:'delivery-1',pickup:false,kg:2}};
- rider.send({type:'state',state:{...state(-306),frontWheelSpeed:9,rearWheelSpeed:9,femaleRider:true},checkpoint});
+ rider.send({type:'state',state:{...state(-306),frontWheelSpeed:9,rearWheelSpeed:9,femaleRider:true,trailHelmet:true,parts:{top:'bobojaco',shoes:'cria',pants:'curto'},riderColors:{top:0,shell:0x12abcd},outfit:'motoboy'},checkpoint});
  const frame=await friend.wait(m=>m.type==='snapshot'&&m.players.some(p=>p.state.sequence===0));
  assert.equal(frame.players.find(p=>p.id===w.id).state.femaleRider,true);
+ assert.deepEqual(frame.players.find(p=>p.id===w.id).state.riderColors,{top:0,shell:0x12abcd});
+ assert.equal(frame.players.find(p=>p.id===w.id).state.trailHelmet,true);
+ assert.equal(frame.players.find(p=>p.id===w.id).state.outfit,'motoboy');
  assert.ok(!JSON.stringify(frame).includes('delivery-1'));
  rider.ws.terminate();await friend.wait(m=>m.type==='snapshot'&&m.players.some(p=>!p.connected));
  const reservation={instance:w.instance,id:w.id,code:w.code,token:w.token};
@@ -58,6 +67,10 @@ test('a reserved rider resumes at the validated frame, at rest, with private fre
  assert.equal(welcome.instance,w.instance);
  assert.equal(welcome.id,w.id);
  assert.equal(welcome.state.femaleRider,true);
+ assert.deepEqual(welcome.state.parts,{top:'bobojaco',shoes:'cria',pants:'curto'});
+ assert.deepEqual(welcome.state.riderColors,{top:0,shell:0x12abcd});
+ assert.equal(welcome.state.trailHelmet,true);
+ assert.equal(welcome.state.outfit,'motoboy');
  assert.notEqual(welcome.token,w.token);
  assert.deepEqual(welcome.checkpoint,checkpoint);
  assert.equal(welcome.state.x,-306);assert.equal(welcome.state.walker,undefined);

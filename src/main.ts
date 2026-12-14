@@ -1,3 +1,5 @@
+import {activeColors} from './outfits';
+import {mountOutfitMenu} from './outfit-menu';
 import {TrafficView} from './traffic-view';
 import {defaultTrafficDensity,isTrafficDensity} from './traffic-density.mjs';
 import {qualityPresets,pixelRatioFor,AdaptiveResolution} from './graphics-quality';
@@ -22,6 +24,8 @@ import { careerUI } from "./career-ui";
 import { Roadside } from "./roadside";
 import { inWashBay, loadDirt, nextDirt, saveDirt } from "./bike-dirt";
 import { DayCycle, DAY_TUNING } from "./day-cycle";
+import { Rain } from "./rain";
+import type { WeatherPreview } from "./weather";
 import { applyBikePose } from "./bike-pose";
 import { cameraControlNames, cameraControls, cameraValue } from "./camera-preferences";
 import { coastalBlend } from "./coast";
@@ -170,6 +174,11 @@ async function boot() {
     }),
     sky = makeSky(scene),
     dayCycle = new DayCycle(scene, sun, ambientLight, sky);
+  const rain = new Rain(scene,stations.map(s=>{
+    const near=nearestRoute(s.x,s.z);
+    return {x:s.x,z:s.z,angle:Math.atan2(s.x-near.x,s.z-near.z)};
+  }));
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   const career = openCareer();
   const bikeColors = loadColors(),
     dirtLevels = loadDirt();
@@ -215,7 +224,8 @@ async function boot() {
   let bike = createBike(settings.vehicle);
   bike.dirt.value = dirtLevels[settings.vehicle];
   bike.riderRig.setFemale(settings.femaleRider);
-  bike.riderRig.setFullFace(settings.fullFace);
+  bike.riderRig.setFullFace(settings.fullFace,settings.trailHelmet);
+  bike.riderRig.setOutfit(settings.parts,activeColors(settings));
   assignLocalBikeLayer(bike.root);
   applyBikeColor(bike, bikeColors[settings.vehicle]);
   enableShadows(bike.root);
@@ -758,18 +768,28 @@ async function boot() {
   const currentVehicle=document.createElement("small");
   currentVehicle.id="vehicle-current";
   el("panel").querySelector(".sheet")?.prepend(currentVehicle);
+  const previewOutfit=mountOutfitMenu(renderer,settings,()=>{
+    bike.riderRig.setOutfit(settings.parts,activeColors(settings));
+    save(settings);
+  });
   const riderMenu = el("rider-pause") as HTMLSelectElement;
   riderMenu.value = settings.femaleRider ? "female" : "male";
   riderMenu.onchange = () => {
     settings.femaleRider = riderMenu.value === "female";
+    if(!settings.femaleRider&&settings.parts.pants==='curto')settings.parts.pants='cria';
     bike.riderRig.setFemale(settings.femaleRider);
+    bike.riderRig.setOutfit(settings.parts,activeColors(settings));
+    previewOutfit();
     save(settings);
   };
   const helmetMenu = el("helmet-pause") as HTMLSelectElement;
-  helmetMenu.value = settings.fullFace ? "full" : "open";
+  helmetMenu.value = settings.trailHelmet ? "trail" : settings.fullFace ? "full" : "open";
   helmetMenu.onchange = () => {
+    settings.trailHelmet = helmetMenu.value === "trail";
     settings.fullFace = helmetMenu.value === "full";
-    bike.riderRig.setFullFace(settings.fullFace);
+    bike.riderRig.setOutfit(settings.parts,activeColors(settings));
+    bike.riderRig.setFullFace(settings.fullFace,settings.trailHelmet);
+    previewOutfit();
     save(settings);
   };
   function refreshCareer() {
@@ -799,10 +819,14 @@ async function boot() {
   }
   void checkExplorationReward();
   let inspectHour: number | undefined;
+  let inspectWeather: WeatherPreview | undefined;
   // Reproducible local-only inspection views for models, rider and new regions.
   if (import.meta.env.DEV) {
     const q = new URLSearchParams(location.search),
       view = q.get("inspect");
+    const preview = q.get("weather");
+    if (preview==="clear"||preview==="storm"||preview==="rain"||preview==="fog"||preview==="drying")
+      inspectWeather=preview;
     if (q.has("hour")) {
       const hour = Number(q.get("hour"));
       if (Number.isFinite(hour)) inspectHour = ((hour % 24) + 24) % 24;
@@ -975,7 +999,8 @@ async function boot() {
     bike.dirt.value = dirtLevels[id];
     bike.pet.setUnlocked(career.state.pet && caramelosMission.petUnlocked);
     bike.riderRig.setFemale(settings.femaleRider);
-    bike.riderRig.setFullFace(settings.fullFace);
+    bike.riderRig.setFullFace(settings.fullFace,settings.trailHelmet);
+    bike.riderRig.setOutfit(settings.parts,activeColors(settings));
     assignLocalBikeLayer(bike.root);
     applyBikeColor(bike, bikeColors[settings.vehicle]);
     enableShadows(bike.root);
@@ -1158,21 +1183,11 @@ async function boot() {
     if (
       playing &&
       foot.riding &&
-      !ride.fallen &&
-      ride.handlingMode === "simcade"
+      !ride.fallen
     ) {
       if (ride.posture.toggleStanding(ride.speed)) aeroPosture.cancel();
     }
   }
-  const handlingMode = el("handling-mode") as HTMLSelectElement;
-  handlingMode.value = settings.handlingMode;
-  ride.setHandlingMode(settings.handlingMode);
-  handlingMode.onchange = () => {
-    settings.handlingMode =
-      handlingMode.value === "simcade" ? "simcade" : "arcade";
-    ride.setHandlingMode(settings.handlingMode);
-    save(settings);
-  };
   // Optional rig anchors for checking grip, peg, seat and pelvis alignment in development.
   const rigMarkers =
     import.meta.env.DEV &&
@@ -1200,21 +1215,6 @@ async function boot() {
   const handlingDebug =
     import.meta.env.DEV &&
     new URLSearchParams(location.search).get("debug-handling") === "1";
-  const ridingMode = el("riding-mode") as HTMLSelectElement,
-    ridingModeHelp = el("riding-mode-help");
-  ridingMode.value = settings.ridingMode;
-  function updateRidingModeUi() {
-    ridingModeHelp.textContent =
-      settings.ridingMode === "realistic"
-        ? "Realista: torque, RPM ligado à roda e embreagem centrífuga. Marchas altas podem engasgar em baixa velocidade."
-        : "Arcade: pilotagem simplificada com aceleração e empinada facilitadas.";
-  }
-  ridingMode.onchange = () => {
-    settings.ridingMode = ridingMode.value as typeof settings.ridingMode;
-    updateRidingModeUi();
-    save(settings);
-  };
-  updateRidingModeUi();
   const combinedBrakes = el("combined-brakes") as HTMLInputElement;
   combinedBrakes.checked = settings.combinedBrakes;
   combinedBrakes.onchange = () => {
@@ -1354,7 +1354,6 @@ async function boot() {
               ride.speed,
               ride.spec,
               ride.topSpeed,
-              settings.ridingMode === "realistic",
             );
           }
           break;
@@ -1366,7 +1365,6 @@ async function boot() {
               ride.speed,
               ride.spec,
               ride.topSpeed,
-              settings.ridingMode === "realistic",
             );
           }
           break;
@@ -1421,6 +1419,7 @@ async function boot() {
       save(settings);
     };
   function pause() {
+    sound.updateWeather();
     aeroPosture.cancel();
     rearBrakeTuckContext = false;
     deactivateCruise();
@@ -1457,7 +1456,10 @@ async function boot() {
         landingImpact: ride.landingImpact,
         dirt: bike.dirt.value,
         femaleRider: settings.femaleRider,
+        parts: settings.parts,
+        riderColors: activeColors(settings),
         fullFace: settings.fullFace,
+        trailHelmet: settings.trailHelmet,
         vehicleId: settings.vehicle,
         color: bikeColors[settings.vehicle],
         bodyLean: ride.bodyLean,
@@ -1620,7 +1622,6 @@ async function boot() {
           ride.speed,
           ride.spec,
           ride.topSpeed,
-          settings.ridingMode === "realistic",
         );
       }
       if (e.code === "PageDown") {
@@ -1630,7 +1631,6 @@ async function boot() {
           ride.speed,
           ride.spec,
           ride.topSpeed,
-          settings.ridingMode === "realistic",
         );
       }
     }
@@ -2207,10 +2207,11 @@ async function boot() {
       foot.riding ? ride.speed : 0,
       ride.heading,
     );
+    const weatherTime=network.clock;
     const coast = coastalBlend(avatar.x, avatar.z),
       day = dayCycle.update(
-        inspectHour === undefined
-          ? network.clock
+        inspectHour === undefined || network.active
+          ? weatherTime
           : (((inspectHour - DAY_TUNING.startHour + 24) % 24) / 24) *
               DAY_TUNING.cycleSeconds *
               1000,
@@ -2229,15 +2230,21 @@ async function boot() {
           : settings.quality === "baixo"
             ? 500
             : 700,
+        weatherTime,
+        network.active ? undefined : inspectWeather,
+        reducedMotion.matches,
       );
+    const weather=dayCycle.weather;
+    ride.wetness=weather.wet;
+    const trafficLights=Math.max(day.night,weather.visibility);
     renderer.toneMappingExposure = 0.95 + coast * 0.05 * day.daylight;
     if(network.session?.trafficEnabled){
-      traffic.render(network.clock,camera.camera.position,day.night);
+      traffic.render(network.clock,camera.camera.position,trafficLights);
     }else if(playing && soloTrafficEnabled && !network.active && !network.connecting){
       if(!soloTraffic)startSoloTraffic();
       else{
         soloTraffic.update(dt,traffic,person(),ride,foot.riding,headlightOn && highBeam,roadEvents.notices);
-        traffic.render(soloTraffic.clock,camera.camera.position,day.night);
+        traffic.render(soloTraffic.clock,camera.camera.position,trafficLights);
       }
     }
     bike.headlight.update(1, headlightOn, highBeam);
@@ -2329,7 +2336,6 @@ async function boot() {
           ride.speed,
           ride.spec,
           ride.topSpeed,
-          settings.ridingMode === "realistic",
         );
       }
       if (pad.shiftDown) {
@@ -2339,7 +2345,6 @@ async function boot() {
           ride.speed,
           ride.spec,
           ride.topSpeed,
-          settings.ridingMode === "realistic",
         );
       }
     }
@@ -2454,7 +2459,6 @@ async function boot() {
       if (!rearBrakeHeld) rearBrakeTuckContext = false;
       else if (
         postureControl.tucked &&
-        ride.handlingMode === "simcade" &&
         (brake > 0 || Math.abs(ride.speed) * 3.6 <= 20)
       )
         rearBrakeTuckContext = true;
@@ -2505,7 +2509,6 @@ async function boot() {
             push,
             stopped ? 0 : bodyInput,
             settings.transmission === "automatic",
-            settings.ridingMode === "realistic",
             stopped,
             keys.has("ShiftLeft") || keys.has("ShiftRight") ? 1 : pad.clutch,
             rearBrakeHeld,
@@ -2531,10 +2534,7 @@ async function boot() {
             worn = { fork: 0, motor: 0, pneus: 0, freios: 0, km: 0 };
             pendingWear.set(settings.vehicle, worn);
           }
-          const soil =
-            ride.handlingMode === "simcade"
-              ? ride.rearContact.surface
-              : ride.sampleContact(ride.x, ride.z);
+          const soil = ride.rearContact.surface;
           accumulateWear(worn, ride, metres, soil, ride.engineThrottle, 1 / 60);
         }
         accumulator -= 1 / 60;
@@ -2542,9 +2542,10 @@ async function boot() {
       if (performancePanel.enabled)
         performancePanel.physicsMs = performance.now() - physicsStart;
       if (ride.distance > before || washSeconds) {
+        const dirtSurface=ride.sampleContact(ride.x,ride.z);
         bike.dirt.value = dirtLevels[settings.vehicle] = nextDirt(
           bike.dirt.value,
-          ride.sampleContact(ride.x, ride.z),
+          dirtSurface==='terra' && weather.wet>.32 ? 'lama' : dirtSurface,
           ride.distance - before,
           washSeconds,
         );
@@ -2570,7 +2571,7 @@ async function boot() {
               estado: ride.instability.state,
               amortecedor: ride.equipment.prep?.damper ?? "original",
             },
-            modo: ride.handlingMode,
+            modo: "simcade",
             kmh: ride.speed * 3.6,
             entrada: turn,
             direcao: ride.steer,
@@ -2724,10 +2725,7 @@ async function boot() {
         (ride.burnoutSpeed || ride.rearWheelSpeed) * dt,
       );
     crashView.update(bike, ride, scene, foot, playing ? dt : 0);
-    const contact =
-      ride.handlingMode === "simcade"
-        ? ride.rearContact.surface
-        : ride.sampleContact(ride.x, ride.z);
+    const contact = ride.rearContact.surface;
     tireParticles.update(
       contact,
       ride.burnoutSpeed || ride.speed,
@@ -2742,8 +2740,9 @@ async function boot() {
         camera.camera.position.z - ride.z,
       ),
       playing && foot.riding && !ride.fallen && ride.rearWheelGrounded,
+      weather.wet,
     );
-    remoteRiders.render(now,dt,day.night,camera.camera.position,network.session?.id,bike,network.passengerOf);
+    remoteRiders.render(now,dt,day.night,camera.camera.position,network.session?.id,bike,network.passengerOf,weather.wet);
     const passengerHost=network.passengerOf?remoteRiders.peers.get(network.passengerOf):undefined;
     if(passengerHost){
       const host=passengerHost.bike;
@@ -2852,7 +2851,10 @@ async function boot() {
         landingImpact: ride.landingImpact,
         dirt: bike.dirt.value,
         femaleRider: settings.femaleRider,
+        parts: settings.parts,
+        riderColors: activeColors(settings),
         fullFace: settings.fullFace,
+        trailHelmet: settings.trailHelmet,
         vehicleId: settings.vehicle,
         color: bikeColors[settings.vehicle],
         bodyLean: ride.bodyLean,
@@ -2878,6 +2880,9 @@ async function boot() {
       now,
     );
     camera.camera.updateMatrixWorld();
+    const sheltered=rain.update(weatherTime,weather.rain,day.daylight,camera.camera,
+      camera.firstPerson && !crashView.active,settings.quality,renderer.domElement.height);
+    sound.updateWeather(playing&&!document.hidden ? weather : undefined,sheltered);
     sound.updateRemotes(
       camera.camera.position,
       camera.camera.matrixWorld.elements,
@@ -2899,7 +2904,7 @@ async function boot() {
       ? network.passengerOf ? "GARUPA" : foot.mode === "PUSHING" ? "EMPURRANDO" : "A PÉ"
       : ride.speed < -0.02
         ? "EMPURRANDO"
-        : `${ride.spec.gears === 1 ? "SEM CÂMBIO" : `${ride.gear || "N"} · ${settings.transmission === "automatic" ? "AUTO" : "MANUAL"}`} · ${Math.round(ride.engine.indicatedRpm / 100) * 100} RPM${settings.ridingMode === "realistic" ? " · REALISTA" : ""}${ride.engine.limiting ? " · CORTE" : ""}${ride.engine.lugging ? " · ENGASGANDO" : ""}${ride.drift.active && ride.speed > 0.5 ? " · DERRAPADA" : ""}`;
+        : `${ride.spec.gears === 1 ? "SEM CÂMBIO" : `${ride.gear || "N"} · ${settings.transmission === "automatic" ? "AUTO" : "MANUAL"}`} · ${Math.round(ride.engine.indicatedRpm / 100) * 100} RPM${ride.engine.limiting ? " · CORTE" : ""}${ride.engine.lugging ? " · ENGASGANDO" : ""}${ride.drift.active && ride.speed > 0.5 ? " · DERRAPADA" : ""}`;
     if (gearIndicator.textContent !== gearText) gearIndicator.textContent = gearText;
     if (hudTimer > 0.15) {
       hudTimer = 0;
@@ -2924,8 +2929,11 @@ async function boot() {
       roadLife.update(playing);
       petToggle.disabled = !caramelosMission.petUnlocked || network.hasPassenger || !!network.passengerOf;
       petToggle.checked = caramelosMission.petUnlocked && career.state.pet;
-      el("world-time").textContent =
-        `${day.night > 0.5 ? "☾" : "☀"} ${String(Math.floor(day.hour)).padStart(2, "0")}:${String(Math.floor((day.hour % 1) * 60)).padStart(2, "0")}`;
+      const icon=weather.rain>.68?"⛈":weather.rain>.03?"☂":weather.mist>.3?"≋":weather.clouds>.45?"☁":day.night>.5?"☾":"☀";
+      const clock=el("world-time");
+      clock.title=weather.label;
+      clock.textContent =
+        `${icon} ${String(Math.floor(day.hour)).padStart(2, "0")}:${String(Math.floor((day.hour % 1) * 60)).padStart(2, "0")}`;
       const passengerSpeed=passengerHost?.frames.at(-1)?.state.speed;
       el("speed").textContent = String(Math.round(Math.abs(passengerSpeed??ride.speed) * 3.6));
       syncCruiseIndicator();
@@ -3075,6 +3083,7 @@ async function boot() {
       traffic,
       npc,
       performancePanel,
+      dayCycle,
       stations,
       villages: pois.filter((p) => p.kind === "village"),
       resume,
@@ -3085,6 +3094,7 @@ async function boot() {
   if(!trafficPreview)network.restore();
   requestAnimationFrame(frame);
   renderer.domElement.addEventListener("webglcontextlost", (e) => {
+    sound.updateWeather();
     e.preventDefault();
     playing = false;
     updateHorn();

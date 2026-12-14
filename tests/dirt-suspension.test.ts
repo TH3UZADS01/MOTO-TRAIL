@@ -11,49 +11,47 @@ import {getVehicle,vehicles} from '../src/vehicles';
 const dt=1/60;
 const span=(values:number[])=>Math.max(...values)-Math.min(...values);
 
-test('dirt moves both wheel hubs independently and isolates the frame in both handling modes',t=>{
- for(const mode of ['arcade','simcade'] as const){
-  const r=new Ride(()=>0);
-  r.setHandlingMode(mode);
-  r.spec=getVehicle('africaTwin');
-  r.x=-17800;r.z=-8000;r.heading=0;r.gear=2;
-  r.sampleContact=()=> 'terra';
-  r.contact();
-  const bike=createBike(r.spec.id),point=new Vector3();
-  try{
-   const frames:number[]=[],fork:number[]=[],arm:number[]=[],pitch:number[]=[],flex:number[]=[];
-   for(let i=0;i<300;i++){
-    r.speed=12;
-    r.step(dt,0,0,0,[]);
-    const {front,rear}=r.suspension;
-    bike.root.position.y=r.visualY;
-    applyBikePose(bike,r.visualPitch,r.visualLean,r.wheelie,0,front.travel,rear.travel,r.spec.wheelbase);
-    assert.ok(!r.fallen&&!r.airborne);
-    if(i<90)continue;
-    frames.push(bike.body.getWorldPosition(point).y);
-    fork.push(bike.wheels[1].getWorldPosition(point).y);
-    arm.push(bike.wheels[0].getWorldPosition(point).y);
-    pitch.push(bike.body.rotation.x);
-    flex.push(r.posture.absorption);
-   }
-   t.diagnostic(mode+' / peak-to-peak mm (front, rear, frame, rider flex) '+[fork,arm,frames,flex].map(a=>(span(a)*1000).toFixed(1)).join(', '));
-   assert.ok(span(fork)>.035&&span(arm)>.035);
-   assert.ok(span(fork.map((y,i)=>y-arm[i]))>.04);
-   assert.ok(span(frames)<Math.min(span(fork),span(arm))*.4);
-   assert.ok(span(pitch)<.04);
-   assert.ok(span(flex)>.004&&Math.max(...flex)<=.026);
-   r.speed=0;
-   for(let i=0;i<180;i++)r.step(dt,0,1,0,[]);
-   assert.ok(Math.abs(r.suspension.front.relief)+Math.abs(r.suspension.rear.relief)+r.posture.absorption<1e-5);
-  }finally{disposeBike(bike)}
- }
+test('dirt moves both wheel hubs independently and isolates the frame',t=>{
+ const r=new Ride(()=>0);
+
+ r.spec=getVehicle('africaTwin');
+ r.x=-17800;r.z=-8000;r.heading=0;r.gear=2;
+ r.sampleContact=()=> 'terra';
+ r.contact();
+ const bike=createBike(r.spec.id),point=new Vector3();
+ try{
+  const frames:number[]=[],fork:number[]=[],arm:number[]=[],pitch:number[]=[],flex:number[]=[];
+  for(let i=0;i<300;i++){
+   r.speed=12;
+   r.step(dt,0,0,0,[]);
+   const {front,rear}=r.suspension;
+   bike.root.position.y=r.visualY;
+   applyBikePose(bike,r.visualPitch,r.visualLean,r.wheelie,0,front.travel,rear.travel,r.spec.wheelbase);
+   assert.ok(!r.fallen&&!r.airborne);
+   if(i<90)continue;
+   frames.push(bike.body.getWorldPosition(point).y);
+   fork.push(bike.wheels[1].getWorldPosition(point).y);
+   arm.push(bike.wheels[0].getWorldPosition(point).y);
+   pitch.push(bike.body.rotation.x);
+   flex.push(r.posture.absorption);
+  }
+  t.diagnostic('peak-to-peak mm (front, rear, frame, rider flex) '+[fork,arm,frames,flex].map(a=>(span(a)*1000).toFixed(1)).join(', '));
+  assert.ok(span(fork)>.035&&span(arm)>.035);
+  assert.ok(span(fork.map((y,i)=>y-arm[i]))>.04);
+  assert.ok(span(frames)<Math.min(span(fork),span(arm))*.4);
+  assert.ok(span(pitch)<.04);
+  assert.ok(span(flex)>.004&&Math.max(...flex)<=.026);
+  r.speed=0;
+  for(let i=0;i<180;i++)r.step(dt,0,1,0,[]);
+  assert.ok(Math.abs(r.suspension.front.relief)+Math.abs(r.suspension.rear.relief)+r.posture.absorption<1e-5);
+ }finally{disposeBike(bike)}
 });
 
 test('the rear follows the same dirt patch one wheelbase later, with no input from asphalt or airborne wheels',()=>{
  for(const spec of vehicles){
   const s=new Suspension(),delay=8;
   const samples:number[]=[];
-  const tick=(f:number,r:number,contact=true)=>s.step(dt,spec,0,0,0,0,0,1,1,true,0,0,0,contact,true,f,r);
+  const tick=(f:number,r:number,contact=true)=>s.step(dt,spec,0,0,0,0,0,1,1,0,0,0,contact,true,f,r);
   for(let i=0;i<90;i++){
    const z=i*spec.wheelbase/delay;
    tick(trailRelief('terra',31,z),trailRelief('terra',31,z-spec.wheelbase));

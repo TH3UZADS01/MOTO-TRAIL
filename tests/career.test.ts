@@ -1,6 +1,7 @@
+import {WheelContact} from '../src/traction';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {arrive,bikePrices,buyVehicle,capacity,equipment,factory,offer,purchase,tyreResponse,type Career} from '../src/career';
+import {arrive,bikePrices,buyVehicle,capacity,equipment,factory,offer,purchase,conditionFactor,type Career} from '../src/career';
 const home={x:1,z:1,name:'Moto'},station={x:500,z:20,name:'Posto'};
 const fresh=():Career=>({money:0,owned:['pop'],garage:{},pet:true,job:null,cooldowns:[]});
 test('dealership charges once and only unlocks an affordable bike',()=>{
@@ -26,8 +27,13 @@ test('equipment spending and storage are isolated by vehicle',()=>{
  s.money=180;purchase(s,180,()=>{g.box=true});assert.equal(s.money,0);assert.equal(capacity(g),12);assert.equal(capacity(equipment(s,'cub')),2);
 });
 test('tyres modify grip and directional slip with surface and wear',()=>{
- const g=factory();g.tyre='pista';const pista=tyreResponse(g,false,18,1,1);g.tyre='trilha';const trail=tyreResponse(g,false,18,1,1);
- const asphalt=tyreResponse(g,true,18,1,1);
- assert.equal(asphalt.grip,.98);assert.equal(asphalt.slip,.06);
- assert.ok(trail.grip>pista.grip&&trail.slip<pista.slip);g.pneus=10;assert.ok(tyreResponse(g,false,18,1,1).grip<trail.grip);
+ function sample(tyre:'pista'|'trilha',surface:'terra'|'asfalto',health=100){
+  const c=new WheelContact();
+  c.update(1,surface,tyre,conditionFactor('pneus',health),900,0,850,18);
+  return c;
+ }
+ const pista=sample('pista','terra'),trail=sample('trilha','terra');
+ assert.equal(sample('trilha','asfalto').tireGripMultiplier,.98);
+ assert.ok(trail.lateralGrip>pista.lateralGrip && trail.lateralSlip<pista.lateralSlip);
+ assert.ok(sample('trilha','terra',10).lateralGrip<trail.lateralGrip);
 });

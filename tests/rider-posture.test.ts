@@ -59,7 +59,7 @@ test('wheelie pose anticipates the launch and settles into a sustained balancing
  const seatedHipZ=rig.hips.position.z;
  let launchObserved=false;
  for(let i=0;i<120;i++){
-  ride.step(1/60,1,0,0,[],false,-1,false,true);
+  ride.step(1/60,1,0,0,[],false,-1,false);
   if(ride.wheelieLaunch>0){
    launchObserved=true;
    assert.ok(ride.wheelie<.08,'launch signal should precede visible wheel elevation');
@@ -96,7 +96,7 @@ test('road corners, off-road counterbalance, slip and real longitudinal accelera
 });
 test('fixed-step posture is repeatable across render rates and gamepad toggle uses an edge',()=>{
  const run=(fps:number)=>{
-  const r=new Ride();r.setHandlingMode('simcade');r.speed=9;r.posture.standing=true;r.softGround=true;
+  const r=new Ride();r.speed=9;r.posture.standing=true;r.softGround=true;
   let acc=0;for(let f=0;f<fps*2;f++){
    acc+=1/fps;while(acc>=1/60){r.step(1/60,.4,0,.3,[]);acc-=1/60}
   }

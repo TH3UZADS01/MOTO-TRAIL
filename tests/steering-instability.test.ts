@@ -43,7 +43,7 @@ test('quiet road, shock severity, speed, front load, wear and damping',()=>{
 
 test('no road torque in the air; landing and reset for all six motorcycles',()=>{
  for(const spec of vehicles){
-  const r=new Ride();r.spec=spec;r.setHandlingMode('simcade');
+  const r=new Ride();r.spec=spec;
   const update=(lift:number)=>r.instability.step(1/60,spec,spec.maxSpeed,r.suspension,r.frontContact,r.equipment,0,.5,.35,lift);
   update(.3);r.suspension.front.compression=.06;update(.3);
   assert.equal(r.instability.angle,0);assert.equal(r.instability.physicalAngle,0);
@@ -58,11 +58,11 @@ test('weight transfer changes impact sensitivity without exciting smooth straigh
    const model=new SteeringInstability(),s=new Suspension(),contact=new WheelContact(),gear=factory();
    const speed=spec.maxSpeed*.8;
    for(let i=0;i<90;i++){
-    s.step(1/60,spec,0,0,acceleration,0,0,1,1,true);
+    s.step(1/60,spec,0,0,acceleration,0,0,1,1);
     model.step(1/60,spec,speed,s,contact,gear,0,1,0,0);
     assert.equal(model.state,'estável');
    }
-   s.step(1/60,spec,.032,0,acceleration,0,0,1,1,true);
+   s.step(1/60,spec,.032,0,acceleration,0,0,1,1);
    model.step(1/60,spec,speed,s,contact,gear,0,1,0,0);
    return Math.abs(model.angle);
   }
@@ -73,7 +73,7 @@ test('weight transfer changes impact sensitivity without exciting smooth straigh
 test('actual pavement excites the fork consistently at 30, 60 and 120 render frames/s',()=>{
  const spot=scars.find(s=>s.depth<-.055)!;
  function cross(fps:number){
-  const r=new Ride();r.setHandlingMode('simcade');r.x=spot.x;r.z=spot.z-4;r.heading=0;r.speed=21;r.contact();
+  const r=new Ride();r.x=spot.x;r.z=spot.z-4;r.heading=0;r.speed=21;r.contact();
   let peak=0,elapsed=0;
   for(let i=0;i<fps;i++){
    elapsed+=1/fps;
@@ -96,19 +96,18 @@ test('existing workshop charges per bike, restores original and retains purchase
  assert.equal(s.money,cash);assert.equal(equipment(s,'cg150').prep?.damper,undefined);
 });
 
-test('GS handlebar visibly reverses after potholes, touchdowns and rough dirt in both modes',()=>{
+test('GS handlebar visibly reverses after potholes, touchdowns and rough dirt',()=>{
  const spec=getVehicle('r1200gs'),dt=1/60;
- for(const simcade of [false,true])for(const cause of ['hole','landing','dirt']){
+ for(const cause of ['hole','landing','dirt']){
   const model=new SteeringInstability(),s=new Suspension(),c=new WheelContact(),gear=factory();
   let min=0,max=0;
   for(let i=0;i<120;i++){
    const z=i*23*dt,lift=cause==='landing'&&i<25?.32:0;
    const relief=cause==='hole'&&i===25?-.055:cause==='dirt'?.018*(.58*Math.sin(1.7*z)+.42*Math.sin(3.1*z)):0;
-   s.step(dt,spec,relief,0,0,0,lift,1,1,simcade);
-   model.step(dt,spec,23,s,c,gear,0,.5,0,lift,relief,simcade);
+   s.step(dt,spec,relief,0,0,0,lift,1,1);
+   model.step(dt,spec,23,s,c,gear,0,.5,0,lift,relief);
    min=Math.min(min,model.visualAngle);max=Math.max(max,model.visualAngle);
-   if(!simcade)assert.equal(model.physicalAngle,0);
   }
-  assert.ok(min<0&&max>0&&max-min>.014,cause+' '+simcade+' '+(max-min));
+  assert.ok(min<0&&max>0&&max-min>.014,cause + ' '+(max-min));
  }
 });

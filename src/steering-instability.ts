@@ -48,11 +48,11 @@ export class SteeringInstability {
   }
 
   step(dt:number,spec:VehicleSpec,speed:number,suspension:Suspension,contact:WheelContact,
-       gear:Equipment,cargo:number,assist:number,steer:number,lift:number,relief=0,simcade=true,roadImpulseGain=1,surface:ContactSurface=contact.surface){
+       gear:Equipment,cargo:number,assist:number,steer:number,lift:number,relief=0,roadImpulseGain=1,surface:ContactSurface=contact.surface){
     if(!(dt>0 && dt<=.1))return;
     const p=steeringProfiles[spec.id], front=suspension.front;
     const staticLoad=((spec.mass??100)+spec.riderMass+cargo)*9.81*spec.centerOfMassRearDistance/spec.wheelbase;
-    const load=simcade?clamp(front.normalLoad/staticLoad,0,1.5):clamp(1-lift/.20,0,1);
+    const load=clamp(front.normalLoad/staticLoad,0,1.5);
     const supported=load>.025 && lift<(this.grounded?.16:.06);
     const roughness=surface==='terra'?1:surface==='cascalho'?.55:0;
     const amplitude=.032*roughness*smooth((speed*3.6-24)/32)*Math.min(1,load);
@@ -109,7 +109,7 @@ export class SteeringInstability {
     const paved=surface==='asfalto'||surface==='paralelepipedo';
     const correction=paved?smooth((assist-.9)/.1)*(1-smooth((this.envelope-.019)/.019)):0;
     const authority=.012*(1-correction)+.095*smooth((this.envelope-.019)/.05);
-    this.physicalAngle=simcade&&supported?this.angle*authority*Math.min(1,load,contact.lateralGrip)*(1-.42*assist):0;
+    this.physicalAngle=supported?this.angle*authority*Math.min(1,load,contact.lateralGrip)*(1-.42*assist):0;
     this.frontLoad=front.normalLoad;
     this.grounded=supported;
     this.sampled=true;

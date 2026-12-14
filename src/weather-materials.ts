@@ -1,0 +1,94 @@
+import * as T from 'three';
+import type { Weather } from './weather';
+
+// Tileable value noise, shared by the moving cloud bank and stationary puddles.
+function makeNoise() {
+  const size = 128;
+  const data = new Uint8Array(size * size);
+  let seed = 2173;
+  for (let i = 0; i < data.length; i++) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    data[i] = seed >>> 24;
+  }
+  const map = new T.DataTexture(data, size, size, T.RedFormat);
+  map.wrapS = map.wrapT = T.RepeatWrapping;
+  map.magFilter = T.LinearFilter;
+  map.minFilter = T.LinearMipmapLinearFilter;
+  map.generateMipmaps = true;
+  map.needsUpdate = true;
+  return map;
+}
+
+const noise = {value: makeNoise()};
+const wetness = {value: 0};
+const skyColor = {value: new T.Color()};
+const cloudCover = {value: 0};
+const drift = {value: 0};
+
+export function updateWeatherMaterials(w: Weather, timeMs: number, horizon: T.Color) {
+  wetness.value = w.wet;
+  skyColor.value.copy(horizon);
+  cloudCover.value = w.clouds * (1 - w.mist);
+  drift.value = (timeMs / 480000) % 1;
+}
+
+export function weatherSky(material: T.MeshBasicMaterial) {
+  material.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, {weatherNoise:noise, cloudCover, drift});
+    shader.vertexShader = 'varying vec3 skyRay;\n' + shader.vertexShader.replace(
+      '#include <begin_vertex>', '#include <begin_vertex>\nskyRay = position;');
+    shader.fragmentShader = `
+      varying vec3 skyRay;
+      uniform sampler2D weatherNoise;
+      uniform float cloudCover, drift;
+    ` + shader.fragmentShader.replace('#include <color_fragment>', `
+      #include <color_fragment>
+      vec3 ray = normalize(skyRay);
+      if (cloudCover > .001 && ray.y > 0.) {
+        vec2 uv = ray.xz / (ray.y + .12) * .055 + vec2(drift, 0.);
+        float n = texture2D(weatherNoise, uv).r * .55
+                + texture2D(weatherNoise, uv * 2.).r * .28
+                + texture2D(weatherNoise, uv * 5.).r * .12
+                + texture2D(weatherNoise, uv * 12.).r * .05;
+        float coverage = smoothstep(.23, .81, n);
+        diffuseColor.rgb *= mix(1., 1.32 - .85 * coverage, cloudCover * smoothstep(0., .22, ray.y));
+      }
+    `);
+  };
+}
+
+export function wetRoad(material: T.MeshStandardMaterial, dirt: boolean) {
+  material.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, {weatherNoise:noise, wetness, skyColor, earth:{value:Number(dirt)}});
+    shader.vertexShader = 'varying vec2 roadPosition;\n' + shader.vertexShader.replace(
+      '#include <project_vertex>', '#include <project_vertex>\nroadPosition = (modelMatrix * vec4(transformed, 1.)).xz;');
+    shader.fragmentShader = `
+      varying vec2 roadPosition;
+      uniform sampler2D weatherNoise;
+      uniform float wetness, earth;
+      uniform vec3 skyColor;
+    ` + shader.fragmentShader.replace('#include <map_fragment>', `
+      #include <map_fragment>
+      float puddle = 0.;
+      if (wetness > .001) {
+        vec2 uv = roadPosition / 270.;
+        float n = texture2D(weatherNoise, uv).r * .67
+                + texture2D(weatherNoise, uv * 3.).r * .24
+                + texture2D(weatherNoise, uv * 11.).r * .09;
+        puddle = smoothstep(.83, .92, n + .26 * wetness) * wetness;
+        diffuseColor.rgb *= 1. - wetness * (.34 + .21 * earth) - .18 * puddle;
+      }
+    `).replace('#include <roughnessmap_fragment>', `
+      #include <roughnessmap_fragment>
+      roughnessFactor = mix(roughnessFactor, .41 + earth * .21, wetness);
+      roughnessFactor = mix(roughnessFactor, .17, puddle);
+    `).replace('#include <opaque_fragment>', `
+      // Schlick approximation for reflected skylight. Three's specular
+      // lighting above also responds to real headlamps at the new roughness.
+      float grazing = 1. - saturate(dot(normalize(vViewPosition), normal));
+      float sheen = .028 + .74 * pow(grazing, 5.);
+      outgoingLight += skyColor * sheen * (puddle * .58 + wetness * .075);
+      #include <opaque_fragment>
+    `);
+  };
+}

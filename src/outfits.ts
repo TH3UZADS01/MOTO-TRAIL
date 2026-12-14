@@ -1,0 +1,80 @@
+// Material palettes retain the old identifiers for saved colors and footwear.
+export const outfits = {
+ bobojaco:{top:0x292931,trim:0x90929d,pants:0x303643,shoes:0x27282c},
+ original: {top:0x506e5f, trim:0xe0cba1, pants:0x364c62, shoes:0x684430},
+ cria: {top:0xf6f1e6, trim:0xf6bd39, pants:0x242329, shoes:0xf7f8fc},
+ trilheiro: {top:0x1646b5, trim:0xc8f141, pants:0x142340, shoes:0xe3e6de},
+ viajeiro: {top:0xc79961, trim:0x383e39, pants:0x515b42, shoes:0x422f26},
+ esportivo: {top:0xcf2228, trim:0xfff5df, pants:0x202127, shoes:0x222127},
+ casual: {top:0x4189ab, trim:0xeee5d4, pants:0x6285a3, shoes:0xf4f0e5},
+ motoboy: {top:0xf36020, trim:0xe5eeee, pants:0x242e39, shoes:0x272b32}
+} as const;
+export type Outfit = keyof typeof outfits;
+export function outfitId(value:unknown):Outfit {
+ return typeof value==='string' && Object.hasOwn(outfits,value) ? value as Outfit : 'original';
+}
+
+export const helmets={
+ open:{shell:0xebddbc,decal:0xb6633e},
+ full:{shell:0x25272c,decal:0xd71c2e},
+ trail:{shell:0x8d9294,decal:0xd3ed38}
+};
+export const clothingKeys=['top','trim','pants','shoes','gloves'] as const;
+export const helmetKeys=['shell','decal'] as const;
+export type RiderColors=Partial<Record<typeof clothingKeys[number]|typeof helmetKeys[number],number>>;
+export type ColorBook=Partial<Record<PieceId|keyof typeof helmets,RiderColors>>;
+type Selection={parts:Parts;fullFace:boolean;trailHelmet:boolean;riderColors:ColorBook};
+export function helmetId(s:Selection){return s.trailHelmet?'trail':s.fullFace?'full':'open'}
+export function activeColors(s:Selection):RiderColors{
+ const result={...s.riderColors[helmetId(s)]};
+ for(const k of clothingKeys){
+  const v=s.riderColors[sourceFor(s,k)]?.[k];
+  if(v!==undefined)result[k]=v;
+ }
+ return result;
+}
+export function normalizeColors(raw:unknown):ColorBook{
+ const book:ColorBook={};
+ if(!raw||typeof raw!=='object')return book;
+ for(const id of Object.keys({...outfits,curto:true,...helmets}) as (keyof ColorBook)[]){
+  const entry=(raw as ColorBook)[id];
+  if(!entry||typeof entry!=='object')continue;
+  for(const k of Object.hasOwn(helmets,id)?helmetKeys:clothingKeys){
+   const v=entry[k];
+   if(typeof v==='number'&&Number.isInteger(v)&&v>=0&&v<=0xffffff)(book[id]??={})[k]=v;
+  }
+ }
+ return book;
+}
+
+export const partKeys=['top','pants','shoes','gloves'] as const;
+export type PieceId=Outfit|'curto';
+export type Parts=Partial<Record<typeof partKeys[number],PieceId>>;
+export const choices={
+ top:{original:'Jaqueta normal',motoboy:'Jaqueta Motoboy',viajeiro:'Jaqueta Viajeiro',bobojaco:'Bobojaco',casual:'Camisa casual',cria:'Camisa oversized',esportivo:'Camisa esportiva'},
+ pants:{original:'Calça',cria:'Shorts longos',curto:'Shorts curtos'},
+ shoes:{cria:'Chinelo',casual:'Tênis',original:'Botas'},
+ gloves:{original:'Com luvas',casual:'Sem luvas'}
+} as const;
+
+// Convert saved sets and old mixed pieces into independent selections.
+export function clothingSettings(raw:unknown,legacy:unknown,female:boolean,colors:unknown){
+ const parts:Parts={},riderColors=normalizeColors(colors);
+ const old=outfitId(legacy);
+ for(const key of partKeys){
+  const saved=raw&&typeof raw==='object'?(raw as Parts)[key]:undefined;
+  const id=saved==='curto'&&key==='pants'?'curto':outfitId(saved??old);
+  let value:PieceId=id;
+  if(key==='pants'&&id==='curto'&&!female)value='cria';
+  else if(key==='gloves')value=id==='cria'||id==='casual'?'casual':'original';
+  else if(!Object.hasOwn(choices[key],id))value=key==='top'?'casual':'original';
+  if(value!==id&&id!=='curto'&&riderColors[id]?.[key]!==undefined){
+   (riderColors[value]??={})[key]=riderColors[id]![key];
+  }
+  parts[key]=value;
+ }
+ return {parts,riderColors};
+}
+export function sourceFor(s:Pick<Selection,'parts'>,slot:typeof clothingKeys[number]){
+ return s.parts[slot==='trim'?'top':slot]??'original';
+}

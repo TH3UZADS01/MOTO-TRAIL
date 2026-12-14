@@ -1,19 +1,20 @@
+import {clothingSettings,type Parts,type ColorBook} from './outfits';
 import {defaultTrafficDensity,isTrafficDensity,type TrafficDensity} from './traffic-density.mjs';
 import {cameraValue,type CameraPreferences} from './camera-preferences';
 import {isVehicleId,type VehicleId} from './vehicles';
-import {defaultHandlingMode,type HandlingMode} from "./simcade";
 import {type Quality} from './graphics-quality';
-export type Settings=CameraPreferences & {soloTraffic:boolean;soloTrafficDensity:TrafficDensity;postureKey:string;postureButton:number;handlingMode:HandlingMode;fullFace:boolean;femaleRider:boolean;quality:Quality;adaptiveQuality:boolean;customPixelRatio:number;targetFps:30|60;motor:number;effects:number;ambient:number;vehicle:VehicleId;transmission:'manual'|'automatic';ridingMode:'realistic'|'arcade';autoTuck:boolean;aeroPostureMode:'hold'|'toggle';combinedBrakes:boolean;groundRoute:boolean;autoBlip:boolean;deadzone:number;sensitivity:number;rearMirror:boolean;rearMirrorFps:10|15|20|30;rearMirrorWidth:256|512|768;carameloMapMode:'exploration'|'easy';carameloDiscoveryRadius:25|35|50};
+export type Settings=CameraPreferences & {soloTraffic:boolean;soloTrafficDensity:TrafficDensity;postureKey:string;postureButton:number;fullFace:boolean;trailHelmet:boolean;femaleRider:boolean;parts:Parts;riderColors:ColorBook;quality:Quality;adaptiveQuality:boolean;customPixelRatio:number;targetFps:30|60;motor:number;effects:number;ambient:number;vehicle:VehicleId;transmission:'manual'|'automatic';autoTuck:boolean;aeroPostureMode:'hold'|'toggle';combinedBrakes:boolean;groundRoute:boolean;autoBlip:boolean;deadzone:number;sensitivity:number;rearMirror:boolean;rearMirrorFps:10|15|20|30;rearMirrorWidth:256|512|768;carameloMapMode:'exploration'|'easy';carameloDiscoveryRadius:25|35|50};
 const range=(n:unknown,fallback:number,min=0,max=1)=>typeof n==='number'&&Number.isFinite(n)?Math.max(min,Math.min(max,n)):fallback;
-export function normalizeSettings(p:Partial<Settings>,fallbackQuality:Quality):Settings {
+export function normalizeSettings(p:Partial<Settings>&{outfit?:unknown},fallbackQuality:Quality):Settings {
  return {
   soloTraffic:p.soloTraffic!==false,
   soloTrafficDensity:isTrafficDensity(p.soloTrafficDensity)?p.soloTrafficDensity:defaultTrafficDensity,
   postureKey:['KeyT','KeyU','KeyO'].includes(p.postureKey??'')?p.postureKey!:'KeyT',
   postureButton:[10,11,8].includes(p.postureButton??-1)?p.postureButton!:10,
-  handlingMode:p.handlingMode==='simcade'?'simcade':defaultHandlingMode,
-  fullFace:p.fullFace===true,
+  fullFace:p.fullFace===true && p.trailHelmet!==true,
+  trailHelmet:p.trailHelmet===true,
   femaleRider:p.femaleRider===true,
+  ...clothingSettings(p.parts,p.outfit,p.femaleRider===true,p.riderColors),
   firstPersonFov:cameraValue('firstPersonFov',p.firstPersonFov),
   thirdPersonFov:cameraValue('thirdPersonFov',p.thirdPersonFov),
   firstPersonDistance:cameraValue('firstPersonDistance',p.firstPersonDistance),
@@ -31,7 +32,6 @@ export function normalizeSettings(p:Partial<Settings>,fallbackQuality:Quality):S
   ambient:range(p.ambient,.35),
   vehicle:isVehicleId(p.vehicle)?p.vehicle:'pop',
   transmission:p.transmission==='manual'?'manual':'automatic',
-  ridingMode:p.ridingMode==='arcade'?'arcade':'realistic',
   autoBlip:typeof p.autoBlip==='boolean'?p.autoBlip:true,
   autoTuck:typeof p.autoTuck==='boolean'?p.autoTuck:false,
   aeroPostureMode:p.aeroPostureMode==='toggle'?'toggle':'hold',

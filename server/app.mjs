@@ -75,6 +75,7 @@ function validCrash(c) {
       ))
   );
 }
+const outfits=['original','cria','trilheiro','viajeiro','esportivo','casual','motoboy','bobojaco'];
 export function validState(s) {
   return (
     s &&
@@ -98,8 +99,16 @@ export function validState(s) {
     (s.landingImpact === undefined || finite(s.landingImpact, 0, 100)) &&
     (s.cargo === undefined || typeof s.cargo === "boolean") &&
     (s.dirt === undefined || finite(s.dirt, 0, 1)) &&
+    (s.trailHelmet === undefined || typeof s.trailHelmet === "boolean") &&
+    !(s.trailHelmet && s.fullFace) &&
     (s.fullFace === undefined || typeof s.fullFace === "boolean") &&
     (s.femaleRider === undefined || typeof s.femaleRider === "boolean") &&
+    (s.riderColors === undefined || (s.riderColors && typeof s.riderColors === 'object' && !Array.isArray(s.riderColors) &&
+      Object.entries(s.riderColors).every(([key,v])=>['top','trim','pants','shoes','gloves','shell','decal'].includes(key) &&
+        Number.isInteger(v) && v>=0 && v<=0xffffff))) &&
+    (s.parts === undefined || (!!s.parts && typeof s.parts==='object' && !Array.isArray(s.parts) &&
+      Object.entries(s.parts).every(([k,id])=>(k==='pants'&&id==='curto'&&s.femaleRider===true)||(['top','pants','shoes','gloves'].includes(k)&&outfits.includes(id))))) &&
+    (s.outfit === undefined || outfits.includes(s.outfit)) &&
     validVehicle(s.vehicleId) &&
     (s.color === undefined ||
       (typeof s.color === "string" && /^#[0-9a-fA-F]{6}$/.test(s.color))) &&
@@ -670,7 +679,11 @@ export function createGameServer({
         hornHeld: member.state.hornHeld,
         cargo: state.cargo === true,
         dirt: state.dirt ?? 0,
-        fullFace: state.fullFace ?? member.state.fullFace ?? false,
+        fullFace: state.trailHelmet ? false : state.fullFace ?? member.state.fullFace ?? false,
+        trailHelmet: state.fullFace ? false : state.trailHelmet ?? member.state.trailHelmet ?? false,
+        riderColors: state.riderColors ?? member.state.riderColors ?? {},
+        parts: state.parts ?? member.state.parts ?? {},
+        outfit: state.outfit ?? member.state.outfit ?? 'original',
         femaleRider: state.femaleRider ?? member.state.femaleRider ?? false,
         highBeam: state.highBeam ?? member.state.highBeam ?? false,
         headlightOn: state.headlightOn ?? member.state.headlightOn,

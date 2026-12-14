@@ -79,7 +79,7 @@ test('the suspension follows both ramps and the lower road at riding speed',()=>
    const steps=Math.ceil(Math.hypot(dx,dz)/.23),heading=Math.atan2(dx,dz);
    for(let j=1;j<=steps;j++){
     const t=j/steps,x=a.x+t*dx,z=a.z+t*dz;
-    physics.step(1/60,x-dx/steps,z-dz/steps,x,z,heading,wheelbase,0,'simcade',
+    physics.step(1/60,x-dx/steps,z-dz/steps,x,z,heading,wheelbase,0,
      (x,z)=>ground(x,z,physics.y));
     assert.ok(Math.abs(physics.y-(a.y+(b.y-a.y)*t+.06))<.25);
    }

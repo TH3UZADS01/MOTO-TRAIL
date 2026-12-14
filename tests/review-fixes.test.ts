@@ -1,21 +1,23 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
-import {Ride} from '../src/riding';
+import {Ride,BRAKING_TUNING} from '../src/riding';
 import {Powertrain} from '../src/powertrain';
 import {vehicles,getVehicle} from '../src/vehicles';
 import {TireParticles} from '../src/tire-particles';
 import {Sound} from '../src/audio';
 
-function step(r:Ride,gas=0,body=0,brake=0,dt=1/60){r.x=-310;r.z=0;r.contact=()=>{r.pitch=0};r.step(dt,gas,brake,0,[],false,body,false,true)}
+function step(r:Ride,gas=0,body=0,brake=0,dt=1/60){r.x=-310;r.z=0;r.contact=()=>{r.pitch=0};r.step(dt,gas,brake,0,[],false,body,false)}
 test('ground contact never stores downward wheelie momentum',()=>{
  const r=new Ride();for(let i=0;i<600;i++)step(r);
  assert.equal(r.wheelie,0);assert.equal((r as any).wheelieAngularVelocity,0);
 });
 test('stalled braking integrates acceleration once',()=>{
  const losses:number[]=[];
- for(const dt of [1/60,1/30]){const r=new Ride();r.spec=getVehicle('cg150');r.speed=2;r.gear=5;r.engine.rpm=0;r.engine.stalled=true;for(let i=0;i<Math.round(.3/dt);i++)step(r,1,0,1,dt);r.speed=2;step(r,1,0,1,dt);assert.equal(r.engine.stalled,true);losses.push((2-r.speed)/dt)}
- assert.ok(losses[0]>8);assert.ok(Math.abs(losses[0]-losses[1])<.1);
+ for(const dt of [1/60,1/30]){const r=new Ride(()=>0);r.sampleContact=()=> 'asfalto';r.spec=getVehicle('cg150');r.speed=2;r.gear=5;r.engine.rpm=0;r.engine.stalled=true;for(let i=0;i<Math.round(.3/dt);i++)step(r,1,0,1,dt);r.speed=2;step(r,1,0,1,dt);assert.equal(r.engine.stalled,true);losses.push((2-r.speed)/dt)}
+ // Wheel force is cut on stall. Only the service brake and rolling resistance remain.
+ const expected=BRAKING_TUNING.deceleration*getVehicle('cg150').braking!;
+ assert.ok(losses.every(loss=>loss>expected && loss<expected+.4));assert.ok(Math.abs(losses[0]-losses[1])<.1);
 });
 test('packing live particles preserves each simulation position after a dead slot',()=>{
  const dust:any=new TireParticles(new T.Scene());
@@ -25,7 +27,7 @@ test('packing live particles preserves each simulation position after a dead slo
 });
 test('clutch pulse charges, releases once and requires release plus cooldown',()=>{
  const e=new Powertrain(),spec=getVehicle('pop');let boostedFrames=0;
- for(let i=0;i<180;i++){e.update(1/60,3,spec,spec.maxSpeed,1,0,false,false,true);e.updateClutchKick(1/60,spec,3,1,0,-1,true);if(e.clutchKickGain>1)boostedFrames++}
+ for(let i=0;i<180;i++){e.update(1/60,3,spec,spec.maxSpeed,1,0,false,false);e.updateClutchKick(1/60,spec,3,1,0,-1,true);if(e.clutchKickGain>1)boostedFrames++}
  assert.ok(boostedFrames>5&&boostedFrames<20);assert.equal(e.clutchKickGain,1);
  e.updateClutchKick(1/60,spec,3,1,0,0,true);e.updateClutchKick(1/60,spec,3,1,0,-1,true);assert.ok(e.clutch<.5);
  e.updateClutchKick(1/60,spec,3,1,1,-1,true);assert.equal(e.clutchKickGain,1);
@@ -63,14 +65,14 @@ test('body pull lifts the front promptly without requiring prolonged throttle bu
 });
 test('clutch flare reaches high RPM without exceeding redline and settles after engagement',()=>{
  for(const spec of vehicles)for(const dt of [1/60,1/120]){const e=new Powertrain();let peak=0;
-  for(let time=0;time<1.5;time+=dt){e.update(dt,3,spec,spec.maxSpeed,1,0,false,false,true);e.updateClutchKick(dt,spec,3,1,0,-1,true);peak=Math.max(peak,e.rpm);assert.ok(e.rpm<spec.redlineRpm)}
+  for(let time=0;time<1.5;time+=dt){e.update(dt,3,spec,spec.maxSpeed,1,0,false,false);e.updateClutchKick(dt,spec,3,1,0,-1,true);peak=Math.max(peak,e.rpm);assert.ok(e.rpm<spec.redlineRpm)}
   assert.ok(peak>spec.redlineRpm*.92,spec.id);assert.ok(e.rpm<spec.idleRpm+(spec.redlineRpm-spec.idleRpm)*.65,spec.id);assert.equal(e.clutchKickGain,1);
  }
 });
 
 test('clutch wheelie impulse also reaches the upper RPM band with partial throttle',()=>{
  for(const spec of vehicles){const e=new Powertrain();let peak=0;
-  for(let time=0;time<.6;time+=1/60){e.update(1/60,3,spec,spec.maxSpeed,.5,0,false,false,true);e.updateClutchKick(1/60,spec,3,.5,0,-1,true);peak=Math.max(peak,e.rpm);assert.ok(e.rpm<spec.redlineRpm)}
+  for(let time=0;time<.6;time+=1/60){e.update(1/60,3,spec,spec.maxSpeed,.5,0,false,false);e.updateClutchKick(1/60,spec,3,.5,0,-1,true);peak=Math.max(peak,e.rpm);assert.ok(e.rpm<spec.redlineRpm)}
   assert.ok(peak>spec.redlineRpm*.80,spec.id);
  }
 });
@@ -94,7 +96,7 @@ test('each forward gear can deliver one clutch impulse on every motorcycle',()=>
   const e=new Powertrain();e.gear=gear;const speed=e.speedAtRpm(spec.peakPowerRpm*.75,spec,gear);
   let peak=1;
   for(let tick=0;tick<60;tick++){
-   e.update(1/60,speed,spec,spec.maxSpeed,1,0,false,false,true);
+   e.update(1/60,speed,spec,spec.maxSpeed,1,0,false,false);
    e.updateClutchKick(1/60,spec,speed,1,0,-1,true);
    peak=Math.max(peak,e.clutchKickGain);
   }

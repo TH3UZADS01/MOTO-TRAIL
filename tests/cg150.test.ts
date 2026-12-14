@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Powertrain} from '../src/powertrain';
-import {acceleration,Ride} from '../src/riding';
+import {Ride} from '../src/riding';
 import {routes} from '../src/terrain';
 import {getVehicle} from '../src/vehicles';
 
@@ -21,7 +21,7 @@ test('stock CG 150 accelerates progressively and gains speed with the rider tuck
  const cg=getVehicle('cg150');
  const road=routes.find(route=>route.id==='rodovia-poente')!;
  const {x,z}=road.points[400];
- function run(realistic:boolean,tuck:number){
+ function run(tuck:number){
   const ride=new Ride();
   ride.spec=cg;
   ride.sampleGround=()=>0;
@@ -33,7 +33,7 @@ test('stock CG 150 accelerates progressively and gains speed with the rider tuck
   for(let tick=1;tick<=60*65;tick++){
    ride.x=x;
    ride.z=z;
-   ride.step(1/60,1,0,0,[],false,tuck,true,realistic);
+   ride.step(1/60,1,0,0,[],false,tuck,true);
    if(!time100&&ride.speed*3.6>=100)time100=tick/60;
    if(ride.gear===5&&ride.engine.limiting){timeToCut=tick/60;break}
   }
@@ -44,16 +44,19 @@ test('stock CG 150 accelerates progressively and gains speed with the rider tuck
   assert.ok(ride.speed*3.6>131&&ride.speed*3.6<132);
   return {timeToCut,time100};
  }
- for(const realistic of [false,true]){
-  const upright=run(realistic,0);
-  const tucked=run(realistic,1);
-  assert.ok(upright.time100>=11&&upright.time100<=15,`0–100 km/h: ${upright.time100}s`);
-  assert.ok(tucked.timeToCut<upright.timeToCut);
-  assert.ok(tucked.time100>0&&tucked.time100<upright.time100);
- }
+ const upright=run(0);
+ const tucked=run(1);
+ assert.ok(upright.time100>=11&&upright.time100<=15,`0–100 km/h: ${upright.time100}s`);
+ assert.ok(tucked.timeToCut<upright.timeToCut);
+ assert.ok(tucked.time100>0&&tucked.time100<upright.time100);
 });
 
 test('CG 150 brakes harder than Pop from equal speed',()=>{
- const cg=getVehicle('cg150'),pop=getVehicle('pop');
- assert.ok(acceleration(20,0,cg.braking!,0,1)<acceleration(20,0,pop.braking??1,0,1));assert.ok(cg.stability!>1);
+ // Subtract free coasting to isolate brake force from each bike's drag.
+ const afterStep=(id:'cg150'|'pop',brake:number)=>{
+  const ride=new Ride(()=>0);ride.spec=getVehicle(id);ride.speed=20;ride.engine.stop();
+  ride.sampleContact=()=> 'asfalto';ride.contact();ride.step(1/60,0,brake,0,[]);return ride.speed;
+ };
+ const brakingLoss=(id:'cg150'|'pop')=>afterStep(id,0)-afterStep(id,1);
+ assert.ok(brakingLoss('cg150')>brakingLoss('pop'));assert.ok(getVehicle('cg150').stability!>1);
 });

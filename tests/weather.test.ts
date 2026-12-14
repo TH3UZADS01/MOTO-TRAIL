@@ -1,0 +1,137 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import * as T from 'three';
+import {sampleWeather} from '../src/weather';
+import {DayCycle} from '../src/day-cycle';
+import {makeSky} from '../src/graphics';
+import {Rain,underRoof} from '../src/rain';
+import {Ride} from '../src/riding';
+import {WheelContact} from '../src/traction';
+import {TireParticles} from '../src/tire-particles';
+import {WeatherAudio} from '../src/weather-audio';
+
+test('fronts are continuous across clock boundaries and roads stay wet after rain',()=>{
+  let prev=sampleWeather(0,12,0),showers=0,drying=0,flashes=0;
+  for(let t=1;t<=840*12;t++){
+    const w=sampleWeather(t*1000,12,0);
+    for(const key of ['wet','rain','clouds'] as const){
+      assert.ok(w[key]>=0 && w[key]<=1);
+      assert.ok(Math.abs(w[key]-prev[key])<.05);
+    }
+    if(!prev.rain && w.rain)showers++;
+    if(!w.rain && w.wet>.3)drying++;
+    if(w.flash>.04){
+      const before=sampleWeather(t*1000-1000,12,0);
+      if(before.flash===0){
+        flashes++;
+        assert.equal(w.thunder,0);
+        assert.ok(sampleWeather(t*1000+4600,12,0).thunder>0);
+      }
+    }
+    prev=w;
+  }
+  assert.ok(showers>0 && drying>0 && flashes>0);
+});
+
+test('a rider joining late sees the same storm, even with reduced motion',()=>{
+  const makeCycle=()=>{
+    const scene=new T.Scene(),ambient=new T.HemisphereLight();
+    scene.background=new T.Color();
+    scene.fog=new T.Fog(0,150,700);
+    return {cycle:new DayCycle(scene,new T.DirectionalLight(),ambient,makeSky(scene)),ambient};
+  };
+  const host=makeCycle(),guest=makeCycle();
+  let now=1793200000000;
+  const end=now+840*1000*12;
+  for(;now<end;now+=100){
+    host.cycle.update(now,0,100,0,0,700);
+    if(host.cycle.weather.flash>.5) break;
+  }
+  assert.ok(now<end);
+  guest.cycle.update(now,0,100,0,0,700,now,undefined,true);
+  assert.deepEqual(guest.cycle.weather,host.cycle.weather);
+  assert.ok(host.ambient.intensity>guest.ambient.intensity);
+});
+
+test('ambient volume, roof and pause attenuate generated rain and thunder',()=>{
+  const levels:number[]=[];
+  const ctx={
+    currentTime:0,
+    createBuffer:(_:number,length:number)=>({getChannelData:()=>new Float32Array(length)}),
+    createGain:()=>({gain:{value:0,setTargetAtTime:(n:number)=>levels.push(n)},connect(){}}),
+    createBufferSource:()=>({connect(){},start(){}}),
+  } as unknown as AudioContext;
+  const bed=new WeatherAudio(ctx,{} as AudioNode);
+  const storm={...sampleWeather(0,12,0,'storm'),thunder:1};
+  bed.update(storm,1,false);
+  bed.update(storm,1,true);
+  bed.update(storm,0,false);
+  bed.update(undefined,1,false);
+  assert.ok(levels[0]>levels[2] && levels[2]>0);
+  assert.ok(levels[1]>0 && levels[1]===levels[3]);
+  assert.deepEqual(levels.slice(4),[0,0,0,0]);
+});
+
+test('morning fog is local to high ground and affects draw visibility',()=>{
+  assert.equal(sampleWeather(0,5,200).mist,1);
+  assert.equal(sampleWeather(0,5,20).mist,0);
+  assert.equal(sampleWeather(0,12,200).mist,0);
+  const scene=new T.Scene(),sun=new T.DirectionalLight();
+  scene.background=new T.Color();
+  const fog=scene.fog=new T.Fog(0,150,4200);
+  const cycle=new DayCycle(scene,sun,new T.HemisphereLight(),makeSky(scene));
+  cycle.update(1800000,0,200,0,0,4200,0);
+  assert.ok(fog.far<120 && fog.near<fog.far);
+  cycle.update(1800000,0,20,0,0,4200,0);
+  assert.ok(fog.far>2000);
+});
+
+test('same flat asphalt and 60 km/h entry speed, longer stops when wet',t=>{
+  function stop(wet:number){
+     const r=new Ride(()=>0);
+
+     r.sampleContact=()=> 'asfalto';
+     r.wetness=wet;
+     r.contact();
+     r.speed=60/3.6;
+     for(let i=0;i<420 && r.speed>.01;i++)r.step(1/60,0,1,0,[]);
+     assert.ok(r.speed<=.01 && !r.fallen);
+     return r.distance;
+   }
+   const dry=stop(0),damp=stop(.5),wet=stop(1);
+   t.diagnostic(`dry / damp / wet: ${dry.toFixed(1)} / ${damp.toFixed(1)} / ${wet.toFixed(1)} m`);
+   assert.ok(wet>damp && damp>dry && dry>0);
+});
+
+test('soaked dirt resists rolling, loses grip and throws mud instead of dust',()=>{
+  const tire=new WheelContact();
+  tire.update(1,'terra','original',1,500,0,0,15);
+  const dryGrip=tire.lateralGrip,dryRoll=tire.rollingResistance;
+  tire.wetness=1;
+  tire.update(1,'terra','original',1,500,0,0,15);
+  assert.ok(tire.lateralGrip<dryGrip && tire.rollingResistance>dryRoll);
+  const fx=new TireParticles(new T.Scene());
+  const tick=(surface:string,wet:number)=>fx.update(surface,20,new T.Object3D(),0,.1,false,0,0,0,true,wet);
+  tick('terra',1);assert.equal(fx.surface,'lama');
+  tick('asfalto',1);assert.equal(fx.surface,'spray');
+  tick('asfalto',0);assert.equal(fx.surface,'asfalto');
+  fx.dispose();
+});
+
+test('rain respects rotated station roofs, camera mode and clear skies',()=>{
+  const roof={x:2,z:5,angle:Math.PI/2};
+  assert.ok(underRoof(roof,2,14));
+  assert.ok(!underRoof(roof,11,5));
+  const scene=new T.Scene(),rain=new Rain(scene,[roof]),cam=new T.Camera();
+  const [drops,visor]=scene.children;
+  cam.position.set(2,1,14);
+  assert.ok(rain.update(0,1,1,cam,true,'alto',800));
+  assert.ok(drops.visible && !visor.visible);
+  cam.position.x=11;
+  rain.update(20,1,1,cam,true,'baixo',800);
+  assert.ok(visor.visible);
+  rain.update(40,1,1,cam,false,'baixo',800);
+  assert.ok(!visor.visible);
+  rain.update(60,0,1,cam,true,'baixo',800);
+  assert.ok(!drops.visible && !visor.visible);
+});

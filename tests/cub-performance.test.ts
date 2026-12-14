@@ -19,10 +19,10 @@ test('Super Cub C125 pulls past 105 km/h to 8500 RPM in fourth and gets there fa
   const spec=getVehicle('cub');
   const road=routes.find(route=>route.id==='rodovia-poente')!;
   const {x,z}=road.points[400];
-  function run(handling:'arcade'|'simcade',realistic:boolean,tuck:number){
+  function run(tuck:number){
     const ride=new Ride();
     ride.spec=spec;
-    ride.setHandlingMode(handling);
+
     ride.sampleGround=()=>0;
     ride.sampleContact=()=> 'asfalto';
     ride.x=x;
@@ -32,7 +32,7 @@ test('Super Cub C125 pulls past 105 km/h to 8500 RPM in fourth and gets there fa
     for(let tick=1;tick<=60*50;tick++){
       ride.x=x;
       ride.z=z;
-      ride.step(1/60,1,0,0,[],false,tuck,true,realistic);
+      ride.step(1/60,1,0,0,[],false,tuck,true);
       if(!time90&&ride.speed*3.6>=90)time90=tick/60;
       if(ride.gear===4&&ride.engine.limiting){timeToCut=tick/60;break}
     }
@@ -44,11 +44,7 @@ test('Super Cub C125 pulls past 105 km/h to 8500 RPM in fourth and gets there fa
     assert.ok(Math.abs(ride.engine.rpm-8500)<1e-6);
     return timeToCut;
   }
-  for(const handling of ['arcade','simcade'] as const){
-    for(const realistic of [false,true]){
-      const upright=run(handling,realistic,0);
-      const tucked=run(handling,realistic,1);
-      assert.ok(tucked<upright,`tucked: ${tucked}s, upright: ${upright}s`);
-    }
-  }
+  const upright=run(0);
+    const tucked=run(1);
+    assert.ok(tucked<upright,`tucked: ${tucked}s, upright: ${upright}s`);
 });

@@ -12,7 +12,7 @@ test('free engine RPM decays gradually in neutral and with clutch pulled, indepe
    const engine=new Powertrain();engine.gear=lever?1:0;engine.rpm=spec.redlineRpm;
    let previous=engine.rpm;
    for(let i=0;i<hz;i++){
-    engine.update(1/hz,0,spec,spec.maxSpeed,0,0,false,false,true,lever);
+    engine.update(1/hz,0,spec,spec.maxSpeed,0,0,false,false,lever);
     assert.ok(engine.rpm<previous&&engine.rpm>spec.idleRpm);
     if(i===0)assert.ok(engine.rpm>spec.redlineRpm*.9);
     previous=engine.rpm;
@@ -30,18 +30,18 @@ test('engaged transmission still ties RPM to wheel speed while coasting',()=>{
   const engine=new Powertrain();engine.gear=1;engine.rpm=spec.redlineRpm;
   const expected=spec.redlineRpm*.8;
   const speed=engine.speedAtRpm(expected,spec,1);
-  engine.update(1/60,speed,spec,spec.maxSpeed,0,0,false,false,true);
+  engine.update(1/60,speed,spec,spec.maxSpeed,0,0,false,false);
   assert.ok(Math.abs(engine.rpm-expected)<1e-6,spec.id);
  }
 });
 
 test('jump RPM follows neutral throttle and the limiter, then reconnects in the selected gear',()=>{
- for(const mode of ['arcade','simcade'] as const)for(const automatic of [false,true]){
+ for(const automatic of [false,true]){
   const r=new Ride(()=>0),spec=getVehicle('africaTwin'),neutral=new Powertrain();
-  r.spec=spec;r.setHandlingMode(mode);r.gear=2;
+  r.spec=spec;r.gear=2;
   r.x=-17800;r.z=-8000;r.heading=0;r.speed=r.engine.speedAtRpm(.55*spec.redlineRpm,spec);
   r.contact();r.y+=5;
-  const step=(gas:number)=>r.step(1/60,gas,0,0,[],false,0,automatic,mode==='simcade');
+  const step=(gas:number)=>r.step(1/60,gas,0,0,[],false,0,automatic);
   step(0);
   assert.ok(r.airborne);
   const initial=r.engine.rpm;
@@ -50,7 +50,7 @@ test('jump RPM follows neutral throttle and the limiter, then reconnects in the 
   for(let i=0;i<44;i++){
    const gas=i<30?1:0;
    step(gas);
-   neutral.update(1/60,0,spec,spec.maxSpeed,gas,0,false,false,true);
+   neutral.update(1/60,0,spec,spec.maxSpeed,gas,0,false,false);
    assert.ok(r.airborne);
    assert.equal(r.gear,2);
    assert.ok(Math.abs(r.engine.rpm-neutral.rpm)<1e-6);
@@ -63,7 +63,7 @@ test('jump RPM follows neutral throttle and the limiter, then reconnects in the 
   assert.ok(r.engine.rpm<spec.redlineRpm*.8&&r.engine.rpm>spec.idleRpm);
   for(let i=0;i<90&&!r.rearWheelGrounded;i++)step(0);
   assert.ok(r.rearWheelGrounded&&!r.fallen);
-  const coupled=r.engine.wheelRpmFromSpeed(r.speed*(mode==='simcade'?1+r.rearContact.slipRatio:1),spec);
+  const coupled=r.engine.wheelRpmFromSpeed(r.speed*(1+r.rearContact.slipRatio),spec);
   step(0);
   assert.equal(r.gear,2);
   assert.ok(Math.abs(r.engine.rpm-coupled)<1e-5);

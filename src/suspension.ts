@@ -68,34 +68,28 @@ export class Suspension {
   this.front.absorbLanding(frontImpact);
   this.rear.absorbLanding(rearImpact);
  }
- step(dt:number,spec:VehicleSpec,frontHeight:number,rearHeight:number,acceleration:number,cargo:number,lift:number,travelScale=1,frequencyScale=1,simcade=false,pitch=0,riderRise=0,climb=0,frontContact=true,rearContact=true,frontRelief=0,rearRelief=0){
+ step(dt:number,spec:VehicleSpec,frontHeight:number,rearHeight:number,acceleration:number,cargo:number,lift:number,travelScale=1,frequencyScale=1,pitch=0,riderRise=0,climb=0,frontContact=true,rearContact=true,frontRelief=0,rearRelief=0){
   if(dt<=0)return;
   const limit=travel[spec.id]*travelScale,frequency=(spec.id==='sahara'?12:15)*frequencyScale;
   const tractive=acceleration+loadTuning.gravity*Math.sin(pitch);
-  const transfer=Math.max(-1,Math.min(1,tractive*spec.centerOfMassHeight/(loadTuning.gravity*spec.wheelbase)));
   const airborne=Math.min(1,lift/.20);
-  if(simcade){
-   const mass=(spec.mass??100)+spec.riderMass+cargo;
-   const weight=mass*loadTuning.gravity*Math.cos(pitch);
-   const frontBias=spec.centerOfMassRearDistance/spec.wheelbase;
-   this.acceleration=acceleration;
-   // On a slope, subtract gravitational acceleration along the road from measured acceleration.
-   const wanted=mass*tractive*(spec.centerOfMassHeight+riderRise*spec.riderMass/mass*.45)/spec.wheelbase;
-   const bounded=Math.max(-(1-frontBias)*weight,Math.min(frontBias*weight,wanted));
-   this.transfer+=(bounded-this.transfer)*(1-Math.exp(-dt*loadTuning.response));
-   this.front.normalLoad=Math.max(0,Math.min(weight,weight*frontBias-this.transfer))*(1-airborne);
-   this.rear.normalLoad=weight-this.front.normalLoad;
-   if(!frontContact||!rearContact){
-    this.front.normalLoad=frontContact?weight:0;
-    this.rear.normalLoad=rearContact?weight:0;
-   }
-   this.loadShift=frontBias-this.front.normalLoad/weight;
-   const massFrequency=frequency*Math.sqrt(175/mass);
-   this.front.step(dt,frontHeight,-limit*loadTuning.frontTravel*this.loadShift,limit,massFrequency,climb,frontContact,frontRelief);
-   this.rear.step(dt,rearHeight,limit*(loadTuning.rearTravel*this.loadShift+.012*cargo),limit,massFrequency*.93,climb,rearContact,rearRelief);
-   return;
+  const mass=(spec.mass??100)+spec.riderMass+cargo;
+  const weight=mass*loadTuning.gravity*Math.cos(pitch);
+  const frontBias=spec.centerOfMassRearDistance/spec.wheelbase;
+  this.acceleration=acceleration;
+  // On a slope, subtract gravitational acceleration along the road from measured acceleration.
+  const wanted=mass*tractive*(spec.centerOfMassHeight+riderRise*spec.riderMass/mass*.45)/spec.wheelbase;
+  const bounded=Math.max(-(1-frontBias)*weight,Math.min(frontBias*weight,wanted));
+  this.transfer+=(bounded-this.transfer)*(1-Math.exp(-dt*loadTuning.response));
+  this.front.normalLoad=Math.max(0,Math.min(weight,weight*frontBias-this.transfer))*(1-airborne);
+  this.rear.normalLoad=weight-this.front.normalLoad;
+  if(!frontContact||!rearContact){
+   this.front.normalLoad=frontContact?weight:0;
+   this.rear.normalLoad=rearContact?weight:0;
   }
-  this.front.step(dt,frontHeight,limit*(-1.65*transfer*(1-airborne)-.52*airborne),limit,frequency,climb,frontContact,frontRelief);
-  this.rear.step(dt,rearHeight,limit*(1.25*transfer+.23*airborne+.012*cargo),limit,frequency*.93,climb,rearContact,rearRelief);
+  this.loadShift=frontBias-this.front.normalLoad/weight;
+  const massFrequency=frequency*Math.sqrt(175/mass);
+  this.front.step(dt,frontHeight,-limit*loadTuning.frontTravel*this.loadShift,limit,massFrequency,climb,frontContact,frontRelief);
+  this.rear.step(dt,rearHeight,limit*(loadTuning.rearTravel*this.loadShift+.012*cargo),limit,massFrequency*.93,climb,rearContact,rearRelief);
  }
 }

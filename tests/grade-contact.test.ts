@@ -14,7 +14,7 @@ test('an abrupt descent permits a short front drop, then both supports settle at
   let release=0,highest=0,z=-1;
   for(let f=0;f<fps*3;f++){
    const next=z+7.2/fps;
-   p.step(1/fps,0,z,0,next,0,base,0,'simcade',road);z=next;
+   p.step(1/fps,0,z,0,next,0,base,0,road);z=next;
    if(!p.frontWheelContact)release+=1/fps;
    const gap=p.y+Math.sin(p.pitch)*base/2-road(0,z+Math.cos(p.pitch)*base/2);
    highest=Math.max(highest,gap);
@@ -30,12 +30,12 @@ function motorcycle(id:VehicleId,grade:number,speed:number){
  r.x=-17800;r.z=-8000;r.heading=0;r.spec=getVehicle(id);
  r.sampleContact=()=> 'asfalto';
  r.gear=speed>15?4:speed>6?2:1;r.speed=speed;
- r.setHandlingMode('simcade');r.contact();
+ r.contact();
  return r;
 }
 function run(r:Ride,gas:number,brake:number,turn=0,ticks=120){
  for(let i=0;i<ticks;i++){
-  r.step(1/60,gas,brake,turn,[],false,0,true,true);
+  r.step(1/60,gas,brake,turn,[],false,0,true);
   assert.ok(Number.isFinite(r.y+r.pitch+r.speed)&&!r.fallen);
  }
  return r;
@@ -75,7 +75,7 @@ test('both directions of the curved reservoir crossing keep the axles supported 
    const steps=Math.ceil(Math.hypot(q.x-a.x,q.z-a.z)*60/14);
    for(let j=0;j<steps;j++){
     const x=(q.x-a.x)/steps,z=(q.z-a.z)/steps;
-    b.step(1/60,a.x+x*j,a.z+z*j,a.x+x*(j+1),a.z+z*(j+1),heading,wheelbase,0,'simcade',ground);
+    b.step(1/60,a.x+x*j,a.z+z*j,a.x+x*(j+1),a.z+z*(j+1),heading,wheelbase,0,ground);
     if(i>first+1&&i<last-1)assert.ok(b.frontWheelContact&&b.rearWheelContact&&Math.abs(b.pitch)<.0001);
     assert.ok(b.y>50.7&&b.landingImpact<1,id+' at '+i);
    }

@@ -10,15 +10,15 @@ import {surfaces,type ContactSurface} from '../src/traction';
 import {getVehicle,vehicles} from '../src/vehicles';
 
 test('locking mid-corner keeps the path turning while the tail swings out, then rejoins smoothly',()=>{
- for(const mode of ['arcade','simcade'] as const)for(const surface of ['terra','cascalho','asfalto'] as const)
+ for(const surface of ['terra','cascalho','asfalto'] as const)
  for(const sign of [-1,1])for(const speed of [12,20]){
-  const r=new Ride(()=>0);r.spec=getVehicle('africaTwin');r.setHandlingMode(mode);
+  const r=new Ride(()=>0);r.spec=getVehicle('africaTwin');
   r.sampleContact=()=>surface;r.softGround=surface!=='asfalto';
   r.heading=0;r.speed=speed;r.contact();
-  const label=[mode,surface,sign,speed].join(' ');
+  const label=[surface,sign,speed].join(' ');
   const step=(held:boolean,steer=.75*sign)=>{
    const {x,z}=r;
-   r.step(1/60,0,0,steer,[],false,0,true,true,false,0,held);
+   r.step(1/60,0,0,steer,[],false,0,true,false,0,held);
    // Measure the direction actually travelled, independently of chassis yaw.
    return sign*Math.atan2(r.x-x,r.z-z);
   };
@@ -60,11 +60,11 @@ test('releasing during countersteer does not flick the rear through centre',()=>
  }
 });
 test('rear lock tightens the turn progressively at lower speeds in either direction',()=>{
- for(const mode of ['arcade','simcade'] as const)for(const direction of [-1,1]){
+ for(const direction of [-1,1]){
   function curvature(speed:number,held:boolean){
-   const r=new Ride();r.setHandlingMode(mode);r.speed=speed;r.steer=.6*direction;
+   const r=new Ride();r.speed=speed;r.steer=.6*direction;
    const heading=r.heading,x=r.x,z=r.z;
-   r.step(1/120,0,0,r.steer,[],false,0,true,true,false,0,held);
+   r.step(1/120,0,0,r.steer,[],false,0,true,false,0,held);
    return direction*(r.heading-heading)/Math.hypot(r.x-x,r.z-z);
   }
   const gains=[19,10,4].map(speed=>curvature(speed,true)/curvature(speed,false));
@@ -88,26 +88,24 @@ test('locked rear steps out in a turn and recovers smoothly on release at differ
  }
 });
 test('held rear brake slows the bike under power and releases on the next physics step',()=>{
- for(const mode of ['arcade','simcade'] as const){
-  const r=new Ride();r.setHandlingMode(mode);r.speed=10;r.gear=2;r.contact=()=>{r.pitch=0};
-  const step=(held:boolean,turn=0)=>r.step(1/60,1,0,turn,[],false,0,true,true,false,0,held);
-  const initial=r.speed;
-  // Release during the moving skid, before the stronger rear lock stops the bike.
-  for(let i=0;i<15;i++)step(true,.45);
-  assert.ok(r.drift.active&&r.brakeInput===1&&r.speed<initial&&r.drift.slip>.01);
-  const slowed=r.speed;
-  for(let i=0;i<30;i++){step(false);assert.ok(!r.drift.active&&r.brakeInput===0)}
-  assert.ok(r.speed>slowed);
-  r.speed=0;
-  for(let i=0;i<30;i++){step(true);assert.equal(r.speed,0);assert.equal(r.burnoutSpeed,0)}
- }
+ const r=new Ride();r.speed=10;r.gear=2;r.contact=()=>{r.pitch=0};
+ const step=(held:boolean,turn=0)=>r.step(1/60,1,0,turn,[],false,0,true,false,0,held);
+ const initial=r.speed;
+ // Release during the moving skid, before the stronger rear lock stops the bike.
+ for(let i=0;i<15;i++)step(true,.45);
+ assert.ok(r.drift.active&&r.brakeInput===1&&r.speed<initial&&r.drift.slip>.01);
+ const slowed=r.speed;
+ for(let i=0;i<30;i++){step(false);assert.ok(!r.drift.active&&r.brakeInput===0)}
+ assert.ok(r.speed>slowed);
+ r.speed=0;
+ for(let i=0;i<30;i++){step(true);assert.equal(r.speed,0);assert.equal(r.burnoutSpeed,0)}
 });
 test('Simcade maps the held drift control to a smooth rear brake only while tucked',()=>{
  const ride=(standing=false)=>{
-  const r=new Ride();r.setHandlingMode('simcade');r.speed=18;r.gear=2;r.contact=()=>{r.pitch=0};r.posture.standing=standing;return r;
+  const r=new Ride();r.speed=18;r.gear=2;r.contact=()=>{r.pitch=0};r.posture.standing=standing;return r;
  };
  const run=(r:Ride,brake:number,body:number,held:boolean,turn=.45,ticks=60)=>{
-  for(let i=0;i<ticks;i++)r.step(1/60,0,brake,turn,[],false,body,true,false,false,0,held);
+  for(let i=0;i<ticks;i++)r.step(1/60,0,brake,turn,[],false,body,true,false,0,held);
  };
  for(const standing of [false,true]){
   const r=ride(standing);run(r,0,0,true);
@@ -122,12 +120,10 @@ test('Simcade maps the held drift control to a smooth rear brake only while tuck
  assert.ok(both.speed<frontOnly.speed);
  const transition=ride();
  run(transition,0,1,true,0,30);assert.ok(!transition.drift.active);
- transition.step(1/60,0,0,.45,[],false,0,true,false,false,0,true);
+ transition.step(1/60,0,0,.45,[],false,0,true,false,0,true);
  assert.ok(!transition.drift.active);
  run(transition,0,0,true,.45,29);assert.ok(transition.drift.active);
  run(transition,0,1,true,0,30);assert.ok(!transition.drift.active);
- const arcade=new Ride();arcade.setHandlingMode('arcade');arcade.speed=18;
- run(arcade,0,1,true,0,30);assert.ok(arcade.drift.active);
 });
 test('gamepad forward posture input selects Simcade rear braking without changing its bindings',()=>{
  const buttons=Array.from({length:16},()=>({pressed:false,value:0}));
@@ -140,40 +136,40 @@ test('gamepad forward posture input selects Simcade rear braking without changin
  assert.equal(control.update('toggle',input.body,input.body,false).bodyInput,1);
  control.update('toggle',0,0,false);
  assert.equal(control.update('toggle',input.body,input.body,false).bodyInput,0);
- const r=new Ride();r.setHandlingMode('simcade');r.speed=12;
- r.step(1/60,0,0,0,[],false,input.body,true,false,false,0,input.drift);
+ const r=new Ride();r.speed=12;
+ r.step(1/60,0,0,0,[],false,input.body,true,false,0,input.drift);
  assert.equal(r.drift.active,false);assert.ok(r.brakeInput>0);
 });
-test('CBS adds capped rear braking in both modes without activating drift',()=>{
- for(const mode of ['arcade','simcade'] as const)for(const spec of vehicles)for(const turn of [0,.4]){
+test('CBS adds capped rear braking without activating drift',()=>{
+ for(const spec of vehicles)for(const turn of [0,.4]){
   const make=(cbs:boolean)=>{
-   const r=new Ride();r.setHandlingMode(mode);r.spec=getVehicle(spec.id);r.speed=18;r.contact=()=>{r.pitch=0};
-   for(let i=0;i<30;i++)r.step(1/60,0,.5,turn,[],false,0,true,false,false,0,false,cbs);
+   const r=new Ride();r.spec=getVehicle(spec.id);r.speed=18;r.contact=()=>{r.pitch=0};
+   for(let i=0;i<30;i++)r.step(1/60,0,.5,turn,[],false,0,true,false,0,false,cbs);
    return r;
   };
   const frontOnly=make(false),combined=make(true);
-  assert.ok(combined.speed<frontOnly.speed,`${mode} ${spec.id} turn=${turn}`);
+  assert.ok(combined.speed<frontOnly.speed,`${spec.id} turn=${turn}`);
   if(turn)assert.ok(Math.abs(combined.heading)>0&&Math.abs(combined.lean)>0);
   assert.equal(combined.drift.active,false);
  }
  const partial=(cbs:boolean)=>{
-  const r=new Ride();r.setHandlingMode('simcade');
-  r.step(1/60,0,.4,0,[],false,0,true,false,false,0,false,cbs);
+  const r=new Ride();
+  r.step(1/60,0,.4,0,[],false,0,true,false,0,false,cbs);
   return r.brakeInput;
  };
  assert.ok(Math.abs(partial(true)/partial(false)-1.3)<1e-10);
 });
 test('CBS and the dedicated rear command do not double-count braking or cancel intentional drift',()=>{
  const seated=(cbs:boolean)=>{
-  const r=new Ride();r.setHandlingMode('simcade');r.speed=15;
-  for(let i=0;i<30;i++)r.step(1/60,0,.5,.5,[],false,0,true,false,false,0,true,cbs);
+  const r=new Ride();r.speed=15;
+  for(let i=0;i<30;i++)r.step(1/60,0,.5,.5,[],false,0,true,false,0,true,cbs);
   return r;
  };
  const driftWithCbs=seated(true),driftWithoutCbs=seated(false);
  assert.ok(driftWithCbs.drift.active&&driftWithCbs.drift.slip>0);
  assert.equal(driftWithCbs.speed,driftWithoutCbs.speed);
- const tucked=new Ride();tucked.setHandlingMode('simcade');tucked.speed=15;
- for(let i=0;i<60;i++)tucked.step(1/60,0,.5,0,[],false,1,true,false,false,0,true,true);
+ const tucked=new Ride();tucked.speed=15;
+ for(let i=0;i<60;i++)tucked.step(1/60,0,.5,0,[],false,1,true,false,0,true,true);
  assert.equal(tucked.drift.active,false);
  assert.ok(Math.abs(tucked.brakeInput-.8)<1e-8);
 });
@@ -205,12 +201,12 @@ test('aerodynamic posture hold and toggle modes use press edges and low-speed lo
  assert.equal(automatic.update('toggle',1,1,false).bodyInput,1);
 });
 test('low-speed tuck cancellation keeps contextual rear braking until its button is released',()=>{
- const r=new Ride();r.setHandlingMode('simcade');r.speed=20/3.6;
- r.step(1/60,0,1,0,[],false,0,true,false,false,0,true,false,true);
+ const r=new Ride();r.speed=20/3.6;
+ r.step(1/60,0,1,0,[],false,0,true,false,0,true,false,true);
  assert.equal(r.drift.active,false);assert.ok(r.brakeInput>0);
- for(let i=0;i<30;i++)r.step(1/60,0,0,.5,[],false,0,true,false,false,0,true,false,true);
+ for(let i=0;i<30;i++)r.step(1/60,0,0,.5,[],false,0,true,false,0,true,false,true);
  assert.equal(r.drift.active,false);
- r.step(1/60,0,0,.5,[],false,0,true,false,false,0,false,false,false);
+ r.step(1/60,0,0,.5,[],false,0,true,false,0,false,false,false);
  assert.equal(r.drift.active,false);
 });
 test('drift uses the free stick click while held for every posture binding',()=>{
@@ -234,9 +230,10 @@ test('the service brake slows the bike without initiating drift',()=>{
 test('front shimmy is bounded on dirt and gravel across the speed range',()=>{
  const r=new Ride();
  function peak(kmh:number,surface:ContactSurface){
+  r.suspension.step(1/60,getVehicle('twister'),0,0,0,0,0);
   r.instability.reset();let peak=0;
   for(let i=0;i<240;i++){
-   r.instability.step(1/60,getVehicle('twister'),kmh/3.6,r.suspension,r.frontContact,r.equipment,0,0,0,0,0,false,1,surface);
+   r.instability.step(1/60,getVehicle('twister'),kmh/3.6,r.suspension,r.frontContact,r.equipment,0,0,0,0,0,1,surface);
    peak=Math.max(peak,Math.abs(r.instability.shimmy));assert.equal(r.instability.physicalAngle,0);
   }
   return peak;

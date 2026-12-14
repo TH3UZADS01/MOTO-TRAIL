@@ -26,18 +26,18 @@ test('pickup, completion and cancellation handle a single load within a session'
  assert.equal(weightLimit(factory()),2);assert.equal(weightLimit({...factory(),box:true}),12);
 });
 
-function physics(id:'pop'|'sahara',kg:number,slope:number,gas:number,brake:number,part?:'short'|'long'|'improved'|'trail'|'road',realistic=true){
+function physics(id:'pop'|'sahara',kg:number,slope:number,gas:number,brake:number,part?:'short'|'long'|'improved'|'trail'|'road'){
  const r=new Ride(),s=fresh();r.spec=getVehicle(id);r.cargoLoad=kg;
  if(part)installPart(s,id,part==='improved'?'brakes':part==='short'||part==='long'?'gearing':'suspension',part);
  r.equipment=equipment(s,id);r.x=-310;r.z=0;r.heading=0;r.speed=4;r.contact=()=>{r.pitch=slope};
- r.step(1/60,gas,brake,.5,[],false,0,false,realistic);
+ r.step(1/60,gas,brake,.5,[],false,0,false);
  return r;
 }
 test('cargo affects acceleration, climbing, braking and steering without changing redline',()=>{
- for(const realistic of [true,false])for(const slope of [0,.12]){
-  const delta=(id:'pop'|'sahara')=>physics(id,0,slope,1,0,undefined,realistic).speed-physics(id,12,slope,1,0,undefined,realistic).speed;
+ for(const slope of [0,.12]){
+  const delta=(id:'pop'|'sahara')=>physics(id,0,slope,1,0).speed-physics(id,12,slope,1,0).speed;
   assert.ok(delta('pop')>0);assert.ok(delta('sahara')>0);
-  const brake=physics('pop',0,slope,0,1,undefined,realistic),loaded=physics('pop',12,slope,0,1,undefined,realistic);
+  const brake=physics('pop',0,slope,0,1),loaded=physics('pop',12,slope,0,1);
   assert.ok(loaded.speed>brake.speed);assert.ok(loaded.steer<brake.steer);assert.equal(loaded.topSpeed,brake.topSpeed);
  }
  const relative=(id:'sahara'|'pop')=>(physics(id,0,0,1,0).speed-physics(id,12,0,1,0).speed)/(physics(id,0,0,1,0).speed-4);
@@ -158,20 +158,19 @@ test('Comando adds 20% wheel torque on every bike and survives refitting and rel
   const s=fresh();s.owned=[id];
   installPart(s,id,'gearing','original'); // Existing workshop save without an engine slot.
   delete equipment(s,id).prep!.engine;
-  for(const realistic of [false,true]){
-   const run=(state:Career)=>{
-    const ride=new Ride();ride.spec=getVehicle(id);ride.equipment=equipment(state,id);
-    ride.speed=3;ride.step(1/60,1,0,0,[],false,0,false,realistic);return ride;
-   };
-   const stock=run(s);
-   installPart(s,id,'engine','cam');const paid=s.money;
-   const tuned=run(saved(s));
-   assert.ok(stock.wheelieDebug.wheelTorque>0);
-   assert.ok(Math.abs(tuned.wheelieDebug.wheelTorque/stock.wheelieDebug.wheelTorque-1.20)<1e-9);
-   assert.ok(tuned.speed>stock.speed);
-   assert.equal(tuned.topSpeed,stock.topSpeed);
-   installPart(s,id,'engine','original');installPart(s,id,'engine','cam');
-   assert.equal(s.money,paid);installPart(s,id,'engine','original');
-  }
+  const run=(state:Career)=>{
+   const ride=new Ride();ride.spec=getVehicle(id);ride.equipment=equipment(state,id);
+   // Use partial throttle to measure torque below the rear tyre traction limit.
+   ride.speed=3;ride.step(1/60,.3,0,0,[],false,0,false);return ride;
+  };
+  const stock=run(s);
+  installPart(s,id,'engine','cam');const paid=s.money;
+  const tuned=run(saved(s));
+  assert.ok(stock.wheelieDebug.wheelTorque>0);
+  assert.ok(Math.abs(tuned.wheelieDebug.wheelTorque/stock.wheelieDebug.wheelTorque-1.20)<1e-9);
+  assert.ok(tuned.speed>stock.speed);
+  assert.equal(tuned.topSpeed,stock.topSpeed);
+  installPart(s,id,'engine','original');installPart(s,id,'engine','cam');
+  assert.equal(s.money,paid);installPart(s,id,'engine','original');
  }
 });

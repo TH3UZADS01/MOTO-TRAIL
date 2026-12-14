@@ -27,14 +27,15 @@ export class RemoteRiders {
    peer.bike.cargo.visible=p.state.cargo===true;
    peer.bike.dirt.value=p.state.dirt??0;
    applyBikeColor(peer.bike,p.state.color||DEFAULT_COLORS[p.state.vehicleId]);
-   peer.bike.riderRig.setFullFace(p.state.fullFace===true);
+   peer.bike.riderRig.setFullFace(p.state.fullFace===true,p.state.trailHelmet===true);
    peer.bike.riderRig.setFemale(p.state.femaleRider===true);
+   peer.bike.riderRig.setOutfit(p.state.parts,p.state.riderColors);
    peer.frames.push({time:now,state:p.state});if(peer.frames.length>20)peer.frames.shift();
   }
  }
  private remove(id:string,p:Peer){p.bike.body.attach(p.bike.rider);this.scene.remove(p.bike.root,p.label);disposeBike(p.bike);p.smoke.dispose();p.label.material.map?.dispose();p.label.material.dispose();this.peers.delete(id)}
  clear(){for(const [id,p] of this.peers)this.remove(id,p)}
- render(now:number,dt:number,night=0,listener?:T.Vector3,localId?:string,localBike?:ReturnType<typeof createBike>,localPassengerOf?:string){const target=now-120;
+ render(now:number,dt:number,night=0,listener?:T.Vector3,localId?:string,localBike?:ReturnType<typeof createBike>,localPassengerOf?:string,wet=0){const target=now-120;
   this.occupiedSeats.clear();
   if(localPassengerOf)this.occupiedSeats.add(localPassengerOf);
   for(const peer of this.peers.values()){
@@ -82,7 +83,7 @@ export class RemoteRiders {
    const distance=listener?listener.distanceTo(p.bike.root.position):0;
    const riding=p.connected&&!e.fallen&&!e.walker;
    const soil=riding&&distance<85?contactSurface(e.x,e.z):'asfalto';
-   p.smoke.update(soil,riding?(burnout||e.speed):0,p.bike.wheels[0],e.heading,dt,riding&&(!!e.drifting||burnout>0),0,0,distance);
+   p.smoke.update(soil,riding?(burnout||e.speed):0,p.bike.wheels[0],e.heading,dt,riding&&(!!e.drifting||burnout>0),0,0,distance,true,wet);
    if(e.walker)p.label.position.set(e.walker.x,e.walker.y,e.walker.z);else p.label.position.copy(p.bike.root.position);p.label.position.y+=2.1;
   }
   for(const p of this.peers.values()){

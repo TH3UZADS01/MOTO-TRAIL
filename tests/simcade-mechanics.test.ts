@@ -6,10 +6,10 @@ import {vehicles,getVehicle,type VehicleId} from '../src/vehicles';
 
 // Sample identical asphalt at a controlled entry speed each tick, with real gearbox and suspension.
 function bench(id:VehicleId,kmh:number,grade=0){
- const r=new Ride((_x,z)=>grade*z);r.spec=getVehicle(id);r.gear=Math.min(4,r.spec.gears);r.setHandlingMode('simcade');r.contact();const {x,z}=r;
+ const r=new Ride((_x,z)=>grade*z);r.spec=getVehicle(id);r.gear=Math.min(4,r.spec.gears);r.contact();const {x,z}=r;
  const run=(gas:number,brake:number,lever=0,ticks=120,turn=0)=>{
   for(let i=0;i<ticks;i++){
-   r.x=x;r.z=z;r.speed=kmh/3.6;r.step(1/60,gas,brake,turn,[],false,0,false,true,false,lever);
+   r.x=x;r.z=z;r.speed=kmh/3.6;r.step(1/60,gas,brake,turn,[],false,0,false,false,lever);
   }
  };
  return {r,run};
@@ -28,7 +28,7 @@ test('partial and hard braking, drive, rebound and axle load conservation on all
   assert.ok(Math.abs(r.suspension.front.normalLoad+r.suspension.rear.normalLoad-weight)<1e-6);
   run(1,0);assert.ok(r.suspension.transfer>0&&r.suspension.rear.compression>0,spec.id);
   assert.equal(r.wheelie,0);
-  for(let i=0;i<180;i++)r.suspension.step(1/60,spec,0,0,0,0,0,1,1,true);
+  for(let i=0;i<180;i++)r.suspension.step(1/60,spec,0,0,0,0,0,1,1);
   assert.ok(Math.abs(r.suspension.front.compression)<1e-5);
  }
 });
@@ -37,11 +37,11 @@ test('downshifts produce higher RPM, overrun torque and front load on the Titan 
   const {r,run}=bench(id,speed,-.04);
   if(speed===80)r.gear=5;
   run(0,0);const torque=r.engine.engineBrakeTorque,rpm=r.engine.rpm,load=r.suspension.front.normalLoad;
-  assert.ok(r.engine.requestShift(-1,r.speed,r.spec,r.topSpeed,true));
+  assert.ok(r.engine.requestShift(-1,r.speed,r.spec,r.topSpeed));
   run(0,0,0,90,.3);
   assert.ok(r.engine.rpm>rpm&&r.engine.engineBrakeTorque>torque);
   assert.ok(r.suspension.front.normalLoad>load&&!r.fallen);
-  assert.equal(r.engine.requestShift(-1,r.engine.speedAtRedline(r.spec,r.gear-1)+1,r.spec,r.topSpeed,true),false);
+  assert.equal(r.engine.requestShift(-1,r.engine.speedAtRedline(r.spec,r.gear-1)+1,r.spec,r.topSpeed),false);
  }
 });
 
@@ -52,7 +52,7 @@ test('braking and suspension agree across 30, 60 and 120 Hz render schedules',()
   for(let f=0;f<fps*2;f++){
    accumulator+=1/fps;
    while(accumulator>=1/60){
-    r.step(1/60,0,tick<60?0:.45,.18,[],false,0,false,true);
+    r.step(1/60,0,tick<60?0:.45,.18,[],false,0,false);
     accumulator-=1/60;tick++;
    }
   }
@@ -60,7 +60,7 @@ test('braking and suspension agree across 30, 60 and 120 Hz render schedules',()
  };
  assert.deepEqual(run(30),run(60));assert.deepEqual(run(120),run(60));
 });
-test('partial clutch reduces overrun, neutral and open clutch disconnect it, arcade keeps legacy coasting',()=>{
+test('partial clutch reduces overrun, neutral and open clutch disconnect it',()=>{
  for(const spec of vehicles){
   const {r,run}=bench(spec.id,40);
   run(0,0);const coupled=r.engine.engineBrakeTorque,closedSpeed=r.speed;
@@ -68,7 +68,6 @@ test('partial clutch reduces overrun, neutral and open clutch disconnect it, arc
   run(0,0,.5);assert.ok(r.engine.engineBrakeTorque>0&&r.engine.engineBrakeTorque<coupled);
   run(0,0,1,1);assert.equal(r.engine.engineBrakeTorque,0);assert.ok(r.speed>closedSpeed);
   if(spec.gears>1){r.gear=0;run(0,0);assert.equal(r.engine.engineBrakeTorque,0)}
-  r.setHandlingMode('arcade');r.gear=1;run(0,0);assert.equal(r.engine.engineBrakeTorque,0);assert.equal(r.suspension.transfer,0);
  }
  const torque=(id:VehicleId)=>{const {r,run}=bench(id,40);run(0,0);return r.engine.engineBrakeTorque};
  assert.ok(torque('caloi')<torque('cg150')*.3);
@@ -81,8 +80,8 @@ test('analog clutch input, fuel loss, and departure from rest',()=>{
  for(const spec of vehicles){
   const {r,run}=bench(spec.id,40);
   r.fuel.get=()=>0;run(0,0);assert.equal(r.engine.engineBrakeTorque,0);
-  const start=new Ride();start.spec=spec;start.setHandlingMode('simcade');
-  for(let i=0;i<30;i++)start.step(1/60,1,0,0,[],false,0,true,true);
+  const start=new Ride();start.spec=spec;
+  for(let i=0;i<30;i++)start.step(1/60,1,0,0,[],false,0,true);
   assert.ok(start.speed>0&&start.suspension.loadShift>0&&start.wheelie<1e-4,spec.id);
  }
 });

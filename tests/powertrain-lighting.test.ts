@@ -11,7 +11,7 @@ const timeAt=(hour:number)=>(hour-DAY_TUNING.startHour+24)%24/24*DAY_TUNING.cycl
 test('limiter only operates at redline with load, gives bounded pulses, then upshifts',()=>{
  for(const spec of vehicles){const engine=new Powertrain(),top=spec.maxSpeed;engine.update(1/60,0,spec,top,1,0,false);assert.equal(engine.limiting,false);
   for(let gear=1;gear<=spec.gears;gear++){engine.reset();engine.gear=gear;const speed=engine.speedAtRedline(spec,gear);let cut=0,open=0;
-   for(let i=0;i<12;i++){engine.update(1/60,speed,spec,top,1,0,false);assert.equal(engine.limiting,true);engine.cutting?cut++:open++;}assert.ok(cut>0&&open>0);assert.equal(engine.gear,gear);
+   for(let i=0;i<12;i++){engine.update(1/60,speed,spec,top,1,0,false,false);assert.equal(engine.limiting,true);engine.cutting?cut++:open++;}assert.ok(cut>0&&open>0);assert.equal(engine.gear,gear);
    for(let i=0;i<4;i++)engine.update(1/60,speed,spec,top,1,0,false);if(gear<spec.gears){assert.equal(engine.gear,gear+1);assert.equal(engine.limiting,false);assert.ok(engine.ratio<1)}
    engine.update(1/60,speed,spec,top,0,0,false);assert.equal(engine.cutting,false);engine.update(1/60,speed,spec,top,1,1,false);assert.equal(engine.cutting,false);engine.update(1/60,speed,spec,top,1,0,true);assert.equal(engine.cutting,false);
   }
@@ -32,13 +32,14 @@ test('manual shifting stays player-controlled, blocks over-rev downshifts, and a
   engine.update(1/60,top,spec,top,1,0,false,false);
   assert.equal(engine.gear,2);
   assert.equal(engine.requestShift(-1,firstLimit*1.01,spec,top),false);
-  engine.update(1/60,0,spec,top,0,0,false,true);
+  // The automatic gearbox observes the shift cooldown even at a stop.
+  for(let i=0;i<30;i++)engine.update(1/60,0,spec,top,0,0,false,true);
   assert.equal(engine.gear,1);
   engine.gear=1;
   const physicalFirstLimit=Math.min(top,engine.speedAtRedline(spec,1));
   for(let i=0;i<30;i++)engine.update(1/60,physicalFirstLimit,spec,top,1,0,false,true);
   assert.equal(engine.gear,2);
-  for(let i=0;i<30;i++)engine.update(1/60,physicalFirstLimit*.7,spec,top,0,0,false,true);
+  for(let i=0;i<30;i++)engine.update(1/60,engine.speedAtRpm(spec.idleRpm, spec, 2),spec,top,0,0,false,true);
   assert.equal(engine.gear,1);
  }
 });
@@ -64,14 +65,14 @@ test('audio cutoff affects only engine gain, leaves wind alone and restores on r
 test('high-gear launches are progressively weaker and stall only in the top gears under lugging load',()=>{
  for(const spec of vehicles){
   const engine=new Powertrain(),forces=[];
-  for(let gear=1;gear<=spec.gears;gear++){engine.reset();engine.gear=gear;engine.update(1/60,0,spec,spec.maxSpeed,1,0,false,false,true);forces.push(engine.wheelForce(spec,0,1))}
+  for(let gear=1;gear<=spec.gears;gear++){engine.reset();engine.gear=gear;engine.update(1/60,0,spec,spec.maxSpeed,1,0,false,false);forces.push(engine.wheelForce(spec,0,1))}
   assert.ok(forces[0]>0);for(let gear=1;gear<forces.length;gear++)assert.ok(forces[gear]<forces[gear-1],`${spec.id} gear ${gear+1} should have less launch force`);
  }
  const spec=vehicles.find(v=>v.id==='cg150')!,engine=new Powertrain();engine.gear=3;
- for(let i=0;i<90;i++)engine.update(1/60,0,spec,spec.maxSpeed,1,0,false,false,true);
+ for(let i=0;i<90;i++)engine.update(1/60,0,spec,spec.maxSpeed,1,0,false,false);
  assert.equal(engine.stalled,false);assert.equal(engine.lugging,true);
  engine.gear=5;engine.reset();engine.gear=5;
- for(let i=0;i<90;i++)engine.update(1/60,0,spec,spec.maxSpeed,1,0,false,false,true);
+ for(let i=0;i<90;i++)engine.update(1/60,0,spec,spec.maxSpeed,1,0,false,false);
  assert.equal(engine.stalled,true);assert.equal(engine.clutch,0);assert.equal(engine.lugging,true);
 });
 test('all configured ratios descend and coupled shifts immediately use the new gear RPM',()=>{
@@ -84,10 +85,10 @@ test('all configured ratios descend and coupled shifts immediately use the new g
    const engine=new Powertrain();
    const speed=spec.redlineRpm*.5*2*Math.PI*spec.wheelRadius/(60*engine.getTotalRatio(spec,gear));
    engine.gear=gear;engine.rpm=spec.redlineRpm*.82;
-   assert.equal(engine.requestShift(1,speed,spec,spec.maxSpeed,true),true);
+   assert.equal(engine.requestShift(1,speed,spec,spec.maxSpeed),true);
    assert.equal(engine.rpm,engine.estimatedRpm(spec,speed,gear+1));
    assert.ok(engine.rpm<spec.redlineRpm*.82,`${spec.id} ${gear}→${gear+1} RPM must fall`);
-   engine.update(1/60,speed,spec,spec.maxSpeed,0,0,false,false,true);
+   engine.update(1/60,speed,spec,spec.maxSpeed,0,0,false,false);
   }
  }
 });
@@ -96,10 +97,10 @@ test('every downshift starts a bounded rev-match regardless of current RPM',()=>
   for(let gear=spec.gears;gear>1;gear--){
    const engine=new Powertrain();engine.gear=gear;engine.rpm=spec.idleRpm+40;
    const targetRatio=engine.getTotalRatio(spec,gear-1),speed=spec.redlineRpm*.5*2*Math.PI*spec.wheelRadius/(60*targetRatio);
-   assert.equal(engine.requestShift(-1,speed,spec,spec.maxSpeed,true),true,`${spec.id} ${gear}→${gear-1}`);
+   assert.equal(engine.requestShift(-1,speed,spec,spec.maxSpeed),true,`${spec.id} ${gear}→${gear-1}`);
    assert.equal(engine.revMatchSequence,1);
    assert.equal(engine.revMatchTime,ENGINE_TUNING.revMatchDuration);
-   engine.update(ENGINE_TUNING.revMatchDuration/2,speed,spec,spec.maxSpeed,0,0,false,false,true);
+   engine.update(ENGINE_TUNING.revMatchDuration/2,speed,spec,spec.maxSpeed,0,0,false,false);
    assert.ok(engine.rpm>engine.estimatedRpm(spec,speed),`${spec.id} ${gear}→${gear-1} should blip above the new-gear RPM`);
    assert.ok(engine.effectiveThrottle(0)>0,'rev-match briefly opens the throttle');
    assert.ok(engine.wheelForce(spec,speed,engine.effectiveThrottle(0))>0,'blip must deliver actual torque');

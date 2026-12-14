@@ -1,0 +1,194 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {Color,Group,Mesh,Object3D} from 'three';
+import {assignLocalBikeLayer,LOCAL_BIKE_LAYER} from '../src/rear-view-mirror';
+import {createRider} from '../src/rider';
+import {outfits,type Outfit,clothingSettings,choices} from '../src/outfits';
+import {validateProgress} from '../src/save-schema';
+
+function visible(root:Object3D){
+ const pieces:Mesh[]=[];
+ root.traverseVisible(o=>{if(o instanceof Mesh)pieces.push(o)});
+ return pieces;
+}
+
+test('legacy saves migrate to individual pieces, preserve the skeleton and restore original clothing',()=>{
+ for(const invalid of [undefined,'toString','unknown',false])assert.equal(validateProgress({settings:{outfit:invalid}}).settings?.parts?.top,'original');
+ for(const female of [false,true]){
+  const rig=createRider(new Group());
+  assignLocalBikeLayer(rig.root);
+  rig.setFemale(female);
+  const initial=visible(rig.root);
+  const snapshot=()=>initial.map(m=>Array.from(m.geometry.attributes.color?.array??[]));
+  const original=snapshot();
+  for(const outfit of Object.keys(outfits) as Outfit[]){
+   const parts=validateProgress({settings:{outfit}}).settings!.parts!;
+   assert.ok(Object.hasOwn(choices.top,parts.top!));
+   rig.setOutfit(parts);
+   if(outfit!=='original')assert.ok(snapshot().some((a,i)=>a.some((v,j)=>v!==original[i][j])));
+   const meshes=visible(rig.root);
+   rig.setOutfit(parts);
+   assert.deepEqual(visible(rig.root).map(m=>m.uuid),meshes.map(m=>m.uuid));
+   assert.ok(meshes.every(m=>m.layers.isEnabled(LOCAL_BIKE_LAYER)));
+   rig.setFullFace(true);
+   rig.update(12,.2,1/60,true);
+   assert.equal(visible(rig.anatomy.head).length,0);
+   rig.setFullFace(false);
+   rig.update(0,0,1/60);
+  }
+  rig.setOutfit({});
+  assert.deepEqual(snapshot(),original);
+  assert.deepEqual(visible(rig.root).map(m=>m.uuid),initial.map(m=>m.uuid));
+ }
+});
+
+test('trail helmet is independent of clothing and follows the rider',()=>{
+ const settings=validateProgress({settings:{fullFace:true,trailHelmet:true}}).settings;
+ assert.equal(settings?.trailHelmet,true);
+ assert.equal(settings?.fullFace,false);
+ const rig=createRider(new Group());
+ assignLocalBikeLayer(rig.root);
+ const head=()=>visible(rig.anatomy.head);
+ const original=head().map(m=>m.uuid);
+ rig.setOutfit({top:'esportivo'});
+ assert.deepEqual(head().map(m=>m.uuid),original);
+ rig.setFullFace(false,true);
+ const trail=head().find(m=>m.name==='Capacete de trilha');
+ assert.ok(trail?.layers.isEnabled(LOCAL_BIKE_LAYER));
+ rig.setFemale(true);
+ rig.setOutfit({});
+ assert.ok(head().includes(trail!));
+ rig.update(12,.2,1/60,true);
+ assert.equal(head().length,0);
+ rig.update(0,0,1/60);
+ rig.setFullFace(true);
+ assert.ok(!head().includes(trail!));
+ rig.setFemale(false);
+ rig.setFullFace(false,true);
+ assert.ok(head().includes(trail!));
+ rig.setFullFace(false);
+ assert.deepEqual(head().map(m=>m.uuid),original);
+});
+
+test('individual dyes restore authored meshes without tinting the face or bare limbs',()=>{
+ const contains=(mesh:Mesh,hex:number)=>{
+  const a=mesh.geometry.getAttribute('color'),c=new Color();
+  for(let i=0;i<a.count;i++)if(c.fromBufferAttribute(a,i).getHex()===hex)return true;
+  return false;
+ };
+ const paint={top:0xff0088,pants:0x124655,trim:0x00aa77,gloves:0xef2299,shoes:0xdabbad,shell:0x8800ff,decal:0x83ef01};
+ for(const female of [false,true]){
+  const rig=createRider(new Group());
+  for(const mode of ['open','full','trail']){
+   rig.setFullFace(mode==='full',mode==='trail');
+   rig.setOutfit({},paint);
+   rig.setFemale(female);
+   const head=visible(rig.anatomy.head);
+   for(const hex of [paint.shell,paint.decal])assert.ok(head.some(m=>contains(m,hex)),mode);
+   if(mode==='open')assert.ok(head.some(m=>contains(m,0xb97d55)));
+  }
+  for(const id of Object.keys(outfits) as Outfit[]){
+   rig.setOutfit(clothingSettings({},id,female,{}).parts);
+   const snapshot=()=>visible(rig.root).map(m=>m.geometry.getAttribute('color')?.array.slice());
+   const original=snapshot();
+   rig.setOutfit(clothingSettings({},id,female,{}).parts,paint);
+   const has=(hex:number)=>visible(rig.root).some(m=>m.geometry.hasAttribute('color')&&contains(m,hex));
+   for(const hex of [paint.top,paint.pants,paint.shoes])assert.ok(has(hex),id);
+   assert.equal(has(paint.gloves),id!=='cria'&&id!=='casual');
+   if(id==='cria'||id==='casual')assert.ok(has(0xb97d55));
+   rig.setOutfit(clothingSettings({},id,female,{}).parts);
+   assert.deepEqual(snapshot(),original);
+  }
+ }
+});
+test('save keeps independent color choices and discards invalid slots',()=>{
+ const riderColors={original:{top:0,pants:-1,shell:123},casual:{top:0xffffff},trail:{shell:0x123456,decal:1.2},unknown:{top:1}};
+ assert.deepEqual(validateProgress({settings:{riderColors}}).settings?.riderColors,
+  {original:{top:0},casual:{top:0xffffff},trail:{shell:0x123456}});
+});
+
+test('mixing garments preserves the selected cut, straps, dyes and helmet',()=>{
+ const rig=createRider(new Group());
+ const parts={top:'esportivo',pants:'original',shoes:'cria',gloves:'casual'} as const;
+ const saved=validateProgress({settings:{outfit:'original',parts}}).settings!;
+ assert.deepEqual(saved.parts,parts);
+ rig.setOutfit(parts);
+ const slides=visible(rig.root).filter(m=>m.geometry.name==='Chinelo nuvem');
+ assert.equal(slides.length,2);
+ for(const shoe of slides){
+  shoe.geometry.computeBoundingBox();
+  assert.equal(shoe.geometry.boundingBox!.min.y,-1);
+  assert.ok(shoe.geometry.boundingBox!.max.z>1.9);
+  assert.ok(shoe.layers.mask===rig.root.layers.mask);
+ }
+ const has=(hex:number)=>visible(rig.root).some(m=>{
+  const attr=m.geometry.getAttribute('color');
+  return attr&&new Color().fromBufferAttribute(attr,0).getHex()===hex;
+ });
+ assert.ok(has(outfits.esportivo.top));
+ assert.ok(has(outfits.original.pants));
+ rig.setOutfit({});
+ assert.ok(slides.every(m=>m.geometry.name!=='Chinelo nuvem'));
+});
+test('hood rises in the wind and settles after slowing down',()=>{
+ const rig=createRider(new Group());
+ rig.setOutfit({top:'bobojaco'});
+ const hood=rig.root.getObjectByName('Capuz Bobojaco')!;
+ const rest=hood.rotation.x;
+ for(let i=0;i<60;i++)rig.update(35,0,1/60);
+ assert.ok(hood.rotation.x>rest+1);
+ rig.setFemale(true);
+ for(let i=0;i<120;i++)rig.update(0,0,1/60);
+ assert.ok(Math.abs(hood.rotation.x-rest)<.01);
+ rig.setOutfit({top:'casual'});
+ assert.ok(!hood.parent);
+});
+
+test('raised hems, loose sleeves and independent gloves follow the chosen pieces',()=>{
+ const rig=createRider(new Group());
+ rig.setFemale(true);
+ const lengths:number[]=[];
+ for(const pants of ['curto','cria'] as const){
+  rig.setOutfit({pants,top:'cria',gloves:'casual'});
+  const pieces=visible(rig.root);
+  const legs=pieces.filter(m=>m.geometry.name.startsWith('Shorts'));
+  assert.equal(legs.length,2);
+  assert.equal(pieces.filter(m=>m.geometry.name==='Manga oversized').length,2);
+  const {position,color}=legs[0].geometry.attributes;
+  let end=-1,width=0;
+  for(let i=0;i<position.count;i++)if(new Color().fromBufferAttribute(color,i).getHex()!==0xb97d55){
+   end=Math.max(end,position.getY(i));
+   width=Math.max(width,Math.abs(position.getX(i)));
+  }
+  assert.ok(width>1.3);
+  lengths.push(end);
+ }
+ assert.ok(lengths[0]<-.14&&lengths[1]>.45);
+ const settings=clothingSettings({pants:'curto',top:'trilheiro',gloves:'esportivo'},undefined,false,{esportivo:{gloves:123}});
+ assert.equal(settings.parts.pants,'cria');
+ assert.equal(settings.parts.top,'casual');
+ assert.equal(settings.parts.gloves,'original');
+ assert.equal(settings.riderColors.original?.gloves,123);
+});
+
+test('three shoe choices and raised boot shafts track both shins',()=>{
+ assert.deepEqual(Object.values(choices.shoes),['Chinelo','Tênis','Botas']);
+ const saved=clothingSettings({shoes:'trilheiro'},undefined,false,{trilheiro:{shoes:0x473725}});
+ assert.equal(saved.parts.shoes,'original');
+ assert.equal(saved.riderColors.original?.shoes,0x473725);
+ const rig=createRider(new Group());
+ const shafts=()=>visible(rig.root).filter(m=>m.geometry.name==='Cano da bota');
+ for(const female of [true,false]){
+  rig.setFemale(female);
+  for(const shoes of ['cria','casual','original'] as const){
+   rig.setOutfit({shoes,pants:'original'},{shoes:0xa53816});
+   rig.update(18,.15,1/60);
+   assert.equal(shafts().length,shoes==='original'?2:0);
+   for(const shaft of shafts()){
+    shaft.geometry.computeBoundingBox();
+    assert.ok(shaft.geometry.boundingBox!.max.x>1.4);
+    assert.ok(rig.limbs.some(l=>l.leg.lower===shaft.parent?.parent));
+   }
+  }
+ }
+});

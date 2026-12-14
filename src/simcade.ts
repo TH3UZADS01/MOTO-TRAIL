@@ -1,7 +1,5 @@
 import type {VehicleSpec} from './vehicles';
 
-export type HandlingMode='arcade'|'simcade';
-export const defaultHandlingMode:HandlingMode='arcade';
 export const simcadeTuning={
  steeringResponse:9,          // Steering entry rate, per second, at low speed.
  steeringReturn:11,           // Centering rate after releasing the stick or keys.

@@ -479,6 +479,31 @@ kbd {
 .settings-content .settings-description {
   margin: 4px 0 14px;
 }
+.outfit-panel {
+  display: grid;
+  grid-template-columns: minmax(86px, 32%) minmax(0,1fr);
+  gap: 14px;
+  align-items: center;
+  padding: 8px 0 16px;
+  border-bottom: 1px solid #fff3;
+}
+#outfit-turn {
+  position: sticky;
+  align-self: start;
+  top: 8px;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 0 0 8px;
+  background: radial-gradient(ellipse at 50% 40%, #597668, #203e38 83%);
+  border: 1px solid #dbc79a63;
+  color: #fff1d4;
+  font-size: 12px;
+  border-radius: 9px;
+}
+#outfit-view {width:100%;max-width:150px;height:auto}
+.sheet .outfit-choices label {display:block;margin:8px 0}
+.settings-content .outfit-choices select {width:100%;max-width:100%;margin-top:4px;padding:8px}
 .settings-content label {
   gap: 8px;
   margin: 9px 0;
@@ -1809,3 +1834,22 @@ body {
   width: auto;
   max-width: 100%;
 }
+
+#rider-colors .dye-header {
+ display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap;
+ margin:12px 0 6px; padding-top:10px; border-top:1px solid #fff2;
+ color:#ecd6ac; font-size:13px; font-weight:700;
+}
+#rider-colors button {border:1px solid #fff4; border-radius:5px; cursor:pointer; padding:4px 8px; font-size:12px; background:#24453f; color:#fff3dc}
+#rider-colors button:disabled {opacity:.45;cursor:default}
+.dye-list {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(112px,100%),1fr));gap:5px}
+#rider-colors label {
+ display:flex;align-items:center;justify-content:flex-start;gap:7px;margin:0;
+ padding:4px 6px;background:#ffffff0a;border-radius:6px;cursor:pointer;font-size:13px;
+}
+#rider-colors input[type=color] {
+ width:34px; height:28px; flex:none; padding:1px; cursor:pointer;
+ background:transparent; border:1px solid #fff6; border-radius:5px;
+}
+#rider-colors input::-webkit-color-swatch-wrapper {padding:2px}
+#rider-colors input::-webkit-color-swatch {border:none;border-radius:2px}

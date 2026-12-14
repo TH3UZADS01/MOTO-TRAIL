@@ -95,3 +95,29 @@ test('the female rider keeps the same grips, footrests and camera on every vehic
   }finally{disposeBike(bike)}
  }
 });
+
+test('the hood gathers long hair only when Bobojaco is the active top',()=>{
+ const rig=createRider(new Group());
+ assignLocalBikeLayer(rig.root);
+ const hair=()=>visible(rig.anatomy.head).filter(m=>m.userData.hair).map(m=>m.name);
+ rig.setOutfit({top:'bobojaco'});
+ rig.setFemale(true);
+ assert.deepEqual(hair(),['Coque']);
+ const bun=rig.root.getObjectByName('Coque')!;
+ assert.ok(bun.layers.isEnabled(LOCAL_BIKE_LAYER));
+ for(let i=0;i<90;i++)rig.update(35,0,1/60);
+ assert.deepEqual(hair(),['Coque']);
+ rig.setOutfit({top:'casual'});
+ assert.deepEqual(hair(),['Nape','Ponytail']);
+ rig.setOutfit({top:'bobojaco'});
+ assert.deepEqual(hair(),['Coque']);
+ rig.setFemale(false);
+ assert.deepEqual(hair(),[]);
+ rig.setFemale(true);
+ rig.update(20,0,1/60,true);
+ assert.deepEqual(hair(),[]);
+ rig.update(20,0,1/60);
+ assert.deepEqual(hair(),['Coque']);
+ rig.setOutfit({});
+ assert.deepEqual(hair(),['Nape','Ponytail']);
+});

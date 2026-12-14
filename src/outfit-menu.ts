@@ -1,0 +1,133 @@
+import * as T from 'three';
+import {createRider} from './rider';
+import {partKeys,sourceFor,type PieceId,choices,outfits,activeColors,helmetId,helmets,type RiderColors} from './outfits';
+import type {Settings} from './settings';
+
+// Render a still only on opening the panel or changing the outfit. Reuse
+// the game's WebGL context, with a separate rig so the ride stays untouched.
+export function mountOutfitMenu(renderer:T.WebGLRenderer, settings:Settings, changed:()=>void){
+ const canvas=document.querySelector<HTMLCanvasElement>('#outfit-view')!;
+ const scene=new T.Scene();
+ const camera=new T.OrthographicCamera(-.64,.64,.96,-.96,.1,10);
+ camera.position.set(0,.99,4);camera.lookAt(0,.83,0);
+ const key=new T.DirectionalLight(0xffeccd,2.25);
+ key.position.set(3,4,4);
+ const edge=new T.DirectionalLight(0xc7eaff,2.4);
+ edge.position.set(-3,2,-2);
+ scene.add(new T.HemisphereLight(0xffffff,0xd3bd99,1.55),key,edge);
+ const target=new T.WebGLRenderTarget(canvas.width,canvas.height,{colorSpace:T.SRGBColorSpace,samples:2});
+ const ctx=canvas.getContext('2d')!;
+ const pixels=new Uint8Array(canvas.width*canvas.height*4);
+ const frame=ctx.createImageData(canvas.width,canvas.height);
+ let rider:ReturnType<typeof createRider>|undefined;
+ let angle=-.49;
+ const palette=document.getElementById('rider-colors')!;
+ const mix=document.getElementById('mix-parts')!;
+ const names={top:'Parte de cima',pants:'Parte de baixo',shoes:'Calçados',gloves:'Luvas'};
+ const selectors=partKeys.map(slot=>{
+  const label=document.createElement('label'),input=document.createElement('select');
+  label.className='bike-choice';
+  input.id='wear-'+slot;
+  input.onchange=()=>{
+   settings.parts[slot]=input.value as PieceId;
+   if(slot==='top')angle=previewAngle(input.value);
+   changed();draw();
+  };
+  label.append(names[slot],input);
+  mix.append(label);
+  return input;
+ });
+ function previewAngle(id:string){return ['motoboy','viajeiro','bobojaco'].includes(id)?Math.PI-.49:-.49}
+ angle=previewAngle(sourceFor(settings,'top'));
+ let shown='';
+ function controls(){
+  const [id,pants,shoes,gloves]=partKeys.map(k=>sourceFor(settings,k));
+  const helmet=helmetId(settings),signature=[settings.femaleRider,id,pants,shoes,gloves,helmet].join('/');
+  if(shown===signature)return;
+  shown=signature;
+  partKeys.forEach((slot,i)=>{
+   const select=selectors[i];
+   select.replaceChildren();
+   for(const [key,name] of Object.entries(choices[slot])){
+    if(key==='curto'&&!settings.femaleRider)continue;
+    select.add(new Option(slot==='pants'&&key==='cria'&&!settings.femaleRider?'Shorts':name,key));
+   }
+   select.value=sourceFor(settings,slot);
+  });
+  palette.replaceChildren();
+  const colors=activeColors(settings),p=outfits[id==='curto'?'original':id];
+  function group(title:string,isHelmet=false){
+   const box=document.createElement('div'),header=document.createElement('div');
+   header.className='dye-header';
+   const reset=document.createElement('button');
+   reset.type='button';
+   reset.textContent='Restaurar';
+   reset.setAttribute('aria-label','Restaurar '+title.toLowerCase());
+   const fields:[PieceId|typeof helmet,keyof RiderColors][]=[];
+   reset.disabled=true;
+   reset.onclick=()=>{
+    for(const [key,slot] of fields)delete settings.riderColors[key]?.[slot];
+    shown='';
+    changed();draw();
+   };
+   header.append(title,reset);
+   palette.append(header,box);
+   box.className='dye-list';
+   return (slot:keyof RiderColors,label:string,base:number)=>{
+    const key=isHelmet?helmet:sourceFor(settings,slot as keyof typeof names|'trim');
+    fields.push([key,slot]);
+    if(colors[slot]!==undefined)reset.disabled=false;
+    const item=document.createElement('label'),input=document.createElement('input');
+    input.type='color';
+    input.value='#'+(colors[slot]??base).toString(16).padStart(6,'0');
+    const update=()=>{
+     (settings.riderColors[key]??={})[slot]=parseInt(input.value.slice(1),16);
+     reset.disabled=false;
+     draw();
+    };
+    input.oninput=update;
+    input.onchange=()=>{update();changed()};
+    item.append(input,label);
+    box.append(item);
+   };
+  }
+  const clothing=group('Cores da roupa');
+  clothing('top',['cria','esportivo','casual'].includes(id)?'Camisa':'Jaqueta',p.top);
+  clothing('pants',pants==='original'?'Calça':'Shorts',pants==='original'?outfits.original.pants:outfits.cria.pants);
+  clothing('shoes',shoes==='cria'?'Chinelo':shoes==='casual'?'Tênis':'Botas',outfits[shoes==='curto'?'original':shoes].shoes);
+  if(gloves==='original')clothing('gloves','Luvas',0x684430);
+  if(id!=='casual')clothing('trim',id==='cria'?'Gola':'Detalhes',p.trim);
+  const paint=group('Cores do capacete',true);
+  paint('shell','Casco',helmets[helmet].shell);
+  paint('decal','Faixas',helmets[helmet].decal);
+ }
+ function draw(){
+  controls();
+  if(!canvas.clientWidth)return;
+  if(!rider){
+   rider=createRider(new T.Group());
+   scene.add(rider.root);
+  }
+  rider.setFemale(settings.femaleRider);
+  rider.setFullFace(settings.fullFace,settings.trailHelmet);
+  rider.setOutfit(settings.parts,activeColors(settings));
+  rider.onFoot(0,0,0,angle,1,1,0,0,0);
+  const oldTarget=renderer.getRenderTarget(),color=renderer.getClearColor(new T.Color()),alpha=renderer.getClearAlpha();
+  try{
+   renderer.setRenderTarget(target);
+   renderer.setClearColor(0x000000,0);
+   renderer.render(scene,camera);
+   renderer.readRenderTargetPixels(target,0,0,canvas.width,canvas.height,pixels);
+  }finally{
+   renderer.setRenderTarget(oldTarget);
+   renderer.setClearColor(color,alpha);
+  }
+  const row=canvas.width*4;
+  for(let y=0;y<canvas.height;y++)frame.data.set(pixels.subarray(y*row,(y+1)*row),(canvas.height-y-1)*row);
+  ctx.putImageData(frame,0,0);
+ }
+ document.getElementById('outfit-turn')!.onclick=()=>{angle+=Math.PI/2;draw()};
+ controls();
+ new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting))draw()}).observe(canvas);
+ return draw;
+}

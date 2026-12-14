@@ -18,9 +18,12 @@ test('transmission and automatic tuck preferences are saved and restored',()=>{
   settings.soloTrafficDensity='high';save(settings);assert.equal(load().soloTrafficDensity,'high');
   injectSettings({soloTraffic:false});
   assert.equal(load().soloTraffic,false);assert.equal(load().soloTrafficDensity,'medium');
-  assert.equal(settings.handlingMode,'arcade');settings.handlingMode='simcade';
+  injectSettings({handlingMode:'arcade',ridingMode:'arcade',transmission:'manual'});
+  const migrated=load();
+  assert.equal(migrated.transmission,'manual');
+  assert.ok(!('handlingMode' in migrated) && !('ridingMode' in migrated));
   settings.autoBlip=false;settings.transmission='manual';settings.autoTuck=true;settings.aeroPostureMode='toggle';settings.combinedBrakes=true;save(settings);
-  assert.equal(load().handlingMode,'simcade');
+  assert.ok(!('handlingMode' in JSON.parse(values.get(progressKey)!).data.settings));
   assert.equal(load().autoBlip,false);assert.equal(load().transmission,'manual');assert.equal(load().autoTuck,true);assert.equal(load().aeroPostureMode,'toggle');assert.equal(load().combinedBrakes,true);
   injectSettings({...settings,transmission:'invalid'});
   assert.equal(load().transmission,'automatic');

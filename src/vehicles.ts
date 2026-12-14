@@ -36,14 +36,10 @@ export interface VehicleSpec {
   redlineRpm: number;
   // Frequência das interrupções do limitador (ciclos por segundo), independente do RPM máximo.
   cutFrequencyHz: number;
-  accelerationScale?: { realistic: number; arcade: number };
+  accelerationScale?: number;
   accelerationProfile?: {
-    low: { realistic: number; arcade: number };
-    high: { realistic: number; arcade: number };
-    simcade?: {
-      low: { realistic: number; arcade: number };
-      high: { realistic: number; arcade: number };
-    };
+    low: number;
+    high: number;
     transitionKmh: [number, number];
   };
   torqueCurve: TorquePoint[];
@@ -170,7 +166,7 @@ export const vehicles: VehicleSpec[] = [
     maxSpeed: 91.53 / 3.6,
     aerodynamicDrag: 0.0041,
     power: 0.75,
-    accelerationScale: { realistic: 0.8, arcade: 0.6 },
+    accelerationScale: 0.8,
     wheelbase: 1.238,
     eyeHeight: 1.48,
     gears: 4,
@@ -334,15 +330,11 @@ vehicles.push(
     mass: 190,
     power: 5.4,
     // 0–100 em ~3,5 s; 0–299 preservado em ~26,5–28,1 s, asfalto plano sem carga.
-    accelerationScale: { realistic: 0.53, arcade: 0.57 },
+    accelerationScale: 0.53,
     // Saída mais forte; compensação progressiva mantém o tempo até 299 km/h.
     accelerationProfile: {
-      low: { realistic: 1.05, arcade: 1.28 },
-      high: { realistic: 0.84, arcade: 0.724 },
-      simcade: {
-        low: { realistic: 1.4, arcade: 1.5 },
-        high: { realistic: 0.812, arcade: 0.715 },
-      },
+      low: 1.4,
+      high: 0.812,
       transitionKmh: [100, 160],
     },
     braking: 1.12,

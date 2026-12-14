@@ -54,12 +54,10 @@ test('cancel, block, fail, retry after repair, hold without retrigger and switch
 
 test('coast with zero fuel consumption, recover after a fall, restore old and new saves',()=>{
  const r=new Ride(),foot=new OnFoot();
- for(const realistic of [false,true]){
-  r.speed=12;r.engine.stop();const fuel=r.fuel.get(r.spec.id);
-  r.step(1/60,1,0,0,[],false,0,true,realistic);
-  assert.ok(r.speed>11&&r.speed<13);assert.equal(r.engineThrottle,0);
-  assert.equal(r.engine.rpm,0);assert.equal(r.fuel.get(r.spec.id),fuel);
- }
+ r.speed=12;r.engine.stop();const fuel=r.fuel.get(r.spec.id);
+ r.step(1/60,1,0,0,[],false,0,true);
+ assert.ok(r.speed>11&&r.speed<13);assert.equal(r.engineThrottle,0);
+ assert.equal(r.engine.rpm,0);assert.equal(r.fuel.get(r.spec.id),fuel);
  r.beginCrash('slide');r.liftHere();assert.equal(r.engine.ignition,'off');
  r.engine.starter(1,true,r.spec,100,1,true);assert.equal(r.engine.running,true);
  const save=foot.snapshot(r);foot.restore(r,{...save,engineRunning:false},[]);assert.equal(r.engine.rpm,0);
@@ -68,7 +66,7 @@ test('coast with zero fuel consumption, recover after a fall, restore old and ne
 
 test('transmission lockout and held gamepad input including alternate binding',()=>{
  for(const spec of vehicles){
-  const manual=['sahara','cg150','twister','r1200gs'].includes(spec.id);
+  const manual=['sahara','cg150','twister','r1200gs','gsx750','africaTwin'].includes(spec.id);
   assert.equal(safeToStart(spec.id,1,false,0),!manual);
   assert.ok(safeToStart(spec.id,0,false,0)&&safeToStart(spec.id,1,false,1)&&safeToStart(spec.id,1,true,0));
  }

@@ -29,25 +29,23 @@ test('urban approaches have physical width, two advance signs, and matching traf
 
 test('the same road relief compresses motorcycle suspension more at higher speed',()=>{
  const hump=speedHumps[0],s=Math.sin(hump.angle),c=Math.cos(hump.angle);
- for(const mode of ['arcade','simcade'] as const){
-  const peaks=[];
-  for(const speed of [20/3.6,80/3.6]){
-   const ride=new Ride();
-   ride.setHandlingMode(mode);
-   ride.x=hump.x-s*11;ride.z=hump.z-c*11;ride.heading=hump.angle;
-   ride.speed=speed;ride.contact();
-   let peak=0,progress=-11;
-   for(let i=0;i<360&&progress<8;i++){
-    ride.step(1/60,0,0,0,[]);
-    peak=Math.max(peak,Math.abs(ride.suspension.front.compression),Math.abs(ride.suspension.rear.compression));
-    progress=(ride.x-hump.x)*s+(ride.z-hump.z)*c;
-    assert.equal(ride.fallen,false);
-   }
-   assert.ok(progress>=8);
-   peaks.push(peak);
+ const peaks=[];
+ for(const speed of [20/3.6,80/3.6]){
+  const ride=new Ride();
+
+  ride.x=hump.x-s*11;ride.z=hump.z-c*11;ride.heading=hump.angle;
+  ride.speed=speed;ride.contact();
+  let peak=0,progress=-11;
+  for(let i=0;i<360&&progress<8;i++){
+   ride.step(1/60,0,0,0,[]);
+   peak=Math.max(peak,Math.abs(ride.suspension.front.compression),Math.abs(ride.suspension.rear.compression));
+   progress=(ride.x-hump.x)*s+(ride.z-hump.z)*c;
+   assert.equal(ride.fallen,false);
   }
-  assert.ok(peaks[0]>.004&&peaks[1]>peaks[0]*2);
+  assert.ok(progress>=8);
+  peaks.push(peak);
  }
+ assert.ok(peaks[0]>.004&&peaks[1]>peaks[0]*2);
 });
 
 test('NPCs slow, lift each axle, and recover speed in both directions without bunching',()=>{

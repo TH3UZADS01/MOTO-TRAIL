@@ -8,7 +8,6 @@ export const ENGINE_TUNING = {
   shiftBlend: 0.06,
   shiftSettle: 0.64,
   shiftSwing: 0.12, // Maximum fraction of the usable RPM range.
-  downshiftRatio: 0.72,
   cutHz: 8, // Fallback para specs antigas sem cutFrequencyHz.
   cutDuty: 0.32,
   cutGain: 0.16,
@@ -456,7 +455,6 @@ export class Powertrain {
     speed: number,
     spec: VehicleSpec,
     _topSpeed: number,
-    realistic = false,
   ) {
     if (spec.gears === 1 || this.shiftCooldown > 0) return false;
     const next = clamp(this.gear + direction, 0, spec.gears);
@@ -483,38 +481,19 @@ export class Powertrain {
       target = clamp(nextRpm, spec.idleRpm, spec.redlineRpm);
     if (direction === -1 && nextRpm > spec.redlineRpm) return false;
     this.shiftFromGear ||= oldGear;
-    if (realistic) {
-      this.gear = next;
-      this.shiftCooldown = ENGINE_TUNING.shiftDelay;
-      this.shiftTime = 0;
-      this.limiting = false;
-      this.cutting = false;
-      if (direction === -1) {
-        this.rpm = previousRpm;
-        this.startRevMatch(target, spec, oldGear - next);
-      } else {
-        this.revMatchTime = 0;
-        this.revMatchPeak = 0;
-      }
-      this.rpm = target;
-      return true;
-    }
     this.gear = next;
     this.shiftCooldown = ENGINE_TUNING.shiftDelay;
     this.shiftTime = 0;
     this.limiting = false;
     this.cutting = false;
-    if (direction === -1)
-      this.startRevMatch(
-        this.estimatedRpm(spec, speed, next),
-        spec,
-        oldGear - next,
-      );
-    else {
+    if (direction === -1) {
+      this.rpm = previousRpm;
+      this.startRevMatch(target, spec, oldGear - next);
+    } else {
       this.revMatchTime = 0;
       this.revMatchPeak = 0;
     }
-    this.rpm = this.estimatedRpm(spec, speed, next);
+    this.rpm = target;
     return true;
   }
   update(
@@ -526,12 +505,11 @@ export class Powertrain {
     brake: number,
     push: boolean,
     automatic = true,
-    realistic = false,
     lever = 0,
   ) {
     if(!this.running){this.shiftCooldown=Math.max(0,this.shiftCooldown-dt);return}
     const previousRpm=this.rpm, previousGear=this.gear;
-    if(lever<1)this.updateEngaged(dt,speed,spec,topSpeed,throttle,brake,push,automatic,realistic);
+    if(lever<1)this.updateEngaged(dt,speed,spec,topSpeed,throttle,brake,push,automatic);
     else{
       this.shiftCooldown=Math.max(0,this.shiftCooldown-dt);
       this.clutch=0;this.lugging=false;this.stalled=false;this.cancelBlip();
@@ -556,7 +534,6 @@ export class Powertrain {
     brake: number,
     push: boolean,
     automatic = true,
-    realistic = false,
   ) {
     if (push || speed < 0.5 || this.stalled) this.cancelBlip();
     if (this.gear === 0) {
@@ -579,88 +556,6 @@ export class Powertrain {
         return;
       }
     }
-    if (realistic) {
-      this.updateRealistic(
-        dt,
-        speed,
-        spec,
-        topSpeed,
-        throttle,
-        brake,
-        push,
-        automatic,
-      );
-      return;
-    }
-    const t = ENGINE_TUNING;
-    dt = clamp(dt, 0, 0.1);
-    this.gear = clamp(this.gear, 1, spec.gears);
-    this.shiftCooldown = Math.max(0, this.shiftCooldown - dt);
-    if (push || (automatic && speed < 0.1)) {
-      this.gear = 1;
-      this.shiftTime = 0;
-      this.limiting = false;
-    }
-    const maxForGear = (gear: number) =>
-      Math.min(topSpeed, this.speedAtRedline(spec, gear));
-    let wheelRpm = this.wheelRpmFromSpeed(speed, spec),
-      downshiftSteps = 0;
-    if (
-      automatic &&
-      this.shiftCooldown === 0 &&
-      this.gear > 1 &&
-      speed < maxForGear(this.gear - 1) * t.downshiftRatio
-    ) {
-      const oldGear = this.gear;
-      this.gear--;
-      downshiftSteps = oldGear - this.gear;
-      this.shiftTime = 0;
-      this.shiftCooldown = t.shiftDelay;
-      wheelRpm = this.wheelRpmFromSpeed(speed, spec);
-    }
-    this.updateLimiter(dt, wheelRpm, spec, throttle, brake, push);
-    if (
-      automatic &&
-      this.shiftCooldown === 0 &&
-      this.gear < spec.gears &&
-      (wheelRpm >= spec.redlineRpm - 180 ||
-        speed >= maxForGear(this.gear) * 0.98)
-    ) {
-      this.shiftTime += dt;
-      if (this.shiftTime >= t.shiftDelay) {
-        this.gear++;
-        this.shiftCooldown = t.shiftDelay;
-        this.shiftTime = 0;
-        this.limiting = false;
-        wheelRpm = this.wheelRpmFromSpeed(speed, spec);
-      }
-    } else this.shiftTime = 0;
-    if (!this.limiting) {
-      this.phase = 0;
-      this.cutting = false;
-    }
-    this.ratio = clamp(wheelRpm / spec.redlineRpm, 0, 1);
-    const target = clamp(wheelRpm, spec.idleRpm, spec.redlineRpm);
-    if (downshiftSteps) this.startRevMatch(target, spec, downshiftSteps);
-    this.revMatchTime = Math.max(0, this.revMatchTime - dt);
-    this.rpm = Math.min(
-      spec.redlineRpm,
-      target + this.revMatchPeak * this.revMatchEnvelope,
-    );
-    if (this.revMatchTime === 0) this.revMatchPeak = 0;
-    this.clutch = 1;
-    this.lugging = false;
-  }
-  private updateRealistic(
-    dt: number,
-    speed: number,
-    spec: VehicleSpec,
-    topSpeed: number,
-    throttle: number,
-    brake: number,
-    push: boolean,
-    automatic: boolean,
-  ) {
     const t = ENGINE_TUNING;
     dt = clamp(dt, 0, 0.1);
     this.gear = clamp(this.gear, 1, spec.gears);

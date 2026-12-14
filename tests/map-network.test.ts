@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as T from 'three';
 import {routes,road,nearest,nearestRoute,surface,ground,height,bridges,deepWater,specials,dirtLength} from '../src/terrain';
 import {riverX,waterY} from '../src/map-layout';
-import {Ride,acceleration} from '../src/riding';
+import {Ride} from '../src/riding';
 import {makeWorld,obstacles} from '../src/world';
 import {context} from './canvas-stub';
 import {interior} from '../src/map-layout';
@@ -17,7 +17,12 @@ test('three bridges have dry decks, clear water underneath and continuous approa
  for(const b of bridges){for(let s=-b.halfLength-12;s<b.halfLength+12;s+=.5){const x=b.x+b.dx*s,z=b.z+b.dz*s,next=ground(x+b.dx*.5,z+b.dz*.5);assert.ok(Math.abs(next-ground(x,z))<.15,`bridge approach discontinuity ${b.track} at ${s}`);assert.equal(deepWater(x,z),false)}assert.ok(ground(b.x,b.z)-waterY(b.z)>6);assert.ok(height(b.x,b.z)<waterY(b.z));const z=b.z+200;assert.ok(deepWater(riverX(z),z))}
 });
 test('dirt has lower grip and longer braking; recovery keeps the rider on an interior trail',()=>{
- assert.ok(acceleration(15,0,1*.7,0,.7)>acceleration(15,0,1,0,1));const route=routes.find(r=>r.id==='ridge')!,p=route.points[180],r=new Ride();r.x=p.x;r.z=p.z;assert.equal(surface(r.x,r.z),'terra');r.recover();assert.equal(nearestRoute(r.x,r.z).track.id,'ridge');assert.ok(Math.hypot(r.x-p.x,r.z-p.z)<5);
+ const stop=(surface:'terra'|'asfalto')=>{
+  const bike=new Ride(()=>0);bike.speed=15;bike.engine.stop();bike.sampleContact=()=>surface;bike.contact();
+  for(let i=0;i<300&&bike.speed>0;i++)bike.step(1/60,0,1,0,[]);
+  assert.equal(bike.speed,0);return bike.distance;
+ };
+ assert.ok(stop('terra')>stop('asfalto'));const route=routes.find(r=>r.id==='ridge')!,p=route.points[180],r=new Ride();r.x=p.x;r.z=p.z;assert.equal(surface(r.x,r.z),'terra');r.recover();assert.equal(nearestRoute(r.x,r.z).track.id,'ridge');assert.ok(Math.hypot(r.x-p.x,r.z-p.z)<5);
 });
 let traversalWorld:ReturnType<typeof makeWorld>;
 for(const route of routes.slice(1))test('ride with streamed scenery · '+route.id,()=>{
