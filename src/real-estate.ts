@@ -1,3 +1,4 @@
+import {advanceRest,ledger,today,week} from './finance';
 import type {Career} from './career';
 
 export const homePrices = [0, 12000, 18000, 30000, 24000, 36000, 75000] as const;
@@ -11,13 +12,12 @@ export function buyHome(state:Career,index:number){
  if(state.money<price)throw Error('Saldo insuficiente');
  state.money-=price;
  (state.homes??=[]).push(index);
+ ledger(state).bills[index]=today(state)+week;
 }
 export function sleepSixHours(state:Career,index:number,solo:boolean){
  if(!solo)throw Error('Só é possível dormir no modo solo');
  if(!ownsHome(state,index))throw Error('Compre esta casa primeiro');
+ if(state.finance?.leases[index])throw Error('Casa alugada');
+ advanceRest(state);
  if(state.needs?.enabled){state.needs.energy=100;state.needs.coffee=0}
- state.sleepHours=((state.sleepHours??0)+6)%24;
-}
-export function soloOffset(state:Pick<Career,'sleepHours'>,solo:boolean,cycleSeconds:number){
- return solo?(state.sleepHours??0)*cycleSeconds*1000/24:0;
 }

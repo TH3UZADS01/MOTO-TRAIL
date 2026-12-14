@@ -1,11 +1,12 @@
 import * as T from 'three';
 import {sampleWeather, type WeatherPreview} from './weather';
 import {weatherSky, updateWeatherMaterials} from './weather-materials';
-export const DAY_TUNING={cycleSeconds:60*60,startHour:17,sunIntensity:2.5,moonIntensity:.35,nightAmbient:.34,dayAmbient:.85};
-export function sampleDay(timeMs:number){const period=DAY_TUNING.cycleSeconds*1000,hour=(((timeMs%period)/period*24+DAY_TUNING.startHour)%24+24)%24,angle=(hour-6)/24*Math.PI*2,elevation=Math.sin(angle),daylight=T.MathUtils.smoothstep(elevation,-.12,.22),night=1-T.MathUtils.smoothstep(elevation,-.08,.12);return {hour,angle,elevation,daylight,night}}
+import {dayMs,hourOfDay,startHour,startTime} from './world-clock';
+export const DAY_TUNING={cycleSeconds:dayMs/1000,startHour,sunIntensity:2.5,moonIntensity:.35,nightAmbient:.34,dayAmbient:.85};
+export function sampleDay(timeMs:number){const hour=hourOfDay(timeMs+startTime),angle=(hour-6)/24*Math.PI*2,elevation=Math.sin(angle),daylight=T.MathUtils.smoothstep(elevation,-.12,.22),night=1-T.MathUtils.smoothstep(elevation,-.08,.12);return {hour,angle,elevation,daylight,night}}
 const colors={dayFog:new T.Color(0xd2ded3),seaFog:new T.Color(0xd4e6e8),nightFog:new T.Color(0x111e32),dusk:new T.Color(0xc5987f),daySky:new T.Color(0x87b3c7),nightSky:new T.Color(0x071327),sun:new T.Color(0xffe0b5),duskSun:new T.Color(0xffa367),moon:new T.Color(0x91b6ed)};
 export class DayCycle {
- weather=sampleWeather(0,17,0);
+ weather=sampleWeather(0,startHour,0);
  private readonly overcast=new T.Color();
   private readonly daytimeCloud=new T.Color(0x9babb6);
  private sunDisk:T.Mesh;private moonDisk:T.Mesh;private stars:T.Points;private direction=new T.Vector3();private horizon=new T.Color();private zenith=new T.Color();

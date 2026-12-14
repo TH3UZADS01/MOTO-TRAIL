@@ -7,7 +7,19 @@ import * as T from 'three';
 import {sampleDay,DayCycle,DAY_TUNING} from '../src/day-cycle';
 import {makeSky} from '../src/graphics';
 import {createBike,disposeBike} from '../src/vehicle-models';
-const timeAt=(hour:number)=>(hour-DAY_TUNING.startHour+24)%24/24*DAY_TUNING.cycleSeconds*1000;
+import {worldTimeAt as timeAt} from '../src/world-clock';
+
+test('sunrise to sunset lasts 40 minutes and sunset to sunrise lasts 20',()=>{
+ const sunrise=timeAt(6),sunset=sunrise+40*60000;
+ assert.equal(sampleDay(0).hour,17);
+ assert.equal(sampleDay(sunrise).hour,6);
+ assert.equal(sampleDay(sunrise+20*60000).hour,12);
+ assert.equal(sampleDay(sunset).hour,18);
+ assert.equal(sampleDay(sunset+10*60000).hour,0);
+ assert.equal(sampleDay(sunset+20*60000).hour,6);
+ for(let minute=0;minute<1440;minute++)
+  assert.ok(Math.abs(sampleDay(timeAt(minute/60)).hour-minute/60)<1e-9);
+});
 test('limiter only operates at redline with load, gives bounded pulses, then upshifts',()=>{
  for(const spec of vehicles){const engine=new Powertrain(),top=spec.maxSpeed;engine.update(1/60,0,spec,top,1,0,false);assert.equal(engine.limiting,false);
   for(let gear=1;gear<=spec.gears;gear++){engine.reset();engine.gear=gear;const speed=engine.speedAtRedline(spec,gear);let cut=0,open=0;
@@ -121,9 +133,11 @@ test('day cycle wraps continuously, sunrise/sunset fade, night lights preserve v
  const scene=new T.Scene();scene.background=new T.Color();scene.fog=new T.Fog(0,150,700);const sun=new T.DirectionalLight(),ambient=new T.HemisphereLight(),cycle=new DayCycle(scene,sun,ambient,makeSky(scene));cycle.update(timeAt(0),0,20,0,0,700);assert.ok(sun.intensity>0&&ambient.intensity>0);assert.ok((scene.fog as T.Fog).far>400);
  for(const v of vehicles){
   const bike=createBike(v.id),{light,lens,update}=bike.headlight;
-  const fixed=['sahara','pop','r1200gs','gsx750'].includes(v.id),mount=fixed?bike.body:bike.steering;
-  assert.equal(lens,mount.getObjectByName(fixed?'Body_Headlamp':v.id==='cg150'?'Steering_HeadlampGlass':'Steering_Headlamp'));
-  assert.equal(light.parent,mount);assert.equal(light.castShadow,false);
+  const fixed=['sahara','pop','r1200gs','gsx750','africaTwin'].includes(v.id),mount=fixed?bike.body:bike.steering;
+  const expectedLens=mount.getObjectByName(fixed?'Body_Headlamp':v.id==='cg150'?'Steering_HeadlampGlass':'Steering_Headlamp');
+  // Avoid dumping the entire Three.js scene on a failed identity check.
+  assert.ok(lens===expectedLens,v.id+' headlamp lens');
+  assert.ok(light.parent===mount,v.id+' headlamp mount');assert.equal(light.castShadow,false);
   for(const level of [1,.5,0]){
    update(level);assert.equal(light.intensity,70*level);
    assert.equal(lens.material.emissiveIntensity,2*level);assert.equal(lens.visible,true);

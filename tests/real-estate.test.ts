@@ -1,8 +1,10 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {buyHome,homePrices,ownsHome,sleepSixHours,soloOffset} from '../src/real-estate';
+import {buyHome,homePrices,ownsHome,sleepSixHours} from '../src/real-estate';
 import {validateCareer} from '../src/save-schema';
-import {DAY_TUNING,sampleDay} from '../src/day-cycle';
+import {sampleDay} from '../src/day-cycle';
+import {startTime,worldTimeAt} from '../src/world-clock';
+import {advanceCalendar,today} from '../src/finance';
 
 function profile(money=0){
  return {...validateCareer({money}),job:null,cooldowns:[]};
@@ -42,14 +44,15 @@ test('the coastal villa costs more than every earlier home and persists separate
 });
 
 test('rest advances the solo clock across midnight, never the network clock',()=>{
- const s=profile(),cycle=DAY_TUNING.cycleSeconds;
- const start=cycle*1000*6/24;
- assert.equal(sampleDay(start).hour,23);
+ const s=profile(),start=worldTimeAt(23);
+ advanceCalendar(s,start/1000);
+ assert.equal(sampleDay(s.finance!.time-startTime).hour,23);
  assert.throws(()=>sleepSixHours(s,0,false),/solo/);
  for(const hour of [5,11,17,23]){
   sleepSixHours(s,0,true);
   const saved=validateCareer(s);
-  assert.equal(sampleDay(start+soloOffset(saved,true,cycle)).hour,hour);
-  assert.equal(soloOffset(saved,false,cycle),0);
+  assert.equal(sampleDay(saved.finance!.time-startTime).hour,hour);
+  assert.equal(today(saved),1);
+  assert.equal(sampleDay(start).hour,23);
  }
 });

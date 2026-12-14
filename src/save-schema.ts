@@ -1,3 +1,4 @@
+import {readFinance} from './finance';
 import {normalizeNeeds} from './needs';
 import {homePrices} from './real-estate';
 import type {Career,Equipment,RegionCooldown} from './career';
@@ -112,6 +113,8 @@ export function validateCareer(value:unknown):PersistentCareer {
  if(saved.needs!==undefined)career.needs=normalizeNeeds(saved.needs);
  if(Array.isArray(saved.homes))career.homes=homePrices.map((_,i)=>i).filter(i=>i>0&&list(saved.homes).includes(i));
  if(typeof saved.sleepHours==='number'&&[0,6,12,18].includes(saved.sleepHours))career.sleepHours=saved.sleepHours;
+ const finance=readFinance(saved.finance,career);
+ if(finance)career.finance=finance;
  if(saved.tanks!==undefined)career.tanks=byVehicle(saved.tanks,(litres,id)=>bounded(litres,0,capacities[id]));
  if(typeof saved.completedFreights==='number' && Number.isSafeInteger(saved.completedFreights) && saved.completedFreights>=0)
   career.completedFreights=saved.completedFreights;

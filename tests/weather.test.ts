@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as T from 'three';
 import {sampleWeather} from '../src/weather';
 import {DayCycle} from '../src/day-cycle';
+import {worldTimeAt} from '../src/world-clock';
 import {makeSky} from '../src/graphics';
 import {Rain,underRoof} from '../src/rain';
 import {Ride} from '../src/riding';
@@ -80,9 +81,9 @@ test('morning fog is local to high ground and affects draw visibility',()=>{
   scene.background=new T.Color();
   const fog=scene.fog=new T.Fog(0,150,4200);
   const cycle=new DayCycle(scene,sun,new T.HemisphereLight(),makeSky(scene));
-  cycle.update(1800000,0,200,0,0,4200,0);
+  cycle.update(worldTimeAt(5),0,200,0,0,4200,0);
   assert.ok(fog.far<120 && fog.near<fog.far);
-  cycle.update(1800000,0,20,0,0,4200,0);
+  cycle.update(worldTimeAt(5),0,20,0,0,4200,0);
   assert.ok(fog.far>2000);
 });
 

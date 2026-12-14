@@ -1,3 +1,4 @@
+import {overdueBikes} from './finance';
 import {items,supplies} from './needs';
 import type {ProgressSave} from './save-schema';
 import type {VehicleId} from './vehicles';
@@ -18,6 +19,21 @@ export function operationBetween(before:ProgressSave,after:ProgressSave):CloudAc
  if(b.completedTrips?.length!==a.completedTrips?.length)return {kind:'expedition'};
  if(b.cubUnlocked!==a.cubUnlocked||before.data.caramelos.found.length!==after.data.caramelos.found.length)return {kind:'discovery'};
  if(b.homes?.some(index=>!a.homes?.includes(index)))return {kind:'home'};
+ if(overdueBikes(a).some(id=>!b.owned.includes(id)))return {kind:'repossession'};
+ const f=b.finance,oldFinance=a.finance;
+ if(f&&a.owned.length===b.owned.length){
+  for(const field of ['loans','insurance','leases','bills'] as const){
+   const prior=oldFinance?.[field]??{};
+   const key=Object.keys({...prior,...f[field]}).find(k=>{
+    if(field!=='loans')return oldFinance?.[field][k]!==f[field][k];
+    // JSONB can reorder keys even if the installment is unchanged.
+    const prev=oldFinance?.loans[k],next=f.loans[k];
+    return prev?.amount!==next?.amount||prev?.due!==next?.due||prev?.left!==next?.left;
+   });
+   if(key)return {kind:field,field:key};
+  }
+  if(f.bank!==(oldFinance?.bank??0))return {kind:'transfer'};
+ }
  const spent=a.money-b.money;
  const n=b.needs;
  if(n?.enabled&&n.energy===100&&n.food===10&&n.water===10&&

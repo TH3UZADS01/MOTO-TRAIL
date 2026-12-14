@@ -5,13 +5,15 @@ import {PGlite} from '@electric-sql/pglite';
 import {ProgressSync,type SyncBackend} from '../src/cloud-sync';
 import {WriterConflict,RejectedProgress,type Snapshot} from '../src/cloud-progress';
 import {profileStore,profileKey,progressKey} from '../src/save-store';
-import {buyVehicle,sellVehicle,repairComponent,prices,factory,bikePrices,repairPrice,resaleAssessment,type Career} from '../src/career';
+import {repossess,buyVehicle,sellVehicle,repairComponent,prices,factory,bikePrices,repairPrice,resaleAssessment,type Career} from '../src/career';
 import type {VehicleId} from '../src/vehicles';
 import {installPart,buyUsed,usedPrice,type Market} from '../src/adventures';
 import type {ProgressSave,ProgressData} from '../src/save-schema';
 import {awardCub,freightPay,type Job} from '../src/career';
 import {places} from '../src/map-layout';
 import {trips} from '../src/adventures';
+import {buyHome,sleepSixHours} from '../src/real-estate';
+import {financePurchase,advanceCalendar,transfer,payBills,payLoan,lease,insure,today,quote} from '../src/finance';
 import {normalizeNeeds} from '../src/needs';
 import {Fuel} from '../src/fuel';
 
@@ -19,6 +21,76 @@ function storage(){
  const m=new Map<string,string>();
  return {getItem:(k:string)=>m.get(k)??null,setItem:(k:string,v:string)=>{m.set(k,v)},removeItem:(k:string)=>{m.delete(k)}};
 }
+
+test('calendar and finance survive cloud retries, loans, rent, insurance and old saves',async t=>{
+ const seed=profileStore(storage(),null).read();seed.data.career.money=50000;
+ const {pg,owner,a,loseNextReply}=await cloudFixture(t,seed);
+ await pg.exec('reset role');
+ for(const migration of ['004_progress_rewards','005_life_progress','006_finance','007_overdue_loans']){
+  await pg.exec(await readFile(new URL('../supabase/migrations/'+migration+'.sql',import.meta.url),'utf8'));
+ }
+ await pg.exec('set role authenticated');
+ const disk=storage(),store=profileStore(disk,owner);
+ const sync=new ProgressSync(owner,disk,a,()=>true);t.after(()=>sync.stop());
+ await sync.sync({boot:true});
+ function edit(fn:(s:Career)=>void){
+  const before=store.read();sync.record(before,store.update(d=>fn(d.career as Career)));
+ }
+ async function send(){
+  await sync.sync({inspect:true});assert.equal(sync.state,'clean',sync.message);
+  assert.deepEqual((await a.read(owner))!.document.data.career,store.read().data.career);
+ }
+ edit(s=>advanceCalendar(s,20));
+ edit(s=>transfer(s,2000000));
+ edit(s=>financePurchase(s,'home1',12000,4,x=>buyHome(x,1)));
+ edit(s=>financePurchase(s,'twister',bikePrices.twister,8,x=>buyVehicle(x,'twister')));
+ edit(s=>lease(s,1,12000));
+ edit(s=>insure(s,'pop'));
+ edit(s=>{s.garage.pop!.motor=60});
+ edit(s=>repairComponent(s,'pop','motor'));
+ await send();
+ assert.throws(()=>edit(s=>sellVehicle(s,'twister','pop')),/financiamento/);
+ assert.throws(()=>edit(s=>sleepSixHours(s,1,true)),/alugada/);
+ assert.throws(()=>edit(s=>lease(s,1,12000)),/andamento/);
+ edit(s=>sleepSixHours(s,0,true));
+ edit(s=>advanceCalendar(s,7*3600));
+ assert.equal(today(store.read().data.career),7);
+ edit(s=>lease(s,1,12000));
+ edit(s=>payBills(s,0));
+ edit(s=>payBills(s,1));
+ for(let i=0;i<4;i++)edit(s=>payLoan(s,'home1'));
+ edit(s=>transfer(s,-10000));
+ loseNextReply();await sync.sync({inspect:true});assert.equal(sync.state,'failed');
+ await send();
+ const c=store.read().data.career;
+ assert.equal(c.finance!.bank,2000000-12000+18000-12000-4*quote(12000,4).amount-10000);
+ assert.ok(!c.finance!.loans.home1);
+ edit(s=>advanceCalendar(s,3600));
+ edit(s=>payLoan(s,'twister'));
+ await send();
+ const paid=store.read().data.career;
+ const amount=quote(bikePrices.twister,8).amount;
+ assert.equal(paid.finance!.bank,c.finance!.bank-amount-Math.round(amount*.02));
+ edit(s=>advanceCalendar(s,20*3600));
+ await send();
+ const before=(await a.read(owner))!;
+ assert.equal(today(before.document.data.career),28);
+ const early=structuredClone(before.document);early.revision++;
+ early.data.career.owned=['pop'];delete early.data.career.garage.twister;delete early.data.career.finance!.loans.twister;
+ await assert.rejects(a.commit(owner,before.cloudRevision!,early,false,crypto.randomUUID(),{kind:'repossession'}),RejectedProgress);
+ edit(s=>advanceCalendar(s,3600));
+ edit(s=>repossess(s));
+ loseNextReply();await sync.sync({inspect:true});
+ await send();
+ const after=store.read().data.career;
+ assert.deepEqual(after.owned,['pop']);
+ assert.equal(after.money,paid.money);assert.equal(after.finance!.bank,paid.finance!.bank);
+ assert.ok(!after.finance!.loans.twister);
+ assert.ok(!after.garage.twister);
+ const saved=(await a.read(owner))!,forged=structuredClone(saved.document);
+ forged.revision++;forged.data.career.finance!.bank++;
+ await assert.rejects(a.commit(owner,saved.cloudRevision!,forged,false,crypto.randomUUID(),{kind:'checkpoint'}),RejectedProgress);
+});
 
 async function cloudFixture(t:TestContext,seed:ProgressSave){
  const pg=new PGlite();t.after(()=>pg.close());

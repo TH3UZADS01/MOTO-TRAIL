@@ -1,3 +1,4 @@
+import {advanceRest} from './finance';
 import type {Career} from './career';
 import {energySecondsPerPoint,needs,type Needs} from './needs';
 
@@ -19,7 +20,7 @@ export function recoverFromExhaustion(s:Career,solo:boolean){
  const charge=Math.min(1000,s.money);
  s.money-=charge;
  n.energy=100;n.food=10;n.water=10;n.coffee=0;
- if(solo)s.sleepHours=((s.sleepHours??0)+6)%24;
+ if(solo)advanceRest(s);
  return charge;
 }
 

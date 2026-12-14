@@ -1,7 +1,9 @@
 import {eyelids,nearestHome,recoverFromExhaustion,sleepiness} from './fatigue';
 import {advanceNeeds,needs,tired} from './needs';
 import {createRider} from './rider';
-import {ownsHome,soloOffset} from "./real-estate";
+import {graceDays,overdueBikes,advanceCalendar,dateLabel,initial,nextDue,today} from './finance';
+import {dayMs,startTime,worldTimeAt} from './world-clock';
+import {ownsHome} from "./real-estate";
 import {blocked} from './obstacle';
 import {WashJet,washStation} from './wash-jet';
 import {activeColors} from './outfits';
@@ -25,11 +27,11 @@ import { RoadEvents } from "./road-events";
 import { destination } from "./adventures";
 import { criticalCondition, carriedKg, recordJobFall, freightSessionNotice } from "./career";
 import { makeDeliveryMarker } from "./delivery-marker";
-import { cash, openCareer, equipment, target, awardCub, canUseOwnedVehicle } from "./career";
+import { cash, repossess, openCareer, equipment, target, awardCub, canUseOwnedVehicle } from "./career";
 import { careerUI } from "./career-ui";
 import { Roadside } from "./roadside";
 import { inWashBay, loadDirt, roadGrime, saveDirt, WashPass } from "./bike-dirt";
-import { DayCycle, DAY_TUNING } from "./day-cycle";
+import { DayCycle } from "./day-cycle";
 import { Rain } from "./rain";
 import type { WeatherPreview } from "./weather";
 import { applyBikePose } from "./bike-pose";
@@ -193,7 +195,9 @@ async function boot() {
     if(needsSeconds<=0)return;
     const seconds=needsSeconds;
     needsSeconds=0;
-    try{career.changeNow(s=>advanceNeeds(needs(s),seconds))}
+    try{
+      career.changeNow(s=>{advanceCalendar(s,seconds);advanceNeeds(needs(s),seconds)});
+    }
     catch{notify('Falha ao salvar necessidades')}
   }
   world.setHomeAccess(index=>ownsHome(career.state,index));
@@ -468,7 +472,7 @@ async function boot() {
       roadEvents.clear();
       network.horn(hornHeld);
       if(!resumed || settings.vehicle!==state.vehicleId)chooseVehicle(state.vehicleId);
-      if(resumed && checkpoint){
+      if(resumed && checkpoint && career.state.owned.includes(state.vehicleId)){
         // A stale checkpoint must never refund consumed fuel, wear, or purchases.
         ride.fuel.saveNow();saveWear(state.vehicleId,true);
         const fuel=Math.min(ride.fuel.get(state.vehicleId),checkpoint.fuel);
@@ -982,7 +986,8 @@ async function boot() {
     for(const home of world.homes){
       if(!ownsHome(career.state,home.index)){
         if(home.atEntrance(foot))return {home,mode:'Casa à venda' as const};
-      }else if(home.byBed(foot))return {home,mode:'Descansar' as const};
+      }else if(career.state.finance?.leases[home.index])continue;
+      else if(home.byBed(foot))return {home,mode:'Descansar' as const};
       else if(home.inside(foot)&&!home.inGarage(foot))return {home,mode:'Casa' as const};
     }
     const home=currentGarage();
@@ -1815,7 +1820,7 @@ async function boot() {
       walking:()=>foot.mode==='WALKING'&&!network.passengerOf,
       seatFree:()=>!network.hasPassenger&&!network.passengerOf,
       shower:()=>{bike.riderRig.clothingDirt.value=0;saveDirt(dirtLevels,0)},
-    },world.workplaces,
+    },world.workplaces,i=>world.homes.find(h=>h.index===i)?.group.name??"Casa "+i,
   );
   const petToggle = el("pet-active") as HTMLInputElement;
   petToggle.onchange = () => {
@@ -1825,6 +1830,7 @@ async function boot() {
       });
   };
   el("backpack").onclick = () => roadLife.backpack();
+  el("finance").onclick = () => roadLife.bank();
   el("journeys").onclick = () => roadLife.manage();
 
   function saveWear(id: VehicleId, immediate = false) {
@@ -1965,10 +1971,11 @@ async function boot() {
       };
   }
   function blackout(){
-    const home=nearestHome(person(),world.homes);
+    const home=nearestHome(person(),world.homes.filter(h=>!career.state.finance?.leases[h.index]));
     let charge:number|null=null;
     try{
       career.changeNow(s=>{
+        advanceCalendar(s,needsSeconds);
         advanceNeeds(needs(s),needsSeconds);
         charge=recoverFromExhaustion(s,soloMode());
       });
@@ -2308,11 +2315,8 @@ async function boot() {
     last = now;
     if (network.recovery || chart.dialog.open){eyes.hide();return}
     if(playing){
-      const n=needs(career.state);
-      if(n.enabled){
-        needsSeconds+=dt;
-        if(needsSeconds>=20)flushNeeds();
-      }
+      needsSeconds+=dt;
+      if(needsSeconds>=20||((career.state.finance?.time??initial(career.state).time)%dayMs)+needsSeconds*1000>=dayMs)flushNeeds();
       // Moving a shared motorcycle would also teleport the other player.
       const shared=network.hasPassenger||network.passengerOf||network.connecting;
       eyes.update(dt,shared?0:sleepiness(needs(career.state),needsSeconds),reducedMotion.matches,blackout);
@@ -2334,15 +2338,13 @@ async function boot() {
       foot.riding ? ride.speed : 0,
       ride.heading,
     );
-    const offset=soloOffset(career.state,soloMode(),DAY_TUNING.cycleSeconds);
-    const weatherTime=network.clock+offset;
+    const calendarTime=(career.state.finance?.time??initial(career.state).time)+needsSeconds*1000;
+    const weatherTime=soloMode()?calendarTime-startTime+dayMs:network.clock;
     const coast = coastalBlend(avatar.x, avatar.z),
       day = dayCycle.update(
         inspectHour === undefined || network.active
           ? weatherTime
-          : (((inspectHour - DAY_TUNING.startHour + 24) % 24) / 24) *
-              DAY_TUNING.cycleSeconds *
-              1000+offset,
+          : worldTimeAt(inspectHour+(career.state.sleepHours??0)),
         avatar.x,
         avatar.y,
         avatar.z,
@@ -3085,7 +3087,7 @@ async function boot() {
       const clock=el("world-time");
       clock.title=weather.label;
       clock.textContent =
-        `${icon} ${String(Math.floor(day.hour)).padStart(2, "0")}:${String(Math.floor((day.hour % 1) * 60)).padStart(2, "0")}`;
+        `${dateLabel(today(career.state)).slice(0,5)} · ${icon} ${String(Math.floor(day.hour)).padStart(2, "0")}:${String(Math.floor((day.hour % 1) * 60)).padStart(2, "0")}`;
       const passengerSpeed=passengerHost?.frames.at(-1)?.state.speed;
       el("speed").textContent = String(Math.round(Math.abs(passengerSpeed??ride.speed) * 3.6));
       syncCruiseIndicator();
@@ -3250,6 +3252,32 @@ async function boot() {
     };
   (el("start") as HTMLButtonElement).disabled = false;
   if (career.canceledOnLoad) notify(freightSessionNotice);
+  function checkInstallments(){
+    const ids=overdueBikes(career.state);
+    if(!ids.length){
+      const day=today(career.state);
+      const lastDay=career.state.owned.find(id=>career.state.finance?.loans[id]?.due===day-graceDays);
+      if(lastDay)notify('Último dia para pagar · '+getVehicle(lastDay).name+' será recolhida amanhã');
+      else if(nextDue(career.state)<=day)notify('Contas a pagar · Pausa → Banco e calendário');
+      return;
+    }
+    const job=career.state.job;
+    let removed:VehicleId[]=[];
+    career.changeNow(s=>{removed=repossess(s)},()=>{
+      if(!removed.length)return;
+      for(const id of removed)pendingWear.delete(id);
+      if(job&&removed.includes(job.vehicle))clearCanceledFreight(job);
+      if(removed.includes(settings.vehicle)){
+        chooseVehicle(career.state.owned[0]);
+        saveTravel();
+        network.syncCheckpoint();
+      }
+      // Sleep and exhaustion also post messages during the same transition.
+      setTimeout(()=>notify('Recolhimento por atraso · '+removed.map(id=>getVehicle(id).name).join(', ')+' · Sem reembolso'),0);
+    });
+  }
+  career.onNewDay(checkInstallments);
+  if(overdueBikes(career.state).length)checkInstallments();
   if(!trafficPreview)network.restore();
   requestAnimationFrame(frame);
   renderer.domElement.addEventListener("webglcontextlost", (e) => {

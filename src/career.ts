@@ -1,3 +1,4 @@
+import {repairCost,today,overdueBikes} from './finance';
 import {freightDistance} from './navigation';
 import {adventure,retailPrice,workshopMultiplier,type Prep} from './adventure-tuning';
 import {freightEconomy,resaleEconomy} from './economy-tuning';
@@ -14,7 +15,7 @@ export type Site={x:number;z:number;name:string};
 export type Job={profession?:'taxi'|'food'|'mail'|'mechanic'|'guide';stops?:Site[];stage?:number;fault?:number;id:string;name:string;from:Site;to:Site;returning:boolean;pickup:boolean;referenceKm?:number;kg?:number;load:number;pay:number;vehicle:VehicleId;difficultyBonus?:number;falls?:number;conditionAtStart?:Partial<Record<Condition,number>>;deadline?:number;session?:string};
 export const freightSessionNotice='Frete cancelado devido à mudança de sessão.';
 export type RegionCooldown={x:number;z:number;until:number};
-export type Career={needs?:import("./needs").Needs;homes?:number[];sleepHours?:number;completedFreights?:number;market?:Market;expedition?:TripProgress;completedTrips?:string[];tanks?:Partial<Record<VehicleId,number>>;cubUnlocked?:boolean;money:number;owned:VehicleId[];garage:Partial<Record<VehicleId,Equipment>>;pet:boolean;job:Job|null;cooldowns:RegionCooldown[]};
+export type Career={finance?:import('./finance').Finance;needs?:import("./needs").Needs;homes?:number[];sleepHours?:number;completedFreights?:number;market?:Market;expedition?:TripProgress;completedTrips?:string[];tanks?:Partial<Record<VehicleId,number>>;cubUnlocked?:boolean;money:number;owned:VehicleId[];garage:Partial<Record<VehicleId,Equipment>>;pet:boolean;job:Job|null;cooldowns:RegionCooldown[]};
 export const payment=(base:number)=>base*19.5;
 export const baseBikePrices:Record<Exclude<VehicleId,'cub'>,number>={gsx750:42000,twister:18000,africaTwin:63000,r1200gs:65000,pop:0,caloi:100*21,urban:350*21,cg150:650*21,sahara:1250*21};
 export const cubBikePrice=12000;
@@ -81,10 +82,12 @@ export function sellVehicle(state:Career,id:VehicleId,current:VehicleId,quotedVa
  if(state.owned.length<=1)throw Error('Você precisa manter pelo menos uma motocicleta na garagem.');
  if(id===current)throw Error('Troque de motocicleta antes de vender este veículo.');
  if(state.job?.vehicle===id)throw Error('Conclua o trabalho antes de vender este veículo.');
+ if(state.finance?.loans[id])throw Error('Quite o financiamento antes de vender');
  const assessment=resaleAssessment(state,id);
  if(quotedValue!==undefined&&quotedValue!==assessment.value)throw Error('A avaliação mudou. Reabra a aba de vendas.');
  state.owned=state.owned.filter(vehicle=>vehicle!==id);
  delete state.garage[id];
+ if(state.finance)delete state.finance.insurance[id];
  state.money+=assessment.value;
  return assessment;
 }
@@ -97,7 +100,7 @@ export function repairPrice(condition:number,id:VehicleId='pop',component:Repair
 export function repairComponent(state:Career,id:VehicleId,component:RepairComponent,target=100,quotedCost?:number){
  const gear=equipment(state,id),condition=gear[component]??100;
  const restored=Math.max(0,Math.min(100,target));
- const cost=repairPrice(condition,id,component,restored);
+ const cost=repairCost(state,id,repairPrice(condition,id,component,restored));
  if(restored<=condition)throw Error('Componente em dia');
  if(quotedCost!==undefined&&cost!==quotedCost)throw Error('Condição alterada. Reabra a oficina para atualizar o orçamento.');
  purchase(state,cost,()=>{gear[component]=restored});
@@ -189,6 +192,22 @@ export function purchase(state:Career,price:number,install:()=>void){
  if(state.money<price)throw Error('Saldo insuficiente');
  state.money-=price;install();
 }
+export function repossess(s:Career){
+ const ids=overdueBikes(s);
+ if(!ids.length)return ids;
+ for(const id of ids){
+  delete s.garage[id];
+  delete s.finance!.loans[id];
+  delete s.finance!.insurance[id];
+  if(s.job?.vehicle===id)s.job=null;
+ }
+ s.owned=s.owned.filter(id=>!ids.includes(id));
+ if(!s.owned.length){
+  s.owned.push('pop');
+  s.garage.pop={...factory(),km:0};
+ }
+ return ids;
+}
 export function loadCareer():Career{
  return {...localProgress().read().data.career,job:null,cooldowns:readFreightCooldowns()};
 }
@@ -197,12 +216,14 @@ export function openCareer(){
  const canceledOnLoad=consumeFreightNotice();
  let scope='solo',session=crypto.randomUUID();
  let freightEpoch=0;
+ let onNewDay:(()=>void)|undefined;
  let onFreightChange:(()=>void)|undefined;
  function readCurrent():Career {
   return {...loadCareer(),job:current.job?.session===session?current.job:null};
  }
  window.addEventListener('storage',e=>{if(e.key===profileKey(progressKey))current=readCurrent()});
  function changeNow(edit:(s:Career)=>void,done?:()=>void){
+  const day=today(current);
   const liveJob=current.job?.session===session?structuredClone(current.job):null;
   const temporary={job:liveJob,cooldowns:readFreightCooldowns()};
   const saved=localProgress().update(data=>{
@@ -210,6 +231,8 @@ export function openCareer(){
    edit(next);
    const {job,cooldowns,...career}=next;
    data.career=career;
+   if(data.settings?.vehicle&&!career.owned.includes(data.settings.vehicle))data.settings.vehicle=career.owned[0];
+   if(data.soloPosition&&!career.owned.includes(data.soloPosition.id))delete data.soloPosition;
    temporary.job=job;
    temporary.cooldowns=cooldowns;
   },undefined,liveJob);
@@ -219,6 +242,7 @@ export function openCareer(){
   rememberActiveFreight(!!temporary.job);
   done?.();
   if(changed)onFreightChange?.();
+  if(today(current)!==day)onNewDay?.();
  }
  async function withSaveLock(commit:()=>void){
   if(navigator.locks)await navigator.locks.request(profileKey(progressKey),commit);else commit();
@@ -234,6 +258,7 @@ export function openCareer(){
  }
  return {
   get state(){return current},get freightSession(){return session},canceledOnLoad,changeNow,change,
+  onNewDay(listener:()=>void){onNewDay=listener},
   onFreightChange(listener:()=>void){onFreightChange=listener},
   interruptFreight(){freightEpoch++},
   verifyResumedFreight(checkpoint:{id:string;pickup:boolean;kg:number}|null|undefined,vehicle:VehicleId){

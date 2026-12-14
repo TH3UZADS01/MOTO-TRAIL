@@ -1464,6 +1464,28 @@ select {
 .career-dialog[aria-labelledby="recovery-title"] strong {
   font-variant-numeric: tabular-nums;
 }
+.bank-card,.bank-event,.credit[open] {
+  background:#12322d;
+  border-radius:12px;
+  padding:14px;
+  margin:10px 0;
+}
+.bank-card {background:linear-gradient(120deg,#10342e,#326058);border:1px solid #ffffff25}
+.bank-card strong {display:block;font-size:1.7rem;margin:8px 0}
+.bank small,.credit summary {color:#ffda99;letter-spacing:.03em}
+.credit summary {cursor:pointer;font-size:.88rem;padding:6px 0 10px}
+.bank-tabs,.month-nav {display:flex;gap:4px;align-items:center}
+.career-dialog .bank-tabs button {flex:1;padding:10px 3px;font-size:.85rem}
+.month-nav {justify-content:space-between;margin:8px 0;text-transform:capitalize}
+.career-dialog .month-nav button {flex:0 0 40px;width:40px;font-size:1.25rem;padding:4px}
+.bank-calendar p {white-space:pre-line;font-size:.85rem}
+.bank-days {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;text-align:center}
+.career-dialog .bank-days button {padding:6px 0;margin:0;font-size:.9rem}
+.bank-days small {font-size:.72rem}
+.bank-days .marked {box-shadow:inset 0 -3px #f1b65a}
+.career-dialog .bank .selected,.bank .selected small,.career-dialog .credit .confirm {background:#ffda99;color:#18392f}
+.bank input {width:100%;box-sizing:border-box}
+.bank-event p {margin:6px 0}
 .career-dialog h2,
 .career-dialog h3 {
   margin: 1em 0 0.35em;
