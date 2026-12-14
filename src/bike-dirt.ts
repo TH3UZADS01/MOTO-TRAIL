@@ -2,7 +2,7 @@ import * as T from 'three';
 import {vehicles,type VehicleId} from './vehicles';
 import {localProgress} from './save-store';
 
-const metresToFull={asfalto:144000,paralelepipedo:144000,grama:12000,terra:6500,cascalho:7200,areia:5500,lama:3200};
+const metresToFull={asfalto:432000,paralelepipedo:432000,grama:36000,terra:19500,cascalho:21600,areia:16500,lama:9600};
 export function nextDirt(level:number,surface:keyof typeof metresToFull,metres:number,washSeconds:number){
  return T.MathUtils.clamp(level+roadGrime(surface,0,metres).bike-washSeconds/5,0,1);
 }

@@ -7,7 +7,7 @@ test('dirt follows travelled distance and washing time',()=>{
  assert.equal(nextDirt(.3,'terra',0,0),.3);
  assert.ok(nextDirt(0,'terra',250,0)>nextDirt(0,'grama',250,0));
  assert.ok(nextDirt(0,'grama',250,0)>nextDirt(0,'asfalto',250,0));
- assert.equal(nextDirt(.9,'terra',650,0),1);
+ assert.equal(nextDirt(.9,'terra',1950,0),1);
  assert.equal(nextDirt(1,'terra',0,1),.8);
  assert.equal(nextDirt(.8,'terra',0,4),0);
 });

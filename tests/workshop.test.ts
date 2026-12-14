@@ -12,6 +12,10 @@ test('wet trails soil bike and clothes faster, stopping adds no dirt',()=>{
  assert.ok(mud.bike>dry.bike&&mud.clothes>dry.clothes);
  assert.ok(mud.bike>mud.clothes&&dry.clothes>roadGrime('asfalto',0,250).clothes);
  assert.deepEqual(roadGrime('lama',1,0),{bike:0,clothes:0});
+ assert.equal(dry.bike,250/19500);
+ assert.equal(dry.clothes,250/19500*.52);
+ assert.equal(mud.bike,350/9600);
+ assert.equal(mud.clothes,350/9600*.81);
  const wash=new WashPass();
  assert.equal(wash.rinse(1,1),.2);
  assert.equal(wash.progress(.8),20);
