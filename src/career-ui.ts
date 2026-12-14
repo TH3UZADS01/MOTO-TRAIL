@@ -309,7 +309,7 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
  },update(active:boolean){
   if(dialog.open)return;
   const s=store.state,j=s.job,p=position();
-  wallet.textContent='👛 '+cash(s.money)+(nextDue(s)<=today(s)?' · Contas a pagar':'');
+  wallet.textContent='👛 '+cash(s.money)+(nextDue(s)<=today(s)?' · Parcelas a pagar':'');
   updateNeeds(needs(s));
   const nearestDepot=depots.reduce((a,b)=>distance(p,a)<distance(p,b)?a:b);
   const meters=j?distance(p,target(j)):Infinity;

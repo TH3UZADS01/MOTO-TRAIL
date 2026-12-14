@@ -138,7 +138,7 @@ export class CloudAccount implements InitialProgressBackend {
   if(result.error?.code==='40001')return null;
   if(result.error?.code==='23514'){
    const labels:Record<string,string>={
-    repossession:'Recolhimento por atraso',transfer:'Movimentação bancária',loans:'Parcela',insurance:'Seguro',leases:'Aluguel',bills:'Água e luz',
+    repossession:'Recolhimento por atraso',transfer:'Movimentação bancária',loans:'Parcela',insurance:'Seguro',leases:'Aluguel',autopay:'Débito automático',
     home:'Compra de imóvel',supply:'Alimentação',blackout:'Descanso por exaustão',
     checkpoint:'Salvamento do passeio',fuel:'Abastecimento',rescue:'Resgate de combustível',repair:'Reparo',
     part:'Preparação',paint:'Pintura',tyre:'Troca de pneus',box:'Instalação de baú',buy:'Compra de moto',
@@ -146,7 +146,7 @@ export class CloudAccount implements InitialProgressBackend {
    };
    const label=Object.hasOwn(labels,action.kind)?labels[action.kind]:'Progresso';
    const schemaError=result.error.message?.includes('valid_snapshot');
-   const reason=schemaError?'O banco não reconheceu o formato do save. Confira as migrações até a 010.':'O servidor recusou esta alteração.';
+   const reason=schemaError?'O banco não reconheceu o formato do save. Confira as migrações até a 012.':'O servidor recusou esta alteração.';
    throw new RejectedProgress(label+' · revisão '+document.revision+'. '+reason+' Os dados pendentes foram preservados.');
   }
   const row=checked(result) as {document:unknown;saved_at:string;cloud_revision:number};

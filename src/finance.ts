@@ -1,18 +1,20 @@
+import {homePrices,ownsHome} from './home-catalog';
 import type {Career} from './career';
 import type {VehicleId} from './vehicles';
 
 import {dayMs,hourOfDay,startHour,timeOfDay} from './world-clock';
 
 // All ledger amounts are cents.
-export const week=7, premium=12000, waterFee=1800, powerFee=4200;
+export const week=7, premium=12000;
 export const terms=[4,8,12];
 export const weeklyInterest=5;
 const weeklyRentPercent=1;
 // Older contracts stored just the due day and paid 1.5% of the house price.
 type Lease=number|{due:number;amount:number};
-export type Loan={amount:number;left:number;due:number};
+export type Loan={auto?:true;amount:number;left:number;due:number};
 export type Finance={
  time:number; bank:number; loans:Record<string,Loan>;
+ // Legacy save field, retained only to round-trip old cloud documents.
  bills:Record<string,number>; leases:Record<string,Lease>; insurance:Record<string,number>;
 };
 type Account=Pick<Career,'finance'|'sleepHours'|'homes'>;
@@ -41,12 +43,14 @@ export function readFinance(value:unknown,s:Account & Pick<Career,'owned'>){
  if(valid(f.time)&&f.time<dayMs*99000000)out.time=f.time;
  if(valid(f.bank))out.bank=f.bank;
  for(const [id,v] of Object.entries(f.leases??{})){
-  if(!houses.has(id))continue;
+  if(id!=='0'&&!houses.has(id))continue;
   const due=leaseDue(v);
   if(!valid(due)||due<=0||due>1e8)continue;
   if(typeof v==='number')out.leases[id]=due;
   else if(valid(v.amount)&&v.amount>0)out.leases[id]={due,amount:v.amount};
  }
+ // A malformed save must never leave the player without a home.
+ if(!freeHomeCount({...s,finance:out}))delete out.leases[0];
  for(const key of ['bills','insurance'] as const){
   for(const [id,v] of Object.entries(f[key]??{})){
    const owned=key==='insurance'?bikes.has(id):houses.has(id)||(key==='bills'&&id==='0');
@@ -56,7 +60,7 @@ export function readFinance(value:unknown,s:Account & Pick<Career,'owned'>){
  for(const [key,v] of Object.entries(f.loans??{})){
   const owned=bikes.has(key)||(key.startsWith('home')&&houses.has(key.slice(4)));
   if(owned&&v&&valid(v.amount)&&v.amount>0&&valid(v.left)&&v.left>0&&v.left<=12&&valid(v.due)&&v.due<=1e8)
-   out.loans[key]={amount:v.amount,left:v.left,due:v.due};
+   out.loans[key]={amount:v.amount,left:v.left,due:v.due,...(v.auto===true?{auto:true as const}:{})};
  }
  return out;
 }
@@ -68,12 +72,12 @@ export function quote(price:number,count:number){
 }
 export function nextDue(s:Account){
  const f=s.finance;
- return Math.min(...[0,...s.homes??[]].map(i=>f?.bills[i]??week),...Object.values(f?.loans??{}).map(l=>l.due));
+ return Math.min(...Object.values(f?.loans??{}).map(l=>l.due));
 }
 export function financePurchase(s:Career,key:string,price:number,count:number,buy:(state:Career)=>void){
  const {down,amount}=quote(price,count);
  if(s.money+1e-8<down/100)throw Error('Falta dinheiro na carteira para a entrada');
- if(nextDue(s)<today(s))throw Error('Pague as contas vencidas antes de financiar');
+ if(nextDue(s)<today(s))throw Error('Pague as parcelas vencidas antes de financiar');
  const f=ledger(s);
  if(f.loans[key])throw Error('Já existe um contrato em aberto');
  // Apply the ordinary purchase rules on a draft funded by the loan.
@@ -114,25 +118,42 @@ export function payLoan(s:Career,id:string){
  debit(f,l.amount+lateFee(l,day));
  if(--l.left===0)delete f.loans[id];else l.due+=week;
 }
-export function payBills(s:Career,i:number){
- const f=ledger(s),due=f.bills[i]??week;
- if((i!==0&&!s.homes?.includes(i))||due>today(s)+week)throw Error('Conta indisponível');
- debit(f,waterFee+powerFee);f.bills[i]=due+week;
+export function setAutopay(s:Account,id:string,enabled:boolean){
+ const loan=s.finance?.loans[id];
+ if(!loan)throw Error('Contrato encerrado');
+ if(enabled)loan.auto=true;else delete loan.auto;
+}
+// Oldest affordable installment first. Never debit a bike past its recovery deadline.
+export function nextAutopay(s:Account){
+ const f=s.finance;
+ if(!f)return;
+ const day=today(s);
+ return Object.entries(f.loans)
+  .filter(([id,l])=>l.auto&&l.due<=day&&(id.startsWith('home')||day<=l.due+graceDays)
+   &&l.amount+lateFee(l,day)<=f.bank)
+  .sort(([a,x],[b,y])=>x.due-y.due||a.localeCompare(b))[0]?.[0];
 }
 export function leaseDue(contract?:Lease){return typeof contract==='number'?contract:contract?.due??0}
-export function rentIncome(price:number,contract?:Lease){
- if(typeof contract==='number')return Math.round(price*1.5);
- // The price is in reais, the result is in cents.
- return contract?.amount??Math.round(price*weeklyRentPercent);
+export function freeHomeCount(s:Account){
+ return homePrices.filter((_,i)=>ownsHome(s,i)&&!s.finance?.leases[i]).length;
 }
-export function lease(s:Career,i:number,price:number){
- if(!i||!s.homes?.includes(i))throw Error('Imóvel indisponível');
- const f=ledger(s),contract=f.leases[i];
- if(!contract)f.leases[i]={due:today(s)+week,amount:rentIncome(price)};
- else{
-  if(today(s)<leaseDue(contract))throw Error('Contrato em andamento');
-  f.bank+=rentIncome(price,contract);delete f.leases[i];
- }
+export function rentIncome(i:number,contract?:Lease){
+ if(typeof contract==='number')return Math.round(homePrices[i]*1.5);
+ // The starter home has no purchase price. Its weekly rent is R$ 100.
+ return contract?.amount??(i===0?10000:Math.round(homePrices[i]*weeklyRentPercent));
+}
+export function lease(s:Career,i:number){
+ if(!ownsHome(s,i))throw Error('Imóvel indisponível');
+ if(s.finance?.leases[i])throw Error('Contrato em andamento');
+ if(freeHomeCount(s)<=1)throw Error('Você precisa manter pelo menos uma casa livre.');
+ ledger(s).leases[i]={due:today(s)+week,amount:rentIncome(i)};
+}
+export function endLease(s:Career,i:number,evict=false){
+ const f=s.finance,contract=f?.leases[i];
+ if(!f||!contract||!ownsHome(s,i))throw Error('Casa sem contrato de aluguel');
+ if(today(s)>=leaseDue(contract))f.bank+=rentIncome(i,contract);
+ else if(!evict)throw Error('Contrato em andamento');
+ delete f.leases[i];
 }
 export function insured(s:Account,id:string){return (s.finance?.insurance[id]??0)>today(s)}
 export function insure(s:Career,id:VehicleId){

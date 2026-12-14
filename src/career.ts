@@ -1,4 +1,4 @@
-import {repairCost,today,overdueBikes} from './finance';
+import {repairCost,today,overdueBikes,nextAutopay,payLoan} from './finance';
 import {freightDistance} from './navigation';
 import {adventure,retailPrice,workshopMultiplier,type Prep} from './adventure-tuning';
 import {freightEconomy,resaleEconomy} from './economy-tuning';
@@ -223,6 +223,18 @@ export function openCareer(){
   return {...loadCareer(),job:current.job?.session===session?current.job:null};
  }
  window.addEventListener('storage',e=>{if(e.key===profileKey(progressKey))current=readCurrent()});
+ // Each debit gets its own cloud receipt, including catch-up payments after a deposit.
+ let collecting=false;
+ function collectAutopay(){
+  if(collecting)return;
+  collecting=true;
+  try{
+   for(let id=nextAutopay(current);id;id=nextAutopay(current)){
+    const key=id;
+    changeNow(s=>payLoan(s,key));
+   }
+  }finally{collecting=false}
+ }
  function changeNow(edit:(s:Career)=>void,done?:()=>void){
   const day=today(current);
   const liveJob=current.job?.session===session?structuredClone(current.job):null;
@@ -241,6 +253,7 @@ export function openCareer(){
   current={...saved.data.career,...temporary};
   saveFreightCooldowns(temporary.cooldowns);
   rememberActiveFreight(!!temporary.job);
+  collectAutopay();
   done?.();
   if(changed)onFreightChange?.();
   if(today(current)!==day)onNewDay?.();
@@ -258,7 +271,7 @@ export function openCareer(){
   return job;
  }
  return {
-  get state(){return current},get freightSession(){return session},canceledOnLoad,changeNow,change,
+  get state(){return current},get freightSession(){return session},canceledOnLoad,changeNow,change,collectAutopay,
   onNewDay(listener:()=>void){onNewDay=listener},
   onFreightChange(listener:()=>void){onFreightChange=listener},
   interruptFreight(){freightEpoch++},

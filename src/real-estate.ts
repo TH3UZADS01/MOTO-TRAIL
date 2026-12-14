@@ -1,10 +1,8 @@
-import {advanceRest,ledger,today,week} from './finance';
+import {advanceRest} from './finance';
 import type {Career} from './career';
 
-export const homePrices = [0, 12000, 18000, 30000, 24000, 36000, 75000] as const;
-export function ownsHome(state:Pick<Career,'homes'>,index:number){
- return index===0 || (homePrices[index]>0 && !!state.homes?.includes(index));
-}
+import {homePrices,ownsHome} from './home-catalog';
+export {homePrices,ownsHome};
 export function buyHome(state:Career,index:number){
  const price=homePrices[index];
  if(!price)throw Error('Casa indisponível');
@@ -12,7 +10,6 @@ export function buyHome(state:Career,index:number){
  if(state.money<price)throw Error('Saldo insuficiente');
  state.money-=price;
  (state.homes??=[]).push(index);
- ledger(state).bills[index]=today(state)+week;
 }
 export function sleepSixHours(state:Career,index:number,solo:boolean){
  if(!solo)throw Error('Só é possível dormir no modo solo');

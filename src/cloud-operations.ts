@@ -22,7 +22,7 @@ export function operationBetween(before:ProgressSave,after:ProgressSave):CloudAc
  if(overdueBikes(a).some(id=>!b.owned.includes(id)))return {kind:'repossession'};
  const f=b.finance,oldFinance=a.finance;
  if(f&&a.owned.length===b.owned.length){
-  for(const field of ['loans','insurance','leases','bills'] as const){
+  for(const field of ['loans','insurance','leases'] as const){
    const prior=oldFinance?.[field]??{};
    const key=Object.keys({...prior,...f[field]}).find(k=>{
     if(field==='leases'){
@@ -33,8 +33,12 @@ export function operationBetween(before:ProgressSave,after:ProgressSave):CloudAc
     if(field!=='loans')return oldFinance?.[field][k]!==f[field][k];
     // JSONB can reorder keys even if the installment is unchanged.
     const prev=oldFinance?.loans[k],next=f.loans[k];
-    return prev?.amount!==next?.amount||prev?.due!==next?.due||prev?.left!==next?.left;
+    return prev?.auto!==next?.auto||prev?.amount!==next?.amount||prev?.due!==next?.due||prev?.left!==next?.left;
    });
+   if(key&&field==='loans'){
+    const prev=oldFinance?.loans[key],next=f.loans[key];
+    if(prev&&next&&prev.auto!==next.auto)return {kind:'autopay',field:key};
+   }
    if(key)return {kind:field,field:key};
   }
   if(f.bank!==(oldFinance?.bank??0))return {kind:'transfer'};

@@ -1,7 +1,6 @@
 import {cash,type Career} from './career';
 import {getVehicle,type VehicleId} from './vehicles';
-import {homePrices} from './real-estate';
-import {graceDays,lateFee,dateLabel,dateOf,financePurchase,initial,insured,insure,lease,leaseDue,nextDue,payBills,payLoan,powerFee,premium,quote,rentIncome,terms,today,transfer,waterFee,week,weeklyInterest} from './finance';
+import {graceDays,lateFee,dateLabel,dateOf,financePurchase,initial,insured,insure,lease,endLease,freeHomeCount,leaseDue,nextDue,setAutopay,payLoan,premium,quote,rentIncome,terms,today,transfer,week,weeklyInterest} from './finance';
 
 type Edit=(s:Career)=>void;
 type Run=(edit:Edit,message:string)=>void;
@@ -18,7 +17,7 @@ export function plans(parent:HTMLElement,s:Career,key:string,price:number,name:s
  node(panel,'summary','Financiar '+name+' · entrada de '+money(quote(price,4).down));
  node(panel,'p','Juros simples de '+weeklyInterest+'% por semana sobre o valor financiado. Primeira parcela em '+dateLabel(today(s)+week)+'.');
  node(panel,'p','Multa única de 2% por parcela atrasada.'+(key.startsWith('home')?'':' Após 14 dias de atraso, a moto será recolhida sem devolução da entrada ou das parcelas.'));
- if(nextDue(s)<today(s)){node(panel,'p','Regularize as contas vencidas para financiar.');return}
+ if(nextDue(s)<today(s)){node(panel,'p','Regularize as parcelas vencidas para financiar.');return}
  for(const count of terms){
   const q=quote(price,count);
   action(panel,count+' × '+money(q.amount)+' · total com entrada '+money(q.total),()=>{
@@ -38,17 +37,16 @@ export function bankPanel(dialog:HTMLElement,s:Career,home:(i:number)=>string,ru
  node(card,'span','Carteira · '+cash(s.money));
  const tabs=node(panel,'div','','bank-tabs');
  ['Conta','Calendário','Patrimônio'].forEach((label,i)=>action(tabs,label,()=>select(i),tab===i?'selected':''));
- const events:{limit?:number;due:number;label:string;cost:number;pay:Edit;button:string}[]=[];
+ const events:{loan?:string;due:number;label:string;cost:number;pay:Edit;button:string}[]=[];
  for(const [key,l] of Object.entries(f.loans)){
   const name=key.startsWith('home')?home(Number(key.slice(4))):getVehicle(key as VehicleId).name;
   const fee=lateFee(l,day),deadline=l.due+graceDays;
   const penalty=fee?' · Multa de 2% incluída ('+money(fee)+')':'';
   const warning=fee&&!key.startsWith('home')?' · Pague até '+dateLabel(deadline)+' para evitar o recolhimento sem reembolso.':'';
-  events.push({due:l.due,label:name+' · '+l.left+' restantes'+penalty+warning,cost:l.amount+fee,pay:x=>payLoan(x,key),button:'Pagar parcela'});
+  events.push({loan:key,due:l.due,label:name+' · '+l.left+' restantes'+penalty+warning,cost:l.amount+fee,pay:x=>payLoan(x,key),button:'Pagar parcela'});
  }
  for(const i of homes){
-  events.push({limit:day+week,due:f.bills[i]??week,label:home(i)+' · Água '+money(waterFee)+' + luz '+money(powerFee),cost:waterFee+powerFee,pay:x=>payBills(x,i),button:'Pagar contas'});
-  if(f.leases[i])events.push({due:leaseDue(f.leases[i]),label:home(i)+' · aluguel',cost:-rentIncome(homePrices[i],f.leases[i]),pay:x=>lease(x,i,homePrices[i]),button:'Receber e encerrar'});
+  if(f.leases[i])events.push({due:leaseDue(f.leases[i]),label:home(i)+' · aluguel',cost:-rentIncome(i,f.leases[i]),pay:x=>endLease(x,i),button:'Receber e encerrar'});
  }
  events.sort((a,b)=>a.due-b.due);
  const due=events.filter(e=>e.due<=day);
@@ -62,9 +60,10 @@ export function bankPanel(dialog:HTMLElement,s:Career,home:(i:number)=>string,ru
    run(x=>transfer(x,amount*sign),sign===1?'Depósito concluído':'Saque concluído');
   });
   field.required=true;
-  node(panel,'p','Compras e entradas usam a carteira. Pague parcelas, contas e seguros com o saldo bancário.');
+  node(panel,'p','Compras e entradas usam a carteira. Pague parcelas e seguros com o saldo bancário.');
   node(panel,'h3',due.length?'Vencimentos e recebimentos':'Tudo em dia');
-  if(!due.length)action(panel,'Próxima data · '+dateLabel(events[0].due)+' →',()=>select(1));
+  if(!events.length)node(panel,'p','Nenhuma parcela ou aluguel previsto.');
+  else if(!due.length)action(panel,'Ver calendário →',()=>select(1));
  }else if(tab===1){
   const calendar=node(panel,'section','','bank-calendar');
   function month(start:number){
@@ -85,12 +84,10 @@ export function bankPanel(dialog:HTMLElement,s:Career,home:(i:number)=>string,ru
      const diff=d-l.due;
      if(!key.startsWith('home')&&diff===graceDays+1)labels.push('Recolhimento se houver atraso · '+getVehicle(key as VehicleId).name);
      if(diff>=0&&diff%week===0&&diff<week*l.left)
-      labels.push((key.startsWith('home')?home(Number(key.slice(4))):getVehicle(key as VehicleId).name)+' · '+money(l.amount+lateFee({...l,due:d},day)));
+      labels.push((key.startsWith('home')?home(Number(key.slice(4))):getVehicle(key as VehicleId).name)+' · '+money(l.amount+lateFee({...l,due:d},day))+(l.auto?' · Débito automático':''));
     }
     for(const i of homes){
-     const due=f.bills[i]??week;
-     if(d>=due&&(d-due)%week===0)labels.push('Água e luz · '+home(i)+' · '+money(waterFee+powerFee));
-     if(f.leases[i]&&leaseDue(f.leases[i])===d)labels.push('Receber aluguel · '+home(i)+' · '+money(rentIncome(homePrices[i],f.leases[i])));
+     if(f.leases[i]&&leaseDue(f.leases[i])===d)labels.push('Receber aluguel · '+home(i)+' · '+money(rentIncome(i,f.leases[i])));
     }
     for(const id of s.owned)if(f.insurance[id]===d)labels.push('Fim do seguro · '+getVehicle(id).name);
     const cell=action(grid,String(d-first+1),()=>{
@@ -101,7 +98,7 @@ export function bankPanel(dialog:HTMLElement,s:Career,home:(i:number)=>string,ru
    }
   }
   month(day);
-  node(panel,'p','O ciclo tem 40 min de dia e 20 min de noite. Pagamentos manuais a cada 7 dias. Parcela atrasada tem multa única de 2%. No 15º dia de atraso, a moto é recolhida sem reembolso. Atrasos bloqueiam novos financiamentos.');
+  node(panel,'p','O ciclo tem 40 min de dia e 20 min de noite. Parcelas a cada 7 dias. Parcela atrasada tem multa única de 2%. No 15º dia de atraso, a moto é recolhida sem reembolso. Atrasos bloqueiam novos financiamentos.');
   node(panel,'h3','Agenda de pagamentos');
  }else{
   node(panel,'h3','Seguro de motos');
@@ -112,18 +109,47 @@ export function bankPanel(dialog:HTMLElement,s:Career,home:(i:number)=>string,ru
     ()=>run(x=>insure(x,id),'Seguro contratado')).disabled=covered;
   }
   node(panel,'h3','Aluguel de casas');
-  node(panel,'p','Novos aluguéis rendem 1% do preço do imóvel a cada contrato de 7 dias. Receba pelo calendário. A garagem fica livre e a casa inicial é reservada para você.');
-  for(const i of s.homes??[]){
-   const end=leaseDue(f.leases[i]);
-   action(panel,home(i)+(end?' · contrato até '+dateLabel(end):' · Alugar por '+money(rentIncome(homePrices[i]))),
-    ()=>run(x=>lease(x,i,homePrices[i]),'Casa alugada')).disabled=!!end;
+  const free=freeHomeCount(s);
+  node(panel,'p','Contratos de 7 dias. Você mantém a garagem e precisa deixar uma casa livre para morar.');
+  if(homes.length===1)node(panel,'p','Compre uma segunda casa para começar a alugar.');
+  else if(free===1)node(panel,'p','Só resta uma casa livre. Encerre outro contrato ou compre mais uma casa para alugá-la.');
+  for(const i of homes){
+   const contract=f.leases[i],end=leaseDue(contract),amount=money(rentIncome(i,contract));
+   const item=node(panel,'div','','bank-event');
+   node(item,'small',contract?(end<=day?'ALUGUEL DISPONÍVEL':'ALUGADA ATÉ '+dateLabel(end)):free===1?'ÚLTIMA CASA LIVRE':'LIVRE');
+   node(item,'p',home(i)+' · '+amount+' por 7 dias');
+   if(!contract){
+    action(item,'Alugar casa',()=>run(x=>lease(x,i),'Casa alugada por 7 dias')).disabled=free<=1;
+   }else if(end<=day){
+    action(item,'Receber e encerrar',()=>run(x=>endLease(x,i),'Aluguel recebido · casa livre'));
+   }else{
+    const evict=action(item,'Despejar morador',()=>{
+     evict.remove();
+     const prompt=node(item,'div');
+     node(prompt,'p','Despejar agora libera a casa, mas você perde os '+amount+' deste contrato.');
+     action(prompt,'Confirmar despejo',()=>run(x=>endLease(x,i,true),'Morador despejado · casa livre'),'confirm');
+     action(prompt,'Cancelar',()=>{prompt.replaceWith(evict)});
+    });
+   }
   }
   return;
  }
- for(const e of tab===0?due:events){
+ if(Object.keys(f.loans).length){
+  node(panel,'p','O débito automático usa o saldo do banco e inclui parcelas já vencidas. Se faltar saldo, a parcela continua em aberto até haver dinheiro suficiente.');
+ }
+ for(const e of events){
   const item=node(panel,'div','','bank-event');
   node(item,'small',(e.due<day?(e.cost>0?'VENCIDA':'DISPONÍVEL'):e.due===day?'HOJE':'PREVISTO')+' · '+dateLabel(e.due));
   node(item,'p',e.label);
-  action(item,e.button+' · '+money(Math.abs(e.cost)),()=>run(e.pay,'Operação concluída')).disabled=e.cost<0?e.due>day:e.limit!==undefined&&e.due>e.limit;
+  action(item,e.button+' · '+money(Math.abs(e.cost)),()=>run(e.pay,'Operação concluída')).disabled=e.cost<0&&e.due>day;
+  const id=e.loan;
+  if(id){
+   const enabled=!!f.loans[id].auto;
+   const toggle=action(item,enabled?'Débito automático ativado · Desativar':'Ativar débito automático',
+    ()=>run(x=>setAutopay(x,id,!enabled),enabled?'Débito automático desativado':'Débito automático ativado'),
+    enabled?'selected':'');
+   toggle.setAttribute('aria-pressed',String(enabled));
+   if(enabled&&e.due<=day&&f.bank<e.cost)node(item,'p','Saldo insuficiente. Deposite '+money(e.cost-f.bank)+' para cobrir esta parcela.');
+  }
  }
 }

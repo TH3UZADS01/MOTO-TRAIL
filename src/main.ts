@@ -3279,7 +3279,7 @@ async function boot() {
       const day=today(career.state);
       const lastDay=career.state.owned.find(id=>career.state.finance?.loans[id]?.due===day-graceDays);
       if(lastDay)notify('Último dia para pagar · '+getVehicle(lastDay).name+' será recolhida amanhã');
-      else if(nextDue(career.state)<=day)notify('Contas a pagar · Pausa → Banco e calendário');
+      else if(nextDue(career.state)<=day)notify('Parcelas a pagar · Pausa → Banco e calendário');
       return;
     }
     const job=career.state.job;
@@ -3298,6 +3298,7 @@ async function boot() {
     });
   }
   career.onNewDay(checkInstallments);
+  career.collectAutopay();
   if(overdueBikes(career.state).length)checkInstallments();
   if(!trafficPreview)network.restore();
   requestAnimationFrame(frame);
