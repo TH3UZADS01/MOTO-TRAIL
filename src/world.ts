@@ -400,8 +400,8 @@ export function* makeWorldSteps(scene:T.Scene){
   const key=Math.round(obstacle.x/256)+','+Math.round(obstacle.z/256);
   if(!fixedCells.has(key))fixedCells.set(key,[]);fixedCells.get(key)!.push(obstacle);
  }
- return {get ready(){return ready},queue,get activeChunks(){return activeChunks},get colliderMs(){return colliderMs},get chunkCount(){return chunks.size},homes,setHomeAccess(allowed:(index:number)=>boolean){
-  for(const home of homes)if(home.setOwned(allowed(home.index)))physicsCell='';
+ return {get ready(){return ready},queue,get activeChunks(){return activeChunks},get colliderMs(){return colliderMs},get chunkCount(){return chunks.size},homes,setHomeAccess(allowed:(index:number)=>boolean,visiting?:(index:number)=>boolean){
+  for(const home of homes)if(home.setOwned(allowed(home.index),visiting?.(home.index)))physicsCell='';
  },workplaces,dealers,shops,depots,pumps,washBays,townStops:interiorProps.townStops,updatePlaceLights,update(x:number,z:number,time:number,speed=0,heading=0){
   updateHomes(x,z,time);sea.update(time);if(lakeWater.map)lakeWater.map.offset.x=(time*.000018)%1;const gx=Math.round((x+Math.sin(heading)*Math.min(95,speed*2))/256),gz=Math.round((z+Math.cos(heading)*Math.min(95,speed*2))/256),key=gx+','+gz;if(key!==cell){cell=key;
   for(const g of landmarks.values())g.visible=Math.hypot(g.userData.center.x-x,g.userData.center.z-z)<1800;
@@ -454,7 +454,7 @@ export function* makeWorldSteps(scene:T.Scene){
   for(let a=playerX-1;a<=playerX+1;a++)for(let b=playerZ-1;b<=playerZ+1;b++)if(!chunks.has(a+','+b))ready=false;
   const ox=Math.round(x/256),oz=Math.round(z/256),physicsKey=ox+','+oz;
   if(physicsCell!==physicsKey){const colliderStart=performance.now();physicsCell=physicsKey;obstacles.length=0;
-   for(const home of homes)if(!home.owned)obstacles.push(home.barrier);
+   for(const home of homes)if(!home.owned&&!home.visiting)obstacles.push(home.barrier);
    for(let i=ox-1;i<=ox+1;i++)for(let j=oz-1;j<=oz+1;j++){const key=i+','+j;obstacles.push(...(fixedCells.get(key)??[]),...(chunks.get(key)?.hits??[]))}colliderMs=performance.now()-colliderStart;
   }
   for(const c of chunks.values()){const d=Math.hypot(c.cx-x,c.cz-z);c.details.visible=d<BIOME_TUNING.detailDistance+(c.details.visible?24:-24);

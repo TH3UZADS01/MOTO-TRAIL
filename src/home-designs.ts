@@ -1,14 +1,15 @@
+import {homeScales} from './parking.mjs';
 // In map order. The street and the shared floor plan constrain each lot separately.
 const base={cream:0xfff1da,dark:0x273239,glass:0x63949b,wood:0x945837,
  floor:0xb98960,plank:0xc5966b,rug:0x923f31,shutter:0x536369};
 export const homeDesigns=[
- {...base,sx:.90,sz:.91,stucco:0xf2dbab,accent:0x317969,shutter:0x547e70},
- {...base,sx:.94,sz:.94,stucco:0xffd59d,accent:0xa44831,wood:0x744630,shutter:0xa15f44,rug:0x476259},
- {...base,sx:.97,sz:.97,stucco:0xd6bd93,accent:0x274f45,wood:0x71402a,floor:0x9f633d,plank:0xab724d,rug:0x33574e,shutter:0x36534e},
- {...base,sx:1.03,sz:1.03,stucco:0xfcf4de,accent:0x186c7d,glass:0x56a1aa,wood:0xb27544,floor:0xe1ceb4,plank:0xe5d3b9,rug:0x267c86,shutter:0x355963},
- {...base,sx:1,sz:1,stucco:0xf3edd7,accent:0x4d6891,wood:0x744032,shutter:0x425775,rug:0x355484},
- {...base,sx:1.04,sz:1.10,stucco:0xdad6ce,accent:0x393c47,glass:0x45616d,wood:0xad6e42,shutter:0x333940,floor:0x99734f,plank:0xa27f59,rug:0x394954},
- {...base,sx:1,sz:1,stucco:0xfff7e8,accent:0x125f74,wood:0xaf7149,glass:0x5aabb3,shutter:0x365960,floor:0xe1d6be,plank:0xe8ddc5,rug:0x277979}
+ {...base,...homeScales[0],stucco:0xf2dbab,accent:0x317969,shutter:0x547e70},
+ {...base,...homeScales[1],stucco:0xffd59d,accent:0xa44831,wood:0x744630,shutter:0xa15f44,rug:0x476259},
+ {...base,...homeScales[2],stucco:0xd6bd93,accent:0x274f45,wood:0x71402a,floor:0x9f633d,plank:0xab724d,rug:0x33574e,shutter:0x36534e},
+ {...base,...homeScales[3],stucco:0xfcf4de,accent:0x186c7d,glass:0x56a1aa,wood:0xb27544,floor:0xe1ceb4,plank:0xe5d3b9,rug:0x267c86,shutter:0x355963},
+ {...base,...homeScales[4],stucco:0xf3edd7,accent:0x4d6891,wood:0x744032,shutter:0x425775,rug:0x355484},
+ {...base,...homeScales[5],stucco:0xdad6ce,accent:0x393c47,glass:0x45616d,wood:0xad6e42,shutter:0x333940,floor:0x99734f,plank:0xa27f59,rug:0x394954},
+ {...base,...homeScales[6],stucco:0xfff7e8,accent:0x125f74,wood:0xaf7149,glass:0x5aabb3,shutter:0x365960,floor:0xe1d6be,plank:0xe8ddc5,rug:0x277979}
 ];
 
 type Box=(x:number,y:number,z:number,w:number,h:number,d:number,color:number,roll?:number)=>void;

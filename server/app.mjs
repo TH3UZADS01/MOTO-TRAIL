@@ -1,4 +1,4 @@
-import {blockedBay,fleets,parkingCommand,restoreParking} from './parking.mjs';
+import {blockedBay,fleets,parkingCommand,restoreParking,releaseGuestBikes} from './parking.mjs';
 import {RoomTraffic} from './traffic.mjs';
 import {reservationMs, trackReturnPoint, parkedState, checkpoint} from './ride-reservation.mjs';
 import {trafficDensities,defaultTrafficDensity,isTrafficDensity,maxRoomTraffic} from '../src/traffic-density.mjs';
@@ -82,6 +82,8 @@ const outfits=['original','cria','trilheiro','viajeiro','esportivo','casual','mo
 export function validState(s) {
   return (
     s &&
+    (s.homeKeys===undefined||Number.isInteger(s.homeKeys)&&s.homeKeys>=1&&s.homeKeys<=127) &&
+    (s.openHome===undefined||Number.isInteger(s.openHome)&&s.openHome>=0&&s.openHome<7) &&
     validCrash(s.crash) &&
     (s.pose === undefined ||
       (s.pose &&
@@ -274,6 +276,7 @@ export function createGameServer({
     return room.roadEvents;
   }
   const broadcast = (r) => {
+    if(releaseGuestBikes(r))dirty=true;
     const message = {
       type: "snapshot",
       world: WORLD,
@@ -428,6 +431,7 @@ export function createGameServer({
           member.tokenHash = hash(token);
           delete member.offeredHash;
           member.state = parkedState(member);
+          delete member.openHome;
         } else {
           if (room.members.size >= 4)
             return fail("Esta sala já tem quatro viajantes.", true);
@@ -690,6 +694,8 @@ export function createGameServer({
         Math.hypot(state.x-previous.x,state.z-previous.z)>35;
       if(leftMotorcycle)for(const passenger of room.members.values())
         if(passenger.passengerOf===member.id)dropPassenger(passenger,member);
+      member.homeKeys=(state.homeKeys??1)|1;
+      member.openHome=state.openHome;
       member.state = {
         crash: state.crash,
         pose: state.pose && {
@@ -762,6 +768,7 @@ export function createGameServer({
         member.socket = null;
         releaseTrafficIfEmpty(room);
         member.offlineAt ||= Date.now();
+        delete member.openHome;
         member.state = parkedState(member);
         member.state.speed = 0;
         member.state.bodyLean = 0;

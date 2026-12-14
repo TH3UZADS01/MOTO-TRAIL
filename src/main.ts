@@ -2,7 +2,7 @@ import {eyelids,nearestHome,recoverFromExhaustion,sleepiness} from './fatigue';
 import {advanceNeeds,needs,tired} from './needs';
 import {createRider} from './rider';
 import {hideVehicle,ParkedBikes} from './parked-bikes';
-import {move,inBay,lots,type Fleet,type Request as ParkingRequest} from './parking.mjs';
+import {move,inBay,lots,onProperty,type Fleet,type Request as ParkingRequest} from './parking.mjs';
 import {openTow,quoteTow,towArrival,towBlock} from './towing';
 import {chargeTransport,insured,graceDays,ledger,overdueBikes,advanceCalendar,dateLabel,initial,nextDue,today} from './finance';
 import {dayMs,startTime,worldTimeAt} from './world-clock';
@@ -1009,13 +1009,44 @@ async function boot() {
     }
   }
   const soloMode=()=>!network.active&&!network.connecting;
+  function homePresence(){
+    if(!network.active)return;
+    const homeKeys=(career.state.homes??[]).reduce((keys,index)=>keys|(1<<index),1);
+    const host=world.homes.find(h=>h.doorsOpen&&ownsHome(career.state,h.index)&&
+      !career.state.finance?.leases[h.index]&&h.inside(person()));
+    return {homeKeys,openHome:host?.index};
+  }
+  const visiting=(index:number)=>network.connected&&!ownsHome(career.state,index)&&
+    network.parking.some(p=>p.owner!==network.session?.id&&p.openHome===index);
+  function updateHomeAccess(){
+    if(!network.connecting&&!network.passengerOf){
+      for(const home of world.homes){
+        if((!network.active&&!home.visiting)||ownsHome(career.state,home.index)||visiting(home.index))continue;
+        const inside=onProperty(home.index,person());
+        const moveBike=!foot.stored&&onProperty(home.index,ride);
+        if(!inside&&!moveBike)continue;
+        if(moveBike){
+          crashView.reset();fallEventHandled=false;
+          ride.x=home.garage.x;ride.z=home.garage.z;ride.y=ground(ride.x,ride.z);
+          ride.heading=home.angle;ride.liftHere();ride.engine.stop();
+        }
+        if(inside&&!foot.riding)foot.disembark(home.entry.x,home.entry.z,home.angle,nearbyObstacles(),home.y);
+        if(inside){
+          roadLife.endVisit();
+          camera.initialized=false;
+          notify('Casa fechada · você voltou para a entrada.');
+        }
+      }
+    }
+    world.setHomeAccess(index=>ownsHome(career.state,index),visiting);
+  }
   function housing(){
     if(foot.mode!=='WALKING'||network.passengerOf||crashView.active)return;
     for(const home of world.homes){
-      if(!ownsHome(career.state,home.index)){
+      if(!ownsHome(career.state,home.index)&&!visiting(home.index)){
         if(home.atEntrance(foot))return {home,mode:'Casa à venda' as const};
       }else if(career.state.finance?.leases[home.index])continue;
-      else if(home.byBed(foot))return {home,mode:'Descansar' as const};
+      else if(soloMode()&&home.byBed(foot))return {home,mode:'Descansar' as const};
       else if(home.inside(foot)&&!home.inGarage(foot))return {home,mode:'Casa' as const};
     }
     const home=currentGarage();
@@ -1023,7 +1054,7 @@ async function boot() {
   }
   function currentGarage(){
     if(foot.mode!=='WALKING'||network.passengerOf||ride.fallen||crashView.active)return;
-    return world.homes.find(home=>ownsHome(career.state,home.index)&&home.inGarage(foot));
+    return world.homes.find(home=>(ownsHome(career.state,home.index)||visiting(home.index))&&home.inGarage(foot));
   }
   function chooseVehicle(id: VehicleId): boolean {
     deactivateCruise();
@@ -1501,6 +1532,7 @@ async function boot() {
     network.send(
       {
         crash: crashPose(),
+        ...homePresence(),
         walker: walkerPose(),
         headlightOn,
         highBeam: headlightOn && highBeam,
@@ -2497,6 +2529,7 @@ async function boot() {
       eyes.update(dt,shared?0:sleepiness(needs(career.state),needsSeconds),reducedMotion.matches,blackout);
     }else eyes.hide();
     const worldStart = performancePanel.enabled ? performance.now() : 0;
+    updateHomeAccess();
     checkParking(now);
     const avatar = person();
     const far =
@@ -2506,7 +2539,6 @@ async function boot() {
       camera.camera.updateProjectionMatrix();
     }
     rearMirror.setViewDistance(far);
-    world.setHomeAccess(index=>ownsHome(career.state,index));
     world.update(
       avatar.x,
       avatar.z,
@@ -3156,6 +3188,7 @@ async function boot() {
     network.send(
       {
         crash: crashPose(),
+        ...homePresence(),
         walker: walkerPose(),
         headlightOn,
         highBeam: headlightOn && highBeam,

@@ -9,6 +9,16 @@ export const lots=[
  [bay(-17789.397871700425,-8120.588498787929)],
  [bay(6207.6,-16.75),bay(6207.6,-12.35)]
 ];
+// The first bay is at (3.25, .4) in each house's local floor plan.
+export const homeScales=[
+ {sx:.90,sz:.91},{sx:.94,sz:.94},{sx:.97,sz:.97},{sx:1.03,sz:1.03},
+ {sx:1,sz:1},{sx:1.04,sz:1.10},{sx:1,sz:1}
+];
+export function onProperty(index,point){
+ const {sx,sz}=homeScales[index],bay=lots[index][0];
+ const x=point.x-(bay.x+.4*sz),z=point.z-(bay.z-3.25*sx);
+ return index===6?Math.abs(z)<13&&x> -10.5&&x<8.5:Math.abs(z)<6*sx&&Math.abs(x)<4.5*sz;
+}
 export const full='Garagem ocupada. Libere uma vaga para retirar outra motocicleta.';
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 export function inBay(p,b){

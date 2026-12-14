@@ -1,4 +1,5 @@
 import {quoteTow,towArrival} from '../src/towing';
+import {onProperty} from '../src/parking.mjs';
 import {homePrices} from '../src/home-catalog';
 import {roadPath} from '../src/navigation';
 import {coastTown} from '../src/map-layout';
@@ -124,6 +125,26 @@ test('each village has four accessible hiring counters separate from regular fre
    assert.ok(!obstacles.some(o=>blocked(o,w.x+i*.5,w.z,.6)),w.name+' blocked at '+i);
   }
   assert.ok(world.depots.every(d=>Math.hypot(d.x-w.x,d.z-w.z)>12),w.name);
+ }
+});
+
+test('visits open the gate without giving ownership and close it after the host leaves',()=>{
+ const world=makeWorld(new T.Scene());
+ for(const home of world.homes){
+  assert.ok(onProperty(home.index,home.bedside));
+  assert.ok(onProperty(home.index,home.bay));
+  assert.ok(!onProperty(home.index,home.entry));
+  if(!home.index)continue;
+  const {x,z}=home.entry;
+  world.setHomeAccess(i=>i===0,i=>i===home.index);
+  world.update(x,z,1000*home.index);
+  assert.ok(home.visiting&&!home.owned);
+  assert.ok(home.doorsOpen);
+  assert.ok(!obstacles.includes(home.barrier));
+  world.setHomeAccess(i=>i===0);
+  world.update(x,z,1000*home.index+100);
+  assert.ok(!home.doorsOpen&&!home.visiting&&!home.owned);
+  assert.ok(obstacles.includes(home.barrier));
  }
 });
 

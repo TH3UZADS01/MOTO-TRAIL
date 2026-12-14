@@ -431,6 +431,45 @@ test('a fast near miss and a fast parallel scrape do not throw the rider',async(
  assert.equal(trafficContact({...start,x:1.1,z:0},{...start,x:-1,z:0},car,car,.1)?.fallen,false);
 });
 
+test('a connected owner can host guests only while inside with doors open',async t=>{
+ const dir=mkdtempSync(join(tmpdir(),'mototrail-visit-'));
+ const game=createGameServer({dataDir:dir,origins:[origin]});
+ const {port}=await game.listen(0),owner=await client(port),guest=await client(port);
+ t.after(async()=>{owner.ws.terminate();guest.ws.terminate();await game.close();rmSync(dir,{recursive:true,force:true})});
+ owner.send(hello('create','Ana',{trafficEnabled:false}));
+ const a=await owner.wait(m=>m.type==='welcome');
+ guest.send(hello('join','Beto',{code:a.code}));
+ const b=await guest.wait(m=>m.type==='welcome');
+ const {lots}=await import('../src/parking.mjs');
+ const spot=lots[6][0];
+ const pose=(sequence,keys,openHome,x=spot.x)=>({...state(spot.x-15,sequence),vehicleId:'pop',speed:0,z:spot.z,
+  homeKeys:keys,openHome,walker:{x,y:12,z:spot.z-1,heading:1,blend:1,side:1,phase:0,stride:0,hold:0}});
+ const step=async (socket,id,value)=>{
+  socket.send({type:'state',state:value});
+  return guest.wait(m=>m.type==='snapshot'&&m.players.some(p=>p.id===id&&p.state.sequence===value.sequence));
+ };
+ const draw=async()=>{
+  guest.send({type:'parking',action:'draw',home:6,id:'ktm450',request:crypto.randomUUID()});
+  return guest.wait(m=>m.type==='parkingResult');
+ };
+ await step(guest,b.id,pose(1,1,6));
+ assert.match((await draw()).error,/fechada/);
+ await step(owner,a.id,pose(1,65,undefined));
+ assert.match((await draw()).error,/fechada/);
+ const visit=await step(owner,a.id,pose(2,65,6));
+ assert.equal(visit.parking.find(p=>p.owner===a.id).openHome,6);
+ assert.equal(visit.players.find(p=>p.id===a.id).state.homeKeys,undefined);
+ assert.equal((await draw()).error,undefined);
+ const left=await step(owner,a.id,pose(3,65,6,spot.x-16));
+ assert.equal(left.parking.find(p=>p.owner===b.id).list.length,0);
+ assert.match((await draw()).error,/fechada/);
+ await step(owner,a.id,pose(4,65,6));
+ assert.equal((await draw()).error,undefined);
+ owner.ws.terminate();
+ await guest.wait(m=>m.type==='snapshot'&&!m.parking.some(p=>p.owner===a.id));
+ assert.match((await draw()).error,/fechada/);
+});
+
 test('shared parking serializes requests and releases disconnected riders without overwriting a new owner',async t=>{
  const dir=mkdtempSync(join(tmpdir(),'mototrail-garage-'));
  const game=createGameServer({dataDir:dir,origins:[origin]});
@@ -484,7 +523,7 @@ test('beach double garage and a transport receipt survive room restart without d
  a.send(hello('create','Eva',{trafficEnabled:false}));
  const w=await a.wait(m=>m.type==='welcome');
  const walk=async (spot,sequence)=>{
-  a.send({type:'state',state:{...state(spot.x-8,sequence),vehicleId:'pop',speed:0,z:spot.z,
+  a.send({type:'state',state:{...state(spot.x-8,sequence),homeKeys:65,vehicleId:'pop',speed:0,z:spot.z,
    walker:{x:spot.x,y:12,z:spot.z-1,heading:1,blend:1,side:1,phase:0,stride:0,hold:0}}});
   await a.wait(m=>m.type==='snapshot'&&m.players.some(p=>p.state.sequence===sequence));
  };

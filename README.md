@@ -102,7 +102,7 @@ Abra **M** e procure a profissão pelo local. O ponto de mototáxi, o restaurant
 
 No menu de pausa, abra **Mochila e necessidades** para consumir itens ou desativar o sistema. A mochila comporta oito itens. Compre água, marmitas e café nas conveniências dos postos e no cardápio dos restaurantes das vilas. O café alivia o cansaço por cinco minutos de jogo ativo. Fome ou sede acima de 85% e energia abaixo de 15% reduzem o ritmo da caminhada.
 
-Use **G** na sala de uma casa sua para comer, beber, descansar no sofá ou tomar banho e limpar a roupa. Dormir na cama recupera toda a energia.
+Use **G** na sala de uma casa sua para comer, beber, descansar no sofá ou tomar banho e limpar a roupa. No modo solo, descansar no sofá adianta 4 horas e garante pelo menos 70% de energia. Dormir na cama adianta 6 horas e recupera toda a energia.
 
 Abaixo de 25% de energia, a visão começa a fechar. O café suspende a sonolência por cinco minutos. Com energia zerada, você perde até R$ 1.000 e acorda com 100% de energia, 90% de fome e 90% de sede. A moto acompanha você até a casa mais próxima. Se ela estiver à venda, você acorda na entrada. No modo solo, passam seis horas. Durante uma carona entre jogadores, o apagão aguarda o fim da carona.
 
@@ -116,7 +116,9 @@ A casa de praia custa **R$ 75.000**. Compre na entrada usando **G**. O portão e
 
 A casa da Vila do Ipê já é sua. Em São Bento do Horizonte, há uma casa com garagem na Avenida do Agreste, perto da praça, por R$ 36.000. Abra o mapa com **M** para encontrar as outras casas à venda. Vá a pé até a fachada e pressione **G** (ou **A** no controle) para consultar o preço e comprar. A compra libera as duas entradas e fica salva na carreira.
 
-No modo solo, aproxime-se da cama no quarto, pressione **G** e escolha **Dormir 6 horas**. O horário do multiplayer permanece sincronizado com o servidor. A troca de moto fica disponível apenas nas suas garagens. A concessionária compra e vende motos.
+No modo solo, aproxime-se da cama no quarto, pressione **G** e escolha **Dormir 6 horas**. Cama e sofá só funcionam no modo solo. A concessionária compra e vende motos.
+
+No multiplayer, você pode visitar a casa de outro jogador da sala enquanto ele estiver dentro e as portas estiverem abertas. A placa mostra **VISITA**. Use **G** na sala para comer, beber água ou tomar banho. Na garagem, cada jogador pode guardar, puxar e trocar apenas as próprias motos. Quando o último dono presente sair ou desconectar, os visitantes voltam à entrada e as motos estacionadas dos visitantes voltam às respectivas coleções.
 
 Entre a pé na garagem, pressione **G** (ou **A** no controle) e escolha **Puxar moto**. A moto aparece na primeira vaga livre. As casas comuns têm uma vaga e a Costa da Brisa tem duas. Para devolver uma moto, pare dentro da faixa amarela e desça ou solte a moto depois de empurrá-la. O cavalete baixa automaticamente. Aproxime-se e use **V** para montar ou **P** para empurrar. Use **Guardar moto** na vaga ou a até 8 m dela para devolver a moto à coleção. **Trocar moto** coloca outra moto guardada na mesma vaga, mesmo com a garagem cheia.
 

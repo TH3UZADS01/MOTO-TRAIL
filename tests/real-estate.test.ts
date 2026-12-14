@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {buyHome,homePrices,ownsHome,sleepSixHours} from '../src/real-estate';
+import {buyHome,homePrices,ownsHome,restOnSofa,sleepSixHours} from '../src/real-estate';
 import {validateCareer} from '../src/save-schema';
 import {sampleDay} from '../src/day-cycle';
 import {startTime,worldTimeAt} from '../src/world-clock';
@@ -41,6 +41,26 @@ test('the coastal villa costs more than every earlier home and persists separate
  buyHome(s,6);
  assert.deepEqual(validateCareer(s).homes,[6]);
  assert.equal(s.money,0);
+});
+
+test('sofa skips four solo hours across sunset and midnight, preserving minutes and energy',()=>{
+ const s=profile();
+ advanceCalendar(s,worldTimeAt(17.5)/1000);
+ restOnSofa(s,0,true);
+ assert.equal(sampleDay(s.finance!.time-startTime).hour,21.5);
+ s.needs!.energy=20;
+ restOnSofa(s,0,true);
+ const saved=validateCareer(s);
+ assert.equal(today(saved),1);
+ assert.equal(sampleDay(saved.finance!.time-startTime).hour,1.5);
+ assert.equal(saved.needs!.energy,70);
+ sleepSixHours(s,0,true);
+ assert.equal(sampleDay(s.finance!.time-startTime).hour,7.5);
+ const time=s.finance!.time;
+ s.needs!.energy=14;
+ assert.throws(()=>restOnSofa(s,0,false),/solo/);
+ assert.equal(s.finance!.time,time);
+ assert.equal(s.needs!.energy,14);
 });
 
 test('rest advances the solo clock across midnight, never the network clock',()=>{

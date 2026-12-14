@@ -17,16 +17,16 @@ export function buildHome(x:number,y:number,z:number,village:string,index:number
  group.position.set(x,y,z);group.rotation.y=angle;
  group.name='Casa · '+village;
  const point=(u:number,v:number)=>({x:x-v*sz,z:z+u*sx});
- const entry={...point(-1.3,front+2.1/sz),get name(){return group.name+(owned?'':' · À venda')}};
+ const entry={...point(-1.3,front+2.1/sz),get name(){return group.name+(owned?'':visiting?' · Visita':' · À venda')}};
  const bays=lots[index],bay=bays[0];
- const garage={...point(3.25,front+2.1/sz),get name(){return 'Garagem · '+village+(owned?'':' · Fechada')}};
+ const garage={...point(3.25,front+2.1/sz),get name(){return 'Garagem · '+village+(owned||visiting?'':' · Fechada')}};
  const inside=(p:Point)=>Math.abs(p.z-z)<halfWidth*sx&&Math.abs(p.x-x)<4.5*sz;
  const inGarage=(p:Point)=>inside(p)&&p.z>z+.55*sx;
  const bedside=point(-2.9,-2.5);
  const byBed=(p:Point)=>inside(p)&&p.z<z-2.35*sx&&p.x>x+1.1*sz;
  const atEntrance=(p:Point)=>p.x<x-front*sz+.1&&p.x>x-front*sz-5&&p.z>z-3*sx&&p.z<z+halfWidth*sx;
  const barrier:Obstacle={...point(villa?3.7:1.7,front),halfX:.12,halfZ:villa?6:4*sx,r:villa?6.1:4*sx+.1};
- let owned=index===0;
+ let owned=index===0,visiting=false;
  const walls:Obstacle[]=[];
  function block(u:number,v:number,w:number,d:number,solid=false){
   w*=sx;d*=sz;
@@ -135,10 +135,10 @@ export function buildHome(x:number,y:number,z:number,village:string,index:number
  const plaque=document.createElement('canvas');plaque.width=256;plaque.height=160;
  const ctx=plaque.getContext('2d')!;
  function drawSign(){
- ctx.fillStyle=owned?'#183636':'#9c361b';ctx.fillRect(0,0,256,160);
+ ctx.fillStyle=owned||visiting?'#183636':'#9c361b';ctx.fillRect(0,0,256,160);
  ctx.fillStyle='#ffdda1';ctx.textAlign='center';ctx.font='bold 85px sans-serif';
  ctx.fillText(String(101+index*12),128,90);
- ctx.font='bold 30px sans-serif';ctx.fillText(owned?'GARAGEM':'À VENDA',128,134);
+ ctx.font='bold 30px sans-serif';ctx.fillText(owned?'GARAGEM':visiting?'VISITA':'À VENDA',128,134);
  }
  drawSign();
  const tex=new T.CanvasTexture(plaque);tex.colorSpace=T.SRGBColorSpace;
@@ -257,10 +257,10 @@ export function buildHome(x:number,y:number,z:number,village:string,index:number
  }
  const lampPosition=group.localToWorld(new T.Vector3(-.3,2.75,.2));
  let previous=-1,opening=0;
- function setOwned(next:boolean){
-  if(owned===next)return false;
-  owned=next;drawSign();tex.needsUpdate=true;
-  if(!owned)opening=0;
+ function setOwned(next:boolean,guest=false){
+  if(owned===next&&visiting===guest)return false;
+  owned=next;visiting=guest;drawSign();tex.needsUpdate=true;
+  if(!owned&&!visiting)opening=0;
   return true;
  }
  function update(px:number,pz:number,now:number){
@@ -268,7 +268,7 @@ export function buildHome(x:number,y:number,z:number,village:string,index:number
   group.visible=d<480;
   const dt=previous<0?1:Math.max(0,(now-previous)/1000);
   previous=now;
-  opening=T.MathUtils.clamp(opening+(owned&&d<(villa?24:14)?1:-1)*dt*1.65,0,1);
+  opening=T.MathUtils.clamp(opening+((owned||visiting)&&d<(villa?24:14)?1:-1)*dt*1.65,0,1);
   const eased=opening*opening*(3-2*opening);
   shutter.scale.y=1-.965*eased;
   if(villa)gate.position.y=-2.25*eased;
@@ -295,7 +295,7 @@ export function buildHome(x:number,y:number,z:number,village:string,index:number
   if(inside(target))pos.y=Math.min(y+2.74,pos.y);
   camera.lookAt(target);
  }
- return {index,lampPosition,bedside,byBed,atEntrance,barrier,setOwned,get owned(){return owned},x,y,z,angle,halfWidth:(halfWidth+.4)*sx,halfDepth:5.1*sz,entry,garage,bay,bays,inside,inGarage,group,update,cameraLimit};
+ return {index,lampPosition,bedside,byBed,atEntrance,barrier,setOwned,get owned(){return owned},get visiting(){return visiting},get doorsOpen(){return opening>=.95},x,y,z,angle,halfWidth:(halfWidth+.4)*sx,halfDepth:5.1*sz,entry,garage,bay,bays,inside,inGarage,group,update,cameraLimit};
 }
 
 // Keep one light in the scene even when all houses are culled. Changing the

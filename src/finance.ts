@@ -37,10 +37,11 @@ export function today(s:Account){return Math.floor((s.finance?.time??initial(s).
 export function advanceCalendar(s:Account,seconds:number){
  if(seconds>0&&Number.isFinite(seconds))ledger(s).time+=Math.round(seconds*1000);
 }
-export function advanceRest(s:Account){
+export function advanceRest(s:Account,hours:4|6=6){
  const f=ledger(s);
- f.time=today(s)*dayMs+Math.round(timeOfDay(hourOfDay(f.time)+6));
- s.sleepHours=((s.sleepHours??0)+6)%24;
+ f.time=today(s)*dayMs+Math.round(timeOfDay(hourOfDay(f.time)+hours));
+ // Legacy saves only accept six-hour sleep offsets. The calendar stores all rests.
+ if(hours===6)s.sleepHours=((s.sleepHours??0)+6)%24;
 }
 export function dateOf(day:number){return new Date(Date.UTC(2026,0,1+day))}
 const formatter=new Intl.DateTimeFormat('pt-BR',{timeZone:'UTC'});

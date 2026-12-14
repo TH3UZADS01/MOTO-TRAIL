@@ -4,7 +4,7 @@ import {countItems,items,needs,status,supplies,supply} from './needs';
 import {garageMenu,type Garage} from './garage-menu';
 import {bankPanel,plans} from './finance-ui';
 import {insured,repairCost,nextDue,today} from './finance';
-import {buyHome,homePrices,sleepSixHours} from './real-estate';
+import {buyHome,homePrices,restOnSofa,sleepSixHours} from './real-estate';
 import type {Home} from './homes';
 type HomeAction={home:Home;mode:'Garagem'|'Casa à venda'|'Descansar'|'Casa'};
 import {adventure} from './adventure-tuning';
@@ -154,15 +154,26 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
     for(const job of offers)showJob(job);
    }
   }
-  else if(mode==='Casa'){
+  else if(mode==='Casa'&&action){
+   const index=action.home.index;
+   const inRoom=()=>{
+    const here=housing();
+    return here?.mode==='Casa'&&here.home.index===index;
+   };
    const n=needs(store.state);
+   if(action.home.visiting)line('p','Visita · Seu acesso termina quando o dono sair.');
    if(n.enabled){
     line('p',status(n));
-    button('Comer e beber água',()=>void transaction(s=>{needs(s).food=needs(s).water=100},'Refeição feita em casa'));
-    button('Descansar no sofá',()=>void transaction(s=>{needs(s).energy=Math.max(70,needs(s).energy)},'Descanso concluído'));
-    line('p','Para dormir 6 horas no modo solo, aproxime-se da cama.');
+    button('Comer e beber água',()=>void transaction(s=>{if(!inRoom())throw Error('Acesso à casa encerrado.');needs(s).food=needs(s).water=100},'Refeição feita em casa'));
+    if(solo()){
+     button('Descansar no sofá · 4 horas',()=>void transaction(s=>{
+      if(!inRoom())throw Error('Volte à sala da casa');
+      restOnSofa(s,index,solo());
+     },'Descanso concluído · 4 horas se passaram'));
+     line('p','Para dormir 6 horas, aproxime-se da cama.');
+    }else line('p','Cama e sofá disponíveis apenas no modo solo.');
    }
-   button('Tomar banho e lavar a roupa',()=>{player.shower();notify('Banho tomado · roupa limpa');close()});
+   button('Tomar banho e lavar a roupa',()=>{if(inRoom()){player.shower();notify('Banho tomado · roupa limpa')}close()});
   }else if(mode==='Reparo'){
    const job=store.state.job!;
    line('p',repairs[job.fault!][0]);
@@ -307,7 +318,7 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
  }
  prompt.onclick=open;
  window.addEventListener('keydown',e=>{if(e.code==='KeyG'&&!e.repeat&&!prompt.hidden&&document.querySelector('#hud')?.classList.contains('hidden')===false)open()});
- return {dialog,open,manage,bank,backpack,refreshGarage(){if(dialog.open&&mode==='Garagem')render()},isGarageActive:()=>dialog.open&&mode==='Garagem',clearFreight(){
+ return {dialog,open,manage,bank,backpack,endVisit(){if(dialog.open&&(mode==='Garagem'||mode==='Casa'||mode==='Descansar'))close()},refreshGarage(){if(dialog.open&&mode==='Garagem')render()},isGarageActive:()=>dialog.open&&mode==='Garagem',clearFreight(){
   mission.textContent='';
   guidance.textContent='';
   guidance.hidden=true;

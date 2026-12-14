@@ -1,4 +1,4 @@
-import {move,inBay,lots} from '../src/parking.mjs';
+import {move,inBay,lots,onProperty} from '../src/parking.mjs';
 
 function style(s={}){
  const result={cargo:s?.cargo===true,dirt:Number.isFinite(s?.dirt)?Math.min(1,Math.max(0,s.dirt)):0};
@@ -6,9 +6,28 @@ function style(s={}){
  if(['fosco','brilho','metalico'].includes(s?.finish))result.finish=s.finish;
  return result;
 }
+const owns=(p,index)=>!!((p.homeKeys??1)&(1<<index));
+export function openHome(p){
+ const index=p.openHome;
+ if(p.socket&&!p.offlineAt&&!p.passengerOf&&Number.isInteger(index)&&lots[index]&&
+    owns(p,index)&&onProperty(index,p.state.walker??p.state))return index;
+}
+export function canVisit(room,p,index){
+ return owns(p,index)||[...room.members.values()].some(q=>q!==p&&openHome(q)===index);
+}
+// A guest's parked bikes go back into their own collection when the host leaves.
+export function releaseGuestBikes(room){
+ let changed=false;
+ for(const p of room.members.values()){
+  if(!p.parked?.length||p.haul||p.homeKeys===undefined)continue;
+  const remaining=p.parked.filter(v=>v.home===undefined||canVisit(room,p,v.home));
+  if(remaining.length!==p.parked.length){p.parked=remaining;changed=true}
+ }
+ return changed;
+}
 export function fleet(p){
  const s=p.state;
- return {owner:p.id,name:p.name,list:p.parked??[],active:p.stored?null:
+ return {owner:p.id,name:p.name,openHome:openHome(p),list:p.parked??[],active:p.stored?null:
   {id:s.vehicleId,x:s.x,z:s.z,heading:s.heading,style:style(s)}};
 }
 export const fleets=room=>[...room.members.values()].filter(p=>p.socket&&!p.offlineAt).map(fleet);
@@ -38,6 +57,8 @@ export function restoreParking(room,p){
 export function parkingCommand(room,p,msg,validVehicle,save){
  if(!validVehicle(msg.id)||p.passengerOf||!p.state.walker||p.state.fallen||Math.abs(p.state.speed)>.5||
   [...room.members.values()].some(q=>q.passengerOf===p.id))throw Error('Pare e desça da moto.');
+ const home=msg.action==='take'?p.parked?.find(v=>v.id===msg.id)?.home:msg.home;
+ if(home!==undefined&&(!Number.isInteger(home)||!lots[home]||!canVisit(room,p,home)))throw Error('Garagem fechada. O dono precisa estar em casa.');
  if(msg.action==='transport'&&(typeof msg.request!=='string'||msg.request.length!==36))throw Error('Confirmação inválida.');
  if(p.haul)throw Error('Aguardando confirmação do transporte.');
  const result=move(fleets(room),p.id,p.state.walker,{...msg,style:style(msg.style)});
