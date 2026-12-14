@@ -10,7 +10,8 @@ O calendário começa em 1º de janeiro de 2026. O dia vai das 06h às 18h em 40
 - Em **Calendário**, selecione um dia sublinhado para ver os compromissos. Na agenda abaixo do mês, pague manualmente ou adiante parcelas. Parcelas em atraso impedem novos financiamentos. Quite a moto antes de vendê-la.
 - Em **Conta** ou **Calendário**, ative o débito automático separadamente para cada financiamento. O banco paga as parcelas no vencimento e tenta quitar as atrasadas assim que houver saldo suficiente, incluindo multas. A carteira não é usada. Desative a opção para voltar ao pagamento manual.
 - Casas não geram contas de água ou luz. Em **Banco e calendário → Patrimônio**, alugue casas mantendo pelo menos uma livre. A garagem continua disponível. A cada sete dias do jogo, o banco deposita automaticamente 2% do preço da casa ou R$ 200 pela Vila do Ipê. O contrato continua até o despejo. Os depósitos entram antes dos débitos automáticos do dia.
-- O seguro custa R$ 120 por moto por sete dias. A oficina aplica 50% de desconto nos reparos de componentes durante a cobertura.
+- O seguro custa R$ 120 por moto por sete dias. A cobertura dá 50% de desconto no guincho e nos reparos de componentes.
+- Em **Pausa → Chamar guincho**, escolha a bomba ou a oficina do posto mais próximo e confirme o preço. O transporte imediato leva você e a moto, com o motor desligado. A carteira paga R$ 80 mais R$ 6 por km em linha reta, com arredondamento para cima após o desconto. Abastecimento e reparos são cobrados à parte. Fique perto da moto, sem garupa, encerre trabalhos ativos e pause a expedição antes de chamar.
 
 Cada parcela de financiamento vencida recebe uma multa única de 2% a partir do dia seguinte ao vencimento. O banco mostra o total com multa. O próximo vencimento mantém a data original, então confira se ainda há parcelas atrasadas.
 
@@ -79,7 +80,7 @@ Todos são modelos procedurais estilizados, não réplicas dimensionais certific
 
 Em **Personagem e capacete** ou **Configurações → Outros**, escolha um dos quatro tons de pele, a parte de cima, a parte de baixo, os calçados, as luvas e o capacete. Os shorts têm barra até o joelho e a personagem feminina também pode usar shorts curtos. Use **Girar** para ver o caimento e ajuste as cores por peça. As escolhas ficam salvas no perfil.
 
-As mochilas são cosméticas e não alteram a capacidade de carga. Para que outros jogadores vejam os estilos, use a versão atualizada do cliente e do servidor. Clientes antigos enviam apenas os campos anteriores e recebem o visual original por padrão.
+Em **Mochila**, escolha **Pequena**, **Média**, **Grande**, **Entregador**, **Viajeiro** ou **Sem mochila**, com qualquer parte de cima. A prévia mostra as costas ao trocar o modelo. As mochilas são cosméticas e não alteram a capacidade de carga. Para que outros jogadores vejam os estilos, use a versão atualizada do cliente e do servidor. Clientes antigos enviam apenas os campos anteriores e recebem o visual original por padrão.
 
 ## Filtros do GPS
 

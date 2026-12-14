@@ -25,6 +25,14 @@ export function initial(s:Account):Finance{
  return {time:timeOfDay((startHour+(s.sleepHours??0))%24),bank:0,loans:{},bills:{},leases:{},insurance:{}};
 }
 export function ledger(s:Account){return s.finance??=initial(s)}
+// Transport receipts and the wallet use whole reais for the service fee.
+export function chargeTransport(s:Career,r:{key:string;amount:number}){
+  const parking=ledger(s).parking??={list:[],stored:false};
+  if(parking.receipt?.key===r.key)return;
+  if(!Number.isSafeInteger(r.amount)||r.amount<10||r.amount>s.money)throw Error('Saldo insuficiente.');
+  s.money-=r.amount;
+  parking.receipt=r;
+}
 export function today(s:Account){return Math.floor((s.finance?.time??initial(s).time)/dayMs)}
 export function advanceCalendar(s:Account,seconds:number){
  if(seconds>0&&Number.isFinite(seconds))ledger(s).time+=Math.round(seconds*1000);

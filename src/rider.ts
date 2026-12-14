@@ -56,7 +56,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
  const hips=joint(root,'Pelvis'),spine=joint(hips,'Spine',0,.025*size),chest=joint(spine,'Chest',0,.24*size);
  const pants=ell(hips,cloth,0,0,0,.14,.11,.14,'hips');
  const jacket=ell(chest,cloth,0,0,0,.175,.25,.12,'torso');
- const {bind,bindHelmet,setOutfit:dress,updateHood,setTiedHair,hasHood}=wardrobe(chest,cloth,size,jacket);
+ const {bind,bindHelmet,setOutfit:dress,updateHood,setTiedHair,needsBun}=wardrobe(chest,cloth,size,jacket);
  bind(jacket,'torso');bind(pants,'hips');
  const neckJoint=joint(chest,'Neck',0,.205*size),skull=joint(neckJoint,'Head',0,.145*size,.015*size);
  skull.add(headRollPivot);
@@ -137,9 +137,9 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
  let female:ReturnType<typeof femaleModel>|undefined,isFemale=false,wind=0,hairPhase=0;
  function syncHair(){
   if(!female)return;
-  female.bun.visible=isFemale&&hasHood();
+  female.bun.visible=isFemale&&needsBun();
   setTiedHair(female.bun.visible);
-  female.hair.visible=female.tail.visible=isFemale&&!hasHood();
+  female.hair.visible=female.tail.visible=isFemale&&!needsBun();
  }
  function setOutfit(...args:Parameters<typeof dress>){
   skin.color.setHex(skinTones[skinToneIndex(args[2])].color);

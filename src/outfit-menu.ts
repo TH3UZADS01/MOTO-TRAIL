@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {createRider} from './rider';
-import {skinTones,partKeys,sourceFor,type PieceId,choices,outfits,activeColors,helmetId,helmets,type RiderColors} from './outfits';
+import {backpacks,backpackFor,type Backpack,skinTones,partKeys,sourceFor,type PieceId,choices,outfits,activeColors,helmetId,helmets,type RiderColors} from './outfits';
 import type {Settings} from './settings';
 
 // Render a still only on opening the panel or changing the outfit. Reuse
@@ -48,17 +48,29 @@ export function mountOutfitMenu(renderer:T.WebGLRenderer, settings:Settings, cha
   input.id='wear-'+slot;
   input.onchange=()=>{
    settings.parts[slot]=input.value as PieceId;
-   if(slot==='top')angle=previewAngle(input.value);
+   if(slot==='top')angle=previewAngle();
    changed();draw();
   };
   label.append(names[slot],input);
   mix.append(label);
   return input;
  });
- function previewAngle(id:string){return ['motoboy','viajeiro','bobojaco'].includes(id)?Math.PI-.49:-.49}
- angle=previewAngle(sourceFor(settings,'top'));
+ const packLabel=document.createElement('label'),pack=document.createElement('select');
+ packLabel.className='bike-choice';
+ pack.id='wear-backpack';
+ for(const [id,title] of Object.entries(backpacks))pack.add(new Option(title,id));
+ pack.onchange=()=>{
+  settings.parts.backpack=pack.value as Backpack;
+  angle=Math.PI-.49;
+  changed();draw();
+ };
+ packLabel.append('Mochila',pack);
+ mix.append(packLabel);
+ function previewAngle(){return backpackFor(settings.parts)!=='none'||settings.parts.top==='bobojaco'?Math.PI-.49:-.49}
+ angle=previewAngle();
  let shown='';
  function controls(){
+  pack.value=backpackFor(settings.parts);
   const [id,pants,shoes,gloves]=partKeys.map(k=>sourceFor(settings,k));
   const helmet=helmetId(settings),signature=[settings.femaleRider,id,pants,shoes,gloves,helmet].join('/');
   if(shown===signature)return;

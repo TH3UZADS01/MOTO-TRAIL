@@ -14,7 +14,7 @@ import {awardCub,freightPay,type Job} from '../src/career';
 import {places} from '../src/map-layout';
 import {trips} from '../src/adventures';
 import {buyHome,sleepSixHours} from '../src/real-estate';
-import {financePurchase,advanceCalendar,transfer,setAutopay,nextAutopay,payLoan,lease,evictTenant,depositRent,insure,today,quote} from '../src/finance';
+import {chargeTransport,financePurchase,advanceCalendar,transfer,setAutopay,nextAutopay,payLoan,lease,evictTenant,depositRent,insure,today,quote} from '../src/finance';
 import {normalizeNeeds} from '../src/needs';
 import {Fuel} from '../src/fuel';
 
@@ -83,11 +83,17 @@ test('calendar and finance survive cloud retries, loans, rent, insurance and old
   assert.deepEqual((await a.read(owner))!.document.data.career,store.read().data.career);
  }
  edit(s=>advanceCalendar(s,20));
+ const tow={key:crypto.randomUUID(),amount:86};
+ const wallet=store.read().data.career.money;
+ edit(s=>chargeTransport(s,tow));
+ await send();
+ assert.equal(store.read().data.career.money,wallet-86);
+ assert.throws(()=>edit(s=>chargeTransport(s,{key:crypto.randomUUID(),amount:wallet})),/insuficiente/);
  edit(s=>transfer(s,2000000));
  edit(s=>financePurchase(s,'home1',12000,4,x=>buyHome(x,1)));
  edit(s=>financePurchase(s,'twister',bikePrices.twister,8,x=>buyVehicle(x,'twister')));
  edit(s=>setAutopay(s,'home1',true));
- edit(s=>{s.finance!.parking={stored:true,list:[{home:0,slot:0,id:'pop',...lots[0][0]}]}});
+ edit(s=>{s.finance!.parking={stored:true,receipt:tow,list:[{home:0,slot:0,id:'pop',...lots[0][0]}]}});
  await send();
  edit(s=>{
   s.finance!.parking={stored:true,list:[{home:1,slot:0,id:'pop',...lots[1][0]}],receipt:{key:crypto.randomUUID(),amount:23}};

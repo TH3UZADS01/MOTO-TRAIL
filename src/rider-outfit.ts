@@ -4,7 +4,7 @@ import {cloudSlide} from './cloud-slide';
 import {quilted} from './bobojaco';
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { skinTones,skinToneIndex,partKeys,type Parts,clothingKeys, helmetKeys, type RiderColors, outfits, type PieceId } from './outfits';
+import { backpackFor,backpacks,skinTones,skinToneIndex,partKeys,type Parts,clothingKeys, helmetKeys, type RiderColors, outfits, type PieceId } from './outfits';
 
 type Piece='torso'|'hips'|'upperArm'|'forearm'|'glove'|'thigh'|'shin'|'boot';
 const black=0x1c2229;
@@ -147,7 +147,9 @@ export function wardrobe(chest:T.Group,material:T.Material,scale:number,referenc
   phase=(phase+dt*(10+lift*13))%(Math.PI*20);
   const flutter=.059*Math.sin(phase)+.029*Math.sin(phase*1.7);
   // Let the fold open below the nape as the wind catches the hood.
-  hood.position.y=(tiedHair?.187-.048*lift:.217)*scale;
+  const loaded=backpackFor(parts)!=='none';
+  hood.position.y=(loaded?.224:tiedHair?.187-.048*lift:.217)*scale;
+  hood.scale.y=scale*(loaded?.36:1);
   hood.scale.z=scale*(tiedHair?1-.3*lift:1);
   hood.rotation.set(.07+lift*((tiedHair?1.06:1.23)+flutter),lift*(.07*Math.sin(phase*.6)-.22*lean),lift*.045*Math.cos(phase),'YXZ');
  }
@@ -206,7 +208,7 @@ export function wardrobe(chest:T.Group,material:T.Material,scale:number,referenc
  function setOutfit(mix:Parts={},colors:RiderColors={},skinTone=1){
   const next=skinToneIndex(skinTone),skinChanged=tone!==next;
   tone=next;
-  const clothingChanged=skinChanged||partKeys.some(k=>parts[k]!==mix[k])||clothingKeys.some(k=>colors[k]!==paint[k]);
+  const clothingChanged=skinChanged||parts.backpack!==mix.backpack||partKeys.some(k=>parts[k]!==mix[k])||clothingKeys.some(k=>colors[k]!==paint[k]);
   const helmetChanged=skinChanged||helmetKeys.some(k=>colors[k]!==paint[k]);
   if(!clothingChanged&&!helmetChanged)return;
   paint={...colors};
@@ -219,6 +221,7 @@ export function wardrobe(chest:T.Group,material:T.Material,scale:number,referenc
   extras.length=0;
   hood=undefined;
   const p={...outfits[id],...paint},mask=reference.layers.mask;
+  const pack=backpackFor(parts);
   if(id==='bobojaco'){
    hood=new T.Mesh(quilted('hood',p.top,p.trim),material);
    hood.name='Capuz Bobojaco';
@@ -229,36 +232,69 @@ export function wardrobe(chest:T.Group,material:T.Material,scale:number,referenc
    chest.add(hood);
    extras.push(hood);
    updateHood(0,0,0);
-   return;
-  }
-  lift=phase=0;
-  if(id==='original'||id==='casual'||id==='cria'||id==='trilheiro')return;
+  }else lift=phase=0;
+  if(pack==='none'&&id!=='esportivo')return;
   const body=accessory(chest,material,scale,mask);
-  if(id==='motoboy'||id==='viajeiro'){
-   const delivery=id==='motoboy',w=delivery?.39:.29,h=delivery?.395:.35,d=delivery?.28:.17;
-   const back=-.103-d;
-   body.box(delivery?p.top:paint.top??0x454e3f,0,-.025,back+d/2,w,h,d,.032);
+  const anchor=hood?-.132:id==='cria'?-.121:-.103;
+  if(pack!=='none'){
+   for(const side of [-1,1]){
+    body.box(black,side*.117,.063,-anchor-.011,.035,.252,.031,.009,-side*.125);
+    body.box(black,side*.101,.171,0,.036,.028,-2*anchor,.01);
+    body.box(black,side*.091,.137,anchor,.031,.079,.034,.009,side*.27);
+   }
+  }
+  if(pack==='motoboy'||pack==='viajeiro'){
+   const delivery=pack==='motoboy',w=delivery?.39:.29,h=delivery?.395:.35,d=delivery?.28:.17;
+   const back=anchor-d;
+   const base=id===pack?paint.top:undefined,detail=id===pack?paint.trim:undefined;
+   const trim=detail??(delivery?outfits.motoboy.trim:0xb58455);
+   body.box(base??(delivery?outfits.motoboy.top:0x454e3f),0,-.025,back+d/2,w,h,d,.032);
    body.box(black,0,.113,back+d/2,w+.009,.025,d+.008);
    body.box(black,0,-.071,back,w-.048,.181,.036,.014);
-   body.box(delivery?p.trim:paint.trim??0xb58455,0,-.122,back-.02,w-.054,.026,.006);
+   body.box(trim,0,-.122,back-.02,w-.054,.026,.006);
    for(const side of [-1,1]){
-    body.box(black,side*.117,.063,.092,.035,.252,.031,.009,-side*.125);
     body.box(black,side*(w/2-.04),-.032,back-.018,.022,.304,.012);
-    if(delivery)body.box(p.trim,side*w/2,-.122,back+d/2,.005,.029,d-.032);
+    if(delivery)body.box(trim,side*w/2,-.122,back+d/2,.005,.029,d-.032);
    }
-   if(delivery)for(const x of [-.05,0,.05])body.box(p.top,x,-.048,back-.023,.026,.073,.007,.003,-.48);
+   if(delivery)for(const x of [-.05,0,.05])body.box(base??outfits.motoboy.top,x,-.048,back-.023,.026,.073,.007,.003,-.48);
+  }else if(pack!=='none'){
+   // Compact daypack, two-pocket street pack and tall hiking pack.
+   const [w,h,d,fabric,accent]={
+    small:[.225,.262,.105,0x293c50,0x63cebf],
+    medium:[.278,.338,.146,0x34333c,0xf6a94a],
+    large:[.314,.416,.19,0x445645,0xdab078]
+   }[pack];
+   const back=anchor-d,top=.144,y=top-h/2;
+   body.box(fabric,0,y,back+d/2,w,h,d,.05);
+   body.box(black,0,top-.007,anchor-.031,.09,.031,.025,.012);
+   body.box(black,0,y-h*.16,back,w*.85,h*.48,.053,.026);
+   body.box(fabric,0,y-h*.18,back-.014,w*.83,h*.41,.05,.024);
+   body.box(accent,0,y-h*.13,back-.04,w*.42,.013,.005);
+   body.box(accent,w*.29,y+.03,back-.031,.012,.036,.009,.003,.23);
+   if(pack!=='small'){
+    body.box(black,0,top-.062,back,w*.69,.012,.009);
+    for(const side of [-1,1])
+     body.box(black,side*w*.48,y-h*.21,back+d*.53,.049,h*.37,d*.71,.021);
+   }
+   if(pack==='large'){
+    body.box(fabric,0,top-.026,back+d*.38,w+.009,.084,d*.95,.03);
+    for(const side of [-1,1]){
+     body.box(black,side*.091,top-.076,back-.022,.023,.123,.012);
+     body.box(accent,side*.091,top-.108,back-.031,.032,.021,.009);
+    }
+   }
   }else{
    for(const side of [-1,1]){
     body.box(p.trim,side*.063,.045,-.119,.119,.026,.009,.004,side*.34);
-    body.box(id==='esportivo'?black:p.trim,side*.063,.005,-.121,.119,.018,.009,.004,side*.34);
+    body.box(black,side*.063,.005,-.121,.119,.018,.009,.004,side*.34);
    }
   }
-  extras.push(body.finish(id));
+  extras.push(body.finish(pack==='none'?id:'Mochila '+backpacks[pack]));
  }
  function setTiedHair(enabled:boolean){
   if(enabled===tiedHair)return;
   tiedHair=enabled;
   updateHood(0,0,0);
  }
- return {bind,bindHelmet,setOutfit,updateHood,setTiedHair,hasHood:()=>!!hood};
+ return {bind,bindHelmet,setOutfit,updateHood,setTiedHair,needsBun:()=>!!hood||backpackFor(parts)!=='none'};
 }

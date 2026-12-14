@@ -3,7 +3,8 @@ import {advanceNeeds,needs,tired} from './needs';
 import {createRider} from './rider';
 import {hideVehicle,ParkedBikes} from './parked-bikes';
 import {move,inBay,lots,type Fleet,type Request as ParkingRequest} from './parking.mjs';
-import {graceDays,ledger,overdueBikes,advanceCalendar,dateLabel,initial,nextDue,today} from './finance';
+import {openTow,quoteTow,towArrival,towBlock} from './towing';
+import {chargeTransport,insured,graceDays,ledger,overdueBikes,advanceCalendar,dateLabel,initial,nextDue,today} from './finance';
 import {dayMs,startTime,worldTimeAt} from './world-clock';
 import {ownsHome} from "./real-estate";
 import {blocked} from './obstacle';
@@ -1594,6 +1595,46 @@ async function boot() {
     el("settings-tab-other").click();
     riderMenu.focus();
   };
+  const towDialog=document.createElement('dialog');
+  towDialog.className='career-dialog';
+  towDialog.setAttribute('aria-label','Chamar guincho');
+  document.body.append(towDialog);
+  function towUnavailable(){
+    if(!started)return 'Inicie o passeio para chamar o guincho.';
+    if(garageBusy||network.connecting||network.recovery||network.active&&!network.connected)
+      return 'Aguarde a sincronização da moto.';
+    if(foot.stored)return 'Retire uma moto da garagem primeiro.';
+    if(network.passengerOf||network.hasPassenger)return 'Desocupe a garupa antes de chamar o guincho.';
+    if(!foot.riding&&Math.hypot(foot.x-ride.x,foot.z-ride.z)>8)return 'Aproxime-se da sua moto.';
+  }
+  el("tow").onclick=()=>{
+    const id=settings.vehicle;
+    openTow(towDialog,career.state,id,ride,towUnavailable(),(where,quote)=>{
+      const reason=towUnavailable();
+      if(reason)throw Error(reason);
+      if(id!==settings.vehicle||playing)throw Error('Abra o guincho novamente.');
+      const hits=nearbyObstacles();
+      for(const player of fleetPlayers())for(const v of player.list)hits.push({...v,r:1.2});
+      const dest=towArrival(quote.station,where,hits);
+      const travel=validateSoloPosition({...foot.snapshot(ride),...dest,bx:dest.x,by:dest.y,bz:dest.z,
+        bh:dest.heading,walking:false,engineRunning:false});
+      if(!travel)throw Error('Destino indisponível.');
+      career.changeNow(s=>{
+        const blocked=towBlock(s,id);
+        if(blocked)throw Error(blocked);
+        const current=quoteTow(ride,insured(s,id));
+        if(current.station!==quote.station||current.price!==quote.price)
+          throw Error('Orçamento alterado. Consulte novamente.');
+        chargeTransport(s,{key:crypto.randomUUID(),amount:quote.price});
+      },undefined,soloMode()?travel:undefined);
+      crashView.reset();fallEventHandled=false;foot.reset();
+      Object.assign(ride,dest);
+      ride.liftHere();ride.engine.stop();headlightOn=false;setBeam(false);
+      camera.initialized=false;mapHeading=NaN;
+      towDialog.close();resume();syncGps();
+      notify('Guincho · −'+cash(quote.price)+' · '+(where==='pump'?'Desça com V para abastecer':'Abra a oficina com G'));
+    });
+  };
   el("recover").onclick = () => {
     if(foot.stored||garageBusy){notify("Retire uma moto na garagem.");return}
     if (network.passengerOf) {
@@ -1624,7 +1665,7 @@ async function boot() {
   el("credits-open").onclick = () => el("credits").classList.remove("hidden");
   el("credits-close").onclick = () => el("credits").classList.add("hidden");
   window.addEventListener("keydown", (e) => {
-    if (cloudMenu.dialog.open || network.recovery || roadLife.dialog.open || fuelDialog.open || chart.dialog.open) return;
+    if (towDialog.open || cloudMenu.dialog.open || network.recovery || roadLife.dialog.open || fuelDialog.open || chart.dialog.open) return;
     if (
       [
         "ArrowUp",
@@ -1780,13 +1821,6 @@ async function boot() {
     if(foot.mode!=='WALKING'||network.passengerOf)return;
     return fleetPlayers().find(p=>p.owner===garageOwner())?.list.find(v=>
       career.state.owned.includes(v.id)&&Math.hypot(foot.x-v.x,foot.z-v.z)<1.55);
-  }
-  function chargeTransport(s:Career,r:{key:string;amount:number}){
-    const parking=ledger(s).parking??={list:[],stored:false};
-    if(parking.receipt?.key===r.key)return;
-    if(!Number.isSafeInteger(r.amount)||r.amount<10||r.amount>s.money)throw Error('Saldo insuficiente.');
-    s.money-=r.amount;
-    parking.receipt=r;
   }
   function updateParking(){
     const players=fleetPlayers();
@@ -2543,18 +2577,19 @@ async function boot() {
       renderer.render(scene, camera.camera);
       return;
     }
-    if (roadLife.dialog.open) {
+    if (roadLife.dialog.open || towDialog.open) {
+      const activeDialog=towDialog.open?towDialog:roadLife.dialog;
       ride.engine.cancelStarter();
       sound.setStarting(false);
       const actions = Array.from(
-        roadLife.dialog.querySelectorAll<HTMLButtonElement>(
+        activeDialog.querySelectorAll<HTMLButtonElement>(
           "button:not(:disabled)",
         ),
       );
       const focus = actions.indexOf(
         document.activeElement as HTMLButtonElement,
       );
-      if (pad.pause) roadLife.dialog.close();
+      if (pad.pause) activeDialog.close();
       else if (pad.next || pad.shiftDown)
         actions[(focus + 1) % actions.length]?.focus();
       else if (pad.previous || pad.shiftUp)

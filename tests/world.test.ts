@@ -1,3 +1,4 @@
+import {quoteTow,towArrival} from '../src/towing';
 import {homePrices} from '../src/home-catalog';
 import {roadPath} from '../src/navigation';
 import {coastTown} from '../src/map-layout';
@@ -58,6 +59,27 @@ test('expanded circuit can be completed with actual world obstacles',()=>{
 
 test('station approaches have a collision-free stopping point within refueling reach',()=>{
  const world=makeWorld(new T.Scene());for(const s of stations){world.update(s.x,s.z,0);const n=nearestRoute(s.x,s.z),d=Math.hypot(n.x-s.x,n.z-s.z),target={x:s.x+(n.x-s.x)/d*8,z:s.z+(n.z-s.z)/d*8};assert.ok(Math.hypot(target.x-s.x,target.z-s.z)<12);for(let i=0;i<=40;i++){const x=n.x+(target.x-n.x)*i/40,z=n.z+(target.z-n.z)*i/40;assert.ok(!obstacles.some(o=>Math.hypot(x-o.x,z-o.z)<o.r+.4),s.name+' has a blocked driveway: '+JSON.stringify(obstacles.filter(o=>Math.hypot(x-o.x,z-o.z)<o.r+.4)))}}
+});
+
+test('towing reaches a free pump or workshop at each station, including fallback spots',()=>{
+ const world=makeWorld(new T.Scene());
+ for(const station of stations){
+  world.update(station.x,station.z,0);
+  assert.equal(quoteTow(station,false).station,station);
+  assert.equal(quoteTow(station,true).price,40);
+  assert.equal(quoteTow({x:station.x+1000,z:station.z},false).price,86);
+  for(const where of ['pump','shop'] as const){
+   const sites=where==='pump'?world.pumps:world.shops;
+   const first=towArrival(station,where,obstacles);
+   const second=towArrival(station,where,[...obstacles,{...first,r:1}]);
+   assert.ok(Math.hypot(first.x-second.x,first.z-second.z)>2);
+   for(const p of [first,second]){
+    assert.ok(sites.some(s=>Math.hypot(p.x-s.x,p.z-s.z)<(where==='pump'?3:7)),station.name);
+    assert.ok(Number.isFinite(p.y));
+   }
+   assert.throws(()=>towArrival(station,where,[{...station,r:25}]),/ocupada/);
+  }
+ }
 });
 
 test('the new service buildings keep their existing interaction points clear',()=>{

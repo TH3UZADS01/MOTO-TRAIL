@@ -49,7 +49,16 @@ export function normalizeColors(raw:unknown):ColorBook{
 
 export const partKeys=['top','pants','shoes','gloves'] as const;
 export type PieceId=Outfit|'curto';
-export type Parts=Partial<Record<typeof partKeys[number],PieceId>>;
+export const backpacks={
+ none:'Sem mochila',small:'Pequena',medium:'Média',large:'Grande',motoboy:'Entregador',viajeiro:'Viajeiro'
+} as const;
+export type Backpack=keyof typeof backpacks;
+export type Parts=Partial<Record<typeof partKeys[number],PieceId>> & {backpack?:Backpack};
+export function backpackFor(parts:Parts):Backpack{
+ const id=parts.backpack;
+ if(id===undefined&&(parts.top==='motoboy'||parts.top==='viajeiro'))return parts.top;
+ return typeof id==='string'&&Object.hasOwn(backpacks,id)?id:'none';
+}
 export const choices={
  top:{original:'Jaqueta normal',motoboy:'Jaqueta Motoboy',viajeiro:'Jaqueta Viajeiro',bobojaco:'Bobojaco',casual:'Camisa casual',cria:'Camisa oversized',esportivo:'Camisa esportiva'},
  pants:{original:'Calça',cria:'Shorts longos',curto:'Shorts curtos'},
@@ -73,6 +82,7 @@ export function clothingSettings(raw:unknown,legacy:unknown,female:boolean,color
   }
   parts[key]=value;
  }
+ parts.backpack=backpackFor({top:parts.top,backpack:(raw as Parts|null)?.backpack});
  return {parts,riderColors};
 }
 export function sourceFor(s:Pick<Selection,'parts'>,slot:typeof clothingKeys[number]){

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {Color,Group,Mesh,Object3D} from 'three';
 import {assignLocalBikeLayer,LOCAL_BIKE_LAYER} from '../src/rear-view-mirror';
 import {createRider} from '../src/rider';
-import {skinTones,outfits,type Outfit,clothingSettings,choices} from '../src/outfits';
+import {backpacks,type Backpack,skinTones,outfits,type Outfit,clothingSettings,choices} from '../src/outfits';
 import {validateProgress} from '../src/save-schema';
 
 function visible(root:Object3D){
@@ -111,7 +111,7 @@ test('mixing garments preserves the selected cut, straps, dyes and helmet',()=>{
  const rig=createRider(new Group());
  const parts={top:'esportivo',pants:'original',shoes:'cria',gloves:'casual'} as const;
  const saved=validateProgress({settings:{outfit:'original',parts}}).settings!;
- assert.deepEqual(saved.parts,parts);
+ assert.deepEqual(saved.parts,{...parts,backpack:'none'});
  rig.setOutfit(parts);
  const slides=visible(rig.root).filter(m=>m.geometry.name==='Chinelo nuvem');
  assert.equal(slides.length,2);
@@ -130,6 +130,37 @@ test('mixing garments preserves the selected cut, straps, dyes and helmet',()=>{
  rig.setOutfit({});
  assert.ok(slides.every(m=>m.geometry.name!=='Chinelo nuvem'));
 });
+test('backpacks migrate independently of jackets and resize on both riders',()=>{
+ for(const top of ['viajeiro','motoboy']){
+  const legacy=validateProgress({settings:{parts:{top}}}).settings!;
+  assert.equal(legacy.parts.backpack,top);
+  assert.equal(validateProgress({settings:{parts:{top,backpack:'none'}}}).settings!.parts.backpack,'none');
+ }
+ for(const female of [false,true]){
+  const rig=createRider(new Group());
+  rig.setFemale(female);
+  let height=0;
+  for(const backpack of Object.keys(backpacks) as Backpack[]){
+   const parts={top:'bobojaco',backpack} as const;
+   const saved=validateProgress({settings:{parts}}).settings!;
+   assert.equal(saved.parts.backpack,backpack);
+   rig.setOutfit(saved.parts);
+   const packs=visible(rig.root).filter(m=>m.name.startsWith('Mochila '));
+   assert.equal(packs.length,backpack==='none'?0:1);
+   assert.ok(rig.root.getObjectByName('Capuz Bobojaco'));
+   if(['small','medium','large'].includes(backpack)){
+    const g=packs[0].geometry;
+    g.computeBoundingBox();
+    const h=g.boundingBox!.max.y-g.boundingBox!.min.y;
+    assert.ok(h>height);
+    height=h;
+   }
+  }
+  rig.setOutfit({top:'viajeiro',backpack:'none'});
+  assert.ok(!visible(rig.root).some(m=>m.name.startsWith('Mochila ')));
+ }
+});
+
 test('hood rises in the wind and settles after slowing down',()=>{
  const rig=createRider(new Group());
  rig.setOutfit({top:'bobojaco'});

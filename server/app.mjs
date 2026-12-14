@@ -114,7 +114,9 @@ export function validState(s) {
       Object.entries(s.riderColors).every(([key,v])=>['top','trim','pants','shoes','gloves','shell','decal'].includes(key) &&
         Number.isInteger(v) && v>=0 && v<=0xffffff))) &&
     (s.parts === undefined || (!!s.parts && typeof s.parts==='object' && !Array.isArray(s.parts) &&
-      Object.entries(s.parts).every(([k,id])=>(k==='pants'&&id==='curto'&&s.femaleRider===true)||(['top','pants','shoes','gloves'].includes(k)&&outfits.includes(id))))) &&
+      Object.entries(s.parts).every(([k,id])=>
+        (k==='backpack'&&['none','small','medium','large','motoboy','viajeiro'].includes(id))||
+        (k==='pants'&&id==='curto'&&s.femaleRider===true)||(['top','pants','shoes','gloves'].includes(k)&&outfits.includes(id))))) &&
     (s.outfit === undefined || outfits.includes(s.outfit)) &&
     validVehicle(s.vehicleId) &&
     (s.color === undefined ||
