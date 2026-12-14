@@ -1,5 +1,6 @@
+import {coastalCity,inCoastalCity} from './coastal-city';
 import {jobLocations,type Workplace} from './professions';
-import {buildHome,homeLots,type Home} from './homes';
+import {buildHome,homeLots,homeLighting,type Home} from './homes';
 import {interiorScenery,interiorWaters} from './interior-scenery';
 import {horizonRoads} from './horizon-roads';
 import {speedHumpMeshes} from './speed-hump-meshes';
@@ -17,7 +18,7 @@ import {enableShadows,surfaceMaterial,worldUV} from './graphics';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import * as T from 'three';
 import {height,terrain,trailMaterial,ribbon,terrainPatch,road,nearest,pois,stations,villages,viewpoints,lakes,routes,nearestRoute,nearRoute,bridges,specials,deepWater,lakeRadius,viaductRoadBed} from './terrain';
-import {river,riverWidth,waterY,riverX,riverStart,riverEnd,point,BRISA_VIADUCT,brisaBeachEntrance,brisaPortoEntrance} from './map-layout';
+import {coastTown,river,riverWidth,waterY,riverX,riverStart,riverEnd,point,BRISA_VIADUCT,brisaBeachEntrance,brisaPortoEntrance} from './map-layout';
 import type {Obstacle} from './obstacle';
 export type {Obstacle} from './obstacle';
 export const obstacles:Obstacle[]=[];
@@ -186,11 +187,15 @@ export function* makeWorldSteps(scene:T.Scene){
  const cityLot=interiorProps.cityHome;
  const cityHouse=buildHome(cityLot.x,height(cityLot.x,cityLot.z)+.07,cityLot.z,cityLot.name,5,fixed);
  homes.push(cityHouse);scene.add(cityHouse.group);existing.add(cityHouse.group);
+ yield;
+ const beachLamps=coastalCity(scene,fixed,workplaces,sign);
+ const beachHouse=buildHome(6208,height(6208,-20)+.07,-20,coastTown.name,6,fixed);
+ homes.push(beachHouse);scene.add(beachHouse.group);existing.add(beachHouse.group);
  dealers.push(...interiorProps.dealers);
  const shops:{x:number;z:number;name:string}[]=[],depots:typeof shops=[];
  const pumps:{x:number;z:number;station:typeof stations[number]}[]=[];
  const washBays:{x:number;z:number;angle:number;name:string}[]=[];
- const services=serviceBuildings(),serviceFixtures:T.Vector3[]=[...interiorProps.lamps];
+ const services=serviceBuildings(),serviceFixtures:T.Vector3[]=[...interiorProps.lamps,...beachLamps];
  for(const s of stations){yield;access(s,22);const y=height(s.x,s.z),n=nearestRoute(s.x,s.z),angle=Math.atan2(s.x-n.x,s.z-n.z),at=(x:number,z:number)=>({x:s.x+Math.cos(angle)*x+Math.sin(angle)*z,z:s.z-Math.sin(angle)*x+Math.cos(angle)*z});
   const part=(x:number,h:number,z:number,w:number,t:number,d:number,color:number)=>{const p=at(x,z),m=box(p.x,h,p.z,w,t,d,color);m.rotation.y=angle;return m};
   part(0,y+4.6,0,20,.45,14,0xe9d8b3);part(0,y+4.85,0,20,.2,14,0x426d62);
@@ -227,7 +232,7 @@ export function* makeWorldSteps(scene:T.Scene){
  // Stations already carry their own name at the pumps. The interior's signs
  // are laid out with the buildings by interiorScenery.
  for(const p of pois){
-  if(p.kind==='station'||interior.sites.some(s=>s===p))continue;
+  if(p===coastTown||p.name==='Praia da Brisa'||p.kind==='station'||interior.sites.some(s=>s===p))continue;
   const n=nearestRoute(p.x,p.z),a=n.track.points[n.index],b=n.track.points[n.index+1];
   const angle=Math.atan2(b.x-a.x,b.z-a.z);
   const x=n.x+Math.cos(angle)*9-Math.sin(angle)*20,z=n.z-Math.sin(angle)*9-Math.cos(angle)*20;
@@ -365,7 +370,7 @@ export function* makeWorldSteps(scene:T.Scene){
   const rocks=new T.InstancedMesh(rock,material(0x929788),15);let rc=0;
   const nearbySites=pois.filter(p=>Math.abs(p.x-cx)<214&&Math.abs(p.z-cz)<214);
   group.add(rocks);
-  for(let i=0;i<150;i++){if(i%15===0)yield;const x=cx+(rand()-.5)*256,z=cz+(rand()-.5)*256;if(x<-1700&&Math.abs(height(x+4,z)-height(x-4,z))>3.5)continue;if(!interiorProps.clear(x,z)||nearRoute(x,z,15)||deepWater(x,z)||(z>=riverStart&&z<=riverEnd&&Math.abs(x-riverX(z))<48)||nearbySites.some(p=>Math.hypot(x-p.x,z-p.z)<(p.kind==='village'?85:45))||lakes.some(p=>Math.hypot(x-p.x,z-p.z)<p.r+20))continue;const y=height(x,z),s=.7+rand()*1.1;
+  for(let i=0;i<150;i++){if(i%15===0)yield;const x=cx+(rand()-.5)*256,z=cz+(rand()-.5)*256;if(x<-1700&&Math.abs(height(x+4,z)-height(x-4,z))>3.5)continue;if(inCoastalCity(x,z)||!interiorProps.clear(x,z)||nearRoute(x,z,15)||deepWater(x,z)||(z>=riverStart&&z<=riverEnd&&Math.abs(x-riverX(z))<48)||nearbySites.some(p=>Math.hypot(x-p.x,z-p.z)<(p.kind==='village'?85:45))||lakes.some(p=>Math.hypot(x-p.x,z-p.z)<p.r+20))continue;const y=height(x,z),s=.7+rand()*1.1;
    if(i<135)samples.push({x,y,z,s,r:rand(),rotation:rand()*Math.PI*2,tint:rand()});
    else{dummy.position.set(x,y+.5*s,z);dummy.scale.set(s*1.5,s,s);dummy.rotation.set(0,rand()*6,0);dummy.updateMatrix();rocks.setMatrixAt(rc++,dummy.matrix);hits.push(rockObstacle(dummy))}
   }
@@ -388,6 +393,7 @@ export function* makeWorldSteps(scene:T.Scene){
  const coarseIndex=new T.Uint16BufferAttribute(coarse,1);
  let physicsCell='',lastPlan='';let ready=false;
  let cell='';const birds=new T.Group();for(let i=0;i<12;i++){const bird=new T.Mesh(new T.ConeGeometry(.5,2,3),material(0x55645c));bird.rotation.z=Math.PI/2;birds.add(bird)}scene.add(birds);
+ const updateHomes=homeLighting(scene,homes);
  const updatePlaceLights=makePlaceLights(scene,fixed,serviceFixtures);
  const fixedCells=new Map<string,Obstacle[]>();
  for(const obstacle of fixed){
@@ -396,7 +402,8 @@ export function* makeWorldSteps(scene:T.Scene){
  }
  return {get ready(){return ready},queue,get activeChunks(){return activeChunks},get colliderMs(){return colliderMs},get chunkCount(){return chunks.size},homes,setHomeAccess(allowed:(index:number)=>boolean){
   for(const home of homes)if(home.setOwned(allowed(home.index)))physicsCell='';
- },workplaces,dealers,shops,depots,pumps,washBays,townStops:interiorProps.townStops,updatePlaceLights,update(x:number,z:number,time:number,speed=0,heading=0){for(const home of homes)home.update(x,z,time);sea.update(time);if(lakeWater.map)lakeWater.map.offset.x=(time*.000018)%1;const gx=Math.round((x+Math.sin(heading)*Math.min(95,speed*2))/256),gz=Math.round((z+Math.cos(heading)*Math.min(95,speed*2))/256),key=gx+','+gz;if(key!==cell){cell=key;
+ },workplaces,dealers,shops,depots,pumps,washBays,townStops:interiorProps.townStops,updatePlaceLights,update(x:number,z:number,time:number,speed=0,heading=0){
+  updateHomes(x,z,time);sea.update(time);if(lakeWater.map)lakeWater.map.offset.x=(time*.000018)%1;const gx=Math.round((x+Math.sin(heading)*Math.min(95,speed*2))/256),gz=Math.round((z+Math.cos(heading)*Math.min(95,speed*2))/256),key=gx+','+gz;if(key!==cell){cell=key;
   for(const g of landmarks.values())g.visible=Math.hypot(g.userData.center.x-x,g.userData.center.z-z)<1800;
   ridgeMesh.visible=x<-1800;
   queue.cancel('ridge');

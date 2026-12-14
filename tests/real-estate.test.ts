@@ -10,7 +10,7 @@ function profile(money=0){
 
 test('only Ipê starts unlocked, purchases survive a save and cannot charge twice',()=>{
  const s=profile();
- assert.deepEqual(homePrices.map((_,i)=>ownsHome(s,i)),[true,false,false,false,false,false]);
+ assert.deepEqual(homePrices.map((_,i)=>ownsHome(s,i)),[true,false,false,false,false,false,false]);
  assert.throws(()=>buyHome(s,1),/Saldo/);
  assert.throws(()=>buyHome(s,0));
  assert.throws(()=>buyHome(s,homePrices.length));
@@ -31,6 +31,14 @@ test('São Bento do Horizonte is a separate purchase from São Bento da Capela',
  assert.ok(ownsHome(saved,5));
  assert.ok(!ownsHome(saved,4));
  assert.ok(ownsHome(saved,0));
+});
+
+test('the coastal villa costs more than every earlier home and persists separately',()=>{
+ assert.ok(homePrices[6]>Math.max(...homePrices.slice(0,6)));
+ const s=profile(homePrices[6]);
+ buyHome(s,6);
+ assert.deepEqual(validateCareer(s).homes,[6]);
+ assert.equal(s.money,0);
 });
 
 test('rest advances the solo clock across midnight, never the network clock',()=>{

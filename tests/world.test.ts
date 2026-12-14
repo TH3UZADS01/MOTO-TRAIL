@@ -1,3 +1,5 @@
+import {roadPath} from '../src/navigation';
+import {coastTown} from '../src/map-layout';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
@@ -6,7 +8,7 @@ import {blocked,wallImpact} from '../src/obstacle';
 import {OnFoot} from '../src/on-foot';
 import {underRoof} from '../src/rain';
 import {Ride} from '../src/riding';
-import {road,lakes,nearest,nearestRoute,stations} from '../src/terrain';
+import {routes,road,lakes,nearest,nearestRoute,stations} from '../src/terrain';
 // Canvas drawing is irrelevant to the geometry/collision test; no browser is emulated.
 const context={
  fillStyle:'',strokeStyle:'',lineWidth:0,font:'',textAlign:'',
@@ -81,7 +83,18 @@ test('the new service buildings keep their existing interaction points clear',()
 
 test('each village has four accessible hiring counters separate from regular freight',()=>{
  const world=makeWorld(new T.Scene());
- assert.equal(world.workplaces.length,20);
+ assert.equal(world.workplaces.length,24);
+ assert.equal(world.workplaces.filter(w=>w.name.endsWith(coastTown.name)).length,4);
+ settle(world,coastTown.x,coastTown.z);
+ const streets=routes.filter(t=>t.id.startsWith('brisa-'));
+ assert.equal(streets.length,5);
+ for(const street of streets)for(const p of street.points){
+  assert.ok(!obstacles.some(o=>blocked(o,p.x,p.z,street.width/2)),street.name+' · '+p.x+', '+p.z);
+ }
+ const villa=world.homes[6];
+ assert.ok(roadPath(stations[0],coastTown));
+ assert.ok(roadPath(coastTown,villa.entry));
+ assert.ok(roadPath(stations[0],villa.garage));
  for(const w of world.workplaces){
   settle(world,w.x,w.z);
   for(let i=0;i<=9;i++){
@@ -91,9 +104,21 @@ test('each village has four accessible hiring counters separate from regular fre
  }
 });
 
-test('six furnished homes have a walkable front door, inside passage and rideable garage',()=>{
+test('seven furnished homes have a walkable front door, inside passage and rideable garage',()=>{
  const scene=new T.Scene(),world=makeWorld(scene);
- assert.equal(world.homes.length,6);
+ assert.equal(world.homes.length,7);
+ const lamp=scene.getObjectByName('Luz residencial') as T.PointLight;
+ const lightCount=()=>{
+  let count=0;
+  scene.traverseVisible(o=>{if(o instanceof T.PointLight)count++});
+  return count;
+ };
+ const initialLights=lightCount();
+ const villa=world.homes[6];
+ assert.equal(villa.entry.name,'Casa · Costa da Brisa · À venda');
+ assert.equal(villa.bays.length,2);
+ assert.ok(villa.halfWidth>world.homes[5].halfWidth);
+ assert.equal(nearestRoute(villa.x-18,villa.z).track.name,'Avenida Beira-Mar');
  const city=world.homes[5];
  assert.equal(city.entry.name,'Casa · São Bento do Horizonte · À venda');
  assert.equal(city.garage.name,'Garagem · São Bento do Horizonte · Fechada');
@@ -105,10 +130,19 @@ test('six furnished homes have a walkable front door, inside passage and rideabl
   assert.equal(home.atEntrance(entry),true);
   assert.equal(home.byBed({x:x+2.5,z:z-2.9}),true);
   assert.equal(home.byBed({x,z:z-3}),false);
-  for(const front of [entry,bay]){
-   assert.equal(obstacles.some(o=>blocked(o,x-4.5,front.z,.23)),home.index!==0);
+  for(const front of [entry,...home.bays]){
+   assert.equal(obstacles.some(o=>blocked(o,entry.x+2.1,front.z,.23)),home.index!==0);
   }
   world.setHomeAccess(i=>i===0||i===home.index);
+  settle(world,x,z);
+  for(const d of [500,30,23,17,15,12,6,0]){
+   world.update(x-d,z,1000+(500-d)*100);
+   assert.equal(lightCount(),initialLights,entry.name+' · lights at '+d+' m');
+   if(d>=26)assert.equal(lamp.intensity,0);
+   else if(d>16)assert.ok(lamp.intensity>0&&lamp.intensity<12);
+   else assert.equal(lamp.intensity,12);
+  }
+  assert.ok(lamp.position.distanceTo(home.lampPosition)<1e-6);
   settle(world,x,z);
   assert.ok(underRoof(home,bay.x,bay.z));
   assert.ok(!underRoof(home,entry.x,entry.z));
@@ -117,11 +151,11 @@ test('six furnished homes have a walkable front door, inside passage and rideabl
   assert.ok(!free(x-1.74,z-5.23,.23),'sofa');
   for(let i=0;i<=100;i++){
    const t=i/100;
-   assert.ok(free(entry.x+6.4*t,entry.z,.23),entry.name+' door');
+   assert.ok(free(entry.x+(x-entry.x-.2)*t,entry.z,.23),entry.name+' door');
    assert.ok(free(x-.25,z-1.3+3.5*t,.23),entry.name+' hallway');
    assert.ok(free(x-.25+2.75*t,z-1.3,.23),entry.name+' bedroom entrance');
    assert.ok(free(x+2.5,z-1.3-1.6*t,.23),entry.name+' bed');
-   assert.ok(free(bay.x+1.3-13*t,bay.z,.58),entry.name+' driveway');
+   for(const slot of home.bays)assert.ok(free(slot.x+1.3-(home.index===6?19:13)*t,slot.z,.58),entry.name+' driveway');
   }
   const b=new Ride(),f=new OnFoot();
   b.x=bay.x;b.z=bay.z;b.heading=bay.heading;b.contact();

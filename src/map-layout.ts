@@ -44,6 +44,22 @@ export const horizons=makeHorizons(outer[0]);
 tracks.push(...horizons.roads,horizons.bypass);
 export const interior=makeInterior(horizons.roads,horizons.bypass);
 tracks.push(...interior.roads);
+// Both avenues share exact junction vertices with the three beach access roads.
+export const coastTown:Place={x:6170,z:-32,name:'Costa da Brisa',kind:'village'};
+const coastStreets:Track[]=[];
+for(const [x,id,name] of [[6150,'palmas','Rua das Palmeiras'],[6190,'orla','Avenida Beira-Mar']] as const){
+ const points=Array.from({length:141},(_,i)=>new T.Vector3(x,0,-400+i*4));
+ coastStreets.push({id:'brisa-'+id,name,points,width:10,surface:'asfalto',roadClass:'urbana'});
+}
+for(const [i,z] of [-400,-100,160].entries()){
+ const start=coast.points.reduce((a,b)=>Math.abs(a.z-z)<Math.abs(b.z-z)?a:b);
+ const junction=new T.Vector3(6150,0,z);
+ const count=Math.ceil(start.distanceTo(junction)/4);
+ const points=Array.from({length:count},(_,j)=>start.clone().lerp(junction,j/count));
+ for(let j=0;j<=10;j++)points.push(new T.Vector3(6150+j*4,0,z));
+ coastStreets.push({id:'brisa-acesso-'+i,name:['Rua dos Pescadores','Rua da Praia','Rua das Conchas'][i],points,width:8,surface:'asfalto',roadClass:'urbana'});
+}
+tracks.push(...coastStreets);
 export const mainPlan=tracks[0].points;
 function beside(points:T.Vector3[],fraction:number,offset:number,name:string,kind:Place['kind']):Place{const index=Math.min(points.length-2,Math.floor(fraction*(points.length-1))),p=points[index],q=points[index+1],l=p.distanceTo(q);return {name,kind,x:p.x+(q.z-p.z)/l*offset,z:p.z-(q.x-p.x)/l*offset}}
 const fractionAt=(i:number)=>{const p=anchor(i);return outer.indexOf(outer.reduce((a,b)=>a.distanceToSquared(p)<b.distanceToSquared(p)?a:b))/(outer.length-1)};
@@ -57,7 +73,7 @@ viewpoints.push(beside(highway.points,.76,28,'Mirante do Poente','lookout'),besi
 villages.push(beside(capela.points,.32,70,'São Bento da Capela','village'));
 specials.push(beside(rural.points,.35,45,'Sítio do Milharal','farm'),beside(rural.points,.75,-50,'Fazenda das Pedras','farm'));
 stations.push(beside(interior.rows[3].points,.625,32,'Posto São Bento','station'),beside(interior.rows[0].points,.375,-32,'Posto dos Tropeiros','station'));
-export const places=[...villages,...stations,...viewpoints,...specials,...interior.sites];
+export const places=[...villages,...stations,...viewpoints,...specials,...interior.sites,coastTown];
 export const lake={...point(1820,1100),r:650*MAP_SCALE};
 export const riverStart=-4200*MAP_SCALE,riverEnd=1100*MAP_SCALE;
 export const riverX=(z:number)=>point(1400+140*Math.sin(z/MAP_SCALE/380),0).x;

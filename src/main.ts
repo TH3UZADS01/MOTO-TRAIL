@@ -1032,7 +1032,7 @@ async function boot() {
       return false;
     }
     if(garage){
-      const {x,z,heading}=garage.bay;
+      const {x,z,heading}=garage.bays.reduce((a,b)=>Math.abs(foot.z-a.z)<=Math.abs(foot.z-b.z)?a:b);
       const obstacles=nearbyObstacles();
       if(obstacles.some(o=>[-.85,0,.85].some(dx=>blocked(o,x+dx,z,.52))||blocked(o,x,z-1.08,.26))){
         notify('Vaga ocupada. Libere a faixa amarela para estacionar.');

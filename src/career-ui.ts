@@ -167,7 +167,7 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
   }else if(mode==='Casa à venda'&&action){
    const {index}=action.home,price=homePrices[index];
    line('h3','Casa com garagem · '+cash(price));
-   line('p','Inclui garagem para suas motos e quarto para dormir no modo solo.');
+   line('p',action.home.bays.length>1?'Casa de praia murada com sala de jantar e garagem de duas vagas.':'Inclui garagem para suas motos e quarto para dormir no modo solo.');
    if(store.state.money<price)line('p','Faltam '+cash(price-store.state.money)+' para a compra.');
    button('Comprar casa · '+cash(price),()=>void transaction(s=>{
     if(housing()?.home.index!==index)throw Error('Volte à entrada da casa');
@@ -183,7 +183,7 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
    },'Você dormiu 6 horas')).disabled=!solo();
   }else if(mode==='Garagem'){
    line('h3','Minhas motos');
-   line('p','Escolha uma moto para estacionar na vaga amarela, pronta para sair.');
+   line('p',action?.home.bays.length===2?'A moto vai para a vaga amarela mais próxima de você.':'Escolha uma moto para estacionar na vaga amarela, pronta para sair.');
    for(const vehicle of store.state.owned){
     const current=vehicle===id();
     const b=button(getVehicle(vehicle).name+(current?' · Estacionar':' · Usar'),()=>{

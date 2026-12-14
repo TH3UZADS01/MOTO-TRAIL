@@ -8,19 +8,21 @@ export type Home=ReturnType<typeof buildHome>;
 
 // All street-facing lots point west. Local +Z leads out to the street.
 export function buildHome(x:number,y:number,z:number,village:string,index:number,hits:Obstacle[]){
+ const villa=index===6,front= villa?10.5:4.5,halfWidth=villa?10:6;
  const angle=-Math.PI/2,group=new T.Group();
  group.position.set(x,y,z);group.rotation.y=angle;
  group.name='Casa · '+village;
  const point=(u:number,v:number)=>({x:x-v,z:z+u});
- const entry={...point(-1.3,6.6),get name(){return group.name+(owned?'':' · À venda')}};
+ const entry={...point(-1.3,front+2.1),get name(){return group.name+(owned?'':' · À venda')}};
  const bay={...point(3.25,.4),heading:angle};
- const garage={...point(3.25,6.6),get name(){return 'Garagem · '+village+(owned?'':' · Fechada')}};
- const inside=(p:Point)=>Math.abs(p.z-z)<6&&Math.abs(p.x-x)<4.5;
+ const bays=villa?[bay,{...point(7.65,.4),heading:angle}]:[bay];
+ const garage={...point(3.25,front+2.1),get name(){return 'Garagem · '+village+(owned?'':' · Fechada')}};
+ const inside=(p:Point)=>Math.abs(p.z-z)<halfWidth&&Math.abs(p.x-x)<4.5;
  const inGarage=(p:Point)=>inside(p)&&p.z>z+.55;
  const bedside=point(-2.9,-2.5);
  const byBed=(p:Point)=>inside(p)&&p.z<z-2.35&&p.x>x+1.1;
- const atEntrance=(p:Point)=>p.x<x-4.4&&p.x>x-9.5&&p.z>z-3&&p.z<z+6;
- const barrier:Obstacle={...point(1.7,4.5),halfX:.12,halfZ:4,r:4.1};
+ const atEntrance=(p:Point)=>p.x<x-front+.1&&p.x>x-front-5&&p.z>z-3&&p.z<z+halfWidth;
+ const barrier:Obstacle={...point(villa?3.7:1.7,front),halfX:.12,halfZ:villa?6:4,r:villa?6.1:4.1};
  let owned=index===0;
  const walls:Obstacle[]=[];
  function block(u:number,v:number,w:number,d:number,solid=false){
@@ -40,7 +42,7 @@ export function buildHome(x:number,y:number,z:number,village:string,index:number
   }
  }
  const stucco=0xf2e5ca,wood=0x975d39,dark=0x29373a,glass=0x67a9ab,cream=0xfff1cf;
- const accent=[0x246d64,0x984831,0x406181,0x237e95,0x627345,0x493858][index];
+ const accent=[0x246d64,0x984831,0x406181,0x237e95,0x627345,0x493858,0x125f74][index];
  function wall(u:number,v:number,w:number,d:number,color=stucco){
   box(u,1.58,v,w,3.2,d,color);block(u,v,w,d,true);
   box(u,.095,v,w+.035,.19,d+.035,0x564c41);
@@ -53,15 +55,60 @@ export function buildHome(x:number,y:number,z:number,village:string,index:number
  box(3.25,-.012,8,4.95,.046,7,0x9d9f97);
  box(-1.3,-.01,5.45,2.5,.036,2,0xcebfa4);
  for(let i=0;i<18;i++)box(-2.75,.004,i*.5-4.25,6.35,.008,.488,i%2?0xb98960:0xc5966b);
- wall(0,-4.5,12.2,.2);
- wall(-6,0,.2,9);wall(6,0,.2,9,accent);
+ wall(0,-4.5,2*halfWidth+.2,.2);
+ wall(-halfWidth,0,.2,9);wall(halfWidth,0,.2,9,accent);
+ if(villa){
+  // Extend the living space and the garage four metres on each side.
+  box(0,-.13,0,20.2,.24,9.15,0xb19a78);
+  box(7.75,.008,0,4.5,.016,9,0x6e787a);
+  box(7.75,-.012,8.7,4.55,.046,8.4,0x9d9f97);
+  box(-1.3,-.018,9.8,2.5,.045,7.6,0xcebfa4);
+  for(let i=0;i<18;i++)box(-8,.004,i*.5-4.25,4,.008,.488,0xc5966b);
+  wall(-8.1,4.5,4,.2);
+  box(-8,1.72,4.62,3,1.75,.07,dark);
+  for(const u of [-8.72,-7.28])box(u,1.72,4.67,1.36,1.6,.055,glass);
+  box(-8,2.78,4.96,3.6,.15,1.05,wood);
+  furniture(-8,1.75,1.55,2.4,.74,wood);
+  box(-8,.78,1.75,1.7,.12,2.56,cream);
+  for(const u of [-9.15,-6.85])for(const v of [1.1,2.4]){
+   furniture(u,v,.55,.55,.46,accent);
+   box(u+(u<-8?-.24:.24),.74,v,.09,.55,.55,wood);
+  }
+  for(const u of [6.45,8.85])box(u,.024,.4,.07,.015,4.6,0xffce57);
+  box(7.65,.024,-1.9,2.47,.015,.07,0xffce57);
+  furniture(8.5,-4,2.6,.65,2.4,accent);
+  for(const u of [7.7,8.5,9.3])box(u,1.25,-3.65,.74,2.15,.065,0x536268);
+  for(const u of [-8,7.65])box(u,3.08,0,.36,.1,2.5,0xfff5d6);
+  // A shaded terrace and a deep canopy over the garage.
+  box(5.15,3.43,5.93,10.7,.26,2.34,accent);
+  for(let i=0;i<18;i++)box(.28+i*.58,3.25,5.86,.16,.12,2.4,wood);
+  for(const u of [-9.2,-.8])for(const v of [-3.7,3.8])box(u,4.69,v,.26,2.5,.26,wood);
+  for(const u of [-9.2,-.8])box(u,5.96,0,.33,.27,8.76,wood);
+  for(let i=0;i<16;i++)box(-5,6.14,-4.1+i*.55,9.8,.19,.31,cream);
+  box(-5,4.04,4.25,9.7,.88,.09,glass);
+  box(-5,4.51,4.25,9.7,.09,.14,wood);
+  // Perimeter walls and the wide, gated forecourt.
+  function fence(u:number,v:number,w:number,d:number){
+   box(u,.98,v,w,2,d,cream);box(u,2,v,w+.08,.14,d+.08,accent);
+   block(u,v,w,d,true);
+  }
+  for(const u of [-13,13])fence(u,1,.24,19);
+  fence(0,-8.5,26.2,.24);fence(-7.6,front,10.8,.25);fence(11.3,front,3.4,.25);
+  for(const u of [-2.38,9.78]){
+   box(u,1.4,front,.46,2.8,.48,accent);
+   box(u,2.87,front,.4,.15,.4,0xffde98);
+  }
+  for(let i=0;i<15;i++)box(-11.6+i*.55,1.35,front+.15,.17,1.12,.12,wood);
+  box(-7.5,.33,6.9,6.5,.66,1.3,wood);block(-7.5,6.9,6.5,1.3);
+  for(let i=0;i<10;i++)box(-10.34+i*.63,.84,6.9,.6,.64+.24*Math.sin(i*2),1,0x488061);
+ }
  wall(.45,-2.6,.2,3.8);wall(.45,2.85,.2,3.3);
  box(.45,2.85,.25,.2,.65,1.9,stucco);
- wall(-4.1,4.5,3.8,.2);wall(.24,4.5,1.28,.2,accent);wall(5.81,4.5,.38,.2,accent);
+ wall(-4.1,4.5,3.8,.2);wall(.24,4.5,1.28,.2,accent);wall(halfWidth-.19,4.5,.38,.2,accent);
  box(-1.3,2.86,4.5,1.8,.64,.2,accent);
- box(3.25,2.99,4.5,4.76,.39,.2,accent);
- box(0,3.23,0,12.9,.18,10.3,cream);
- box(0,3.44,0,13,.3,10.4,accent);
+ box(villa?5.25:3.25,2.99,4.5,villa?8.76:4.76,.39,.2,accent);
+ box(0,3.23,0,2*halfWidth+.9,.18,10.3,cream);
+ box(0,3.44,0,2*halfWidth+1,.3,10.4,accent);
  box(-2.8,3.7,-.5,6.9,.3,8.6,0xb76545);
  box(-1.3,2.78,5.04,2.4,.16,1.25,wood);
  for(const face of [-1,1]){
@@ -95,7 +142,7 @@ export function buildHome(x:number,y:number,z:number,village:string,index:number
  drawSign();
  const tex=new T.CanvasTexture(plaque);tex.colorSpace=T.SRGBColorSpace;
  const plate=new T.Mesh(new T.PlaneGeometry(.86,.54),new T.MeshBasicMaterial({map:tex}));
- plate.position.set(.31,1.74,4.613);group.add(plate);
+ plate.position.set(villa?-2.87:.31,1.74,villa?10.81:4.613);group.add(plate);
  // Living room, bedroom and kitchen.
  wall(-4.19,-.75,3.46,.14,accent);
  furniture(-5.23,1.74,1.05,2.75,.43,accent);
@@ -163,8 +210,15 @@ export function buildHome(x:number,y:number,z:number,village:string,index:number
  const slats=new T.InstancedMesh(new T.BoxGeometry(4.76,.226,.12),new T.MeshStandardMaterial({color:0x516265}),12);
  for(let i=0;i<12;i++)slats.setMatrixAt(i,new T.Matrix4().makeTranslation(0,-.116-i*.234,0));
  shutter.add(slats);
- const light=new T.PointLight(0xffecce,12,10,1.65);
- light.position.set(-.3,2.75,.2);group.add(light);
+ const gate=new T.Group();
+ if(villa){
+  shutter.position.x=5.25;shutter.scale.x=8.76/4.76;
+  gate.position.set(3.7,0,front);
+  const grill=new T.InstancedMesh(new T.BoxGeometry(11.8,.17,.13),new T.MeshStandardMaterial({color:dark}),11);
+  for(let i=0;i<11;i++)grill.setMatrixAt(i,new T.Matrix4().makeTranslation(0,.12+i*.19,0));
+  gate.add(grill);group.add(gate);
+ }
+ const lampPosition=group.localToWorld(new T.Vector3(-.3,2.75,.2));
  let previous=-1,opening=0;
  function setOwned(next:boolean){
   if(owned===next)return false;
@@ -175,17 +229,17 @@ export function buildHome(x:number,y:number,z:number,village:string,index:number
  function update(px:number,pz:number,now:number){
   const d=Math.hypot(px-x,pz-z);
   group.visible=d<480;
-  light.visible=d<16;
   const dt=previous<0?1:Math.max(0,(now-previous)/1000);
   previous=now;
-  opening=T.MathUtils.clamp(opening+(owned&&d<14?1:-1)*dt*1.65,0,1);
+  opening=T.MathUtils.clamp(opening+(owned&&d<(villa?24:14)?1:-1)*dt*1.65,0,1);
   const eased=opening*opening*(3-2*opening);
   shutter.scale.y=1-.965*eased;
+  if(villa)gate.position.y=-2.25*eased;
   door.position.x=-1.3-1.83*eased;
  }
  // Clip the chase camera against the room walls, including the divider.
  function cameraLimit(camera:T.PerspectiveCamera,target:T.Vector3){
-  if(Math.abs(target.x-x)>11||Math.abs(target.z-z)>12)return;
+  if(Math.abs(target.x-x)>front+7||Math.abs(target.z-z)>halfWidth+7)return;
   const pos=camera.position;
   const dx=pos.x-target.x,dz=pos.z-target.z;
   let t=1;
@@ -204,5 +258,23 @@ export function buildHome(x:number,y:number,z:number,village:string,index:number
   if(inside(target))pos.y=Math.min(y+2.74,pos.y);
   camera.lookAt(target);
  }
- return {index,bedside,byBed,atEntrance,barrier,setOwned,get owned(){return owned},x,y,z,angle,halfWidth:6.4,halfDepth:5.1,entry,garage,bay,inside,inGarage,group,update,cameraLimit};
+ return {index,lampPosition,bedside,byBed,atEntrance,barrier,setOwned,get owned(){return owned},x,y,z,angle,halfWidth:halfWidth+.4,halfDepth:5.1,entry,garage,bay,bays,inside,inGarage,group,update,cameraLimit};
+}
+
+// Keep one light in the scene even when all houses are culled. Changing the
+// number of visible lights recompiles the lit materials during the first visit.
+export function homeLighting(scene:T.Scene,homes:Home[]){
+ const light=new T.PointLight(0xffecce,0,10,1.65);
+ light.name='Luz residencial';
+ scene.add(light);
+ return (x:number,z:number,time:number)=>{
+  let nearest:Home|undefined,range=26;
+  for(const home of homes){
+   home.update(x,z,time);
+   const distance=Math.hypot(x-home.x,z-home.z);
+   if(distance<range){nearest=home;range=distance}
+  }
+  if(nearest)light.position.copy(nearest.lampPosition);
+  light.intensity=12*(1-T.MathUtils.smoothstep(range,16,26));
+ };
 }

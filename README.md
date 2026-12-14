@@ -81,6 +81,12 @@ Use **G** na sala de uma casa sua para comer, beber, descansar no sofá ou tomar
 
 Abaixo de 25% de energia, a visão começa a fechar. O café suspende a sonolência por cinco minutos. Com energia zerada, você perde até R$ 1.000 e acorda com 100% de energia, 90% de fome e 90% de sede. A moto acompanha você até a casa mais próxima. Se ela estiver à venda, você acorda na entrada. No modo solo, passam seis horas. Durante uma carona entre jogadores, o apagão aguarda o fim da carona.
 
+## Costa da Brisa
+
+Use **Mapa → Cidades e vilas → Costa da Brisa**. A cidade tem três acessos pela Estrada da Brisa, a Avenida Beira-Mar, a Rua das Palmeiras e um calçadão na Praia da Brisa. Procure os quatro pontos de trabalho nas fachadas da avenida.
+
+A casa de praia custa **R$ 75.000**. Compre na entrada usando **G**. O portão externo e o portão da garagem abrem automaticamente. Há duas vagas e uma moto ativa por vez. Fique perto da vaga desejada ao escolher a moto.
+
 ## Casas e garagens
 
 A casa da Vila do Ipê já é sua. Em São Bento do Horizonte, há uma casa com garagem na Avenida do Agreste, perto da praça, por R$ 36.000. Abra o mapa com **M** para encontrar as outras casas à venda. Vá a pé até a fachada e pressione **G** (ou **A** no controle) para consultar o preço e comprar. A compra libera as duas entradas e fica salva na carreira.
