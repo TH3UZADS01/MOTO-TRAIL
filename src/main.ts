@@ -228,7 +228,7 @@ async function boot() {
   bike.riderRig.clothingDirt.value=localProgress().read().data.clothingDirt??0;
   bike.riderRig.setFemale(settings.femaleRider);
   bike.riderRig.setFullFace(settings.fullFace,settings.trailHelmet);
-  bike.riderRig.setOutfit(settings.parts,activeColors(settings));
+  bike.riderRig.setOutfit(settings.parts,activeColors(settings),settings.skinTone);
   assignLocalBikeLayer(bike.root);
   applyBikeColor(bike, bikeColors[settings.vehicle]);
   enableShadows(bike.root);
@@ -772,7 +772,7 @@ async function boot() {
   currentVehicle.id="vehicle-current";
   el("panel").querySelector(".sheet")?.prepend(currentVehicle);
   const previewOutfit=mountOutfitMenu(renderer,settings,()=>{
-    bike.riderRig.setOutfit(settings.parts,activeColors(settings));
+    bike.riderRig.setOutfit(settings.parts,activeColors(settings),settings.skinTone);
     save(settings);
   });
   const riderMenu = el("rider-pause") as HTMLSelectElement;
@@ -781,7 +781,7 @@ async function boot() {
     settings.femaleRider = riderMenu.value === "female";
     if(!settings.femaleRider&&settings.parts.pants==='curto')settings.parts.pants='cria';
     bike.riderRig.setFemale(settings.femaleRider);
-    bike.riderRig.setOutfit(settings.parts,activeColors(settings));
+    bike.riderRig.setOutfit(settings.parts,activeColors(settings),settings.skinTone);
     previewOutfit();
     save(settings);
   };
@@ -790,7 +790,7 @@ async function boot() {
   helmetMenu.onchange = () => {
     settings.trailHelmet = helmetMenu.value === "trail";
     settings.fullFace = helmetMenu.value === "full";
-    bike.riderRig.setOutfit(settings.parts,activeColors(settings));
+    bike.riderRig.setOutfit(settings.parts,activeColors(settings),settings.skinTone);
     bike.riderRig.setFullFace(settings.fullFace,settings.trailHelmet);
     previewOutfit();
     save(settings);
@@ -1006,7 +1006,7 @@ async function boot() {
     bike.pet.setUnlocked(career.state.pet && caramelosMission.petUnlocked);
     bike.riderRig.setFemale(settings.femaleRider);
     bike.riderRig.setFullFace(settings.fullFace,settings.trailHelmet);
-    bike.riderRig.setOutfit(settings.parts,activeColors(settings));
+    bike.riderRig.setOutfit(settings.parts,activeColors(settings),settings.skinTone);
     assignLocalBikeLayer(bike.root);
     applyBikeColor(bike, bikeColors[settings.vehicle]);
     enableShadows(bike.root);
@@ -1467,6 +1467,7 @@ async function boot() {
         rimColor: ride.equipment.rimColor,
         boxColor: ride.equipment.boxColor,
         femaleRider: settings.femaleRider,
+        skinTone: settings.skinTone,
         parts: settings.parts,
         riderColors: activeColors(settings),
         fullFace: settings.fullFace,
@@ -2867,6 +2868,7 @@ async function boot() {
         rimColor: ride.equipment.rimColor,
         boxColor: ride.equipment.boxColor,
         femaleRider: settings.femaleRider,
+        skinTone: settings.skinTone,
         parts: settings.parts,
         riderColors: activeColors(settings),
         fullFace: settings.fullFace,

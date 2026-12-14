@@ -1,9 +1,9 @@
-import {clothingSettings,type Parts,type ColorBook} from './outfits';
+import {skinToneIndex,clothingSettings,type Parts,type ColorBook} from './outfits';
 import {defaultTrafficDensity,isTrafficDensity,type TrafficDensity} from './traffic-density.mjs';
 import {cameraValue,type CameraPreferences} from './camera-preferences';
 import {isVehicleId,type VehicleId} from './vehicles';
 import {type Quality} from './graphics-quality';
-export type Settings=CameraPreferences & {soloTraffic:boolean;soloTrafficDensity:TrafficDensity;postureKey:string;postureButton:number;fullFace:boolean;trailHelmet:boolean;femaleRider:boolean;parts:Parts;riderColors:ColorBook;quality:Quality;adaptiveQuality:boolean;customPixelRatio:number;targetFps:30|60;motor:number;effects:number;ambient:number;vehicle:VehicleId;transmission:'manual'|'automatic';autoTuck:boolean;aeroPostureMode:'hold'|'toggle';combinedBrakes:boolean;groundRoute:boolean;autoBlip:boolean;deadzone:number;sensitivity:number;rearMirror:boolean;rearMirrorFps:10|15|20|30;rearMirrorWidth:256|512|768;carameloMapMode:'exploration'|'easy';carameloDiscoveryRadius:25|35|50};
+export type Settings=CameraPreferences & {soloTraffic:boolean;soloTrafficDensity:TrafficDensity;postureKey:string;postureButton:number;fullFace:boolean;trailHelmet:boolean;femaleRider:boolean;skinTone:number;parts:Parts;riderColors:ColorBook;quality:Quality;adaptiveQuality:boolean;customPixelRatio:number;targetFps:30|60;motor:number;effects:number;ambient:number;vehicle:VehicleId;transmission:'manual'|'automatic';autoTuck:boolean;aeroPostureMode:'hold'|'toggle';combinedBrakes:boolean;groundRoute:boolean;autoBlip:boolean;deadzone:number;sensitivity:number;rearMirror:boolean;rearMirrorFps:10|15|20|30;rearMirrorWidth:256|512|768;carameloMapMode:'exploration'|'easy';carameloDiscoveryRadius:25|35|50};
 const range=(n:unknown,fallback:number,min=0,max=1)=>typeof n==='number'&&Number.isFinite(n)?Math.max(min,Math.min(max,n)):fallback;
 export function normalizeSettings(p:Partial<Settings>&{outfit?:unknown},fallbackQuality:Quality):Settings {
  return {
@@ -14,6 +14,7 @@ export function normalizeSettings(p:Partial<Settings>&{outfit?:unknown},fallback
   fullFace:p.fullFace===true && p.trailHelmet!==true,
   trailHelmet:p.trailHelmet===true,
   femaleRider:p.femaleRider===true,
+  skinTone:skinToneIndex(p.skinTone),
   ...clothingSettings(p.parts,p.outfit,p.femaleRider===true,p.riderColors),
   firstPersonFov:cameraValue('firstPersonFov',p.firstPersonFov),
   thirdPersonFov:cameraValue('thirdPersonFov',p.thirdPersonFov),

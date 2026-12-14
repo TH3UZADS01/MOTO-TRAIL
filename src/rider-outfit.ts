@@ -4,10 +4,10 @@ import {cloudSlide} from './cloud-slide';
 import {quilted} from './bobojaco';
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { partKeys,type Parts,clothingKeys, helmetKeys, type RiderColors, outfits, type PieceId } from './outfits';
+import { skinTones,skinToneIndex,partKeys,type Parts,clothingKeys, helmetKeys, type RiderColors, outfits, type PieceId } from './outfits';
 
 type Piece='torso'|'hips'|'upperArm'|'forearm'|'glove'|'thigh'|'shin'|'boot';
-const skin=0xb97d55,black=0x1c2229;
+const black=0x1c2229;
 
 // Each rider owns their geometry. Keep the authored colours and silhouettes
 // so switching back restores the original, including the fitted outfit.
@@ -15,16 +15,16 @@ function garment(mesh:T.Mesh, piece:Piece,side:number){
  const g=mesh.geometry, pos=g.getAttribute('position'), color=g.getAttribute('color');
  const original=color.array.slice(), coords=pos.array.slice();
  const tint=new T.Color();
- return (choice:PieceId,paint:RiderColors,scale:number)=>{
+ return (choice:PieceId,paint:RiderColors,scale:number,skin:number)=>{
   const id=choice==='curto'?'cria':choice;
   if(mesh.geometry!==g){mesh.geometry.dispose();mesh.geometry=g}
   if(id==='cria'&&piece==='thigh'){
    const female=mesh.name==='Jeans leg';
-   mesh.geometry=shortsLeg(female&&choice==='curto',female,paint.pants??outfits.cria.pants);
+   mesh.geometry=shortsLeg(female&&choice==='curto',female,paint.pants??outfits.cria.pants,skin);
    return;
   }
   if(id==='cria'&&(piece==='torso'||piece==='upperArm')){
-   mesh.geometry=oversized(piece,paint.top??outfits.cria.top,paint.trim??outfits.cria.trim);
+   mesh.geometry=oversized(piece,paint.top??outfits.cria.top,paint.trim??outfits.cria.trim,skin);
    if(piece==='torso')mesh.geometry.scale(scale/mesh.scale.x,scale/mesh.scale.y,scale/mesh.scale.z);
    return;
   }
@@ -33,7 +33,7 @@ function garment(mesh:T.Mesh, piece:Piece,side:number){
    return;
   }
   if(piece==='boot'&&id==='cria'){
-   mesh.geometry=cloudSlide(paint.shoes??outfits.cria.shoes,side);
+   mesh.geometry=cloudSlide(paint.shoes??outfits.cria.shoes,side,skin);
    return;
   }
   if(id==='bobojaco'&&(piece==='torso'||piece==='upperArm'||piece==='forearm')){
@@ -152,7 +152,7 @@ export function wardrobe(chest:T.Group,material:T.Material,scale:number,referenc
   hood.rotation.set(.07+lift*((tiedHair?1.06:1.23)+flutter),lift*(.07*Math.sin(phase*.6)-.22*lean),lift*.045*Math.cos(phase),'YXZ');
  }
  const extras:T.Mesh[]=[];
- let paint:RiderColors={};
+ let paint:RiderColors={},tone=1;
  const helmets:((colors:RiderColors)=>void)[]=[];
  function bindHelmet(mesh:T.Mesh,shell:number,decal:number,highlight?:number){
   const attr=mesh.geometry.getAttribute('color'),original=attr.array.slice();
@@ -161,7 +161,7 @@ export function wardrobe(chest:T.Group,material:T.Material,scale:number,referenc
    attr.array.set(original);
    for(let i=0;i<attr.count;i++){
     const source=tint.fromBufferAttribute(attr,i).getHex();
-    const hex=source===shell||source===highlight?colors.shell:source===decal?colors.decal:undefined;
+    const hex=source===skinTones[1].color?skinTones[tone].color:source===skinTones[1].lip?skinTones[tone].lip:source===shell||source===highlight?colors.shell:source===decal?colors.decal:undefined;
     if(hex===undefined)continue;
     tint.setHex(hex);
     if(source===highlight)tint.lerp(white,.12);
@@ -171,7 +171,7 @@ export function wardrobe(chest:T.Group,material:T.Material,scale:number,referenc
   }
   const white=new T.Color(0xffffff);
   helmets.push(apply);
-  if(paint.shell!==undefined||paint.decal!==undefined)apply(paint);
+  if(tone!==1||paint.shell!==undefined||paint.decal!==undefined)apply(paint);
  }
  function bind(mesh:T.Mesh,piece:Piece,side=1){
   const apply=garment(mesh,piece,side);
@@ -179,7 +179,7 @@ export function wardrobe(chest:T.Group,material:T.Material,scale:number,referenc
    piece==='hips'||piece==='thigh'||piece==='shin'?'pants':'top';
   let shaft:T.Mesh|undefined;
   const dress=()=>{
-   apply(parts[slot]??'original',paint,scale);
+   apply(parts[slot]??'original',paint,scale,skinTones[tone].color);
    if(piece!=='shin')return;
    const boots=parts.shoes!=='casual'&&parts.shoes!=='cria';
    if(shaft)shaft.visible=boots;
@@ -203,9 +203,11 @@ export function wardrobe(chest:T.Group,material:T.Material,scale:number,referenc
   if(piece==='boot'||piece==='shin'||(parts[slot]??'original')!=='original'||clothingKeys.some(k=>paint[k]!==undefined))dress();
   return mesh;
  }
- function setOutfit(mix:Parts={},colors:RiderColors={}){
-  const clothingChanged=partKeys.some(k=>parts[k]!==mix[k])||clothingKeys.some(k=>colors[k]!==paint[k]);
-  const helmetChanged=helmetKeys.some(k=>colors[k]!==paint[k]);
+ function setOutfit(mix:Parts={},colors:RiderColors={},skinTone=1){
+  const next=skinToneIndex(skinTone),skinChanged=tone!==next;
+  tone=next;
+  const clothingChanged=skinChanged||partKeys.some(k=>parts[k]!==mix[k])||clothingKeys.some(k=>colors[k]!==paint[k]);
+  const helmetChanged=skinChanged||helmetKeys.some(k=>colors[k]!==paint[k]);
   if(!clothingChanged&&!helmetChanged)return;
   paint={...colors};
   if(helmetChanged)for(const apply of helmets)apply(paint);

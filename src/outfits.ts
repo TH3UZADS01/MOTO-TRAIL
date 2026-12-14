@@ -78,3 +78,13 @@ export function clothingSettings(raw:unknown,legacy:unknown,female:boolean,color
 export function sourceFor(s:Pick<Selection,'parts'>,slot:typeof clothingKeys[number]){
  return s.parts[slot==='trim'?'top':slot]??'original';
 }
+
+export const skinTones=[
+ {name:'Claro',color:0xefbc98,lip:0xb46f5d},
+ {name:'Médio',color:0xb97d55,lip:0x915638},
+ {name:'Marrom',color:0x885033,lip:0x603324},
+ {name:'Escuro',color:0x502d22,lip:0x321c1b}
+] as const;
+export function skinToneIndex(value:unknown){
+ return typeof value==='number'&&Number.isInteger(value)&&value>=0&&value<skinTones.length?value:1;
+}

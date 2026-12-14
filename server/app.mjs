@@ -105,6 +105,7 @@ export function validState(s) {
     (s.trailHelmet === undefined || typeof s.trailHelmet === "boolean") &&
     !(s.trailHelmet && s.fullFace) &&
     (s.fullFace === undefined || typeof s.fullFace === "boolean") &&
+    (s.skinTone === undefined || (Number.isInteger(s.skinTone) && s.skinTone >= 0 && s.skinTone < 4)) &&
     (s.femaleRider === undefined || typeof s.femaleRider === "boolean") &&
     (s.riderColors === undefined || (s.riderColors && typeof s.riderColors === 'object' && !Array.isArray(s.riderColors) &&
       Object.entries(s.riderColors).every(([key,v])=>['top','trim','pants','shoes','gloves','shell','decal'].includes(key) &&
@@ -689,6 +690,7 @@ export function createGameServer({
         riderColors: state.riderColors ?? member.state.riderColors ?? {},
         parts: state.parts ?? member.state.parts ?? {},
         outfit: state.outfit ?? member.state.outfit ?? 'original',
+        skinTone: state.skinTone ?? member.state.skinTone ?? 1,
         femaleRider: state.femaleRider ?? member.state.femaleRider ?? false,
         highBeam: state.highBeam ?? member.state.highBeam ?? false,
         headlightOn: state.headlightOn ?? member.state.headlightOn,

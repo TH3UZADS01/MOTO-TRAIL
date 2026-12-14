@@ -2,9 +2,9 @@ import * as T from 'three';
 
 // Millimetres relative to the ankle, facing +Z. Batch skin, foam and
 // strap into one mesh so the whole slide follows the existing foot joint.
-export function cloudSlide(hex:number,side:number){
+export function cloudSlide(hex:number,side:number,skinColor:number){
  const xyz:number[]=[],rgb:number[]=[],indices:number[]=[];
- const foam=new T.Color(hex),skin=new T.Color(0xb97d55);
+ const foam=new T.Color(hex),skin=new T.Color(skinColor);
  const ink=new T.Color(foam.getHSL({h:0,s:0,l:0}).l>.35?0x17191d:0xf5f6fa);
  function vertex(x:number,y:number,z:number,c:T.Color,shade=1){
   xyz.push(x/55,y/40,z/90);

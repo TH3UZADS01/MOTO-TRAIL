@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {Color,Group,Mesh,Object3D} from 'three';
 import {assignLocalBikeLayer,LOCAL_BIKE_LAYER} from '../src/rear-view-mirror';
 import {createRider} from '../src/rider';
-import {outfits,type Outfit,clothingSettings,choices} from '../src/outfits';
+import {skinTones,outfits,type Outfit,clothingSettings,choices} from '../src/outfits';
 import {validateProgress} from '../src/save-schema';
 
 function visible(root:Object3D){
@@ -189,6 +189,40 @@ test('three shoe choices and raised boot shafts track both shins',()=>{
     assert.ok(shaft.geometry.boundingBox!.max.x>1.4);
     assert.ok(rig.limbs.some(l=>l.leg.lower===shaft.parent?.parent));
    }
+  }
+ }
+});
+
+test('all four tones follow both riders, open faces and exposed skin without changing the dyes',()=>{
+ const rig=createRider(new Group());
+ const dye={shell:0x209ade,top:0x07e190,shoes:0x312e2f};
+ const has=(mesh:Mesh,hex:number)=>{
+  const attr=mesh.geometry.getAttribute('color'),tint=new Color();
+  if(!attr)return false;
+  for(let i=0;i<attr.count;i++)if(tint.fromBufferAttribute(attr,i).getHex()===hex)return true;
+  return false;
+ };
+ for(const invalid of [undefined,4,-1,1.2,'0'])assert.equal(validateProgress({settings:{skinTone:invalid}}).settings?.skinTone,1);
+ assert.equal(new Set(skinTones.map(t=>t.color)).size,4);
+ for(const tone of [0,3,2,1]){
+  assert.equal(validateProgress({settings:{skinTone:tone}}).settings?.skinTone,tone);
+  for(const female of [false,true]){
+   const parts={top:'cria',pants:female?'curto':'cria',gloves:'casual',shoes:'cria'} as const;
+   rig.setOutfit(parts,dye,tone);
+   rig.setFemale(female);
+   rig.setFullFace(false);
+   const {color,lip}=skinTones[tone];
+   const head=visible(rig.anatomy.head);
+   for(const hex of [color,lip,dye.shell])assert.ok(head.some(m=>has(m,hex)));
+   const all=visible(rig.root);
+   for(const name of ['Chinelo nuvem','Manga oversized',female?'Shorts curtos':'Shorts longos']){
+    assert.equal(all.filter(m=>m.geometry.name===name&&has(m,color)).length,2);
+   }
+   assert.ok(rig.limbs.every(l=>has(l.glove,color)));
+   assert.ok(all.some(m=>has(m,dye.top)));
+   rig.setFullFace(true);
+   rig.setOutfit({...parts,top:'casual'},dye,tone);
+   assert.ok(visible(rig.root).filter(m=>has(m,color)).length>=10);
   }
  }
 });

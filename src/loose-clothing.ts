@@ -1,12 +1,11 @@
 import {Color} from 'three';
 import {surface} from './female-rider';
 
-const skin=0xb97d55;
 const shade=(hex:number,factor:number)=>new Color(hex).multiplyScalar(factor).getHex();
 
 // The leg joint runs from -.5 at the hip to .5 at the knee. The fabric
 // has its own outer wall and folded edge on top of the bare thigh.
-export function shortsLeg(short:boolean,female:boolean,color:number){
+export function shortsLeg(short:boolean,female:boolean,color:number,skin:number){
  const g=surface(),end=short?-.18:.46;
  const seam=shade(color,.62),edge=shade(color,1.17);
  const width=female?1.45:1.27;
@@ -28,7 +27,7 @@ export function shortsLeg(short:boolean,female:boolean,color:number){
  return result;
 }
 
-export function oversized(piece:'torso'|'upperArm',color:number,trim:number){
+export function oversized(piece:'torso'|'upperArm',color:number,trim:number,skin:number){
  const g=surface(),seam=shade(color,.68),edge=shade(color,1.12);
  if(piece==='torso'){
   g.loft([[-.316,.211,-.157,.158],[-.311,.216,-.16,.162],

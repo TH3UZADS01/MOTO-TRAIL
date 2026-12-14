@@ -1,5 +1,5 @@
 import {soilMaterials} from './bike-dirt';
-import {helmets} from './outfits';
+import {helmets,skinTones,skinToneIndex} from './outfits';
 import {trailHelmetGeometry} from './trail-helmet';
 import {wardrobe} from './rider-outfit';
 import {joint,rigidChain} from './rider-anatomy';
@@ -49,7 +49,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
  const size=RIDER_TUNING.bodyScale;
  root.add(head);headRollPivot.position.y=-.12*size;headModel.position.y=.12*size;headRollPivot.add(headModel);
  const mat=(color:number)=>new T.MeshStandardMaterial({color,roughness:.8});
- const skin=mat(0xb97d55),cloth=new T.MeshStandardMaterial({vertexColors:true,roughness:.86});
+ const skin=mat(skinTones[1].color),cloth=new T.MeshStandardMaterial({vertexColors:true,roughness:.86});
  const clean=cloth.clone(),clothingDirt=soilMaterials([cloth]);
  const mesh=(parent:T.Object3D,g:T.BufferGeometry,m:T.Material)=>{const o=new T.Mesh(g,m);o.castShadow=o.receiveShadow=true;parent.add(o);return o};
  const ell=(parent:T.Object3D,m:T.Material,x:number,y:number,z:number,a:number,b:number,c:number,piece?:keyof typeof traveller)=>{const o=mesh(parent,piece?travellerGeometry(piece):new T.SphereGeometry(1,12,8),m);const offset=parent===root?1:size;o.position.set(x*offset,y*offset,z*offset);o.scale.set(a*size,b*size,c*size);return o};
@@ -142,6 +142,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   female.hair.visible=female.tail.visible=isFemale&&!hasHood();
  }
  function setOutfit(...args:Parameters<typeof dress>){
+  skin.color.setHex(skinTones[skinToneIndex(args[2])].color);
   dress(...args);
   syncHair();
  }

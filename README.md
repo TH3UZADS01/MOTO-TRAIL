@@ -57,7 +57,7 @@ Todos são modelos procedurais estilizados, não réplicas dimensionais certific
 
 ## Estilos do personagem
 
-Em **Personagem e capacete** ou **Configurações → Outros**, escolha a parte de cima, a parte de baixo, os calçados, as luvas e o capacete. Os shorts têm barra até o joelho e a personagem feminina também pode usar shorts curtos. Use **Girar** para ver o caimento e ajuste as cores por peça. As escolhas ficam salvas no perfil.
+Em **Personagem e capacete** ou **Configurações → Outros**, escolha um dos quatro tons de pele, a parte de cima, a parte de baixo, os calçados, as luvas e o capacete. Os shorts têm barra até o joelho e a personagem feminina também pode usar shorts curtos. Use **Girar** para ver o caimento e ajuste as cores por peça. As escolhas ficam salvas no perfil.
 
 As mochilas são cosméticas e não alteram a capacidade de carga. Para que outros jogadores vejam os estilos, use a versão atualizada do cliente e do servidor. Clientes antigos enviam apenas os campos anteriores e recebem o visual original por padrão.
 

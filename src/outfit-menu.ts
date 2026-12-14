@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {createRider} from './rider';
-import {partKeys,sourceFor,type PieceId,choices,outfits,activeColors,helmetId,helmets,type RiderColors} from './outfits';
+import {skinTones,partKeys,sourceFor,type PieceId,choices,outfits,activeColors,helmetId,helmets,type RiderColors} from './outfits';
 import type {Settings} from './settings';
 
 // Render a still only on opening the panel or changing the outfit. Reuse
@@ -23,6 +23,24 @@ export function mountOutfitMenu(renderer:T.WebGLRenderer, settings:Settings, cha
  let angle=-.49;
  const palette=document.getElementById('rider-colors')!;
  const mix=document.getElementById('mix-parts')!;
+ const tones=document.createElement('fieldset');
+ tones.id='skin-tones';
+ const legend=document.createElement('legend');
+ legend.textContent='Tom de pele';
+ tones.append(legend);
+ skinTones.forEach(({name,color},i)=>{
+  const label=document.createElement('label'),input=document.createElement('input');
+  input.type='radio';input.name='skin-tone';input.value=String(i);
+  input.checked=settings.skinTone===i;
+  input.style.backgroundColor='#'+color.toString(16).padStart(6,'0');
+  input.onchange=()=>{
+   settings.skinTone=i;
+   changed();draw();
+  };
+  label.append(input,name);
+  tones.append(label);
+ });
+ mix.before(tones);
  const names={top:'Parte de cima',pants:'Parte de baixo',shoes:'Calçados',gloves:'Luvas'};
  const selectors=partKeys.map(slot=>{
   const label=document.createElement('label'),input=document.createElement('select');
@@ -110,7 +128,7 @@ export function mountOutfitMenu(renderer:T.WebGLRenderer, settings:Settings, cha
   }
   rider.setFemale(settings.femaleRider);
   rider.setFullFace(settings.fullFace,settings.trailHelmet);
-  rider.setOutfit(settings.parts,activeColors(settings));
+  rider.setOutfit(settings.parts,activeColors(settings),settings.skinTone);
   rider.onFoot(0,0,0,angle,1,1,0,0,0);
   const oldTarget=renderer.getRenderTarget(),color=renderer.getClearColor(new T.Color()),alpha=renderer.getClearAlpha();
   try{
