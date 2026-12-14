@@ -158,6 +158,7 @@ export function mountOutfitMenu(renderer:T.WebGLRenderer, settings:Settings, cha
  }
  document.getElementById('outfit-turn')!.onclick=()=>{angle+=Math.PI/2;draw()};
  controls();
- new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting))draw()}).observe(canvas);
- return draw;
+ const observer=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting))draw()});
+ observer.observe(canvas);
+ return Object.assign(draw,{dispose(){observer.disconnect();target.dispose()}});
 }

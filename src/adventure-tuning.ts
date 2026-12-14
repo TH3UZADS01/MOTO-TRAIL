@@ -32,4 +32,5 @@ export const originalPrep=():Prep=>({engine:'original',gearing:'original',suspen
 const priceFactor:Record<VehicleId,number>={gsx750:2.4,twister:1.6,africaTwin:2.9,r1200gs:3,pop:1,cub:1,urban:.85,caloi:.65,cg150:1.25,harley:2.5,ktm450:2,sahara:1.6};
 export const retailPrice=(base:number)=>Math.round(base*118)/100;
 export const workshopMultiplier=3.5;
+export const prices={box:retailPrice(180*workshopMultiplier),paint:retailPrice(45),tyre:retailPrice(90*workshopMultiplier)};
 export const partPrice=(id:VehicleId,part:Part)=>retailPrice(Math.round(parts[part].price*priceFactor[id])*workshopMultiplier);

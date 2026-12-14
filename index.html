@@ -10,7 +10,7 @@
     <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&amp;family=Libre+Caslon+Display&amp;display=swap">
   </head>
   <body>
-    <div id="loading">
+    <div id="loading" hidden>
       <div class="load-box">
         <strong role="status">Carregando...</strong>
         <div class="load-road">
@@ -24,7 +24,7 @@
         <button hidden type="button">Tentar novamente</button>
       </div>
     </div>
-    <div id="app" inert></div>
+    <div id="app"></div>
     <script type="module" src="/src/launch.ts"></script>
   </body>
 </html>

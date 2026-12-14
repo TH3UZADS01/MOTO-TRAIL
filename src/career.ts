@@ -1,6 +1,6 @@
 import {repairCost,today,overdueBikes,nextAutopay,payLoan,depositRent,leaseDue} from './finance';
 import {freightDistance} from './navigation';
-import {adventure,retailPrice,workshopMultiplier,type Prep} from './adventure-tuning';
+import {adventure,retailPrice,type Prep} from './adventure-tuning';
 import {freightEconomy,resaleEconomy} from './economy-tuning';
 import type {TripProgress,Market} from './adventures';
 import {vehicles,type VehicleId} from './vehicles';
@@ -32,7 +32,7 @@ export function awardCub(state:Career){
  if(state.cubUnlocked||state.owned.includes('cub')){state.cubUnlocked=true;return false}
  state.cubUnlocked=true;state.owned.push('cub');state.garage.cub={...factory(),km:0};return true;
 }
-export const prices={box:retailPrice(180*workshopMultiplier),paint:retailPrice(45),tyre:retailPrice(90*workshopMultiplier)};
+export {prices} from './adventure-tuning';
 export type RepairComponent=Condition|'forkCondition';
 // Valores finais de serviço completo (0 a 100%), sem ligação com os upgrades.
 export const repairBase:Record<RepairComponent,number>={motor:900,freios:450,pneus:480,forkCondition:650};

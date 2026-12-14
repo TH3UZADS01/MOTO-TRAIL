@@ -2,9 +2,9 @@ import {overdueBikes} from './finance';
 import {items,supplies} from './needs';
 import type {ProgressSave} from './save-schema';
 import type {VehicleId} from './vehicles';
-import {prices,type Job} from './career';
+import type {Job} from './career';
 import {capacities,GAS_PRICE} from './fuel';
-import {originalPrep} from './adventure-tuning';
+import {originalPrep,prices} from './adventure-tuning';
 
 export type CloudAction={kind:string;bike?:VehicleId;field?:string;liters?:number;listing?:string;
  delivery?:Pick<Job,'id'|'vehicle'|'referenceKm'|'load'|'profession'>&{remaining?:Pick<Job,'id'|'load'|'referenceKm'>[]}};

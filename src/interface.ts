@@ -26,6 +26,14 @@ function cameraSlider(name:CameraControl){
  return `<label class="camera-slider" for="${name}"><span>${label}</span><output id="${name}-value" for="${name}">${initial}${unit}</output><input id="${name}" type="range" min="${min}" max="${max}" step="${step}" value="${initial}"></label>`;
 }
 
+export function roomDetails(type:'create'|'join'){
+ const field=(id:string)=>(document.getElementById(id) as HTMLInputElement).value.trim();
+ const name=field('nickname'),code=field('room-code'),choice=field('room-traffic');
+ const error=!name?'Informe seu apelido.':type==='join'&&!/^[A-Fa-f0-9]{8}$/.test(code)?'O código tem oito letras/números.':'';
+ document.getElementById('online-status')!.textContent=error;
+ return error?undefined:{name,code,choice,type};
+}
+
 export function mountInterface(){
 const app=document.querySelector<HTMLDivElement>('#app')!;
 app.innerHTML=`<div id="scene"></div><header><div class="region">VALE DO HORIZONTE <span><span id="world-time">☀ 17:00</span><span id="connection-badge">Solo</span></span></div><button id="pause" class="icon" aria-label="Pausar">Ⅱ</button></header><div id="notification" role="status"></div><section id="intro" class="overlay" aria-label="Menu principal">

@@ -4,6 +4,7 @@ import type {RoadNotice} from './road-events';
 import {defaultTrafficDensity,isTrafficDensity,trafficDensities,type TrafficDensity} from './traffic-density.mjs';
 import type {VehicleId} from './vehicles';
 export const WORLD='vale-horizonte-v11';
+export const multiplayerUrl=import.meta.env?.VITE_MULTIPLAYER_URL||(import.meta.env?.DEV?'ws://127.0.0.1:8787/ws':'');
 export type WalkerPose={x:number;y:number;z:number;heading:number;blend:number;side:number;phase:number;stride:number;hold:number};
 export type CrashPose={bike:{p:number[];q:number[]};rider:{p:number[];q:number[]}};
 export interface RiderState extends BikeStyle {homeKeys?:number;openHome?:number;stored?:boolean;clothingDirt?:number;passengerOf?:string;crash?:CrashPose;pose?:import("./rider-posture").RiderPose;walker?:WalkerPose;frontCompression?:number;rearCompression?:number;frontWheelSpeed?:number;rearWheelSpeed?:number;airborne?:boolean;verticalVelocity?:number;landingImpact?:number;hornHeld?:boolean;cargo?:boolean;dirt?:number;fullFace?:boolean;trailHelmet?:boolean;femaleRider?:boolean;skinTone?:number;outfit?:import('./outfits').Outfit;parts?:import("./outfits").Parts;riderColors?:import('./outfits').RiderColors;vehicleId:VehicleId;color?:string;bodyLean?:number;wheelie?:number;fallen?:boolean;headlightOn?:boolean;highBeam?:boolean;braking?:boolean;drifting?:boolean;burnoutSpeed?:number;petUnlocked?:boolean;revMatchSequence?:number;gear?:number;rpm?:number;x:number;y:number;z:number;heading:number;speed:number;pitch:number;lean:number;steer:number;sequence:number}
@@ -42,7 +43,7 @@ export class RideNetwork {
   this.events.carpool?.(driverId,walker);
  }
  get clock(){return Date.now()+this.clockOffset}
- constructor(private events:Events,readonly url=import.meta.env?.VITE_MULTIPLAYER_URL||(import.meta.env?.DEV?'ws://127.0.0.1:8787/ws':'')){
+ constructor(private events:Events,readonly url=multiplayerUrl){
   window.addEventListener('offline',()=>{if(this.session&&!this.recovery)this.interrupt('offline')});
  }
  get active(){return !!this.session}

@@ -86,3 +86,6 @@
   #intro .traffic-menu { padding:2px 10px }
   #intro #cloud-boot-status { font-size:11px; margin:4px 0 }
 }
+#panel.before-ride .settings-actions { display:flex; justify-content:center }
+#panel.before-ride .settings-actions button:not(#home,#cloud-pause),
+#panel.before-ride label[hidden] { display:none }

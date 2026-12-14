@@ -42,8 +42,6 @@ import { cameraControlNames, cameraControls, cameraValue } from "./camera-prefer
 import { coastalBlend } from "./coast";
 import { loadColors, applyBikeColor } from "./paint";
 import { makeSky, configureShadows, enableShadows } from "./graphics";
-import "./style.css";
-import "./title-menu.css";
 import "./phone.css";
 import {forecast,mountPhone} from "./phone";
 import * as T from "three";
@@ -85,8 +83,8 @@ import { validateSoloPosition } from "./save-schema";
 import { reconnectDialog } from "./reconnect-dialog";
 import { RemoteRiders } from "./remote-riders";
 import { horizons, interior, river, BRISA_VIADUCT, brisaPortoEntrance } from "./map-layout";
-import { mountInterface } from "./interface";
-import { mountCloudMenu, prepareCloudProfile } from "./cloud-menu";
+import { mountInterface,roomDetails } from "./interface";
+import { mountCloudMenu } from "./cloud-menu";
 import { accountChangeBlock } from "./cloud-progress";
 import {
   CarameloMission,
@@ -94,7 +92,7 @@ import {
   CARAMELO_PET_TUNING,
   createCarameloPet,
 } from "./caramelos-mission";
-export async function boot(progress:(value:number)=>void) {
+export async function boot(progress:(value:number)=>void,audio?:AudioContext,firstPerson=false) {
   mountInterface();
   const performancePanel = new PerformancePanel(),
     assetStart = performance.now();
@@ -152,7 +150,6 @@ export async function boot(progress:(value:number)=>void) {
       }
     }
   }
-  await prepareCloudProfile();
   progress(22);
   const settings=load();
   const scene = new T.Scene();
@@ -262,6 +259,7 @@ export async function boot(progress:(value:number)=>void) {
     sound = new Sound(),
     controller = new Controller();
   enableLocalBikeLayer(camera.camera);
+  sound.ctx=audio;
   ride.spec = getVehicle(settings.vehicle);
   ride.engine.stop();
   sound.vehicle = settings.vehicle;
@@ -623,21 +621,13 @@ export async function boot(progress:(value:number)=>void) {
   ] as const)
     el(id).onclick = async () => {
       if (network.connecting || validatingRoom) return;
-      const name = (el("nickname") as HTMLInputElement).value.trim(),
-        code = (el("room-code") as HTMLInputElement).value.trim();
-      if (!name) {
-        el("online-status").textContent = "Informe seu apelido.";
-        return;
-      }
-      if (type === "join" && !/^[A-Fa-f0-9]{8}$/.test(code)) {
-        el("online-status").textContent = "O código tem oito letras/números.";
-        return;
-      }
+      const request=roomDetails(type);
+      if(!request)return;
+      const {name,code,choice}=request;
       try {
         localProgress().update(data=>{data.nickname=name});
       } catch {}
       void sound.start().catch(() => {});
-      const choice=(el("room-traffic") as HTMLSelectElement).value;
       validatingRoom=true;
       try{
         const reason=await cloudMenu.roomAccess();
@@ -1188,6 +1178,7 @@ export async function boot(progress:(value:number)=>void) {
     return { name, render };
   });
   camera.setPreferences(settings);
+  if(firstPerson&&!camera.firstPerson)toggleCamera();
   el("camera-reset").onclick = () => {
     for (const { name, render } of cameraSliders) {
       settings[name] = cameraControls[name].initial;
