@@ -5,7 +5,7 @@ O menu principal e o menu de pausa abrem **Moto Trail Cloud**. O visitante pode 
 ## Ativar o serviço
 
 1. Crie um projeto Supabase dedicado ao jogo. Em **Project Settings → API Keys**, copie a chave **publishable**. Copie a URL HTTPS do projeto no painel **Connect**.
-2. Faça backup do banco e aplique as migrações de `supabase/migrations/` em ordem. Em uma instalação com 001, 002 e 003 já aplicadas, execute apenas `004_progress_rewards.sql` uma vez no SQL Editor do projeto correto. Mantenha a Data API habilitada para `public` e mantenha `moto_private` fora dos esquemas expostos.
+2. Faça backup do banco e aplique as migrações de `supabase/migrations/` em ordem. No SQL Editor do projeto correto, execute apenas os arquivos que faltam. Se já aplicou 001 a 004, execute somente `005_life_progress.sql`. Se estiver na 003, aplique primeiro `004_progress_rewards.sql` uma única vez. Mantenha a Data API habilitada para `public` e mantenha `moto_private` fora dos esquemas expostos.
 3. Em **Authentication → Sign In / Providers**, habilite o provedor **Email**, o cadastro e a confirmação de e-mail. Configure o mínimo de oito caracteres. O e-mail identifica a conta. O nome de usuário é um nome de exibição e pode se repetir.
 4. Em **Authentication → URL Configuration**, defina a Site URL com a origem HTTPS do jogo. Para desenvolvimento, use uma instância de teste com a origem local. Os dois fluxos do jogo usam códigos digitados pelo jogador.
 5. Em **Authentication → Email Templates**, edite **Confirm signup** e **Reset password**. Inclua o código numérico em ambos os corpos. Por exemplo, use `<p>Seu código do Moto Trail é <strong>{{ .Token }}</strong>.</p>`. Remova o link padrão desses dois modelos para o jogador seguir o fluxo do painel. Configure o SMTP do projeto com remetente verificado para entrega aos jogadores. [Senhas e recuperação](https://supabase.com/docs/guides/auth/passwords) · [Modelos de e-mail](https://supabase.com/docs/guides/auth/auth-email-templates)
@@ -50,7 +50,9 @@ A conta mantém uma fila de recuperação no navegador. Mudanças são agrupadas
 
 ### Recuperar fretes pendentes da versão 003
 
-Depois de executar a migração 004, abra a versão atualizada do jogo no mesmo endereço, navegador e perfil onde aparecem os fretes pendentes. Entre na mesma conta. Se o jogo já estiver aberto, recarregue e selecione **Moto Trail Cloud → Sincronizar agora**. Confira a mensagem **Progresso sincronizado** e o saldo antes de mudar de dispositivo. Preserve os dados do navegador até essa confirmação.
+A migração 005 permite salvar necessidades, sono, casas, sujeira da roupa, personalização da moto e pagamentos das novas profissões. Para conferir a instalação, execute `select to_regclass('moto_private.delivery_progress') as tabela_004, to_regprocedure('public.moto_valid_life(jsonb)') as funcao_005;`. Um resultado nulo indica que o objeto daquela migração está ausente.
+
+Depois de atualizar o banco, abra a versão atualizada do jogo no mesmo endereço, navegador e perfil onde aparece a fila pendente. Se disponível, use **Baixar cópia do progresso pendente** para guardar uma cópia local do save. Entre na mesma conta. Se o jogo já estiver aberto, recarregue e selecione **Moto Trail Cloud → Sincronizar agora**. Confira a mensagem **Progresso sincronizado** e o saldo antes de mudar de dispositivo. Preserve os dados do navegador até essa confirmação.
 
 A migração mantém os documentos atuais. A fila antiga não guardava comprovantes de rota. Para essas contas, a recuperação usa o contador, o valor inteiro e a quilometragem registrada desde a última entrega. O banco rejeita pagamentos sem distância ou fora do limite. Caso a fila permaneça pendente, preserve o navegador original para recuperação. As verificações usam dados da simulação do cliente e não comprovam cada ponto percorrido.
 
@@ -86,7 +88,7 @@ O teste entra com o SDK, insere um documento, grava uma atualização, repete a 
 | Sessão, sincronização, operações e recuperação local | `src/cloud-account.ts`, `src/cloud-progress.ts`, `src/cloud-sync.ts`, `src/cloud-operations.ts`, `src/save-store.ts` |
 | Painel, entrada em sala e anúncios da concessionária | `src/cloud-menu.ts`, `src/main.ts`, `src/career-ui.ts` |
 | Chaves públicas e configuração de build | `src/cloud-key.ts`, `vite.config.ts` |
-| Permissões, autorizações, mercado e recibos | `supabase/migrations/003_writer_and_transactions.sql` e `supabase/migrations/004_progress_rewards.sql` |
+| Permissões, autorizações, mercado e recibos | `supabase/migrations/003_writer_and_transactions.sql`, `supabase/migrations/004_progress_rewards.sql` e `supabase/migrations/005_life_progress.sql` |
 | Testes | `tests/cloud-accounts.test.ts`, `tests/cloud-offline.test.ts`, `tests/cloud-rls.test.ts`, `tests/cloud-save.test.ts`, `tests/cloud-sync.test.ts`, `tests/cloud-staging.test.ts`, `tests/freight-session.test.ts` |
 | Configuração, limitações e operação | `CLOUD.md` |
 

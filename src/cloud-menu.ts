@@ -179,7 +179,15 @@ export function mountCloudMenu(blocked:()=>string,flush:()=>void,onWriterLost?:(
     if(last?.cloudRevision===remote.cloudRevision && local.progressId===remote.document.progressId && local.revision>remote.document.revision){
      const note=document.createElement('p');
      note.textContent='Seu progresso está na fila de envio da conta. Tente sincronizar novamente após corrigir a pendência.';
-     details.append(note);return;
+     details.append(note);
+     button('Baixar cópia do progresso pendente',()=>{
+      const save=active.local;
+      if(!save)return;
+      const url=URL.createObjectURL(new Blob([JSON.stringify(save)],{type:'application/json'}));
+      const link=document.createElement('a');link.href=url;link.download='moto-trail-revisao-'+save.revision+'.json';link.click();
+      setTimeout(()=>URL.revokeObjectURL(url),1000);
+     },details,false);
+     return;
     }
     for(const [name,doc] of [['Neste dispositivo',local],['Na conta',remote.document]] as const){
      const info=document.createElement('p');info.textContent=name+' · '+describe(doc);details.append(info);

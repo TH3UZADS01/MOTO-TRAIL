@@ -142,10 +142,11 @@ export function validateProgress(value:unknown):ProgressData {
  const found=ids(Array.isArray(saved.caramelos)?saved.caramelos:caramelos.found);
  const data:ProgressData={
   career,colors:byVehicle(saved.colors,value=>validColor(value)?value:undefined),
-  clothingDirt:bounded(saved.clothingDirt,0,1),
   dirt:byVehicle(saved.dirt,value=>bounded(value,0,1)),explored:ids(saved.explored),
   caramelos:{found,discovered:[...new Set([...ids(caramelos.discovered),...found])]},
  };
+ const clothingDirt=bounded(saved.clothingDirt,0,1);
+ if(clothingDirt!==undefined)data.clothingDirt=clothingDirt;
  if(saved.settings&&typeof saved.settings==='object'&&!Array.isArray(saved.settings)){
   const savedSettings=object(saved.settings) as Partial<Settings>;
   const settings:Partial<Settings>=normalizeSettings(savedSettings,'medio');

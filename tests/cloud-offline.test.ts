@@ -12,6 +12,7 @@ import type {ProgressSave,ProgressData} from '../src/save-schema';
 import {awardCub,freightPay,type Job} from '../src/career';
 import {places} from '../src/map-layout';
 import {trips} from '../src/adventures';
+import {normalizeNeeds} from '../src/needs';
 import {Fuel} from '../src/fuel';
 
 function storage(){
@@ -233,4 +234,48 @@ test('offline journal, price checks, receipt replay, device handoff and isolated
  const restored=make(b,storage());
  await restored.takeover();await restored.sync({boot:true});
  assert.deepEqual(restored.local,last.document);
+});
+
+test('4341: retry a rejected ride after upgrading the server, keeping the original queue',async t=>{
+ const seed=profileStore(storage(),null).read();
+ seed.revision=4340;seed.data.career.money=100000;
+ const {pg,owner,a,loseNextReply}=await cloudFixture(t,seed);
+ async function migrate(file:string){
+  await pg.exec('reset role');
+  await pg.exec(await readFile(new URL('../supabase/migrations/'+file+'.sql',import.meta.url),'utf8'));
+  await pg.exec('set role authenticated');
+ }
+ await migrate('004_progress_rewards');
+ const disk=storage(),store=profileStore(disk,owner);
+ const sync=new ProgressSync(owner,disk,a,()=>true);t.after(()=>sync.stop());
+ await sync.sync({boot:true});
+ function edit(fn:(d:ProgressData)=>void,job?:Job){const old=store.read();sync.record(old,store.update(fn),job)}
+ edit(d=>{d.clothingDirt=.25;d.career.needs=normalizeNeeds({energy:50})});
+ assert.equal(store.read().revision,4341);
+ await sync.sync({inspect:true});assert.equal(sync.state,'conflict',sync.message);
+ const pending=JSON.parse(disk.getItem(profileKey('cloud-request',owner))!);
+ assert.equal(pending.document.revision,4341);
+ await migrate('005_life_progress');
+ loseNextReply();await sync.sync({inspect:true});assert.equal(sync.state,'failed',sync.message);
+ await sync.sync({inspect:true});assert.equal(sync.state,'clean',sync.message);
+ const saved=(await a.read(owner))!;
+ assert.equal(saved.document.revision,4341);assert.equal(saved.document.data.clothingDirt,.25);
+ assert.equal(saved.cloudRevision,2);
+ const forged=structuredClone(saved.document);forged.revision++;
+ forged.data.career.homes=[6];
+ await assert.rejects(a.commit(owner,2,forged,false,crypto.randomUUID(),{kind:'checkpoint'}),RejectedProgress);
+ const document=store.update(d=>{d.career.homes=[6];d.career.money-=75000});
+ disk.setItem(profileKey('cloud-request',owner),JSON.stringify({id:crypto.randomUUID(),origin:2,document,action:{kind:'fuel',liters:0}}));
+ await sync.sync({inspect:true});assert.equal(sync.state,'clean',sync.message);
+ edit(d=>{d.career.needs!.bag.water++;d.career.money-=4});
+ edit(d=>{d.career.needs!.energy=0});
+ edit(d=>{d.career.needs=normalizeNeeds({food:10,water:10});d.career.money-=1000;d.career.sleepHours=6});
+ edit(d=>{Object.assign(d.career.garage.pop!,{color:'#ffffff',rimColor:'#aaaaaa',finish:'fosco'});d.career.money-=53.1});
+ edit(d=>{d.career.garage.pop!.km=5});
+ const job={vehicle:'pop',id:crypto.randomUUID(),referenceKm:5,load:0,profession:'taxi'} as Job;
+ const reward=Math.round(freightPay(5,0,'pop')*1.25);
+ edit(d=>{d.career.completedFreights=1;d.career.money+=reward},job);
+ await sync.sync({inspect:true});assert.equal(sync.state,'clean',sync.message);
+ const c=(await a.read(owner))!.document.data.career;
+ assert.equal(c.money,23942.9+reward);assert.deepEqual(c.homes,[6]);assert.equal(c.sleepHours,6);
 });

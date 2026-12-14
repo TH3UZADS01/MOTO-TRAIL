@@ -205,7 +205,7 @@ export class ProgressSync {
   const action=operationBetween(old,next);
   if(action.kind==='freight' && job?.referenceKm){
    const {id,vehicle,referenceKm,load}=job;
-   action.delivery={id,vehicle,referenceKm,load};
+   action.delivery={id,vehicle,referenceKm,load,...(job.profession?{profession:job.profession}:{})};
   }
   const important=action.kind!=='checkpoint'||!sameBalance(old.data.career.money,next.data.career.money);
   if(important){
@@ -290,6 +290,11 @@ export class ProgressSync {
    let previous=row.document;
    for(const op of batch){
     if(op.origin>expected||op.document.revision<=previous.revision)throw new RejectedProgress('Esta operação pertence a uma revisão anterior. A cópia local foi preservada.');
+    // Reclassify mislabelled local purchases without replacing their receipts or saves.
+    if(op.action.kind==='fuel'||op.action.kind==='checkpoint'){
+     const derived=operationBetween(previous,op.document);
+     if(['home','supply','blackout','paint'].includes(derived.kind))op.action=derived;
+    }
     // Old clients persisted a zero-litre invoice for ordinary saves. Keep the
     // original ID and document, including on retries after a lost response.
     if(op.action.kind==='fuel' && op.action.liters===0 && sameBalance(previous.data.career.money,op.document.data.career.money)){

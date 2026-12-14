@@ -1,3 +1,4 @@
+import {items,supplies} from './needs';
 import type {ProgressSave} from './save-schema';
 import type {VehicleId} from './vehicles';
 import {prices,type Job} from './career';
@@ -5,7 +6,7 @@ import {capacities,GAS_PRICE} from './fuel';
 import {originalPrep} from './adventure-tuning';
 
 export type CloudAction={kind:string;bike?:VehicleId;field?:string;liters?:number;listing?:string;
- delivery?:Pick<Job,'id'|'vehicle'|'referenceKm'|'load'>};
+ delivery?:Pick<Job,'id'|'vehicle'|'referenceKm'|'load'|'profession'>};
 export type PendingOperation={id:string;origin:number;action:CloudAction;document:ProgressSave};
 
 // Match moto_commit's numeric tolerance when comparing browser and SQL balances.
@@ -16,6 +17,13 @@ export function operationBetween(before:ProgressSave,after:ProgressSave):CloudAc
  if((b.completedFreights??0)!==(a.completedFreights??0))return {kind:'freight'};
  if(b.completedTrips?.length!==a.completedTrips?.length)return {kind:'expedition'};
  if(b.cubUnlocked!==a.cubUnlocked||before.data.caramelos.found.length!==after.data.caramelos.found.length)return {kind:'discovery'};
+ if(b.homes?.some(index=>!a.homes?.includes(index)))return {kind:'home'};
+ const spent=a.money-b.money;
+ const n=b.needs;
+ if(n?.enabled&&n.energy===100&&n.food===10&&n.water===10&&
+    (a.needs?.energy??100)<=1&&sameBalance(spent,Math.min(1000,a.money)))return {kind:'blackout'};
+ if(n?.enabled&&items.some(item=>sameBalance(spent,supplies[item].price))&&
+    b.owned.every(id=>a.tanks?.[id]===b.tanks?.[id]))return {kind:'supply'};
  const bought=b.owned.find(id=>!a.owned.includes(id));
  if(bought){
   const listing=a.market?.list.find(l=>l.vehicle===bought&&!b.market?.list.some(n=>n.id===l.id));
@@ -27,7 +35,7 @@ export function operationBetween(before:ProgressSave,after:ProgressSave):CloudAc
   const old=a.garage[bike],next=b.garage[bike];
   if(!next)continue;
   if(next.box&&!old?.box)return {kind:'box',bike};
-  if(next.color!==old?.color)return {kind:'paint',bike};
+  if(next.color!==old?.color||next.finish!==old?.finish||next.rimColor!==old?.rimColor||next.boxColor!==old?.boxColor)return {kind:'paint',bike};
   if(next.tyre!==(old?.tyre??'original'))return {kind:'tyre',bike};
   if(next.prep){
    const previous=old?.prep??originalPrep();
