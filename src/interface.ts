@@ -28,7 +28,25 @@ function cameraSlider(name:CameraControl){
 
 export function mountInterface(){
 const app=document.querySelector<HTMLDivElement>('#app')!;
-app.innerHTML=`<div id="scene"></div><header><div class="region">VALE DO HORIZONTE <span><span id="world-time">☀ 17:00</span><span id="connection-badge">Solo</span></span></div><button id="pause" class="icon" aria-label="Pausar">Ⅱ</button></header><div id="notification" role="status"></div><section id="intro" class="overlay"><div class="intro-content"><span class="eyebrow">UMA PEQUENA MOTO. UM MUNDO LÁ FORA.</span><h1>O caminho<br>já é o <em>destino.</em></h1><p>Entre o silêncio da serra e a curva do rio,<br>encontre seu próprio ritmo.</p><div class="intro-ride-options"><label class="bike-choice">Sua moto <select id="vehicle-intro"></select><small id="vehicle-note"></small></label><label class="bike-choice">Tráfego no solo <select id="intro-traffic">${trafficOptions}</select></label></div><div class="intro-actions"><button id="start" class="primary">Pegar a estrada <span aria-hidden="true">↗</span></button><button type="button" id="online-open" class="primary">Passear com amigos</button></div><div class="intro-links"><button id="settings-open">Configurações</button><button type="button" id="helmet-open">Personagem e capacete</button><button id="cloud-home" type="button" title="Abrir com Y / triângulo no controle">Moto Trail Cloud</button><button id="credits-open">Sobre o protótipo</button></div><small>VALE DO HORIZONTE &nbsp; / &nbsp; VIAGEM SOLO · v0.1</small></div><div class="route-note"><span>SEU PRIMEIRO PASSEIO</span><strong>Vila → Serra → Lago</strong><p>100 km pelo Poente, pela Serra do Cobre e pelo Vale do Milho.</p><i>Fretes e oficinas nos postos</i></div></section><section id="panel" class="overlay hidden" aria-labelledby="settings-title"><div class="sheet settings-sheet">
+app.innerHTML=`<div id="scene"></div><header><div class="region">VALE DO HORIZONTE <span><span id="world-time">☀ 17:00</span><span id="connection-badge">Solo</span></span></div><button id="pause" class="icon" aria-label="Pausar">Ⅱ</button></header><div id="notification" role="status"></div><section id="intro" class="overlay" aria-label="Menu principal">
+  <div class="menu-stack">
+    <div class="game-logo">
+      <h1 aria-label="Moto Trail">Moto<br><em>Trail</em></h1>
+      <span>Vale do Horizonte</span>
+    </div>
+    <div class="intro-actions">
+      <button id="start"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M6 4v16l14-8z"/></svg>Jogar solo</button>
+      <button id="online-open"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21v-2a7 6 0 0 1 14 0v2M16 5a4 4 0 0 1 0 7m2 2q4 1 4 7"/></svg>Jogar online</button>
+      <label class="traffic-menu">Tráfego no solo<select id="intro-traffic">${trafficOptions}</select></label>
+    </div>
+  </div>
+  <button id="cloud-home" title="Abrir com Y / triângulo no controle"><svg viewBox="0 0 24 24"><path d="M6 19a5 5 0 1 1 0-10 6 6 0 0 1 12 1 4.5 4.5 0 0 1 0 9Z"/></svg>Moto Trail Cloud</button>
+  <nav class="menu-tools" aria-label="Opções">
+    <button id="helmet-open"><svg viewBox="0 0 24 24"><path d="M4 20a10 10 0 1 1 17-10H10l2 5 10 1v4Z"/><circle cx="6" cy="11" r="1"/></svg>Personagem</button>
+    <button id="settings-open"><svg viewBox="0 0 24 24"><path d="M3 6h6m4 0h8M3 12h11m4 0h3M3 18h3m4 0h11"/><circle cx="11" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg>Configurações</button>
+    <button id="credits-open"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 16v-5m0-4v.5"/></svg>Créditos</button>
+  </nav>
+</section><section id="panel" class="overlay hidden" aria-labelledby="settings-title"><div class="sheet settings-sheet">
 <h2 id="settings-title">Configurações</h2>
 <div class="settings-tabs" role="tablist" aria-label="Categorias de configurações">
 ${settingsGroups.map(([id,title], index)=>

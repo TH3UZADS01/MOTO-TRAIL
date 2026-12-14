@@ -1,0 +1,39 @@
+#loading {
+  --loaded:4%;
+  position:fixed; inset:0; z-index:10000;
+  color:#fff9e7; font:italic 900 clamp(18px,2.35vw,50px)/1.1 Arial,sans-serif;
+  background:linear-gradient(transparent 67%,#100e1be0 100%),#171528 url(/horizonte.png) center/cover;
+}
+.load-box { position:absolute; bottom:6.5%; left:50%; transform:translateX(-50%); width:clamp(290px,41vw,860px); text-align:center }
+.load-box strong {
+  display:block; text-transform:uppercase; font-weight:1000; letter-spacing:-.03em;
+  text-shadow:0 3px 0 #281514,0 1px 9px #000; -webkit-text-stroke:.035em;
+}
+.load-road { position:relative; margin-top:1em }
+.load-road progress {
+  display:block; appearance:none; width:100%; height:1em; padding:.12em;
+  background:#151015; border:.09em solid #ffca71; border-radius:2em;
+  box-shadow:0 0 0 2px #271314,0 0 14px #ffac4138;
+}
+.load-road progress::-webkit-progress-bar { background:none }
+.load-road progress::-webkit-progress-value {
+  border-radius:1em; transition:width .2s;
+  background:repeating-linear-gradient(-45deg,#ffffff26 0 .35em,transparent .35em .7em),linear-gradient(#ffe600,#ffa300);
+  box-shadow:0 0 .4em #ffc000b3;
+}
+.load-road progress::-moz-progress-bar { border-radius:1em; background:repeating-linear-gradient(-45deg,#ffce00 0 .35em,#ffad00 .35em .7em) }
+.load-road svg {
+  position:absolute; width:1.4em; bottom:100%; left:clamp(.7em,var(--loaded),100% - .7em);
+  transform:translateX(-50%); transition:left .2s; color:#fff3c6; filter:drop-shadow(1px 1px 2px #000);
+}
+.load-box button { margin:20px 0; color:#201626; background:#ffd04e; padding:14px 24px; border:0; border-radius:8px; font:bold 16px Arial; cursor:pointer }
+@media(max-aspect-ratio:1/1) {
+  .load-box { width:78%; bottom:9%; font-size:clamp(20px,5vw,34px) }
+}
+@media(min-aspect-ratio:19/10) {
+  #loading { background-size:100% 100% }
+  .load-box { font-size:4vh; bottom:5% }
+}
+@media(prefers-reduced-motion:reduce) {
+  .load-road svg,.load-road progress::-webkit-progress-value { transition:none }
+}

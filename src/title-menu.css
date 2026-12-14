@@ -1,0 +1,88 @@
+#intro {
+  --gold:#ffd044;
+  --ink:#161322;
+  --pad:5.5vw;
+  padding:5vh var(--pad);
+  background:linear-gradient(90deg,#09091cde,transparent 46%),
+    linear-gradient(0deg,#0f0d21c9,transparent 24%),#141225 url(/horizonte.png) center/cover;
+  color:#fff9e9;
+}
+#intro svg {
+  width:1.5em; height:1.5em; flex:none;
+  stroke:currentColor; fill:none; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round;
+}
+#intro button {
+  display:flex; align-items:center; gap:.7em; color:inherit; font-weight:700;
+  border:1px solid #fff5; background:#131327e6; border-radius:12px;
+  padding:.9em 1.2em; box-shadow:0 4px 0 #0c0915a6;
+}
+#intro button:hover,#intro button:focus-visible { border-color:var(--gold); color:var(--gold) }
+#intro button:active { translate:0 2px }
+.menu-stack { width:clamp(245px,26vw,415px); margin-block:auto }
+.game-logo { width:fit-content; margin:0 auto 6vh; text-align:center }
+#intro h1 {
+  font:italic 1000 min(7.85vw,12vh)/.83 "Arial Black",Arial,sans-serif;
+  text-transform:uppercase; letter-spacing:-.018em; margin:0; color:#fffbee;
+  transform:skewX(-9deg);
+  -webkit-text-stroke:.012em; filter:drop-shadow(0 .055em 0 #17101e) drop-shadow(0 4px 7px #12041775);
+}
+#intro h1 em { color:var(--gold); font-weight:inherit }
+.game-logo span {
+  display:flex; align-items:center; gap:10px; margin-top:1.45em;
+  font-size:clamp(10px,.9vw,16px); font-weight:800; letter-spacing:.22em;
+  text-transform:uppercase; text-shadow:0 1px 6px #000;
+}
+.game-logo span::before,.game-logo span::after { content:""; flex:1; height:2px; background:var(--gold) }
+#intro .intro-actions { width:100%; gap:clamp(9px,1.7vh,18px); margin:0 }
+#intro .intro-actions button {
+  font-size:clamp(16px,1.45vw,24px); padding:.88em 1.2em;
+  text-transform:uppercase; font-weight:900; letter-spacing:.025em;
+  transform:skewX(-7deg); border-radius:9px;
+}
+#intro .intro-actions button::after { content:""; width:.42em; height:.42em; margin-left:auto; border:solid currentColor; border-width:3px 3px 0 0; transform:rotate(45deg) }
+#intro #start { background:linear-gradient(#ffe86a,#ffbd26); border-color:#fff1a4; box-shadow:0 4px 0 #bc6015,0 8px 18px #0006; color:var(--ink) }
+#intro #start:hover,#intro #start:focus-visible { background:#ffec81 }
+.traffic-menu {
+  display:flex; align-items:center; justify-content:space-between; padding:6px 12px;
+  border-radius:9px; font-size:clamp(12px,1vw,16px); background:#111225bf;
+}
+#intro-traffic { color:var(--gold); border:0; background:transparent; font:inherit; font-weight:bold; padding:6px 0; text-align:right; cursor:pointer; max-width:54% }
+#intro-traffic option { color:white; background:#181928 }
+#intro #cloud-home,.menu-tools { position:absolute; right:3.5vw; font-size:clamp(13px,1vw,18px) }
+#intro #cloud-home { top:4vh; border-radius:3em; padding:.65em 1.15em }
+.menu-tools { bottom:5vh; display:flex; gap:10px }
+#intro .menu-tools button { padding:.8em 1em }
+#intro #cloud-boot-status { padding:8px 14px; color:#ffeebe; font-size:13px; background:#101122df; line-height:1.4; border-radius:8px }
+@media(min-aspect-ratio:19/10) {
+  #intro { background-size:100% 100% }
+}
+@media(max-height:570px) and (orientation:landscape) {
+  #intro { padding:4vh 4vw }
+  .menu-stack { width:clamp(195px,30vw,285px) }
+  .game-logo { margin-bottom:4vh }
+  #intro h1 { font-size:min(8vw,12vh) }
+  .game-logo span { font-size:8px }
+  #intro .intro-actions button { font-size:14px; padding:.6em .9em }
+  #intro .traffic-menu { padding:1px 8px; font-size:11px }
+  .menu-tools { gap:5px; bottom:4vh }
+  #intro #cloud-home,.menu-tools { font-size:11px }
+  #intro .menu-tools button { flex-direction:column; gap:.2em; padding:.5em; min-width:60px }
+}
+@media(max-aspect-ratio:11/10) {
+  #intro {
+    flex-direction:column; justify-content:flex-end; justify-content:safe flex-end;
+    padding:0 5vw max(16px,4dvh);
+    background:linear-gradient(0deg,#100f1f 0 22%,transparent 43%),#100f1f url(/horizonte.png) center top/auto min(80%,100% - 164px) no-repeat;
+  }
+  .menu-stack { width:min(88vw,390px); margin:0 }
+  .game-logo { position:absolute; left:5vw; top:4vh; margin:0 }
+  #intro h1 { font-size:min(10vw,8vh); filter:drop-shadow(0 3px 0 var(--ink)) drop-shadow(0 0 5px #191126) }
+  .game-logo span { font-size:8px; letter-spacing:.1em }
+  #intro #cloud-home { font-size:11px; padding:.6em .85em }
+  .menu-tools { position:static; margin-top:14px; font-size:12px; gap:6px }
+  #intro .menu-tools button { flex-direction:column; gap:4px; padding:.6em; min-width:23vw }
+  #intro .intro-actions button { padding:.65em 1em; font-size:15px }
+  #intro .intro-actions { gap:10px }
+  #intro .traffic-menu { padding:2px 10px }
+  #intro #cloud-boot-status { font-size:11px; margin:4px 0 }
+}

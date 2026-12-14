@@ -4,10 +4,27 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <meta name="theme-color" content="#263f37" />
-    <title>Pé na Estrada · Vale do Horizonte</title>
+    <title>Moto Trail · Vale do Horizonte</title>
+    <link rel="preload" as="image" href="/horizonte.png">
+    <link rel="stylesheet" href="/src/launch.css">
+    <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&amp;family=Libre+Caslon+Display&amp;display=swap">
   </head>
   <body>
-    <div id="app"></div>
-    <script type="module" src="/src/main.ts"></script>
+    <div id="loading">
+      <div class="load-box">
+        <strong role="status">Carregando...</strong>
+        <div class="load-road">
+          <progress max="100" value="4" aria-label="Carregando o jogo"></progress>
+          <svg viewBox="0 0 64 40" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round">
+            <circle cx="12" cy="29" r="9"/><circle cx="52" cy="29" r="9"/>
+            <path d="M12 29 23 16l10 13H12m21 0 10-15-20 2-6-4H5m47 17L40 5h-9"/>
+            <path fill="currentColor" d="m24 17 9-7 9 1 2 5-11 12zM40 6l9-2v7z"/>
+          </svg>
+        </div>
+        <button hidden type="button">Tentar novamente</button>
+      </div>
+    </div>
+    <div id="app" inert></div>
+    <script type="module" src="/src/launch.ts"></script>
   </body>
 </html>

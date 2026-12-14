@@ -45,21 +45,22 @@ test('cruise HUD sync follows the central cruise state',()=>{
 });
 test('general menus and old D-pad vehicle swap paths are removed',()=>{
  const mainSource=readFileSync(new URL('../src/main.ts',import.meta.url),'utf8');
- assert.equal(mainSource.includes('replace(" · direcional ←/→ escolhe moto na pausa", "")'),true);
+ const ui=readFileSync(new URL('../src/interface.ts',import.meta.url),'utf8');
+ assert.doesNotMatch(ui,/id="vehicle-(intro|pause)"|direcional ←\/→ escolhe moto na pausa/);
+ for(const id of ['start','online-open','intro-traffic','helmet-open','settings-open','cloud-home','credits-open'])
+  assert.equal(ui.split('id="'+id+'"').length,2,id);
  assert.equal(mainSource.includes('!playing && !explorationBlocking && (pad.previous || pad.next)'),false);
- assert.equal(mainSource.includes('el("vehicle-pause").closest("label")?.remove()'),true);
- assert.equal(mainSource.includes('el("vehicle-intro").closest("label")?.remove()'),true);
- assert.equal(mainSource.includes('chooseVehicle(id, true)'),true);
+ assert.doesNotMatch(mainSource,/el\("vehicle-(intro|pause)"\)/);
 });
 test('pause menu sheet is viewport-bounded and internally scrollable',()=>{
- const styleSource=readFileSync(new URL('../src/style.css',import.meta.url),'utf8');
- assert.equal(styleSource.includes('#panel .sheet'),true);
- assert.equal(styleSource.includes('max-height: calc(100dvh - 32px)'),true);
- assert.equal(styleSource.includes('overflow-y: auto'),true);
+ const styleSource=readFileSync(new URL('../src/style.css',import.meta.url),'utf8').replaceAll('\r','');
+ const sheet=styleSource.match(/#panel \.settings-sheet\s*\{([^}]*)\}/)?.[1]??'';
+ assert.ok(sheet.includes('max-height: calc(100dvh - 32px)'));
+ assert.ok(sheet.includes('overflow-y: auto'));
  assert.equal(styleSource.includes('#panel {\n  overflow: hidden'),true);
 });
 test('PC HUD removes minimap captions and rear-mirror decoration',()=>{
- const styleSource=readFileSync(new URL('../src/style.css',import.meta.url),'utf8');
+ const styleSource=readFileSync(new URL('../src/style.css',import.meta.url),'utf8').replaceAll('\r','');
  assert.equal(styleSource.includes('.route-panel small {\n  display: none;'),true);
  assert.equal(styleSource.includes('#rear-mirror::after {\n  display: none;'),true);
  assert.equal(styleSource.includes('#rear-mirror {\n  position: fixed;'),true);
@@ -73,8 +74,11 @@ test('only the home garage allows a vehicle swap while paused',()=>{
  assert.equal(careerSource.includes('Utilizar moto'),false);
  assert.equal(mainSource.includes('isDealerInteractionActive'),false);
  assert.equal(mainSource.includes('ride.fallen'),true);
- assert.equal(mainSource.includes('Math.abs(ride.speed) > 0.5'),true);
- assert.equal(mainSource.includes('chooseVehicle(id, true)'),true);
+ assert.ok(mainSource.includes('Math.abs(ride.speed) < 0.5'));
+ const garage=mainSource.slice(mainSource.indexOf('async function garageAction'),mainSource.indexOf('function checkParking'));
+ assert.ok(garage.includes("foot.mode!=='WALKING'||ride.fallen"));
+ assert.ok(garage.includes('currentGarage()?.index!==home'));
+ assert.ok(garage.includes('chooseVehicle(id)'));
 });
 test('push backwards escapes an overlapping obstacle without teleporting',()=>{const r=new Ride(),x=r.x,z=r.z,dx=Math.sin(r.heading),dz=Math.cos(r.heading),o=[{x:x+dx*.65,z:z+dz*.65,r:.5}];for(let i=0;i<120;i++)r.step(1/60,0,0,0,o,true);assert.ok(r.speed<0);assert.ok((r.x-x)*dx+(r.z-z)*dz< -1);assert.ok(r.distance>1);const d=r.distance;for(let i=0;i<60;i++)r.step(1/60,0,0,0,o);assert.equal(r.speed,0);assert.ok(r.distance>=d);});
 test('pushing at speed first brakes before moving backwards',()=>{const r=new Ride();r.speed=15;r.step(1/60,0,0,0,[],true);assert.ok(r.speed>14);});

@@ -43,6 +43,7 @@ import { coastalBlend } from "./coast";
 import { loadColors, applyBikeColor } from "./paint";
 import { makeSky, configureShadows, enableShadows } from "./graphics";
 import "./style.css";
+import "./title-menu.css";
 import "./phone.css";
 import {forecast,mountPhone} from "./phone";
 import * as T from "three";
@@ -93,7 +94,7 @@ import {
   CARAMELO_PET_TUNING,
   createCarameloPet,
 } from "./caramelos-mission";
-async function boot() {
+export async function boot(progress:(value:number)=>void) {
   mountInterface();
   const performancePanel = new PerformancePanel(),
     assetStart = performance.now();
@@ -146,17 +147,13 @@ async function boot() {
           antialias: false,
           powerPreference: "default",
         });
-      } catch (error) {
-        el("vehicle-note").textContent =
-          "O navegador não conseguiu abrir o cenário 3D. Confira se a aceleração gráfica está ativada e tente novamente.";
-        const retry = el("start");
-        retry.textContent = "Tentar novamente";
-        retry.onclick = () => location.reload();
-        throw error;
+      } catch {
+        throw new Error("WebGL unavailable");
       }
     }
   }
   await prepareCloudProfile();
+  progress(22);
   const settings=load();
   const scene = new T.Scene();
   const washJet=new WashJet(scene),washPass=new WashPass();
@@ -183,8 +180,10 @@ async function boot() {
   sun.shadow.camera.far = 300;
   sun.shadow.bias = -0.001;
   scene.add(sun, sun.target);
+  let batches=0;
   const world = await makeWorldProgressively(scene, () => {
-      el("vehicle-note").textContent = "Preparando estradas e localidades…";
+      batches++;
+      progress(25+Math.floor(26*(1-Math.exp(-batches/24))));
     }),
     sky = makeSky(scene),
     dayCycle = new DayCycle(scene, sun, ambientLight, sky);
@@ -247,6 +246,7 @@ async function boot() {
     if(shortPress&&headlightOn&&canUseBeam())setBeam(!highBeam);
   }
   setBeam(false);
+  progress(54);
   let bike = createBike(settings.vehicle);
   bike.dirt.value = dirtLevels[settings.vehicle];
   bike.riderRig.clothingDirt.value=localProgress().read().data.clothingDirt??0;
@@ -812,7 +812,6 @@ async function boot() {
       el("hud").classList.remove("hidden");
     }
   }
-  el("vehicle-intro").closest("label")?.remove();
   const cruiseIndicator=document.createElement("small");
   cruiseIndicator.id="cruise-indicator";
   cruiseIndicator.className="cruise-indicator";
@@ -3443,6 +3442,8 @@ async function boot() {
         ? "Controle conectado · mapeamento padrão"
         : "Conecte um controle padrão e pressione um botão.";
     }
+    // The illustrated title fills the viewport. Keep input and networking alive behind it.
+    if(!el("intro").classList.contains("hidden"))return;
     if(now-lastPresented<1000/settings.targetFps-1)return;
     const heading = foot.riding ? ride.heading : foot.heading;
     if (!Number.isFinite(mapHeading) || Math.abs(heading-mapHeading) > .008)
@@ -3500,16 +3501,23 @@ async function boot() {
   }
   updateParking();
   // Prepare the initial neighbourhood before handing control to the rider.
+  progress(62);
   world.update(ride.x, ride.z, performance.now());
+  const initialTasks=Math.max(1,world.queue.pending);
   while (world.queue.pending) {
     world.update(ride.x, ride.z, performance.now());
+    progress(62+Math.floor(17*(1-world.queue.pending/initialTasks)));
     await new Promise<void>((resolve) =>
       requestAnimationFrame(() => resolve()),
     );
   }
+  progress(80);
   await npc.prepare(renderer, camera.camera);
+  progress(85);
   await traffic.preload(renderer);
+  progress(90);
   await renderer.compileAsync(scene, camera.camera);
+  progress(97);
   await rearMirror.prepare(scene);
   performancePanel.assetMs = performance.now() - assetStart;
   if (import.meta.env.DEV)
@@ -3569,15 +3577,6 @@ async function boot() {
       "A conexão com a placa gráfica foi interrompida. Recarregue a página para continuar.";
   });
 }
-void boot().catch((error) => {
-  console.error(error);
-  const label = document.getElementById("error");
-  if (label) {
-    label.classList.remove("hidden");
-    label.textContent =
-      "Não foi possível preparar o mundo. Recarregue para tentar novamente.";
-  }
-});
 
 // Bloquear o menu de contexto durante o jogo
 document.addEventListener("contextmenu", (event) => {
