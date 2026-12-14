@@ -1,3 +1,4 @@
+import {buildHome,homeLots,type Home} from './homes';
 import {interiorScenery,interiorWaters} from './interior-scenery';
 import {horizonRoads} from './horizon-roads';
 import {speedHumpMeshes} from './speed-hump-meshes';
@@ -75,6 +76,7 @@ export function* makeWorldSteps(scene:T.Scene){
  }
  const cobble=surfaceMaterial('cobble',0x9a9790);
  const vegetation=vegetationFactory();
+ const homes:Home[]=[];
  const dealers:{x:number;z:number;name:string}[]=[];
  for(const [vIndex,v] of villages.entries()){yield;const villageStart=scene.children.length;access(v,60);
   for(const cross of [false,true]){
@@ -86,6 +88,12 @@ export function* makeWorldSteps(scene:T.Scene){
   for(let i=0;i<rows*2;i++){yield;
    const side=i%2?1:-1,x=v.x+side*(24+(i%3)*2),z=v.z+(Math.floor(i/2)-(rows-1)/2)*22;
    if(nearRoute(x,z,15)||Math.abs(z-v.z)<5)continue;
+   if(i===homeLots[vIndex]){
+    const home=buildHome(x,height(x,z)+.07,z,v.name,vIndex,fixed);
+    // Moving doors cannot be frozen into the static landmark batches.
+    homes.push(home);scene.add(home.group);existing.add(home.group);
+    continue;
+   }
    const shop=i===1||i===4,modern=(i+vIndex)%4===0,w=shop?12:8+i%3,d=8+(i%2)*2,h=modern?5:3.4;
    const y=height(x,z),front=z+d/2;
    box(x,y+h/2-.15,z,w,h+.3,d,palette[i%3]);wall(x,z,w,d);
@@ -354,7 +362,9 @@ export function* makeWorldSteps(scene:T.Scene){
   const key=Math.round(obstacle.x/256)+','+Math.round(obstacle.z/256);
   if(!fixedCells.has(key))fixedCells.set(key,[]);fixedCells.get(key)!.push(obstacle);
  }
- return {get ready(){return ready},queue,get activeChunks(){return activeChunks},get colliderMs(){return colliderMs},get chunkCount(){return chunks.size},dealers,shops,depots,pumps,washBays,townStops:interiorProps.townStops,updatePlaceLights,update(x:number,z:number,time:number,speed=0,heading=0){sea.update(time);if(lakeWater.map)lakeWater.map.offset.x=(time*.000018)%1;const gx=Math.round((x+Math.sin(heading)*Math.min(95,speed*2))/256),gz=Math.round((z+Math.cos(heading)*Math.min(95,speed*2))/256),key=gx+','+gz;if(key!==cell){cell=key;
+ return {get ready(){return ready},queue,get activeChunks(){return activeChunks},get colliderMs(){return colliderMs},get chunkCount(){return chunks.size},homes,setHomeAccess(allowed:(index:number)=>boolean){
+  for(const home of homes)if(home.setOwned(allowed(home.index)))physicsCell='';
+ },dealers,shops,depots,pumps,washBays,townStops:interiorProps.townStops,updatePlaceLights,update(x:number,z:number,time:number,speed=0,heading=0){for(const home of homes)home.update(x,z,time);sea.update(time);if(lakeWater.map)lakeWater.map.offset.x=(time*.000018)%1;const gx=Math.round((x+Math.sin(heading)*Math.min(95,speed*2))/256),gz=Math.round((z+Math.cos(heading)*Math.min(95,speed*2))/256),key=gx+','+gz;if(key!==cell){cell=key;
   for(const g of landmarks.values())g.visible=Math.hypot(g.userData.center.x-x,g.userData.center.z-z)<1800;
   ridgeMesh.visible=x<-1800;
   queue.cancel('ridge');
@@ -405,6 +415,7 @@ export function* makeWorldSteps(scene:T.Scene){
   for(let a=playerX-1;a<=playerX+1;a++)for(let b=playerZ-1;b<=playerZ+1;b++)if(!chunks.has(a+','+b))ready=false;
   const ox=Math.round(x/256),oz=Math.round(z/256),physicsKey=ox+','+oz;
   if(physicsCell!==physicsKey){const colliderStart=performance.now();physicsCell=physicsKey;obstacles.length=0;
+   for(const home of homes)if(!home.owned)obstacles.push(home.barrier);
    for(let i=ox-1;i<=ox+1;i++)for(let j=oz-1;j<=oz+1;j++){const key=i+','+j;obstacles.push(...(fixedCells.get(key)??[]),...(chunks.get(key)?.hits??[]))}colliderMs=performance.now()-colliderStart;
   }
   for(const c of chunks.values()){const d=Math.hypot(c.cx-x,c.cz-z);c.details.visible=d<BIOME_TUNING.detailDistance+(c.details.visible?24:-24);

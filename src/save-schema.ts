@@ -1,3 +1,4 @@
+import {homePrices} from './real-estate';
 import type {Career,Equipment,RegionCooldown} from './career';
 import type {Market,TripProgress} from './adventures';
 import {originalPrep,parts,type Part} from './adventure-tuning';
@@ -107,6 +108,8 @@ export function validateCareer(value:unknown):PersistentCareer {
   money:nonnegative(saved.money)??0,owned,garage,
   pet:saved.pet!==false,cubUnlocked:saved.cubUnlocked===true||owned.includes('cub'),
  };
+ if(Array.isArray(saved.homes))career.homes=homePrices.map((_,i)=>i).filter(i=>i>0&&list(saved.homes).includes(i));
+ if(typeof saved.sleepHours==='number'&&[0,6,12,18].includes(saved.sleepHours))career.sleepHours=saved.sleepHours;
  if(saved.tanks!==undefined)career.tanks=byVehicle(saved.tanks,(litres,id)=>bounded(litres,0,capacities[id]));
  if(typeof saved.completedFreights==='number' && Number.isSafeInteger(saved.completedFreights) && saved.completedFreights>=0)
   career.completedFreights=saved.completedFreights;

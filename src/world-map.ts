@@ -72,7 +72,7 @@ export function worldMap(roads:Track[],sites:Destination[],gps:Navigation,player
   if(gps.path)stroke(gps.path.points,'#55dfff',3,gps.index,zoom>6?1:6);
   if(preview&&(selected!==gps.goal||preference.value!==gps.preference))stroke(preview.points,'#90e9e3',2.5,0,zoom>6?1:4);
   function dot(p:MapPoint,color:string,r:number){const [x,y]=xy(p);ctx.fillStyle=color;ctx.beginPath();ctx.arc(x,y,r,0,2*Math.PI);ctx.fill()}
-  for(const s of sites){dot(s,s.name.startsWith('Lava-jato')?'#5ce2ef':s.name.startsWith('Oficina')?'#a4c8ed':s.name.startsWith('Posto')?'#f6cd75':'#d9a982',zoom>2?3:2);if(zoom>3&&!regions.some(r=>r.name===s.name)){const [x,y]=xy(s);label(s.name,x+5,y+10,'#fff2d8')}}
+  for(const s of sites){dot(s,s.name.startsWith('Casa ·')?'#a4e49a':s.name.startsWith('Garagem ·')?'#f2ac60':s.name.startsWith('Lava-jato')?'#5ce2ef':s.name.startsWith('Oficina')?'#a4c8ed':s.name.startsWith('Posto')?'#f6cd75':'#d9a982',zoom>2?3:2);if(zoom>3&&!regions.some(r=>r.name===s.name)){const [x,y]=xy(s);label(s.name,x+5,y+10,'#fff2d8')}}
   for(const {name,x,y,width,color,region} of labels){
    ctx.font=region?'bold 11px sans-serif':'11px sans-serif';
    if(region){
@@ -114,5 +114,7 @@ export function worldMap(roads:Track[],sites:Destination[],gps:Navigation,player
    dialog.querySelector<HTMLButtonElement>('[data-go]')!.disabled=true;
   }
   draw();
- },open(){sync();dialog.showModal();preview=null;selected=gps.goal;preference.value=gps.manual?gps.preference:'curta';select.value='';if(selected)pick(selected);else{info.textContent='Selecione um local ou toque perto de uma estrada.';dialog.querySelector<HTMLButtonElement>('[data-go]')!.disabled=true}draw()}};
+ },open(){sync();
+  sites.forEach((s,i)=>{const option=select.querySelector<HTMLOptionElement>('option[value="'+i+'"]');if(option)option.text=s.name});
+  dialog.showModal();preview=null;selected=gps.goal;preference.value=gps.manual?gps.preference:'curta';select.value='';if(selected)pick(selected);else{info.textContent='Selecione um local ou toque perto de uma estrada.';dialog.querySelector<HTMLButtonElement>('[data-go]')!.disabled=true}draw()}};
 }

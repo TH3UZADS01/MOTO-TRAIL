@@ -2,12 +2,12 @@ import * as T from 'three';
 import type { Quality } from './graphics-quality';
 import { LOCAL_BIKE_LAYER } from './rear-view-mirror';
 
-type Roof = {x:number; z:number; angle:number};
+type Roof = {x:number; z:number; angle:number;halfWidth?:number;halfDepth?:number};
 const counts = {'ultra-baixo':1250, baixo:2400, medio:4300, alto:6400, personalizado:4300};
 
 export function underRoof(roof: Roof, x:number, z:number) {
   const dx=x-roof.x, dz=z-roof.z, c=Math.cos(roof.angle), s=Math.sin(roof.angle);
-  return Math.abs(dx*c-dz*s)<10 && Math.abs(dx*s+dz*c)<7;
+  return Math.abs(dx*c-dz*s)<(roof.halfWidth??10) && Math.abs(dx*s+dz*c)<(roof.halfDepth??7);
 }
 
 // Both eyes (main camera and mirror) see the same world-space streaks.
@@ -15,6 +15,7 @@ export function underRoof(roof: Roof, x:number, z:number) {
 export class Rain {
   private clock={value:0};
   private amount={value:0};
+  private extent={value:new T.Vector2(10,7)};
   private roof={value:new T.Vector4()};
   private scale={value:1};
   private light={value:1};
@@ -29,11 +30,12 @@ export class Rain {
     const geometry=new T.BufferGeometry();
     geometry.setAttribute('position',new T.BufferAttribute(lines,3));
     this.drops = new T.LineSegments(geometry,new T.ShaderMaterial({
-      uniforms:{clock:this.clock,amount:this.amount,roof:this.roof,lightLevel:this.light},
+      uniforms:{clock:this.clock,amount:this.amount,roof:this.roof,extent:this.extent,lightLevel:this.light},
       transparent:true, depthWrite:false, toneMapped:false,
       vertexShader:`
         uniform float clock, amount;
         uniform vec4 roof;
+        uniform vec2 extent;
         varying float alpha;
         void main(){
           vec3 box=vec3(26.,16.,26.);
@@ -42,7 +44,7 @@ export class Rain {
           vec3 world=cameraPosition+offset;
           vec2 delta=world.xz-roof.xy;
           vec2 local=mat2(roof.z,roof.w,-roof.w,roof.z)*delta;
-          float mask=step(10.,abs(local.x))+step(7.,abs(local.y));
+          float mask=step(extent.x,abs(local.x))+step(extent.y,abs(local.y));
           float edge=float(gl_VertexID % 2);
           vec3 p=world + velocity*edge*(.019 + .018*position.x);
           float d=length(offset);
@@ -107,7 +109,12 @@ export class Rain {
     this.visor.visible=false;
     if(!this.drops.visible)return false;
     const {x,z}=camera.position;
-    const roof=this.roofs.find(r=>Math.abs(r.x-x)<32 && Math.abs(r.z-z)<32);
+    let roof:Roof|undefined,nearest=32**2;
+    for(const candidate of this.roofs){
+      const d=(candidate.x-x)**2+(candidate.z-z)**2;
+      if(d<nearest){nearest=d;roof=candidate}
+    }
+    this.extent.value.set(roof?.halfWidth??10,roof?.halfDepth??7);
     if(roof)this.roof.value.set(roof.x,roof.z,Math.cos(roof.angle),Math.sin(roof.angle));
     else this.roof.value.set(x+100,z,1,0);
     const sheltered=!!roof && underRoof(roof,x,z);

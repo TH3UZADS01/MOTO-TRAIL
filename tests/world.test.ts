@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import * as T from 'three';
 import {makeWorld,obstacles} from '../src/world';
 import {blocked,wallImpact} from '../src/obstacle';
+import {OnFoot} from '../src/on-foot';
+import {underRoof} from '../src/rain';
 import {Ride} from '../src/riding';
 import {road,lakes,nearest,nearestRoute,stations} from '../src/terrain';
 // Canvas drawing is irrelevant to the geometry/collision test; no browser is emulated.
@@ -74,5 +76,47 @@ test('the new service buildings keep their existing interaction points clear',()
    const rear=model.localToWorld(new T.Vector3(0,0,-2.8));
    assert.ok(obstacles.some(o=>blocked(o,rear.x,rear.z,.2)),site.name+' is missing a rear wall collider');
   }
+ }
+});
+
+test('five furnished homes have a walkable front door, inside passage and rideable garage',()=>{
+ const scene=new T.Scene(),world=makeWorld(scene);
+ assert.equal(world.homes.length,5);
+ for(const home of world.homes){
+  const {entry,bay,x,z}=home;
+  settle(world,x,z);
+  assert.equal(home.owned,home.index===0);
+  assert.equal(home.atEntrance(entry),true);
+  assert.equal(home.byBed({x:x+2.5,z:z-2.9}),true);
+  assert.equal(home.byBed({x,z:z-3}),false);
+  for(const front of [entry,bay]){
+   assert.equal(obstacles.some(o=>blocked(o,x-4.5,front.z,.23)),home.index!==0);
+  }
+  world.setHomeAccess(i=>i===0||i===home.index);
+  settle(world,x,z);
+  assert.ok(underRoof(home,bay.x,bay.z));
+  assert.ok(!underRoof(home,entry.x,entry.z));
+  const free=(a:number,b:number,r:number)=>!obstacles.some(o=>blocked(o,a,b,r));
+  assert.ok(!free(x+4.5,z,.23),'rear wall');
+  assert.ok(!free(x-1.74,z-5.23,.23),'sofa');
+  for(let i=0;i<=100;i++){
+   const t=i/100;
+   assert.ok(free(entry.x+6.4*t,entry.z,.23),entry.name+' door');
+   assert.ok(free(x-.25,z-1.3+3.5*t,.23),entry.name+' hallway');
+   assert.ok(free(x-.25+2.75*t,z-1.3,.23),entry.name+' bedroom entrance');
+   assert.ok(free(x+2.5,z-1.3-1.6*t,.23),entry.name+' bed');
+   assert.ok(free(bay.x+1.3-13*t,bay.z,.58),entry.name+' driveway');
+  }
+  const b=new Ride(),f=new OnFoot();
+  b.x=bay.x;b.z=bay.z;b.heading=bay.heading;b.contact();
+  f.disembark(bay.x,bay.z-1.08,0,obstacles,b.y);
+  assert.ok(home.inGarage(f)&&f.near(b),entry.name);
+  assert.ok(f.mount(b,obstacles));
+  for(let i=0;i<120;i++)f.step(1/60,b,0,0,obstacles);
+  assert.ok(f.riding);
+  const camera=new T.PerspectiveCamera();
+  camera.position.set(x+8,2+home.y,z+2);
+  home.cameraLimit(camera,new T.Vector3(x,home.y+1,z+2));
+  assert.ok(camera.position.x<x+4.5);
  }
 });

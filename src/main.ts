@@ -1,3 +1,5 @@
+import {ownsHome,soloOffset} from "./real-estate";
+import {blocked} from './obstacle';
 import {WashJet,washStation} from './wash-jet';
 import {activeColors} from './outfits';
 import {mountOutfitMenu} from './outfit-menu';
@@ -176,12 +178,13 @@ async function boot() {
     }),
     sky = makeSky(scene),
     dayCycle = new DayCycle(scene, sun, ambientLight, sky);
-  const rain = new Rain(scene,stations.map(s=>{
+  const rain = new Rain(scene,[...world.homes,...stations.map(s=>{
     const near=nearestRoute(s.x,s.z);
     return {x:s.x,z:s.z,angle:Math.atan2(s.x-near.x,s.z-near.z)};
-  }));
+  })]);
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   const career = openCareer();
+  world.setHomeAccess(index=>ownsHome(career.state,index));
   const bikeColors = loadColors(),
     dirtLevels = loadDirt();
   const testVehicle = import.meta.env.DEV
@@ -670,6 +673,13 @@ async function boot() {
         + (inspect === "oficina" ? Math.PI / 2 : 0);
       ride.contact();
     }
+    if (inspect === "casa") {
+      const home=world.homes[0];
+      ride.x=home.garage.x-4;
+      ride.z=home.garage.z;
+      ride.heading=Math.PI/2;
+      ride.contact();
+    }
     if (inspect === "lavagem") {
       const bay = world.washBays[0];
       ride.x = bay.x;
@@ -953,15 +963,31 @@ async function boot() {
       el("hud").classList.remove("hidden");
     }
   }
+  const soloMode=()=>!network.active&&!network.connecting;
+  function housing(){
+    if(foot.mode!=='WALKING'||network.passengerOf||crashView.active)return;
+    for(const home of world.homes){
+      if(!ownsHome(career.state,home.index)){
+        if(home.atEntrance(foot))return {home,mode:'Casa à venda' as const};
+      }else if(home.byBed(foot))return {home,mode:'Descansar' as const};
+    }
+    const home=currentGarage();
+    if(home)return {home,mode:'Garagem' as const};
+  }
+  function currentGarage(){
+    if(foot.mode!=='WALKING'||network.passengerOf||ride.fallen||crashView.active)return;
+    return world.homes.find(home=>ownsHome(career.state,home.index)&&home.inGarage(foot)&&Math.hypot(ride.x-home.x,ride.z-home.z)<25);
+  }
   function chooseVehicle(id: VehicleId, voluntary = false): boolean {
+    const garage=voluntary&&roadLife.isGarageActive()?currentGarage():undefined;
     if (voluntary && (network.passengerOf || network.hasPassenger)) {
       notify("Libere a garupa antes de trocar de moto.");
       return false;
     }
     deactivateCruise();
     if (voluntary) {
-      if (!roadLife.isDealerInteractionActive()) {
-        notify("Troca disponível apenas na concessionária");
+      if (!garage) {
+        notify("Troque de moto na garagem da sua casa");
         return false;
       }
       if (!canUseOwnedVehicle(career.state, id)) {
@@ -990,6 +1016,16 @@ async function boot() {
       )
     ) {
       return false;
+    }
+    if(garage){
+      const {x,z,heading}=garage.bay;
+      const obstacles=nearbyObstacles();
+      if(obstacles.some(o=>[-.85,0,.85].some(dx=>blocked(o,x+dx,z,.52))||blocked(o,x,z-1.08,.26))){
+        notify('Vaga ocupada. Libere a faixa amarela para estacionar.');
+        return false;
+      }
+      ride.x=x;ride.z=z;ride.heading=heading;ride.y=ground(x,z);
+      foot.disembark(x,z-1.08,0,obstacles,ride.y);
     }
     aeroPosture.cancel();
     rearBrakeTuckContext = false;
@@ -1028,6 +1064,10 @@ async function boot() {
       "Moto atual · " + ride.spec.name;
     refreshCareer();
     save(settings);
+    if(garage){
+      saveTravel();
+      notify('Moto na vaga · V para montar');
+    }
     return true;
   }
   let padHorn = false,
@@ -1728,7 +1768,7 @@ async function boot() {
     () => settings.vehicle,
     () =>
       playing && !network.passengerOf &&
-      (foot.riding || (foot.mode === "WALKING" && foot.near(ride))) &&
+      (foot.riding || (foot.mode === "WALKING" && foot.near(ride)) || !!housing()) &&
       !ride.burnoutSpeed &&
       Math.abs(ride.speed) < 0.5 &&
       !ride.fallen,
@@ -1754,6 +1794,7 @@ async function boot() {
     },
     () => !network.connecting && (!network.active || network.connected),
     cloudMenu.usedMarket,
+    housing,soloMode,
   );
   const petToggle = el("pet-active") as HTMLInputElement;
   petToggle.onchange = () => {
@@ -2004,7 +2045,7 @@ async function boot() {
   };
   const chart = worldMap(
     chartRoutes,
-    [...new Set([...pois, ...world.shops, ...world.depots, ...world.dealers, ...world.townStops, ...world.washBays])],
+    [...new Set([...pois, ...world.shops, ...world.depots, ...world.dealers, ...world.townStops, ...world.washBays, ...world.homes.flatMap(h=>[h.entry,h.garage])])],
     gps,
     person,
     () => (foot.riding ? ride.heading : foot.heading),
@@ -2210,6 +2251,7 @@ async function boot() {
       camera.camera.updateProjectionMatrix();
     }
     rearMirror.setViewDistance(far);
+    world.setHomeAccess(index=>ownsHome(career.state,index));
     world.update(
       avatar.x,
       avatar.z,
@@ -2217,14 +2259,15 @@ async function boot() {
       foot.riding ? ride.speed : 0,
       ride.heading,
     );
-    const weatherTime=network.clock;
+    const offset=soloOffset(career.state,soloMode(),DAY_TUNING.cycleSeconds);
+    const weatherTime=network.clock+offset;
     const coast = coastalBlend(avatar.x, avatar.z),
       day = dayCycle.update(
         inspectHour === undefined || network.active
           ? weatherTime
           : (((inspectHour - DAY_TUNING.startHour + 24) % 24) / 24) *
               DAY_TUNING.cycleSeconds *
-              1000,
+              1000+offset,
         avatar.x,
         avatar.y,
         avatar.z,
@@ -2805,6 +2848,9 @@ async function boot() {
       );
     }
 
+    if(!camera.firstPerson&&!crashView.active){
+      for(const home of world.homes)home.cameraLimit(camera.camera,camera.look);
+    }
     if (rigMarkers) {
       const rig = bike.riderRig;
       for (let i = 0; i < rigMarkers.length; i++) {
@@ -3068,6 +3114,16 @@ async function boot() {
     try {
       const saved=localProgress().read().data.soloPosition;
       if (saved) {
+        // Older saves allowed free access to every garage.
+        for(const home of world.homes){
+          if(home.owned)continue;
+          if(home.inside({x:saved.bx,z:saved.bz})){
+            saved.bx=home.garage.x;saved.bz=home.garage.z;
+          }
+          if(saved.walking&&home.inside(saved)){
+            saved.x=home.entry.x;saved.z=home.entry.z;
+          }
+        }
         world.update(saved.bx, saved.bz, 0);
         if(saved.bx<-6000&&saved.bz<3500)while(!world.ready){
           world.update(saved.bx,saved.bz,performance.now());

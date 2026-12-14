@@ -65,11 +65,13 @@ test('PC HUD removes minimap captions and rear-mirror decoration',()=>{
  assert.equal(styleSource.includes('#rear-mirror {\n  position: fixed;'),true);
  assert.equal(styleSource.includes('  border: none;\n  border-radius: 0;\n  box-shadow: none;'),true);
 });
-test('dealer swap removes native confirmation and remains valid while paused',()=>{
+test('only the home garage allows a vehicle swap while paused',()=>{
  const mainSource=readFileSync(new URL('../src/main.ts',import.meta.url),'utf8');
  const careerSource=readFileSync(new URL('../src/career-ui.ts',import.meta.url),'utf8');
  assert.equal(careerSource.includes('window.confirm'),false);
- assert.equal(careerSource.includes("isDealerInteractionActive:()=>dealerInteractionActive&&dialog.open&&mode==='Concessionária'"),true);
+ assert.equal(careerSource.includes("isGarageActive:()=>dialog.open&&mode==='Garagem'"),true);
+ assert.equal(careerSource.includes('Utilizar moto'),false);
+ assert.equal(mainSource.includes('isDealerInteractionActive'),false);
  assert.equal(mainSource.includes('ride.fallen'),true);
  assert.equal(mainSource.includes('Math.abs(ride.speed) > 0.5'),true);
  assert.equal(mainSource.includes('chooseVehicle(id, true)'),true);

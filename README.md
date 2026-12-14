@@ -61,6 +61,14 @@ Em **Personagem e capacete** ou **Configurações → Outros**, escolha um dos q
 
 As mochilas são cosméticas e não alteram a capacidade de carga. Para que outros jogadores vejam os estilos, use a versão atualizada do cliente e do servidor. Clientes antigos enviam apenas os campos anteriores e recebem o visual original por padrão.
 
+## Casas e garagens
+
+A casa da Vila do Ipê já é sua. Abra o mapa com **M** para encontrar as outras casas à venda. Vá a pé até a fachada e pressione **G** (ou **A** no controle) para consultar o preço e comprar. A compra libera as duas entradas e fica salva na carreira.
+
+No modo solo, aproxime-se da cama no quarto, pressione **G** e escolha **Dormir 6 horas**. O horário do multiplayer permanece sincronizado com o servidor. A troca de moto fica disponível apenas nas suas garagens. A concessionária compra e vende motos.
+
+Deixe a moto parada a menos de 25 m do centro da casa. Entre a pé na garagem e pressione **G** (ou **A** no controle). Escolha **Estacionar** para colocar a moto atual na vaga amarela ou **Usar** para trazer outra moto sua. Pressione **V** para montar. Durante um trabalho, só fica disponível a moto do serviço.
+
 ## Mundo e áudio
 
 ### Clima dinâmico

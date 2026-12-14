@@ -1,3 +1,6 @@
+import {buyHome,homePrices,sleepSixHours} from './real-estate';
+import type {Home} from './homes';
+type HomeAction={home:Home;mode:'Garagem'|'Casa à venda'|'Descansar'};
 import {adventure} from './adventure-tuning';
 import {freightEconomy} from './economy-tuning';
 import {destination,renewMarket,tripById,visitStop,type Market} from './adventures';
@@ -8,17 +11,17 @@ import {freightDistance,villages,specials,stations} from './terrain';
 import {getVehicle,type VehicleId} from './vehicles';
 import type {Roadside} from './roadside';
 
-export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:Site[],depots:Site[],dealers:Site[],id:()=>VehicleId,parked:()=>boolean,position:()=>Site,pause:()=>void,resume:()=>void,notify:(s:string)=>void,refresh:()=>void,renderer:import("three").WebGLRenderer,currentColor:()=>string,useVehicle:(id:VehicleId)=>boolean,deliveryCondition:(id:VehicleId)=>Partial<Record<Condition,number>>|undefined,freightAvailable:()=>boolean,cloudMarket?:()=>Promise<Market|undefined>){
+export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:Site[],depots:Site[],dealers:Site[],id:()=>VehicleId,parked:()=>boolean,position:()=>Site,pause:()=>void,resume:()=>void,notify:(s:string)=>void,refresh:()=>void,renderer:import("three").WebGLRenderer,currentColor:()=>string,useVehicle:(id:VehicleId)=>boolean,deliveryCondition:(id:VehicleId)=>Partial<Record<Condition,number>>|undefined,freightAvailable:()=>boolean,cloudMarket?:()=>Promise<Market|undefined>,housing:()=>HomeAction|undefined=()=>undefined,solo:()=>boolean=()=>false){
  const dialog=document.createElement('dialog');dialog.className='career-dialog';document.body.append(dialog);
  const prompt=document.createElement('button');prompt.className='career-action';prompt.hidden=true;document.querySelector('#hud')!.append(prompt);
  const wallet=document.getElementById('wallet')!,mission=document.getElementById('job-target')!;
  const guidance=document.createElement('div');guidance.className='delivery-guide';guidance.hidden=true;document.querySelector('#hud')!.append(guidance);
- let busy=false,mode='',site:Site|null=null,dealerInteractionActive=false,switchBusy=false,pendingSale:ResaleAssessment|null=null;
+ let busy=false,mode='',site:Site|null=null,switchBusy=false,pendingSale:ResaleAssessment|null=null;
  let releasePreview:(()=>void)|undefined;
  const gear=()=>equipment(store.state,id());
- function close(){dealerInteractionActive=false;dialog.close()}
+ function close(){dialog.close()}
  let marketTimer:ReturnType<typeof setTimeout>|undefined;
- dialog.onclose=()=>{releasePreview?.();releasePreview=undefined;dealerInteractionActive=false;clearTimeout(marketTimer);refresh();resume()};
+ dialog.onclose=()=>{releasePreview?.();releasePreview=undefined;clearTimeout(marketTimer);refresh();resume()};
  function button(text:string,fn:()=>void,parent:HTMLElement=dialog){
   const b=document.createElement('button');b.textContent=text;b.onclick=fn;parent.append(b);return b;
  }
@@ -44,7 +47,6 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
  }
  function open(){
   if(!site||!mode||!parked()||dialog.open)return;
-  dealerInteractionActive=mode==='Concessionária';
   pause();dialog.showModal();render();
  }
  function manage(){
@@ -74,7 +76,39 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
    button('Vender motocicletas',()=>{pendingSale=null;render('sell')});
   }
   if(mode==='Fretes')button('Expedições',()=>render('trips'));
-  if(tab==='trips'||tab==='prep'||tab==='used')adventureMenu(tab,store,id(),line,button,(fn,msg)=>void transaction(fn,msg));
+  const action=housing();
+  if(mode==='Casa à venda'&&action){
+   const {index}=action.home,price=homePrices[index];
+   line('h3','Casa com garagem · '+cash(price));
+   line('p','Inclui garagem para suas motos e quarto para dormir no modo solo.');
+   if(store.state.money<price)line('p','Faltam '+cash(price-store.state.money)+' para a compra.');
+   button('Comprar casa · '+cash(price),()=>void transaction(s=>{
+    if(housing()?.home.index!==index)throw Error('Volte à entrada da casa');
+    buyHome(s,index);
+   },'Casa comprada · garagem liberada')).disabled=store.state.money<price;
+  }else if(mode==='Descansar'&&action){
+   const {index}=action.home;
+   line('p',solo()?'O relógio do jogo vai avançar 6 horas.':'Dormir está disponível apenas no modo solo.');
+   button('Dormir 6 horas',()=>void transaction(s=>{
+    const here=housing();
+    if(here?.mode!=='Descansar'||here.home.index!==index)throw Error('Aproxime-se da cama');
+    sleepSixHours(s,index,solo());
+   },'Você dormiu 6 horas')).disabled=!solo();
+  }else if(mode==='Garagem'){
+   line('h3','Minhas motos');
+   line('p','Escolha uma moto para estacionar na vaga amarela, pronta para sair.');
+   for(const vehicle of store.state.owned){
+    const current=vehicle===id();
+    const b=button(getVehicle(vehicle).name+(current?' · Estacionar':' · Usar'),()=>{
+     if(switchBusy||housing()?.mode!=='Garagem')return;
+     switchBusy=true;
+     try{if(useVehicle(vehicle))close()}finally{switchBusy=false}
+    });
+    b.disabled=!!store.state.job&&store.state.job.vehicle!==vehicle;
+   }
+   if(store.state.job)line('p','Conclua o trabalho para trocar de moto.');
+  }
+  else if(tab==='trips'||tab==='prep'||tab==='used')adventureMenu(tab,store,id(),line,button,(fn,msg)=>void transaction(fn,msg));
   else if(mode==='Concessionária'&&tab==='sell-confirm'&&pendingSale){
    const quote=pendingSale,gear=store.state.garage[quote.vehicle]??factory();
    const mileage=quote.km===undefined?'Quilometragem não registrada':quote.km.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+' km';
@@ -107,7 +141,7 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
    }
   }else if(mode==='Concessionária'){
    button('Novas',()=>render('buy'));button('Usadas',showUsed);
-   line('p','A compra adiciona a moto à sua garagem. Use as motos já adquiridas nesta concessionária.');
+   line('p','A compra adiciona a moto à sua garagem. Troque de moto na garagem de uma das suas casas.');
    for(const vehicleId of (Object.keys(bikePrices) as VehicleId[]).filter(vehicleId=>vehicleId!=='cub'||store.state.cubUnlocked).sort((a,b)=>bikePrices[a]-bikePrices[b])){
     const v=getVehicle(vehicleId),owned=store.state.owned.includes(vehicleId),price=bikePrices[vehicleId];
     if(!owned){
@@ -117,18 +151,7 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
     }else if(vehicleId===store.state.job?.vehicle){
      button(v.name+' · Em uso no trabalho',()=>{}).disabled=true;
     }else{
-     button(v.name+' · Utilizar moto',()=>{
-      if(switchBusy)return;
-      switchBusy=true;
-      try{
-       if(useVehicle(v.id)){
-        notify('Moto ativada · '+v.name);
-        render();
-        close();
-       }else notify('Troca não permitida neste estado');
-      }
-      finally{switchBusy=false}
-     });
+     button(v.name+' · Na garagem',()=>{}).disabled=true;
     }
    }
   }else if(mode==='Oficina'&&tab==='visual'){
@@ -175,7 +198,7 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
  }
  prompt.onclick=open;
  window.addEventListener('keydown',e=>{if(e.code==='KeyG'&&!e.repeat&&!prompt.hidden&&document.querySelector('#hud')?.classList.contains('hidden')===false)open()});
- return {dialog,open,manage,isDealerInteractionActive:()=>dealerInteractionActive&&dialog.open&&mode==='Concessionária',clearFreight(){
+ return {dialog,open,manage,isGarageActive:()=>dialog.open&&mode==='Garagem',clearFreight(){
   mission.textContent='';
   guidance.textContent='';
   guidance.hidden=true;
@@ -209,9 +232,10 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
    guidance.hidden=false;
    guidance.textContent='Concessionária · pare em frente à vitrine para ver as motos';
   }
-  mode=dealer?'Concessionária':shop?'Oficina':!j&&nearNpc?'Ajudar motociclista':!j&&depot?'Fretes':'';
-  site=dealer||shop||(nearNpc?npc.site:null)||depot||null;
-  prompt.hidden=!active||!parked()||!mode||inside;prompt.textContent=mode+' · G / A';
+  const action=housing();
+  mode=action?.mode??(dealer?'Concessionária':shop?'Oficina':!j&&nearNpc?'Ajudar motociclista':!j&&depot?'Fretes':'');
+  site=(action?.mode==='Garagem'?action.home.garage:action?.home.entry)||dealer||shop||(nearNpc?npc.site:null)||depot||null;
+  prompt.hidden=!active||!parked()||!mode||inside;prompt.textContent=(action?.mode==='Casa à venda'?'Casa · '+cash(homePrices[action.home.index]):action?.mode==='Descansar'&&solo()?'Dormir 6 h':mode)+' · G / A';
   if(active&&parked()&&j&&id()===j.vehicle&&inside&&!busy&&freightAvailable()){
    busy=true;
    let message='';
