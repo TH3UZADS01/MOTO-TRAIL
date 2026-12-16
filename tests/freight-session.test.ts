@@ -91,6 +91,26 @@ const makeNetwork=(store:Store,welcome:()=>void=()=>{},url='ws://trail.test/ws')
  welcome,ended:()=>{},players:()=>{},status:()=>{},horn:()=>{},
 },url);
 
+test('room occupancy counts only server-confirmed connected members and resets on recovery or leave',t=>{
+ const {socket,welcome}=browser(t),counts:(number|undefined)[]=[];
+ const network=new RideNetwork({
+  roomPlayers:count=>counts.push(count),welcome:()=>{},ended:()=>{},players:()=>{},status:()=>{},horn:()=>{},
+ },'ws://trail.test/ws');
+ network.connect('create','Ana','pop');welcome(network,'PORTO010');
+ const send=(members:object[])=>socket(network).receive({type:'snapshot',world:WORLD,players:members});
+ const rider={id:'rider',connected:true,state:{}};
+ send([rider]);
+ assert.equal(counts.at(-1),1);
+ send([rider,{id:'peer',connected:true,state:{}},{id:'reserved',connected:false,state:{}}]);
+ assert.equal(counts.at(-1),2);
+ send([rider,{id:'peer',connected:false,state:{}},{id:'reserved',connected:false,state:{}}]);
+ assert.equal(counts.at(-1),1);
+ send([{...rider,connected:false}]);
+ assert.equal(counts.at(-1),undefined);
+ network.leave();
+ assert.equal(counts.at(-1),undefined);
+});
+
 test('Vila do Ipê and Sítio do Milharal pay for regular trips but cancel at both session boundaries',t=>{
  const {welcome}=browser(t),store=openCareer();
  const out=contract(store);

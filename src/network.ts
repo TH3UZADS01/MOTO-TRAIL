@@ -13,7 +13,7 @@ export type TrafficImpact={id:number;playerId:string;carId:number;kind:'front'|'
 export interface RideCheckpoint {fuel:number;condition:Record<'motor'|'freios'|'pneus'|'forkCondition',number>;job:{id:string;pickup:boolean;kg:number}|null}
 export interface Recovery {cause:'offline'|'timeout'|'interrupted';end?:'closed'|'expired'|'invalid';deadline:number;attemptFailed?:boolean}
 interface Session {trafficEnabled:boolean;trafficDensity:TrafficDensity;code:string;instance:string;id:string;token:string;name:string;vehicleId:VehicleId;url:string;deadline?:number;serverDeadline?:number;reservationMs:number}
-interface Events {bayBlocked?:(x:number,z:number)=>void;haul?:(r:{key:string;amount:number})=>boolean;recovery?:(value:Recovery|null)=>void;checkpoint?:()=>RideCheckpoint;sessionChanged?:(scope:string)=>void;carpool?:(driverId:string|undefined,walker?:WalkerPose)=>void;carpoolNotice?:(message:string)=>void;impact?:(event:TrafficImpact)=>void;traffic?:(packet:{at?:unknown;cars?:unknown})=>void;clearTraffic?:()=>void;roads?:(notices:RoadNotice[])=>void;horn:(id:string)=>void;status:(text:string)=>void;welcome:(state:RiderState,code:string,id:string,checkpoint?:RideCheckpoint,resumed?:boolean)=>void;players:(players:RemotePlayer[])=>void;ended:()=>void}
+interface Events {bayBlocked?:(x:number,z:number)=>void;haul?:(r:{key:string;amount:number})=>boolean;recovery?:(value:Recovery|null)=>void;checkpoint?:()=>RideCheckpoint;sessionChanged?:(scope:string)=>void;roomPlayers?:(connectedCount:number|undefined)=>void;carpool?:(driverId:string|undefined,walker?:WalkerPose)=>void;carpoolNotice?:(message:string)=>void;impact?:(event:TrafficImpact)=>void;traffic?:(packet:{at?:unknown;cars?:unknown})=>void;clearTraffic?:()=>void;roads?:(notices:RoadNotice[])=>void;horn:(id:string)=>void;status:(text:string)=>void;welcome:(state:RiderState,code:string,id:string,checkpoint?:RideCheckpoint,resumed?:boolean)=>void;players:(players:RemotePlayer[])=>void;ended:()=>void}
 export class RideNetwork {
  socket?:WebSocket;session?:Session;connecting=false;recovery?:Recovery;private wanted=false;private timer?:ReturnType<typeof setTimeout>;private expiry?:ReturnType<typeof setTimeout>;private sequence=0;private lastSent=0;private lastBraking?:boolean;private generation=0;private name='';private vehicleId:VehicleId='pop';
  parking:Fleet[]=[];
@@ -69,7 +69,7 @@ export class RideNetwork {
    this.recovery={cause,deadline};
    this.endsAt=performance.now()+Math.max(0,Math.min(duration,deadline-Date.now()));
    this.expiry=setTimeout(()=>this.finishRecovery('expired'),this.remaining);
-   this.events.clearTraffic?.();this.events.players([]);
+   this.events.clearTraffic?.();this.events.roomPlayers?.(undefined);this.events.players([]);
   }
   else this.recovery.attemptFailed=true;
   this.events.recovery?.(this.recovery);
@@ -157,6 +157,7 @@ export class RideNetwork {
      this.fail('O servidor não confirmou a configuração de tráfego. Confira a versão do servidor.');return;
     }
     this.session={trafficEnabled:m.trafficEnabled,trafficDensity:density,code:m.code,instance:m.instance,id:m.id,token:m.token,name:this.name,vehicleId:m.state.vehicleId??this.vehicleId,url:this.url,reservationMs:m.reservationMs};this.connecting=false;this.sequence=0;this.lastBraking=undefined;this.store();
+    this.events.roomPlayers?.(undefined);
     clearTimeout(this.expiry);this.recovery=undefined;this.events.recovery?.(null);this.watch();
     this.events.sessionChanged?.(JSON.stringify([ws.url,m.instance,m.id]));
     this.events.welcome(m.state,m.code,m.id,m.checkpoint,type==='resume');this.events.status(`Sala ${m.code} · ${this.session.trafficEnabled?"Densidade "+trafficDensities[density].label.toLowerCase():"sem tráfego"}`);
@@ -171,6 +172,7 @@ export class RideNetwork {
     if(Number.isFinite(m.at))this.clockOffset=m.at-Date.now();
     const players:RemotePlayer[]=m.players;
     const local=players.find(p=>p.id===this.session?.id);
+    this.events.roomPlayers?.(local?.connected===true?players.filter(p=>p.connected===true).length:undefined);
     this.hasPassenger=players.some(p=>p.state.passengerOf===local?.id&&!!local);
     this.events.roads?.(m.roadEvents??[]);
     this.events.players(players.filter(p=>p!==local));
@@ -208,6 +210,7 @@ export class RideNetwork {
   }
   this.wanted=false;this.detach();clearTimeout(this.expiry);this.recovery=undefined;
   this.session=undefined;this.lastBraking=undefined;this.store();this.events.sessionChanged?.('solo');
-  this.events.recovery?.(null);this.events.clearTraffic?.();this.setCarpool();this.hasPassenger=false;this.events.players([]);this.events.ended();
+  this.events.recovery?.(null);this.events.clearTraffic?.();this.setCarpool();this.hasPassenger=false;
+  this.events.roomPlayers?.(undefined);this.events.players([]);this.events.ended();
  }
 }

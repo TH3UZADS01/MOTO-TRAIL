@@ -17,14 +17,14 @@ function checkHome(state:Career,index:number){
  if(state.finance?.leases[index])throw Error('Casa alugada');
 }
 export function restOnSofa(state:Career,index:number,solo:boolean){
- if(!solo)throw Error('Só é possível descansar no sofá no modo solo');
+ if(!solo)throw Error('Não é possível dormir com outros jogadores na sala.');
  checkHome(state,index);
  const n=needs(state);
  n.energy=Math.max(70,n.energy);
  advanceRest(state,4);
 }
 export function sleepSixHours(state:Career,index:number,solo:boolean){
- if(!solo)throw Error('Só é possível dormir no modo solo');
+ if(!solo)throw Error('Não é possível dormir com outros jogadores na sala.');
  checkHome(state,index);
  advanceRest(state);
  if(state.needs?.enabled){state.needs.energy=100;state.needs.coffee=0}

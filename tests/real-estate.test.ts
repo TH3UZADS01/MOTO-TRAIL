@@ -58,7 +58,7 @@ test('sofa skips four solo hours across sunset and midnight, preserving minutes 
  assert.equal(sampleDay(s.finance!.time-startTime).hour,7.5);
  const time=s.finance!.time;
  s.needs!.energy=14;
- assert.throws(()=>restOnSofa(s,0,false),/solo/);
+ assert.throws(()=>restOnSofa(s,0,false),/outros jogadores/);
  assert.equal(s.finance!.time,time);
  assert.equal(s.needs!.energy,14);
 });
@@ -67,7 +67,7 @@ test('rest advances the solo clock across midnight, never the network clock',()=
  const s=profile(),start=worldTimeAt(23);
  advanceCalendar(s,start/1000);
  assert.equal(sampleDay(s.finance!.time-startTime).hour,23);
- assert.throws(()=>sleepSixHours(s,0,false),/solo/);
+ assert.throws(()=>sleepSixHours(s,0,false),/outros jogadores/);
  for(const hour of [5,11,17,23]){
   sleepSixHours(s,0,true);
   const saved=validateCareer(s);

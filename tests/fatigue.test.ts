@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {nearestHome,recoverFromExhaustion,sleepiness} from '../src/fatigue';
-import {normalizeNeeds} from '../src/needs';
+import {advanceNeeds,normalizeNeeds,tired} from '../src/needs';
 import {validateCareer} from '../src/save-schema';
 
 test('sleepiness increases below 25%, respects coffee, disabled needs and time between saves',()=>{
@@ -17,6 +17,26 @@ test('sleepiness increases below 25%, respects coffee, disabled needs and time b
  assert.equal(sleepiness(n,30),1);
  n.enabled=false;
  assert.equal(sleepiness(n,60),0);
+});
+
+test('fatigue pause preserves energy and suspends energy penalties without pausing hunger or thirst',()=>{
+ const n=normalizeNeeds({food:80,water:80,energy:10,coffee:30});
+ advanceNeeds(n,45,true);
+ assert.equal(n.energy,10);
+ assert.equal(n.food,78.75);
+ assert.equal(n.water,78.125);
+ assert.equal(n.coffee,30);
+ assert.equal(tired(n,true),false);
+ n.food=14;
+ assert.equal(tired(n,true),true);
+ assert.equal(sleepiness(n,0,true),0);
+});
+
+test('exhaustion recovery cannot run while fatigue is paused',()=>{
+ const s={...validateCareer({money:1500,needs:{energy:0}}),job:null,cooldowns:[]};
+ assert.equal(recoverFromExhaustion(s,true,true),null);
+ assert.equal(s.money,1500);
+ assert.equal(s.needs?.energy,0);
 });
 
 test('blackout charges once, restores energy, leaves hunger and thirst and preserves ownership',()=>{

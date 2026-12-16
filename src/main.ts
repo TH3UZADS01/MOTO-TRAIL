@@ -192,12 +192,15 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   const career = openCareer();
   const eyes=eyelids();
   let needsSeconds=0;
-  function flushNeeds(){
+  let roomConnectedPlayers:number|undefined;
+  let fatiguePaused=false;
+  let roomChanged=()=>{};
+  function flushNeeds(pauseFatigue=fatiguePaused){
     if(needsSeconds<=0)return;
     const seconds=needsSeconds;
     needsSeconds=0;
     try{
-      career.changeNow(s=>{advanceCalendar(s,seconds);advanceNeeds(needs(s),seconds)});
+      career.changeNow(s=>{advanceCalendar(s,seconds);advanceNeeds(needs(s),seconds,pauseFatigue)});
     }
     catch{notify('Falha ao salvar necessidades')}
   }
@@ -454,6 +457,17 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       }
       showRecovery();
     },
+    roomPlayers: connectedCount => {
+      const paused=network.active&&(connectedCount===undefined||connectedCount>=2);
+      const changed=paused!==fatiguePaused;
+      if(changed){
+        flushNeeds();
+        fatiguePaused=paused;
+        if(paused)eyes.cancel();
+      }
+      roomConnectedPlayers=connectedCount;
+      if(changed)roomChanged();
+    },
     traffic:packet=>traffic.receive(packet),
     impact:event=>{if(foot.riding && !ride.fallen)ride.applyTrafficImpact(event);},
     clearTraffic,
@@ -559,7 +573,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       remoteRiders.update(players);
       sound.setRemotePlayers(players.filter(p=>!p.state.stored));
       el("online-members").textContent = network.active
-        ? `${players.length + 1}/4 viajantes · Você${players.length ? " · " + players.map((p) => p.name + (p.connected ? "" : " (reconectando)")).join(" · ") : ""}`
+        ? `${roomConnectedPlayers??'…'}/4 viajantes · Você${players.length ? " · " + players.map((p) => p.name + (p.connected ? "" : " (reconectando)")).join(" · ") : ""}`
         : "";
     },
     ended: () => {
@@ -1000,6 +1014,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     }
   }
   const soloMode=()=>!network.active&&!network.connecting;
+  const canRestAlone=()=>soloMode()||network.connected&&roomConnectedPlayers===1;
   function homePresence(){
     if(!network.active)return;
     const homeKeys=(career.state.homes??[]).reduce((keys,index)=>keys|(1<<index),1);
@@ -1037,7 +1052,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       if(!ownsHome(career.state,home.index)&&!visiting(home.index)){
         if(home.atEntrance(foot))return {home,mode:'Casa à venda' as const};
       }else if(career.state.finance?.leases[home.index])continue;
-      else if(soloMode()&&home.byBed(foot))return {home,mode:'Descansar' as const};
+      else if(home.byBed(foot))return {home,mode:'Descansar' as const};
       else if(home.inside(foot)&&!home.inGarage(foot))return {home,mode:'Casa' as const};
     }
     const home=currentGarage();
@@ -1997,12 +2012,13 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     },
     () => !network.connecting && (!network.active || network.connected),
     cloudMenu.usedMarket,
-    housing,soloMode,{
+    housing,canRestAlone,()=>fatiguePaused,{
       walking:()=>foot.mode==='WALKING'&&!network.passengerOf,
       seatFree:()=>!network.hasPassenger&&!network.passengerOf,
       shower:()=>{bike.riderRig.clothingDirt.value=0;saveDirt(dirtLevels,0)},
     },world.workplaces,i=>world.homes.find(h=>h.index===i)?.group.name??"Casa "+i,
   );
+  roomChanged=()=>roadLife.roomChanged();
   const petToggle = el("pet-active") as HTMLInputElement;
   petToggle.onchange = () => {
     if (caramelosMission.petUnlocked)
@@ -2158,8 +2174,8 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     try{
       career.changeNow(s=>{
         advanceCalendar(s,needsSeconds);
-        advanceNeeds(needs(s),needsSeconds);
-        charge=recoverFromExhaustion(s,soloMode());
+        advanceNeeds(needs(s),needsSeconds,fatiguePaused);
+        charge=recoverFromExhaustion(s,canRestAlone(),fatiguePaused);
       });
       needsSeconds=0;
     }catch{notify('Não foi possível salvar o descanso.');return}
@@ -2363,7 +2379,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   el("resume").after(mapButton);
   const phone=mountPhone({
     forecast:()=>{
-      const solo=soloMode();
+      const solo=soloMode()||canRestAlone();
       const clock=solo?(career.state.finance?.time??initial(career.state).time)+needsSeconds*1000-startTime+dayMs:network.clock;
       return forecast(clock,person().y,solo?inspectWeather:undefined,
         solo&&inspectHour!==undefined?worldTimeAt(inspectHour+(career.state.sleepHours??0)):clock);
@@ -2579,7 +2595,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       if(needsSeconds>=20||((career.state.finance?.time??initial(career.state).time)%dayMs)+needsSeconds*1000>=dayMs)flushNeeds();
       // Moving a shared motorcycle would also teleport the other player.
       const shared=network.hasPassenger||network.passengerOf||network.connecting;
-      eyes.update(dt,shared?0:sleepiness(needs(career.state),needsSeconds),reducedMotion.matches,blackout);
+      eyes.update(dt,shared?0:sleepiness(needs(career.state),needsSeconds,fatiguePaused),reducedMotion.matches,blackout);
     }else eyes.hide();
     const worldStart = performancePanel.enabled ? performance.now() : 0;
     updateHomeAccess();
@@ -2600,7 +2616,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       ride.heading,
     );
     const calendarTime=(career.state.finance?.time??initial(career.state).time)+needsSeconds*1000;
-    const weatherTime=soloMode()?calendarTime-startTime+dayMs:network.clock;
+    const weatherTime=soloMode()||canRestAlone()?calendarTime-startTime+dayMs:network.clock;
     const coast = coastalBlend(avatar.x, avatar.z),
       day = dayCycle.update(
         inspectHour === undefined || network.active
@@ -2820,7 +2836,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       washing = service && !!washInReach() && bike.dirt.value>0;
       if(!washing)washPass.reset();
       const footHits = foot.riding ? [] : nearbyObstacles();
-      const walkingPace=foot.mode==='WALKING'&&tired(career.state.needs)?.7:1;
+      const walkingPace=foot.mode==='WALKING'&&tired(career.state.needs,fatiguePaused)?.7:1;
       const walkingForward =
         Math.max(throttle, Math.max(0, pad.body)) -
         Math.max(brakeRequest, Math.max(0, -pad.body));

@@ -21,7 +21,7 @@ export function bindNeedsPanel(panel:HTMLElement){
   return {key,row,label:row.querySelector('b')!};
  });
  const coffee=panel.querySelector('small')!;
- return (n:Needs)=>{
+ return (n:Needs,fatiguePaused=false)=>{
   panel.hidden=!n.enabled;
   if(!n.enabled)return;
   for(const {key,row,label} of rows){
@@ -30,10 +30,12 @@ export function bindNeedsPanel(panel:HTMLElement){
     label.textContent=value;
     row.style.setProperty('--amount',value);
    }
-   row.classList.toggle('critical',key==='energy'?n.energy<sleepyThreshold&&!n.coffee:n[key]<15);
+   row.classList.toggle('paused',key==='energy'&&fatiguePaused);
+   row.classList.toggle('critical',key==='energy'?!fatiguePaused&&n.energy<sleepyThreshold&&!n.coffee:n[key]<15);
   }
-  coffee.hidden=n.coffee<=0&&n.energy>=sleepyThreshold;
-  const remaining=n.coffee?'Café ativo · '+Math.ceil(n.coffee/60)+' min':'Sono · descanse ou tome café';
+  coffee.hidden=!fatiguePaused&&n.coffee<=0&&n.energy>=sleepyThreshold;
+  const remaining=fatiguePaused?'Cansaço pausado · sala com companhia':
+   n.coffee?'Café ativo · '+Math.ceil(n.coffee/60)+' min':'Sono · descanse ou tome café';
   if(!coffee.hidden&&coffee.textContent!==remaining)coffee.textContent=remaining;
  };
 }

@@ -19,10 +19,13 @@ export function normalizeNeeds(value:unknown):Needs{
 }
 export function needs(s:Career){return s.needs??=normalizeNeeds(null)}
 export const energySecondsPerPoint=45;
-export function advanceNeeds(n:Needs,seconds:number){
+export function advanceNeeds(n:Needs,seconds:number,pauseEnergy=false){
  if(!n.enabled)return;
  n.food=clamp(n.food-seconds/36);n.water=clamp(n.water-seconds/24);
- n.energy=clamp(n.energy-seconds/energySecondsPerPoint);n.coffee=Math.max(0,n.coffee-seconds);
+ if(!pauseEnergy){
+  n.energy=clamp(n.energy-seconds/energySecondsPerPoint);
+  n.coffee=Math.max(0,n.coffee-seconds);
+ }
 }
 export const countItems=(n:Needs)=>items.reduce((sum,k)=>sum+n.bag[k],0);
 export function supply(s:Career,k:Item,action:'buy'|'eat'|'use'){
@@ -41,8 +44,8 @@ export function supply(s:Career,k:Item,action:'buy'|'eat'|'use'){
  else if(k==='water')n.water=clamp(n.water+55);
  else n.coffee=300;
 }
-export function tired(n?:Needs){
- return !!n?.enabled&&(n.food<15||n.water<15||(n.energy<15&&n.coffee<=0));
+export function tired(n?:Needs,pauseEnergy=false){
+ return !!n?.enabled&&(n.food<15||n.water<15||(!pauseEnergy&&n.energy<15&&n.coffee<=0));
 }
 export function status(n:Needs){
  return 'Fome '+Math.round(100-n.food)+'% · Sede '+Math.round(100-n.water)+'% · Energia '+Math.round(n.energy)+'%'+(n.coffee?' · Café '+Math.ceil(n.coffee/60)+' min':'');

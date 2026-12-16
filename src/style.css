@@ -754,6 +754,7 @@ select {
 .need-water { --tint: #70d7ff; }
 .need-energy { --tint: #a6e68b; }
 #needs-status .critical { --tint: #ff897b; }
+#needs-status .need-energy.paused { opacity: .8; }
 #needs-status svg {
   width: 100%;
   fill: none;

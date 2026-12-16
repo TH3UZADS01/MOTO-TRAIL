@@ -3,8 +3,8 @@ import type {Career} from './career';
 import {energySecondsPerPoint,needs,type Needs} from './needs';
 
 export const sleepyThreshold=25;
-export function sleepiness(n:Needs,elapsed=0){
- if(!n.enabled||n.coffee>elapsed)return 0;
+export function sleepiness(n:Needs,elapsed=0,pauseEnergy=false){
+ if(pauseEnergy||!n.enabled||n.coffee>elapsed)return 0;
  return Math.max(0,1-Math.max(0,n.energy-elapsed/energySecondsPerPoint)/sleepyThreshold);
 }
 
@@ -14,9 +14,9 @@ export function nearestHome<T extends Point>(p:Point,homes:T[]){
  return homes.reduce((best,h)=>distance(h)<distance(best)?h:best);
 }
 
-export function recoverFromExhaustion(s:Career,solo:boolean){
+export function recoverFromExhaustion(s:Career,solo:boolean,pauseEnergy=false){
  const n=needs(s);
- if(sleepiness(n)<1)return null;
+ if(sleepiness(n,0,pauseEnergy)<1)return null;
  const charge=Math.min(1000,s.money);
  s.money-=charge;
  n.energy=100;n.food=10;n.water=10;n.coffee=0;
@@ -35,6 +35,7 @@ export function eyelids(){
  let phase=0,fade=0,waking=false;
  return {
   hide(){shade.hidden=true},
+  cancel(){phase=0;fade=0;waking=false;shade.hidden=true;shade.classList.remove('asleep');shade.style.opacity='0'},
   update(dt:number,level:number,reducedMotion:boolean,collapse:()=>void){
    if(waking){
     fade=Math.max(0,fade-dt/1.6);
