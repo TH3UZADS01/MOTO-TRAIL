@@ -131,6 +131,7 @@ export function validState(s) {
     (s.burnoutSpeed === undefined || finite(s.burnoutSpeed, 0, 50)) &&
     (s.drifting === undefined || typeof s.drifting === "boolean") &&
     (s.highBeam === undefined || typeof s.highBeam === "boolean") &&
+    (s.patrolId === undefined || (Number.isSafeInteger(s.patrolId) && s.patrolId >= 0)) &&
     (s.headlightOn === undefined || typeof s.headlightOn === "boolean") &&
     (s.braking === undefined || typeof s.braking === "boolean") &&
     (s.petUnlocked === undefined || typeof s.petUnlocked === "boolean") &&
@@ -698,6 +699,8 @@ export function createGameServer({
         if(passenger.passengerOf===member.id)dropPassenger(passenger,member);
       member.homeKeys=(state.homeKeys??1)|1;
       member.openHome=state.openHome;
+      member.patrolId=state.patrolId;
+      member.patrolAt=Date.now();
       member.state = {
         crash: state.crash,
         pose: state.pose && {
@@ -807,7 +810,8 @@ export function createGameServer({
     for(const room of activeTrafficRooms){
       const online=[...room.members.values()].filter(p=>p.socket&&!p.offlineAt);
       if(!online.length)continue;
-      const now=Date.now(),players=online.map(p=>({...p.state,trafficPlayerId:p.id}));
+      const now=Date.now(),players=online.map(p=>({...p.state,trafficPlayerId:p.id,
+        patrolId:!p.passengerOf&&now-p.patrolAt<1000?p.patrolId:undefined}));
       room.traffic.step(players,now,undefined,players,roomRoads(room,now));
       room.contacts.record(room.traffic.cars,room.traffic.last);
       const packet=room.traffic.packet();

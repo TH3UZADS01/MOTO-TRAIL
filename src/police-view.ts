@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {loadTrafficCar} from './traffic-car';
-import {deployed,type Checkpoint} from './police';
+import {deployed,parkingOffset,patrolYaw,type Checkpoint} from './police';
+import {ground} from './terrain';
 import type {Obstacle} from './obstacle';
 
 const cube=new T.BoxGeometry();
@@ -55,22 +56,41 @@ function officer(group:T.Group){
  part(group,-.73,1.78,0,.16,.21,.12,skin);
  label(group,'PARE',-.73,1.91,.09,0,.69);
 }
-function checkpoint(){
- const group=new T.Group(),kit=patrolKit();group.add(kit.group);
- const agent=new T.Group();agent.position.set(1.53,0,-3.4);agent.rotation.y=Math.PI;officer(agent);group.add(agent);
- for(const sign of [-1,1]){
-  for(let i=0;i<5;i++){
-   const z=sign*(2.6+i*2);
-   part(group,1.77,.05,z,.44,.1,.44,0x242c31);
-   for(let n=0;n<5;n++)part(group,1.77,.16+n*.13,z,.33-n*.055,.13,.33-n*.055,n%2?0xffffff:0xff6616);
-  }
-  part(group,.4,.86,sign*6,.1,1.72,.1,0x515968);
-  label(group,'BLITZ',.4,1.76,sign*6.07,sign<0?Math.PI:0,2.35);
+const coneShape=new T.CylinderGeometry(.04,.19,.76,12);
+const reflectiveBand=new T.CylinderGeometry(.094,.123,.13,12);
+const orange=new T.MeshStandardMaterial({color:0xff5808,emissive:0x521300});
+const white=new T.MeshBasicMaterial({color:0xfffbea});
+function checkpoint(site:Checkpoint){
+ const group=new T.Group(),kit=patrolKit(),parked=new T.Group();
+ parked.rotation.y=patrolYaw;parked.add(kit.group);group.add(parked);
+ const {dx,dz}=site.r;
+ const floor=(x:number,z:number)=>ground(site.x+dz*x+dx*z,site.z-dx*x+dz*z)-site.y;
+ const edge=parkingOffset-.25;
+ const cones=new T.InstancedMesh(coneShape,orange,22);
+ const bands=new T.InstancedMesh(reflectiveBand,white,22);
+ const bases=new T.InstancedMesh(cube,new T.MeshStandardMaterial({color:0x292932}),22);
+ group.add(cones,bands,bases);
+ let index=0;
+ function cone(x:number,z:number){
+  const y=floor(x,z),m=new T.Matrix4();
+  bases.setMatrixAt(index,m.makeScale(.46,.065,.46).setPosition(x,y+.032,z));
+  cones.setMatrixAt(index,m.makeTranslation(x,y+.44,z));
+  bands.setMatrixAt(index++,m.makeTranslation(x,y+.49,z));
  }
- const fallback=part(group,0,.65,0,1.7,1.1,3.9,0xf1f1e8);
+ for(const sign of [-1,1]){
+  const agent=new T.Group(),z=sign*4;
+  agent.position.set(edge-.4,floor(edge-.4,z),z);
+  agent.rotation.y=sign<0?Math.PI:0;officer(agent);group.add(agent);
+  for(let i=0;i<6;i++)cone(edge,sign*(1.5+i*3));
+  for(let i=0;i<5;i++)cone(parkingOffset+site.r.track.width/2,sign*(1.5+i*3));
+  const y=floor(1,sign*13);
+  part(group,1,y+.86,sign*13,.1,1.72,.1,0x515968);
+  label(group,'BLITZ',1,y+1.76,sign*13.07,sign<0?Math.PI:0,2.35);
+ }
+ const fallback=part(parked,0,.65,0,1.7,1.1,3.9,0xf1f1e8);
  void loadTrafficCar().then(template=>{
   const car=template.create();car.body.material=template.paints[0];
-  group.remove(fallback);group.add(car.model);
+  parked.remove(fallback);parked.add(car.model);
  }).catch(()=>{});
  return {group,kit};
 }
@@ -92,11 +112,11 @@ export function policeView(scene:T.Scene,sites:Checkpoint[]){
    let m=models.get(site.id);
    if(!near){if(m)m.group.visible=false;continue}
    if(!m){
-    m=checkpoint();models.set(site.id,m);scene.add(m.group);
+    m=checkpoint(site);models.set(site.id,m);scene.add(m.group);
     m.group.position.set(site.x,site.y,site.z);m.group.rotation.y=site.angle;
    }
    m.group.visible=true;m.kit.flash(clock,called===site.id);
-   hits.push({x:site.x,z:site.z,angle:site.angle,r:2.3,halfX:.9,halfZ:2,floor:site.y,roof:site.y+1.6});
+   hits.push({x:site.x,z:site.z,angle:site.angle+patrolYaw,r:2.3,halfX:.9,halfZ:2,floor:site.y,roof:site.y+1.6});
   }
  }};
 }

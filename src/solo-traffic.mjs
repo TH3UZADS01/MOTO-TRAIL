@@ -22,7 +22,7 @@ export class SoloTraffic {
   }
   update(dt,view,player,ride,riding,highBeam=false,closures=[]){
     this.clock+=dt*1000;
-    const state={highBeam,x:ride.x,y:ride.y,z:ride.z,speed:ride.speed,heading:ride.heading,
+    const state={highBeam,patrolId:view.responding,x:ride.x,y:ride.y,z:ride.z,speed:ride.speed,heading:ride.heading,
       lean:ride.lean,wheelie:ride.wheelie,vehicleId:ride.spec.id,fallen:ride.fallen,walker:riding?undefined:player};
     if(this.clock-this.simulation.last>=100){
       this.simulation.step([player],this.clock,ride.heading,[state],closures);

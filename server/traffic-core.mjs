@@ -376,6 +376,14 @@ export class TrafficSimulation {
     const responses=new Map();
     const passing=this.cars.filter(car=>car.pass);
     for(const c of this.cars){
+      // Start only beside the rider. A patrol never steers toward or follows a rider.
+      if(c.type!==TRUCK_TYPE&&c.id%5===1){
+        const request=bikes.find(b=>b.patrolId===c.id&&near(b,c,c.inspectionUntil?180:75)&&Math.abs(b.y-c.y)<5);
+        if(!request)c.inspectionUntil=undefined;
+        else c.inspectionUntil??=now+24000;
+        c.inspecting=!!request&&now<c.inspectionUntil;
+        c.holdPosition=c.inspecting&&Math.abs(request.speed)<.45;
+      }
       const speeds=trafficSpeeds(this,c,c.speed*dt);
       const cameraLimit=this.route.path.cameraLimits[c.segment];
       c.desiredSpeed=Math.min(speeds.desired,cameraLimit);
@@ -388,7 +396,7 @@ export class TrafficSimulation {
       const response=this.bikeBraking(c,obstacles);
       const priorPass=c.pass;
       const escapeSeconds=priorPass?.escapeSeconds;
-      if(c.pass||response.braking<=c.braking)
+      if(c.pass||(!c.inspecting&&response.braking<=c.braking))
         decidePass(this,c,following.get(c.id),response.lead,players,bikes,closures,now);
       const departureStarted=!priorPass&&c.pass&&response.lead;
       const escapeChanged=priorPass&&c.pass&&c.pass.escapeSeconds!==escapeSeconds;
@@ -450,7 +458,10 @@ export class TrafficSimulation {
       const previousSpeed=c.speed;
       const passingVehicle=c.state==='OVERTAKING'&&c.pass&&!c.pass.stopped&&typeof c.pass.key==='number';
       const acceleration=passingVehicle?passAcceleration(c):c.acceleration;
-      const change=Math.max(-response.braking*dt,Math.min(acceleration*dt,target-c.speed));
+      // Slow as the order is issued, then brake to a full stop for the document check.
+      if(c.inspecting)target=Math.min(target,c.holdPosition?0:2);
+      const braking=c.inspecting?Math.max(response.braking,c.holdPosition?12:8):response.braking;
+      const change=Math.max(-braking*dt,Math.min(acceleration*dt,target-c.speed));
       c.speed+=change;
       let travel=dt*c.speed;
       if(change<0 && response.speedLimit===target)travel-=.5*dt*change;

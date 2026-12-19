@@ -2353,16 +2353,12 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       return;
     }
     if(!stop.order){
-      if(stop.cooldown>0||training.active||!driving()||--scanIn>0)return;
+      if(training.active||!driving()||--scanIn>0)return;
       scanIn=6;
-      const order=witness(ride,settings.vehicle,traffic.patrols,sites,radarDay());
-      if(!order)return;
-      if(order.reason==='patrol'&&recentSpeed(order.road,now)){
-        if(order.id>=0)return;
-        order.reason=undefined;
-      }
+      stop.updatePosition(ride);
+      const order=witness(ride,settings.vehicle,stop.cooldown>0?[]:traffic.patrols,sites,radarDay());
+      if(!order||!stop.start(order))return;
       wasSuspended=license(career.state).status==='Suspensa';
-      stop.start(order);
       traffic.responding=order.id;
       sound.policeSiren();
       deactivateCruise();
@@ -2371,7 +2367,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     const order=stop.order!;
     police.show(order.id<0?'BLITZ · POLÍCIA':'VIATURA · POLÍCIA',
       still?'Conferindo CNH e documento da moto. Permaneça parado.':
-        (order.reason?policeReasons[order.reason]+' · ':'')+'Encoste e pare por 3 s. Fugir custa R$ 1.500.',
+        (order.reason?policeReasons[order.reason]+' · ':'')+'Pare por 3 s. Desobediência à ordem de parada gera multa de R$ 1.500.',
       still?Math.ceil(3-stop.stopped)+' s':'Pare em '+Math.ceil(stop.remaining)+' s');
   }
   function checkSpeed(from:{x:number;z:number},now:number){
@@ -3365,6 +3361,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         frontWheelSpeed: ride.frontWheelSpeed,
         rearWheelSpeed: ride.rearWheelSpeed,
         airborne: ride.airborne,
+        patrolId: traffic.responding!==undefined&&traffic.responding>=0?traffic.responding:undefined,
         verticalVelocity: ride.verticalVelocity,
         landingImpact: ride.landingImpact,
         dirt: bike.dirt.value,

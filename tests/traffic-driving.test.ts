@@ -7,6 +7,36 @@ import { TrafficView, trafficGlareTarget } from '../src/traffic-view';
 import { RoomTraffic } from '../server/traffic.mjs';
 import {HUMP_HEIGHT} from '../src/speed-hump-profile.mjs';
 
+test('only the responding patrol brakes, holds during inspection and resumes without pursuit',()=>{
+ for(const solo of [false,true]){
+  const room=spawn(1),car=room.cars[0];
+  assert.equal(car.id,1);
+  car.speed=14;
+  const rider={x:car.x,y:car.y,z:car.z,patrolId:car.id,speed:12};
+  let now=1000;
+  const tick=()=>room.step([rider],now+=100,solo?car.heading:undefined,[rider]);
+  for(let i=0;i<15;i++)tick();
+  assert.ok(car.speed<=2.01);
+  rider.speed=0;
+  for(let i=0;i<3;i++)tick();
+  assert.equal(car.speed,0);
+  const position=[car.x,car.z];
+  for(let i=0;i<25;i++)tick();
+  assert.deepEqual([car.x,car.z],position);
+  assert.equal(car.brakeLit,true);
+  rider.patrolId=-1;
+  tick();
+  assert.ok(car.speed>0);
+  rider.patrolId=car.id;rider.x+=400;
+  tick();
+  assert.equal(car.inspecting,false);
+ }
+ const room=spawn(0),car=room.cars[0];
+ const rider={x:car.x,y:car.y,z:car.z,patrolId:car.id,speed:0};
+ room.step([rider],1100);
+ assert.ok(!car.inspecting);
+});
+
 function spawn(side: number) {
   const room = new RoomTraffic(1,{maxSpeed:19});
   room.nextId = side ? 1 : 2;

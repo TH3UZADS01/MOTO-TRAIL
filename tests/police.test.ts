@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {checkpointSites,deployed,TrafficStop,witness} from '../src/police';
+import {checkpointSites,deployed,TrafficStop,witness,patrolYaw} from '../src/police';
+import {nearestTravelRoute} from '../src/terrain';
 import {activeRadar,placeRadars} from '../src/radars';
 import {penalty,price,readTickets,type Ticket} from '../src/fines';
 import {school} from '../src/driving-school';
@@ -44,17 +45,42 @@ test('both approaches see the same daily checkpoints with no active mobile radar
   }
  }
 });
-test('patrol orders require a visible offense nearby on the same paved road',()=>{
+test('diagonal patrol cars stay clear of the pavement at every checkpoint',()=>{
+ for(const s of sites){
+  const angle=s.angle+patrolYaw;
+  for(const x of [-.9,.9])for(const z of [-2,2]){
+   const p=nearestTravelRoute(s.x+x*Math.cos(angle)+z*Math.sin(angle),s.z-x*Math.sin(angle)+z*Math.cos(angle),s.y);
+   assert.ok(p.distance>p.track.width/2,s.r.name);
+  }
+ }
+});
+test('patrols only stop wheelies on the same paved road, even at high speed',()=>{
  const r=sites[0].r,ride=driver(r,1),car={...ride,id:1};
  assert.equal(witness(ride,'pop',[car],[],0),undefined);
  assert.equal(witness({...ride,wheelie:.5},'pop',[car],[],0)?.reason,'wheelie');
  ride.speed=(r.limit+5)/3.6;
  assert.equal(witness(ride,'pop',[car],[],0),undefined);
  ride.speed+=1;
- assert.equal(witness(ride,'pop',[car],[],0)?.reason,'patrol');
+ assert.equal(witness(ride,'pop',[car],[],0),undefined);
+ ride.wheelie=.5;
  assert.equal(witness(ride,'pop',[{...car,y:car.y+10}],[],0),undefined);
  assert.equal(witness(ride,'pop',[{...car,x:car.x+100}],[],0),undefined);
  assert.equal(witness({...ride,...school},'pop',[{...car,...school}],[],0),undefined);
+});
+test('checkpoints ignore patrol cooldown and speed, but clear only once per passage',()=>{
+ const stop=new TrafficStop(),r=sites[0].r,ride=driver(r,1),day=1-r.shift;
+ const patrol=witness({...ride,wheelie:.5},'pop',[{...ride,id:1}],[],day)!;
+ assert.ok(stop.start(patrol));
+ stop.tick(3,true);
+ assert.ok(!stop.start(patrol));
+ const order=witness({...ride,speed:60},'pop',[],sites,day)!;
+ assert.equal(order.reason,undefined);
+ assert.ok(stop.start(order));
+ stop.tick(3,true);
+ stop.updatePosition(ride);
+ assert.ok(!stop.start(order));
+ stop.updatePosition({...ride,x:r.x+120});
+ assert.ok(stop.start(witness({...ride,speed:.2},'pop',[],sites,day)!));
 });
 test('the order expires once, requires three continuous seconds stopped and gives time to leave',()=>{
  const stop=new TrafficStop(),order=witness(driver(sites[0].r,1),'pop',[],sites,1-sites[0].r.shift)!;
@@ -65,7 +91,8 @@ test('the order expires once, requires three continuous seconds stopped and give
  for(let i=0;i<179;i++)assert.equal(stop.tick(1/60,true),undefined);
  assert.equal(stop.tick(1/60,true)?.escaped,false);
  assert.ok(!stop.start(order));
- stop.tick(61,false);assert.ok(stop.start(order));
+ stop.tick(61,false);assert.ok(!stop.start(order));
+ stop.updatePosition({x:sites[0].x+150,z:sites[0].z});assert.ok(stop.start(order));
  for(let i=0;i<1199;i++)assert.equal(stop.tick(1/60,false),undefined);
  assert.equal(stop.tick(1/60,false)?.escaped,true);
  assert.equal(stop.tick(1,false),undefined);
