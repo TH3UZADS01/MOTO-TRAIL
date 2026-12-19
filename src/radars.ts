@@ -2,6 +2,7 @@ import type {Track} from './map-layout';
 import type {VehicleId} from './vehicles';
 import {bridgeAt,deepWater,nearestTravelRoute,onCreekDeck,pois,routes} from './terrain';
 import {speedHumps} from './speed-humps';
+import {inSaoBento} from './alem-da-rodovia';
 
 type Point={x:number;z:number};
 export const isDriver=(riding:boolean,passenger:boolean,fallen:boolean,bike:VehicleId)=>
@@ -14,7 +15,7 @@ export function speedLimit(t:Track){
 }
 export type Radar=Point&{y:number;dx:number;dz:number;track:Track;limit:number;mobile:boolean;shift:number;name:string;index:number};
 const distance=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.z-b.z);
-export function placeRadars(){
+export function enforcementSites(){
  const result:Radar[]=[];
  for(const track of routes){
   const limit=speedLimit(track);
@@ -40,6 +41,10 @@ export function placeRadars(){
   }
  }
  return result;
+}
+// Keep checkpoint locations and shifts independent of the camera density.
+export function placeRadars(sites=enforcementSites()){
+ return sites.filter(r=>!inSaoBento(r)).filter((_,index)=>index%2===0);
 }
 export const activeRadar=(r:Radar,day:number)=>!r.mobile||day%2===r.shift;
 export function crossing(r:Radar,from:Point,to:Point&{y:number}){

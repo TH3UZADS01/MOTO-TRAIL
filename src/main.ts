@@ -3,7 +3,7 @@ import {recordPoints,license} from './license';
 import {schoolDoor} from './driving-school';
 import {schoolRide,schoolYellow,markSchoolBike} from './school-bike';
 import {schoolView} from './school-view';
-import {placeRadars,activeRadar,crossing,isDriver} from './radars';
+import {enforcementSites,placeRadars,activeRadar,crossing,isDriver} from './radars';
 import {radarView} from './radar-view';
 import {penalty,policeReasons,type Ticket} from './fines';
 import {checkpointSites,TrafficStop,witness,type Order} from './police';
@@ -2370,11 +2370,12 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     updateRibbon(gps, settings.groundRoute);
   };
   const properties=world.homes.flatMap(h=>[h.entry,h.garage]);
-  const radars=placeRadars(),updateRadars=radarView(scene,radars);
+  const locations=enforcementSites();
+  const radars=placeRadars(locations),updateRadars=radarView(scene,radars);
   const radarDay=()=>soloMode()?today(career.state):Math.floor((network.clock+startTime)/dayMs);
   const driving=()=>isDriver(foot.riding,!!network.passengerOf,ride.fallen,settings.vehicle);
   const lastCapture=new Map<typeof radars[number],number>();
-  const sites=checkpointSites(radars),police=policeView(scene,sites),stop=new TrafficStop();
+  const sites=checkpointSites(locations),police=policeView(scene,sites),stop=new TrafficStop();
   let wasSuspended=false,lastSpeedRoad='',lastSpeedAt=-Infinity;
   function issue(details:Omit<Ticket,'time'|'paid'>,now:number){
     try{

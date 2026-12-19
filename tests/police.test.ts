@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {checkpointSites,deployed,TrafficStop,witness,patrolYaw} from '../src/police';
 import {nearestTravelRoute} from '../src/terrain';
-import {activeRadar,placeRadars} from '../src/radars';
+import {activeRadar,enforcementSites} from '../src/radars';
 import {penalty,price,readTickets,type Ticket} from '../src/fines';
 import {school} from '../src/driving-school';
 import {readFileSync} from 'node:fs';
@@ -11,7 +11,7 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {prepareTrafficCar} from '../src/traffic-car';
 import {TrafficView} from '../src/traffic-view';
 
-const sites=checkpointSites(placeRadars());
+const sites=checkpointSites(enforcementSites());
 test('shared traffic identifies patrols by vehicle id and clears reused slots',async()=>{
  const data=readFileSync(new URL('../public/models/classic_muscle_car.glb',import.meta.url));
  const {scene}=await new GLTFLoader().parseAsync(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength),'');

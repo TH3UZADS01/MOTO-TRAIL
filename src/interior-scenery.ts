@@ -1,7 +1,7 @@
 import {school,schoolDoor,schoolBuilding,lane,cones,path as course,edge,boundaries,edgeCones,boardStart,boardEnd,boardHalf,finish,straightX,start} from './driving-school';
 import * as T from 'three';
 import {interior,stations} from './map-layout';
-import {besideTrack,dam,town,type InteriorSite} from './alem-da-rodovia';
+import {besideTrack,dam,town,inSaoBento,type InteriorSite} from './alem-da-rodovia';
 import {basins,reservoir,shoreDistance,shoreline,ford,railSpan} from './interior-terrain';
 import {height,nearRoute,deepWater,nearest,nearestRoute,roadBed,terrainPatch,pavementLift} from './terrain';
 import {reservoirBridge,onReservoirBridge} from './reservoir-bridge';
@@ -194,7 +194,7 @@ export function interiorScenery(){
   if(Math.abs(x-dam.x)<dam.halfLength+5&&Math.abs(z-dam.z)<26)return false;
   return !(reserved.get(cell(x,z))??[]).some(p=>(x-p.x)**2+(z-p.z)**2<p.r*p.r);
  }
- const plaza=interior.sites[0],isCity=(p:Geo)=>Math.abs(p.x-town.x)<650&&Math.abs(p.z-town.z)<640;
+ const plaza=interior.sites[0];
  const emptyLot=(p:Geo,r:number)=>!nearRoute(p.x,p.z,r+5)&&clear(p.x,p.z)&&!stations.some(s=>Math.abs(s.x-p.x)<50&&Math.abs(s.z-p.z)<50);
  add(plaza,b=>townSquare(b,plaza),55);
  // Keep the entrance open to Avenida São Bento. Match the terrain's slope
@@ -340,7 +340,7 @@ export function interiorScenery(){
  for(const t of interior.roads.filter(t=>t.roadClass==='vicinal'&&!t.privateAccess)){
   for(let i=107;i<t.points.length-50;i+=273){
    const side=i%2?1:-1,p=besideTrack(t,i,side*22),angle=p.angle-side*Math.PI/2;
-   if(isCity(p)||!emptyLot(p,9)||deepWater(p.x,p.z)||nearest(p.x,p.z,interior.rail).distance<13)continue;
+   if(inSaoBento(p)||!emptyLot(p,9)||deepWater(p.x,p.z)||nearest(p.x,p.z,interior.rail).distance<13)continue;
    add(p,b=>{building(b,p,angle,8,3.2,7,i);const access=local(p,angle,0,11);
     b.part('box',access.x,height(access.x,access.z)+.04,access.z,3.4,.09,14,0xb9956d,angle);
     tree(b,local(p,angle,8,1));
@@ -450,7 +450,7 @@ export function interiorScenery(){
     const i=dir===1?step:t.points.length-1-step;
     if(i<1||i>=t.points.length-1)break;
     const p=besideTrack(t,i,-dir*(t.width/2+width/2+2));
-    if(isCity(p)||entranceSigns.some(s=>Math.hypot(s.x-p.x,s.z-p.z)<40)
+    if(inSaoBento(p)||entranceSigns.some(s=>Math.hypot(s.x-p.x,s.z-p.z)<40)
       ||stations.some(s=>Math.hypot(s.x-p.x,s.z-p.z)<62))continue;
     if(![-.5,-.25,0,.25,.5].every(f=>{
      const q=local(p,p.angle,f*width,0),n=nearestRoute(q.x,q.z,12);

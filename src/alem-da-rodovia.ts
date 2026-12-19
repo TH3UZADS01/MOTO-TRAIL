@@ -4,6 +4,7 @@ import type {Place, Track} from './map-layout';
 export type RoadClass = 'central' | 'secundária' | 'vicinal' | 'trilha' | 'urbana';
 type XY = [number, number];
 export const town = {x:-17800, z:-8000};
+export const inSaoBento=(p:{x:number;z:number})=>Math.abs(p.x-town.x)<650&&Math.abs(p.z-town.z)<640;
 export const dam = {x:-13500, z:-11950, halfLength:420, level:46};
 export function shoreRadius(angle:number){return 1+.084*Math.sin(3*angle+.4)+.064*Math.cos(5*angle)+.031*Math.sin(8*angle)}
 export type InteriorSite = Place & {feature:'square'|'farm'|'hamlet'|'camp'|'lookout'|'dam'|'beach'|'station'|'paddock'};

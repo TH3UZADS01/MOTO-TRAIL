@@ -1,6 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {placeRadars,activeRadar,crosses,crossing,approaching,isDriver,speedLimit} from '../src/radars';
+import {enforcementSites,placeRadars,activeRadar,crosses,crossing,approaching,isDriver,speedLimit} from '../src/radars';
+import {inSaoBento} from '../src/alem-da-rodovia';
+import {readFileSync} from 'node:fs';
 import {penalty,price,payFine,dueDay,type Ticket} from '../src/fines';
 import {validateCareer} from '../src/save-schema';
 import {initial} from '../src/finance';
@@ -14,6 +16,14 @@ test('both Vila do Ipê approaches have continuous tyre contact at the streaming
  }
 });
 
+test('São Bento has no cameras and traffic uses the same half-density network as the map',()=>{
+ const sites=enforcementSites(),radars=placeRadars(sites);
+ assert.ok(sites.some(inSaoBento));
+ assert.ok(!radars.some(r=>inSaoBento(r)||r.track.id.startsWith('bento-')));
+ assert.equal(radars.length,Math.ceil(sites.filter(r=>!inSaoBento(r)).length/2));
+ const traffic=JSON.parse(readFileSync('server/traffic-lanes.json','utf8'));
+ assert.deepEqual(traffic.radars,radars.map(({x,z,limit,track})=>({x,z,limit,road:track.id})));
+});
 test('every radar covers NPCs in both directions, with braking before the camera',()=>{
  const sim=new RoomTraffic(0),{lane,sections,path}=sim.route;
  const cameras=placeRadars();
@@ -45,7 +55,7 @@ import type {Career} from '../src/career';
 
 test('radars cover both directions, only on the road, without counting teleports',()=>{
  const radars=placeRadars();
- assert.deepEqual(new Set(radars.map(r=>r.limit)),new Set([40,60,80,100]));
+ assert.deepEqual(new Set(radars.map(r=>r.limit)),new Set([60,80,100]));
  assert.ok(radars.some(r=>r.mobile)&&radars.some(r=>!r.mobile));
  for(const r of radars){
   assert.equal(activeRadar(r,0)!==activeRadar(r,1),r.mobile);
