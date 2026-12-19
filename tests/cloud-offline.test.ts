@@ -262,6 +262,48 @@ async function cloudFixture(t:TestContext,seed:ProgressSave,current=false){
  return {pg,owner,deviceA,a,b,loseNextReply:()=>{loseReply=true}};
 }
 
+test('022: replay keeps pre-upgrade radar tickets without reviving an obsolete suspension',async t=>{
+ const seed=profileStore(storage(),null).read();
+ seed.data.career.finance!.driver={issued:0,points:31,until:0};
+ const {owner,a}=await cloudFixture(t,seed,true);
+ const disk=storage(),store=profileStore(disk,owner);
+ const open=()=>{const s=new ProgressSync(owner,disk,a,()=>true);t.after(()=>s.stop());return s};
+ const sync=open();await sync.sync({boot:true});
+ const edit=(fn:(d:ProgressData)=>void)=>{const old=store.read();sync.record(old,store.update(fn))};
+ for(const points of [38,43]){
+  edit(d=>{
+   const f=d.career.finance!;
+   (f.tickets??=[]).unshift({time:f.time,bike:'pop',road:'Centro',limit:40,speed:points===38?80:60,mobile:false});
+   f.driver={issued:0,points,until:points>=40?Math.floor(f.time/3600000)+7:0};
+  });
+  edit(d=>{d.career.finance!.time+=1000});
+ }
+ const pending=store.read();
+ await sync.sync();
+ assert.equal(sync.state,'conflict');
+ assert.equal(await sync.resolve('local',pending,(await a.read(owner))!),true,sync.message);
+ assert.deepEqual(store.read(),pending);
+ sync.stop();
+ const resumed=open();await resumed.sync({boot:true});
+ assert.equal(resumed.state,'clean',resumed.message);
+ const result=store.read().data.career;
+ assert.deepEqual(result.finance?.tickets,pending.data.career.finance?.tickets);
+ assert.deepEqual(result.finance?.driver,seed.data.career.finance!.driver);
+ assert.equal(result.money,seed.data.career.money);
+ const old=store.read();
+ const next=store.update(d=>{
+  const f=d.career.finance!;
+  f.time+=1000;
+  f.tickets=f.tickets!.map(ticket=>Object.fromEntries(Object.entries(ticket).reverse()) as typeof ticket);
+  f.driver={until:0,points:31,issued:0};
+ });
+ assert.equal(operationBetween(old,next).kind,'checkpoint');
+ resumed.record(old,next);
+ await resumed.sync();
+ assert.equal(resumed.state,'clean',resumed.message);
+ assert.equal((await a.read(owner))?.document.revision,next.revision);
+});
+
 test('022: existing riders must qualify once and keep fines and money on migration',async t=>{
  const seed=profileStore(storage(),null).read(),f=seed.data.career.finance!;
  f.driver={issued:0,points:8,until:0};seed.data.career.money=900;

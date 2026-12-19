@@ -13,6 +13,12 @@ export type PendingOperation={id:string;origin:number;action:CloudAction;documen
 // Match moto_commit's numeric tolerance when comparing browser and SQL balances.
 export const sameBalance=(a:number,b:number)=>Math.abs(a-b)<=1e-8;
 
+// PostgreSQL jsonb and the browser do not necessarily enumerate object keys in the same order.
+export function stable(value:unknown):string{
+ return JSON.stringify(value,(_,v)=>v && typeof v==='object' && !Array.isArray(v)
+  ?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
+}
+
 export function operationBetween(before:ProgressSave,after:ProgressSave):CloudAction{
  const a=before.data.career,b=after.data.career;
  if((b.completedFreights??0)!==(a.completedFreights??0))return {kind:'freight'};
@@ -22,12 +28,12 @@ export function operationBetween(before:ProgressSave,after:ProgressSave):CloudAc
  if(overdueBikes(a).some(id=>!b.owned.includes(id)))return {kind:'repossession'};
  const f=b.finance,oldFinance=a.finance;
  if(f&&a.owned.length===b.owned.length){
-  if(JSON.stringify(oldFinance?.tickets)!==JSON.stringify(f.tickets)){
+  if(stable(oldFinance?.tickets)!==stable(f.tickets)){
    const paid=f.tickets?.find(t=>t.paid&&!oldFinance?.tickets?.find(o=>o.time===t.time)?.paid);
    return paid?{kind:'finePayment',field:String(paid.time)}:{kind:'speeding'};
   }
-  if(JSON.stringify(oldFinance?.driver)!==JSON.stringify(f.driver))return {kind:'license'};
-  if(JSON.stringify(oldFinance?.parking)!==JSON.stringify(f.parking))return {kind:'parking'};
+  if(stable(oldFinance?.driver)!==stable(f.driver))return {kind:'license'};
+  if(stable(oldFinance?.parking)!==stable(f.parking))return {kind:'parking'};
   for(const field of ['loans','insurance','leases'] as const){
    const prior=oldFinance?.[field]??{};
    const key=Object.keys({...prior,...f[field]}).find(k=>{

@@ -2,7 +2,7 @@ import {decodeSave,profileKey,progressKey} from './save-store';
 import type {ProgressSave} from './save-schema';
 import type {Job} from './career';
 import type {Snapshot} from './cloud-progress';
-import {operationBetween,sameBalance,type PendingOperation,type CloudAction} from './cloud-operations';
+import {operationBetween,sameBalance,stable,type PendingOperation,type CloudAction} from './cloud-operations';
 import {RejectedProgress,WriterConflict,ExpiredAccount} from './cloud-progress';
 
 type Disk=Pick<Storage,'getItem'|'setItem'|'removeItem'> & Partial<Pick<Storage,'key'|'length'>>;
@@ -25,11 +25,6 @@ export const syncText={
  conflict:'Conflito de progresso',incoming:'Uma versão mais recente está disponível',unlinked:'Vinculação pendente',
 };
 type State=keyof typeof syncText;
-// PostgreSQL jsonb and the browser do not necessarily enumerate object keys in the same order.
-function stable(value:unknown):string{
- return JSON.stringify(value,(_,v)=>v && typeof v==='object' && !Array.isArray(v)
-  ?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
-}
 function same(a:unknown,b:unknown){
  const left=a as ProgressSave|undefined,right=b as ProgressSave|undefined;
  // PostgreSQL settles decimal currency. Browser subtraction can differ below a cent.
@@ -472,7 +467,15 @@ export class ProgressSync {
     throw new RejectedProgress('Sequência de revisões inválida. O backup foi preservado.');
    const document={...op.document,revision:Math.max(previous.revision+1,op.document.revision)};
    if(fork)document.data=reconcileRide(previous,op.document,op.action);
-   const action=op.action.kind==='checkpoint'||op.action.kind==='fuel'&&op.action.liters===0
+   // Pre-022 clients added radar points to the old license. Keep the server's
+   // inactive record through the replay, including checkpoints after a ticket.
+   const prior=previous.data.career.finance?.driver;
+   const {career}=document.data,finance=career.finance,driver=finance?.driver;
+   if(prior&&!prior.passed&&prior.issued>=0&&finance&&driver&&!driver.passed&&
+      prior.issued===driver.issued&&!same(prior,driver)){
+    document.data={...document.data,career:{...career,finance:{...finance,driver:prior}}};
+   }
+   const action=['checkpoint','speeding','license','parking'].includes(op.action.kind)||op.action.kind==='fuel'&&op.action.liters===0
     ?operationBetween(previous,document):op.action;
    previous=document;
    return {...op,document,action};
