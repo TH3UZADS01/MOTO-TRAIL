@@ -61,6 +61,7 @@ import {
 } from "./rear-view-mirror";
 import { TireParticles } from "./tire-particles";
 import { Sound } from "./audio";
+import {bindAudioSettings} from './audio-settings';
 import { ExplorationProgress, mountExplorationPanel } from "./exploration";
 import { load, save } from "./persistence";
 import {
@@ -1478,9 +1479,6 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     camera.camera.far = preset.viewDistance;
     camera.camera.updateProjectionMatrix();
     (scene.fog as T.Fog).far = Math.min(700,preset.viewDistance-50);
-    sound.volume = settings.motor;
-    sound.effects = settings.effects;
-    sound.ambience = settings.ambient;
     save(settings);
   }
   quality();
@@ -1491,8 +1489,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   el("target-fps").onchange=e=>{settings.targetFps=Number((e.target as HTMLSelectElement).value) as 30|60;save(settings)};
   (el("custom-pixel-ratio") as HTMLInputElement).value=String(settings.customPixelRatio);
   el("custom-pixel-ratio").oninput=e=>{settings.customPixelRatio=Number((e.target as HTMLInputElement).value);settings.quality='personalizado';(el('quality') as HTMLSelectElement).value=settings.quality;quality()};
-  (el("motor") as HTMLInputElement).value = String(settings.motor);
-  (el("ambient") as HTMLInputElement).value = String(settings.ambient);
+  bindAudioSettings(settings,()=>save(settings),sound);
   el("quality").onchange = (e) => {
     settings.quality = (e.target as HTMLSelectElement)
       .value as typeof settings.quality;
@@ -1505,12 +1502,6 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     }
     quality();
   };
-  (el("effects") as HTMLInputElement).value = String(settings.effects);
-  for (const name of ["motor", "ambient", "effects"] as const)
-    el(name).oninput = (e) => {
-      settings[name] = Number((e.target as HTMLInputElement).value);
-      save(settings);
-    };
   function pause() {
     eyes.hide();
     flushNeeds();

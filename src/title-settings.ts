@@ -3,6 +3,7 @@ import {localProgress} from './save-store';
 import {load,save,type Settings} from './persistence';
 import {cameraControls,cameraControlNames} from './camera-preferences';
 import {qualityPresets} from './graphics-quality';
+import {bindAudioSettings} from './audio-settings';
 import {isTrafficDensity} from './traffic-density.mjs';
 
 const el=(id:string)=>document.getElementById(id)!;
@@ -29,12 +30,13 @@ export async function prepareTitle(){
    save(settings);
   };
  }
+ bindAudioSettings(settings,()=>save(settings));
  const controls:Partial<Record<keyof Settings,string>>={
   quality:'quality',adaptiveQuality:'adaptive-quality',targetFps:'target-fps',customPixelRatio:'custom-pixel-ratio',
   rearMirror:'rear-mirror-enabled',rearMirrorFps:'rear-mirror-fps',rearMirrorWidth:'rear-mirror-resolution',
   sensitivity:'sensitivity',deadzone:'deadzone',postureKey:'posture-key',postureButton:'posture-button',
   aeroPostureMode:'aero-posture-mode',transmission:'transmission',combinedBrakes:'combined-brakes',
-  autoBlip:'auto-blip',autoTuck:'auto-tuck',motor:'motor',effects:'effects',ambient:'ambient',
+  autoBlip:'auto-blip',autoTuck:'auto-tuck',
   carameloMapMode:'caramelo-map-mode',carameloDiscoveryRadius:'caramelo-discovery-radius',groundRoute:'ground-route',
  };
  function labels(){
