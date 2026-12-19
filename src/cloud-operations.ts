@@ -71,7 +71,7 @@ export function operationBetween(before:ProgressSave,after:ProgressSave):CloudAc
  for(const bike of b.owned){
   const old=a.garage[bike],next=b.garage[bike];
   if(!next)continue;
-  if(next.box&&!old?.box)return {kind:'box',bike};
+  if((next.box||next.storedBox)&&!old?.box&&!old?.storedBox)return {kind:'box',bike};
   if(next.color!==old?.color||next.finish!==old?.finish||next.rimColor!==old?.rimColor||next.boxColor!==old?.boxColor||next.mirrors!==old?.mirrors)return {kind:'paint',bike};
   if(next.tyre!==(old?.tyre??'original'))return {kind:'tyre',bike};
   if(next.prep){

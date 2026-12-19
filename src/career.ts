@@ -1,7 +1,7 @@
 import {license} from './license';
 import {repairCost,today,overdueBikes,nextAutopay,payLoan,depositRent,leaseDue} from './finance';
 import {freightDistance} from './navigation';
-import {adventure,retailPrice,type Prep} from './adventure-tuning';
+import {adventure,prices,retailPrice,type Prep} from './adventure-tuning';
 import {freightEconomy,resaleEconomy} from './economy-tuning';
 import type {TripProgress,Market} from './adventures';
 import {vehicles,type VehicleId} from './vehicles';
@@ -10,7 +10,7 @@ import {consumeFreightNotice,localProgress,profileKey,progressKey,readFreightCoo
 
 export type Tyre='original'|'pista'|'trilha';
 export type Condition='motor'|'freios'|'pneus';
-export type Equipment=import('./bike-style').BikeStyle & {forkCondition?:number;km?:number;prep?:Prep;box:boolean;tyre:Tyre;color?:string}&Record<Condition,number>;
+export type Equipment=import('./bike-style').BikeStyle & {forkCondition?:number;km?:number;prep?:Prep;box:boolean;storedBox?:true;tyre:Tyre;color?:string}&Record<Condition,number>;
 export const factory=():Equipment=>({box:false,tyre:'original',motor:100,freios:100,pneus:100});
 export type Site={x:number;z:number;name:string};
 export type Job={queued?:Job[];profession?:'taxi'|'food'|'mail'|'mechanic'|'guide';stops?:Site[];stage?:number;fault?:number;id:string;name:string;from:Site;to:Site;returning:boolean;pickup:boolean;referenceKm?:number;kg?:number;load:number;pay:number;vehicle:VehicleId;difficultyBonus?:number;falls?:number;conditionAtStart?:Partial<Record<Condition,number>>;deadline?:number;session?:string};
@@ -117,6 +117,23 @@ export const jobs=(j:Job|null):Job[]=>j?[j,...(j.queued??[])]:[];
 export const carriedKg=(j:Job|null,id:VehicleId)=>j?.vehicle===id&&!j.pickup?
  jobKg(j)+(j.queued?.reduce((sum,v)=>sum+jobKg(v),0)??0):0;
 export function freightWeight(load:number){return load===1?2:load===2?4:load}
+export function changeBox(state:Career,id:VehicleId,action:'buy'|'remove'|'restore'){
+ const gear=equipment(state,id);
+ if(action==='remove'&&gear.box){
+  const bare={...gear,box:false};
+  if(state.job?.vehicle===id){
+   const cargo=jobs(state.job);
+   if(cargo.reduce((sum,j)=>sum+j.load,0)>capacity(bare,id)||
+      cargo.reduce((sum,j)=>sum+jobKg(j),0)>weightLimit(bare,id))
+    throw Error('A carga não cabe sem o baú. Conclua as entregas antes de removê-lo.');
+  }
+  gear.box=false;gear.storedBox=true;
+ }else if(action==='restore'&&gear.storedBox){
+  gear.box=true;delete gear.storedBox;
+ }else if(action==='buy'&&!gear.box&&!gear.storedBox){
+  purchase(state,prices.box,()=>{gear.box=true});
+ }else throw Error('O estado do baú mudou. Abra a oficina novamente.');
+}
 export function depotJob(j:Job){return !j.profession&&!j.returning&&j.from.name!=='Motociclista'}
 export function canLoad(current:Job|null,job:Job,gear:Equipment){
  if(current&&(!depotJob(current)||!depotJob(job)||current.vehicle!==job.vehicle))return false;

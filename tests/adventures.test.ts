@@ -1,4 +1,5 @@
 import {test} from 'node:test';
+import {changeBox,prices} from '../src/career';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import {prioritizeJob,recordJobFall,acceptJob,cancelJob,arrive,buyVehicle,carriedKg,equipment,factory,offer,weightLimit,type Career} from '../src/career';
@@ -13,6 +14,25 @@ import {RoomTraffic} from '../server/traffic.mjs';
 
 const fresh=():Career=>({money:3000,owned:['pop','sahara'],garage:{},pet:true,job:null,cooldowns:[]});
 const saved=(s:Career):Career=>JSON.parse(JSON.stringify(s));
+
+test('stored boxes retain paint and ownership without granting extra capacity',()=>{
+ const s=fresh(),[a,b]=trips[1].stops;
+ s.money=prices.box;
+ changeBox(s,'pop','buy');
+ const gear=equipment(s,'pop');
+ gear.boxColor='#ff0000';
+ changeBox(s,'pop','remove');
+ assert.equal(weightLimit(gear,'pop'),2);
+ assert.throws(()=>changeBox(s,'sahara','restore'));
+ changeBox(s,'pop','restore');
+ assert.equal(s.money,0);
+ assert.equal(gear.boxColor,'#ff0000');
+ assert.equal(weightLimit(gear,'pop'),12);
+ acceptJob(s,offer('Caixa',a,b,8,'pop'),'solo');
+ assert.throws(()=>changeBox(s,'pop','remove'),/carga/);
+ assert.equal(gear.box,true);
+ assert.equal(carriedKg(s.job,'pop'),8);
+});
 
 test('8 + 4 kg fills a box, with independent deliveries, GPS, cancellation and fall history',()=>{
  const s=fresh(),[a,b,c]=trips[1].stops;

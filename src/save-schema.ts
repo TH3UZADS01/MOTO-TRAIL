@@ -58,6 +58,7 @@ function validateEquipment(value:unknown):Equipment|undefined {
   box:box===true,tyre:tyre==='pista'||tyre==='trilha'?tyre:'original',
   motor:condition(saved.motor)??100,freios:condition(saved.freios)??100,pneus:condition(saved.pneus)??100,
  };
+ if(!gear.box&&saved.storedBox===true)gear.storedBox=true;
  if(validColor(color))gear.color=color;
  if(validColor(saved.rimColor))gear.rimColor=saved.rimColor;
  if(validColor(saved.boxColor))gear.boxColor=saved.boxColor;

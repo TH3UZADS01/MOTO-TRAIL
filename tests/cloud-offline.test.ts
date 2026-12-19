@@ -10,7 +10,7 @@ import {repossess,buyVehicle,sellVehicle,repairComponent,prices,factory,bikePric
 import type {VehicleId} from '../src/vehicles';
 import {installPart,buyUsed,usedPrice,type Market} from '../src/adventures';
 import type {ProgressSave,ProgressData} from '../src/save-schema';
-import {awardCub,freightPay,type Job} from '../src/career';
+import {awardCub,changeBox,freightPay,type Job} from '../src/career';
 import {places} from '../src/map-layout';
 import {trips} from '../src/adventures';
 import {buyHome,sleepSixHours} from '../src/real-estate';
@@ -261,6 +261,33 @@ async function cloudFixture(t:TestContext,seed:ProgressSave,current=false){
  await pg.query('select public.moto_link_progress($1,$2,$3)',[owner,deviceA,JSON.stringify(seed)]);
  return {pg,owner,deviceA,a,b,loseNextReply:()=>{loseReply=true}};
 }
+
+test('025: only an already purchased box can be stored and restored for free',async t=>{
+ let prev=profileStore(storage(),null).read();
+ prev.data.career.money=prices.box;
+ const {pg,a,owner}=await cloudFixture(t,prev,true);
+ await pg.exec('reset role');
+ for(const file of ['023_replace_progress','024_workshop_mirrors','025_stored_box'])
+  await pg.exec(await readFile(new URL('../supabase/migrations/'+file+'.sql',import.meta.url),'utf8'));
+ await pg.exec('set role authenticated');
+ const fake=structuredClone(prev);fake.revision++;
+ fake.data.career.garage.pop!.storedBox=true;
+ await assert.rejects(a.commit(owner,1,fake,false,crypto.randomUUID(),{kind:'checkpoint'}),RejectedProgress);
+ let revision=1;
+ for(const step of ['buy','remove','restore'] as const){
+  const next=structuredClone(prev);next.revision++;
+  const state={...next.data.career,job:null,cooldowns:[]};
+  changeBox(state,'pop',step);
+  next.data.career.money=state.money;
+  const action=operationBetween(prev,next);
+  assert.equal(action.kind,step==='buy'?'box':'checkpoint');
+  const saved=await a.commit(owner,revision++,next,false,crypto.randomUUID(),action);
+  assert.equal(saved?.document.data.career.money,0);
+  assert.equal(saved?.document.data.career.garage.pop?.box,step!=='remove');
+  assert.equal(saved?.document.data.career.garage.pop?.storedBox,step==='remove'?true:undefined);
+  prev=next;
+ }
+});
 
 test('024: the workshop charges one visual service for a GS mirror swap or removal',async t=>{
  const seed=profileStore(storage(),null).read();

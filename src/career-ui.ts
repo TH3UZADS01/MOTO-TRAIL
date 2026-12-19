@@ -1,3 +1,4 @@
+import {changeBox} from './career';
 import {schoolDoor} from './driving-school';
 import {license,tuition} from './license';
 import {bindNeedsPanel} from './needs-hud';
@@ -336,7 +337,12 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
       s=>repairComponent(s,vehicle,part,target,cost),'Serviço concluído')).disabled=value>=100||store.state.money<cost;
     }
    }
-   line('h3','Acessórios');install(gear().box?'Baú instalado':'Instalar baú de 12 kg',prices.box,g=>{if(g.box)throw Error('Baú já instalado');g.box=true}).disabled=gear().box;
+   line('h3','Acessórios');
+   const action=gear().box?'remove':gear().storedBox?'restore':'buy';
+   const label={remove:'Remover baú · Grátis',restore:'Reinstalar baú de 12 kg · Grátis',buy:'Instalar baú de 12 kg · '+cash(prices.box)};
+   if(action==='remove')line('p','O baú fica guardado para esta moto. Reinstalação grátis.');
+   button(label[action],()=>void transaction(s=>changeBox(s,vehicle,action),
+    action==='remove'?'Baú guardado':action==='restore'?'Baú reinstalado':'Baú instalado'));
    line('h3','Pneus');for(const tyre of ['pista','trilha'] as const)install('Instalar pneu de '+tyre,prices.tyre,g=>{if(g.tyre===tyre)throw Error('Pneu já instalado');g.tyre=tyre;g.pneus=100}).disabled=gear().tyre===tyre;
   }else if(mode==='Fretes'){
    const current=store.state.job,used=carriedKg(current,id()),limit=weightLimit(gear(),id());
