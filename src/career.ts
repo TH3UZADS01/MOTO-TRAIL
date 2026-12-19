@@ -1,3 +1,4 @@
+import {license} from './license';
 import {repairCost,today,overdueBikes,nextAutopay,payLoan,depositRent,leaseDue} from './finance';
 import {freightDistance} from './navigation';
 import {adventure,retailPrice,type Prep} from './adventure-tuning';
@@ -170,6 +171,7 @@ export function offer(name:string,from:Site,to:Site,load:number,vehicle:VehicleI
  return {id:crypto.randomUUID(),name,from,to,load,vehicle,returning,pickup:returning,kg:returning||from.name==='Motociclista'?load*adventure.cargo.density:freightWeight(load),referenceKm:km,pay:freightPay(km,load,vehicle),difficultyBonus:difficult?freightEconomy.difficultyBonus:0};
 }
 export function acceptJob(state:Career,job:Job,session:string){
+ if(job.profession==='taxi'&&license(state).status!=='Válida')throw Error('Mototáxi exige CNH válida. Consulte o DETRAN.');
  if(!session)throw Error('Sessão de frete indisponível');
  if(state.job&&state.job.session!==session||state.expedition&&!state.expedition.paused)throw Error('Pause a expedição ou conclua a viagem atual');
  const gear=equipment(state,job.vehicle);

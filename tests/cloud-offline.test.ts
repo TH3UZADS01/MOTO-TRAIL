@@ -17,6 +17,7 @@ import {buyHome,sleepSixHours} from '../src/real-estate';
 import {chargeTransport,financePurchase,advanceCalendar,transfer,setAutopay,nextAutopay,payLoan,lease,evictTenant,depositRent,insure,today,quote} from '../src/finance';
 import {normalizeNeeds} from '../src/needs';
 import {Fuel} from '../src/fuel';
+import {passExam,recordPoints} from '../src/license';
 import {payFine} from '../src/fines';
 import {operationBetween} from '../src/cloud-operations';
 import {initial} from '../src/finance';
@@ -195,7 +196,7 @@ test('calendar and finance survive cloud retries, loans, rent, insurance and old
  await assert.rejects(a.commit(owner,saved.cloudRevision!,forged,false,crypto.randomUUID(),{kind:'checkpoint'}),RejectedProgress);
 });
 
-async function cloudFixture(t:TestContext,seed:ProgressSave){
+async function cloudFixture(t:TestContext,seed:ProgressSave,current=false){
  const pg=new PGlite();t.after(()=>pg.close());
  const owner=crypto.randomUUID(),deviceA=crypto.randomUUID(),deviceB=crypto.randomUUID();
  await pg.exec(`create role anon;create role authenticated;create schema auth;create table auth.users(id uuid primary key);create table auth.sessions(id uuid primary key,user_id uuid);
@@ -206,6 +207,12 @@ async function cloudFixture(t:TestContext,seed:ProgressSave){
   await pg.exec(await readFile(new URL('../supabase/migrations/'+file+'.sql',import.meta.url),'utf8'));
  }
 
+ if(current){
+  for(const name of ['004_progress_rewards','018_conflict_recovery','019_monetra_pix','020_speeding','021_license']){
+   if(name.startsWith('018'))await upgradeEconomy(pg);
+   await pg.exec(await readFile(new URL('../supabase/migrations/'+name+'.sql',import.meta.url),'utf8'));
+  }
+ }else delete seed.data.career.finance; // The 003 schema predates the calendar.
  await pg.query('insert into auth.users values ($1)',[owner]);
  await pg.query('insert into auth.sessions values($1,$3),($2,$3)',[deviceA,deviceB,owner]);
  await pg.exec('set role authenticated');
@@ -254,6 +261,29 @@ async function cloudFixture(t:TestContext,seed:ProgressSave){
  await pg.query('select public.moto_link_progress($1,$2,$3)',[owner,deviceA,JSON.stringify(seed)]);
  return {pg,owner,deviceA,a,b,loseNextReply:()=>{loseReply=true}};
 }
+
+test('021: tuition, points and retraining are checked against the previous revision',async t=>{
+ const seed=profileStore(storage(),null).read();seed.data.career.money=1000;
+ const {a,owner}=await cloudFixture(t,seed,true);
+ let head=seed,rev=1;
+ async function change(edit:(s:Career)=>void){
+  const next=structuredClone(head);next.revision++;edit(next.data.career as Career);
+  const result=await a.commit(owner,rev,next,false,crypto.randomUUID(),operationBetween(head,next));
+  assert.deepEqual(result?.document.data.career,next.data.career);
+  head=next;rev++;
+ }
+ await change(s=>passExam(s,'Primeira habilitação'));
+ assert.equal(head.data.career.money,200);
+ for(let i=0;i<6;i++)await change(s=>{
+  const f=s.finance!,ticket={time:f.time+i,road:'São Bento',limit:40,speed:90,bike:'pop' as const,mobile:false};
+  (f.tickets??=[]).unshift(ticket);recordPoints(s,ticket);
+ });
+ assert.equal(head.data.career.finance!.driver!.until,7);
+ await assert.rejects(change(s=>{delete s.finance!.driver}),RejectedProgress);
+ await change(s=>passExam(s,'Reciclagem'));
+ assert.equal(head.data.career.finance!.driver!.points,0);
+ assert.equal(head.data.career.money,200);
+});
 
 test('020: a radar fine survives replay and only clears against the exact Monetra debit',async t=>{
  const seed=profileStore(storage(),null).read();

@@ -1,3 +1,4 @@
+import {inSchool} from './driving-school';
 import {basins,basinNear,shoreDistance,interiorHeight,onFord,railCut,onRailBridge} from './interior-terrain';
 import {onCobbles} from './pavement';
 import {junctionTrack,streamedTracks,shoulderWidth} from './road-junctions';
@@ -185,6 +186,7 @@ function wheelTrack(x:number,z:number){
  return n.distance<n.track.width/2?n.track:undefined;
 }
 export function surface(x:number,z:number){
+ if(inSchool(x,z))return 'asfalto';
  if(bridgeAt(x,z)||onCobbles(x,z))return 'asfalto';
  return wheelTrack(x,z)?.surface??(pads.some(p=>Math.hypot(x-p.x,z-p.z)<p.r)?'terra':'grama');
 }
@@ -195,6 +197,7 @@ export function trailMaterial(x:number,z:number){
  return band>1?'areia':band<-.98?'lama':band>.32?'cascalho':'terra';
 }
 export function contactSurface(x:number,z:number){
+ if(inSchool(x,z))return 'asfalto';
  if(bridgeAt(x,z))return 'asfalto';
  if(onCobbles(x,z))return 'paralelepipedo';
  const t=wheelTrack(x,z);

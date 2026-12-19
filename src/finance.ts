@@ -1,3 +1,4 @@
+import {readDriver,type Driver} from './license';
 import {readTickets,type Ticket} from './fines';
 import {homePrices,ownsHome} from './home-catalog';
 import {lots,type Park} from './parking.mjs';
@@ -16,6 +17,7 @@ type Lease=number|{due:number;amount:number};
 export type Loan={auto?:true;amount:number;left:number;due:number};
 export type Parking={list:Park[];stored:boolean;receipt?:{key:string;amount:number}};
 export type Finance={
+ driver?:Driver;
  tickets?:Ticket[];
  parking?:Parking;
  time:number; bank:number; loans:Record<string,Loan>;
@@ -57,6 +59,8 @@ export function readFinance(value:unknown,s:Account & Pick<Career,'owned'>){
  if(valid(f.time)&&f.time<dayMs*99000000)out.time=f.time;
  if(valid(f.bank))out.bank=f.bank;
  const tickets=readTickets(f.tickets);
+ const driver=readDriver(f.driver);
+ if(driver)out.driver=driver;
  if(tickets)out.tickets=tickets;
  for(const [id,v] of Object.entries(f.leases??{})){
   if(id!=='0'&&!houses.has(id))continue;

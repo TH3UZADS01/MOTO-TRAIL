@@ -166,6 +166,7 @@ export class CloudAccount implements InitialProgressBackend {
    const labels:Record<string,string>={
     repossession:'Recolhimento por atraso',transfer:'Movimentação bancária',loans:'Parcela',insurance:'Seguro',leases:'Aluguel',parking:'Garagem',autopay:'Débito automático',
     home:'Compra de imóvel',supply:'Alimentação',blackout:'Descanso por exaustão',
+    license:'Habilitação e reciclagem',
     speeding:'Registro de multa',finePayment:'Pagamento de multa',
     checkpoint:'Salvamento do passeio',fuel:'Abastecimento',rescue:'Resgate de combustível',repair:'Reparo',
     part:'Preparação',paint:'Pintura',tyre:'Troca de pneus',box:'Instalação de baú',buy:'Compra de moto',

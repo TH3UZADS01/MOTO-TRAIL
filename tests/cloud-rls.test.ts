@@ -25,6 +25,7 @@ test('PostgreSQL migrates existing accounts, enforces authenticated CAS and reco
   await pg.exec('set role authenticated');
   const identity=async(id:string)=>pg.query("select set_config('request.jwt.claim.sub',$1,false),set_config('request.jwt.claims',$2,false)",[id,JSON.stringify({email:'rider@example.test'})]);
   const document=profileStore({getItem:()=>null,setItem:()=>{}},null).read();
+  delete document.data.career.finance; // Initial schema predates the calendar and CNH.
   const insert=(id:string,save:unknown)=>pg.query('insert into public.moto_progress(owner_id,document) values ($1,$2) returning provenance,progress_id',[id,JSON.stringify(save)]);
   await identity(ana);
   assert.deepEqual((await insert(ana,document)).rows,[{provenance:'local_unverified',progress_id:document.progressId}]);

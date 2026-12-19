@@ -1,3 +1,7 @@
+import {portrait} from './license-portrait';
+import {recordPoints,license} from './license';
+import {school} from './driving-school';
+import {schoolView} from './school-view';
 import {placeRadars,activeRadar,crosses,isDriver} from './radars';
 import {radarView} from './radar-view';
 import {penalty} from './fines';
@@ -1674,6 +1678,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     resume();
   };
   el("home").onclick = () => {
+    training.cancel();
     flushLocalProgress();
     cloudMenu.saveSoon();
     if(!network.active)clearTraffic();
@@ -1718,6 +1723,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     )
       return;
     if(e.code==="KeyL"){if(!e.repeat)startBeamPress("key");return}
+    if(playing&&training.active&&(e.code==='KeyZ'||e.code==='KeyY'))training.signal(e.code==='KeyZ'?1:-1);
     keys.add(e.code);
     if (e.repeat) return;
     if (e.code === settings.postureKey) {
@@ -1991,6 +1997,8 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       shower:()=>{bike.riderRig.clothingDirt.value=0;saveDirt(dirtLevels,0)},
     },world.workplaces,i=>world.homes.find(h=>h.index===i)?.group.name??"Casa "+i,
   );
+  const training=schoolView(scene,career,notify);
+  roadLife.bindSchool(training);
   roomChanged=()=>roadLife.roomChanged();
   const petToggle = el("pet-active") as HTMLInputElement;
   petToggle.onchange = () => {
@@ -2314,12 +2322,14 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
           const f=ledger(s),tickets=f.tickets ??= [];
           const time=Math.max(f.time+Math.round(needsSeconds*1000),(tickets[0]?.time??-1)+1);
           tickets.unshift({time,road:r.track.name,bike:settings.vehicle,limit:r.limit,speed,mobile:r.mobile});
+          recordPoints(s,tickets[0]);
         });
       }catch{notify('Não foi possível salvar a multa do radar.');return}
       lastCapture.set(r,now);
       if(!matchMedia('(prefers-reduced-motion: reduce)').matches)
         renderer.domElement.animate([{filter:'brightness(2.2)'},{filter:'brightness(1)'}],250);
-      notify('DETRAN · '+speed+' km/h em via de '+r.limit+' · Multa de '+cash(fine.amount/100)+' · Celular → DETRAN');
+      const cnh=license(career.state);
+      notify('DETRAN · '+speed+' km/h em via de '+r.limit+' · Multa de '+cash(fine.amount/100)+(cnh.status==='Suspensa'?' · CNH suspensa até '+dateLabel(cnh.until):' · Celular → DETRAN'));
     }
   }
   const workSites=[...world.workplaces,...world.shops,...world.depots];
@@ -2330,6 +2340,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       'Trabalhos':workSites,
       'Postos':stations,
       'Radares fixos':radars.filter(r=>!r.mobile),
+      'DETRAN e autoescola':[school],
       'Conveniências':world.convenienceStores,
       'Pontos turísticos':pois.filter(p=>['lookout','camp','waterfall'].includes(p.kind)||p.name==='Ferrovia Abandonada'),
       'Casas e garagens':properties,
@@ -2377,6 +2388,10 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   el("resume").after(mapButton);
   const phoneView=camera.camera.clone(false);
   const phone=mountPhone({
+    identity:()=>{
+      const profile=localProgress().read();
+      return {id:profile.progressId,name:profile.data.nickname||'Piloto do Horizonte',photo:portrait(renderer,bike.riderRig)};
+    },
     career:()=>career.state,
     pix:async request=>{
       if(!career.state.finance)career.changeNow(s=>{ledger(s)});
@@ -2738,8 +2753,8 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       pause();
       notify("Controle desconectado. Passeio pausado.");
     }
-    if (playing && pad.previous) changeMount();
-    if (playing && pad.next) changePush();
+    if (playing && pad.previous) training.active?training.signal(1):changeMount();
+    if (playing && pad.next) training.active?training.signal(-1):changePush();
     const explorationBlocking = explorationPanel.isOpen;
     if (explorationBlocking && (pad.pause || pad.start))
       explorationPanel.close();
@@ -2945,6 +2960,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
             rearBrakeTuckContext = false;
           }
         } else ride.parkedIdle(1 / 60);
+        if(training.active)training.step(ride,driving()&&!network.hasPassenger,brakeRequest>.2);
         const metres = ride.distance - previousMetres;
         if (
           metres > 0 ||

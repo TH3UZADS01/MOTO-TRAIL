@@ -1,3 +1,5 @@
+import {school} from './driving-school';
+import {license,tuition} from './license';
 import {bindNeedsPanel} from './needs-hud';
 import {foodTime,instruction,professionOffers,repairs,jobLocations,type Workplace} from './professions';
 import {countItems,items,needs,status,supplies,supply} from './needs';
@@ -38,6 +40,7 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
  let busy=false,resting=false,mode='',site:Site|null=null,pendingSale:ResaleAssessment|null=null;
  let releasePreview:(()=>void)|undefined;
  const gear=()=>equipment(store.state,id());
+ let training:ReturnType<typeof import('./school-view').schoolView>|undefined;
  function close(){dialog.close()}
  let marketTimer:ReturnType<typeof setTimeout>|undefined;
  dialog.onclose=()=>{releasePreview?.();releasePreview=undefined;clearTimeout(marketTimer);refresh();resume()};
@@ -148,6 +151,22 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
   releasePreview?.();releasePreview=undefined;
   dialog.replaceChildren();dialog.scrollTop=0;line('h2',mode);
   line('p',site.name+' · '+cash(store.state.money));
+  if(mode==='Autoescola'&&training){
+   const current=license(store.state);
+   const exam=current.status==='Suspensa'?'Reciclagem':current.status==='Válida'?'Treino':'Primeira habilitação';
+   line('h3',exam+' · Categoria A');
+   line('p','Alinhe a moto com o portal AUTOESCOLA. Siga os círculos verdes até 35 km/h. Desvie dos cones e faça o oito. Sinalize antes de cada curva com Z e Y ou pelos botões da prova.');
+   line('p','Atravesse a prancha sem parar e freie por 2 segundos na linha final. Cair, sair da pista ou levar garupa encerra a prova.');
+   if(exam==='Primeira habilitação')line('p','Tenha '+cash(tuition)+' na carteira. Só cobramos se você passar.');
+   if(player.walking()||id()==='caloi'||!player.seatFree()||store.state.job?.profession==='taxi')
+    line('p','Venha pilotando uma moto sem garupa e encerre corridas de mototáxi.');
+   else{
+    const start=(mode:typeof exam)=>{training!.start(mode);close()};
+    if(exam!=='Treino')button('Iniciar '+exam.toLowerCase(),()=>start(exam)).disabled=exam==='Primeira habilitação'&&store.state.money<tuition;
+    button('Treinar grátis',()=>start('Treino'));
+   }
+   button('Voltar',close);return;
+  }
   if(mode==='Classificados'&&tab!=='used'){
    if(tab==='loading')line('p','Buscando motos usadas…');
    else button('Tentar novamente',()=>{render('loading');void showUsed()});
@@ -349,7 +368,7 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
  }
  prompt.onclick=open;
  window.addEventListener('keydown',e=>{if(e.code==='KeyG'&&!e.repeat&&!prompt.hidden&&document.querySelector('#hud')?.classList.contains('hidden')===false)open()});
- return {dialog,open,manage,bank,classifieds,backpack,endVisit(){if(dialog.open&&(mode==='Garagem'||mode==='Casa'||mode==='Descansar'))close()},roomChanged(){
+ return {dialog,open,manage,bank,classifieds,backpack,bindSchool(view:NonNullable<typeof training>){training=view},endVisit(){if(dialog.open&&(mode==='Garagem'||mode==='Casa'||mode==='Descansar'))close()},roomChanged(){
   if(!dialog.open||(mode!=='Casa'&&mode!=='Descansar'))return;
   if(resting)close();else render();
  },refreshGarage(){if(dialog.open&&mode==='Garagem')render()},isGarageActive:()=>dialog.open&&mode==='Garagem',clearFreight(){
@@ -398,6 +417,7 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
   const workplace=workplaces.find(w=>distance(w,p)<4.5);
   mode=repair&&player.walking()?'Reparo':action?.mode??(entrance?'Conveniência':workplace?jobLocations[workplace.profession]:dealer?'Concessionária':shop?'Oficina':!j&&nearNpc?'Ajudar motociclista':!j&&depot?'Fretes':'');
   site=repair?target(j!):(action?.mode==='Garagem'?action.home.garage:action?.home.entry)||entrance||workplace||dealer||shop||(nearNpc?npc.site:null)||depot||null;
+  if(training?.nearby(p)&&!inside){mode='Autoescola';site=school}
   prompt.hidden=!active||!mode||!canOpen()||(inside&&mode!=='Reparo');  prompt.textContent=(mode==='Oficina'?'Oficina · Mecânico':action?.mode==='Casa à venda'?'Casa · '+cash(homePrices[action.home.index]):action?.mode==='Descansar'?(solo()?'Dormir 6 h':'Descanso pausado'):mode)+' · G / A';
   if(active&&parked()&&j&&!repair&&(j.profession!=='guide'||player.walking())&&
      (j.profession!=='taxi'||(!player.walking()&&player.seatFree()))&&id()===j.vehicle&&arriving&&!busy&&freightAvailable()){

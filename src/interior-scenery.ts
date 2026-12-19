@@ -1,3 +1,4 @@
+import {school,lane,cones,gates} from './driving-school';
 import * as T from 'three';
 import {interior,stations} from './map-layout';
 import {besideTrack,dam,town,type InteriorSite} from './alem-da-rodovia';
@@ -196,6 +197,38 @@ export function interiorScenery(){
  const plaza=interior.sites[0],isCity=(p:Geo)=>Math.abs(p.x-town.x)<650&&Math.abs(p.z-town.z)<640;
  const emptyLot=(p:Geo,r:number)=>!nearRoute(p.x,p.z,r+5)&&clear(p.x,p.z)&&!stations.some(s=>Math.abs(s.x-p.x)<50&&Math.abs(s.z-p.z)<50);
  add(plaza,b=>townSquare(b,plaza),55);
+ // Keep the entrance open to Avenida São Bento. Match the terrain's slope
+ // with short sections so the training track follows the wheel contacts.
+ for(let z=-12;z<=148;z+=40)add(lane(0,z),()=>{},49);
+ add(lane(0,65),b=>{
+  building(b,lane(-19,3),Math.PI,18,5,10,0,'DETRAN');
+  const part=(x:number,z:number,w:number,d:number,color:number,lift=.08,yaw=0)=>{
+   const p=lane(x,z);
+   b.part('box',p.x,height(p.x,p.z)+lift-.055,p.z,w,.11,d,color,yaw);
+  };
+  const pavement=new T.PlaneGeometry(72,196,18,49);
+  pavement.rotateX(-Math.PI/2);pavement.translate(school.x,0,school.z+66);
+  const pos=pavement.attributes.position;
+  for(let i=0;i<pos.count;i++)pos.setY(i,height(pos.getX(i),pos.getZ(i))+.045);
+  pavement.computeVertexNormals();worldUV(pavement,4);
+  const pad=new T.Mesh(pavement,surfaceMaterial('asphalt',0x555d59));pad.receiveShadow=true;b.group.add(pad);
+  for(const side of [-1,1])for(let z=-26;z<164;z+=8)part(side*34,z,.25,8,0xffc546,.096);
+  b.board('AUTOESCOLA',school.x,height(school.x,school.z)+3.6,school.z+5,8,Math.PI);
+  for(const side of [-1,1])b.part('pole',school.x+side*4,height(school.x,school.z)+1.8,school.z+5,.12,3.6,.12,iron);
+  for(const c of cones){
+   const y=height(c.x,c.z);
+   for(let i=0;i<5;i++)b.part('box',c.x,y+.15+i*.14,c.z,.52-i*.09,.14,.52-i*.09,i%2?0xfff6de:0xff6b16);
+  }
+  for(let i=1;i<gates.length;i++){
+   const a=gates[i-1],q=gates[i],dx=q.x-a.x,dz=q.z-a.z,n=Math.ceil(Math.hypot(dx,dz)/2);
+   for(let j=0;j<n;j++)part(a.x-school.x+dx*j/n,a.z-school.z+dz*j/n,.15,1,0xffda73,.098,Math.atan2(dx,dz));
+  }
+  for(let z=122;z<142;z+=2)part(0,z,2.8,2,0xe5ad56,.12);
+  part(0,155,7,.7,0xffffff,.105);
+  const stop=lane(-5,155);
+  b.board('PARE',stop.x,height(stop.x,stop.z)+1.9,stop.z,3,Math.PI,1);
+  b.part('pole',stop.x,height(stop.x,stop.z)+.9,stop.z,.1,1.8,.1,iron);
+ });
  // Reserve the east side of Avenida do Agreste for the player's west-facing home.
  const avenue=interior.columns[2];
  const curb=nearest(town.x,plaza.z+75,avenue.points);

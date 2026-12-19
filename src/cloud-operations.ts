@@ -26,6 +26,7 @@ export function operationBetween(before:ProgressSave,after:ProgressSave):CloudAc
    const paid=f.tickets?.find(t=>t.paid&&!oldFinance?.tickets?.find(o=>o.time===t.time)?.paid);
    return paid?{kind:'finePayment',field:String(paid.time)}:{kind:'speeding'};
   }
+  if(JSON.stringify(oldFinance?.driver)!==JSON.stringify(f.driver))return {kind:'license'};
   if(JSON.stringify(oldFinance?.parking)!==JSON.stringify(f.parking))return {kind:'parking'};
   for(const field of ['loans','insurance','leases'] as const){
    const prior=oldFinance?.[field]??{};

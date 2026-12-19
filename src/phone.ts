@@ -1,3 +1,5 @@
+import {license,plate} from './license';
+import {school} from './driving-school';
 import {sampleWeather,type WeatherPreview} from './weather';
 import {hourOfDay,startTime,timeOfDay} from './world-clock';
 import {cash,type Career,type Site} from './career';
@@ -38,6 +40,7 @@ const paths={
 };
 
 export function mountPhone(api:{
+ identity:()=>{id:string;name:string;photo:HTMLCanvasElement};
  career:()=>Career;
  pix:(request:PixRequest)=>Promise<PixResult>;
  forecast:()=>ReturnType<typeof forecast>;balance:()=>string;work:()=>[string,Site[]][];
@@ -59,6 +62,36 @@ export function mountPhone(api:{
   const s=api.career(),day=today(s),tickets=s.finance?.tickets??[];
   const open=tickets.filter(t=>!t.paid);
   add('h2','DETRAN');
+  const driver=license(s),owner=api.identity();
+  const card=add('article','');card.className='cnh-card';
+  add('small','CNH DIGITAL  /  CATEGORIA A',card);
+  const row=add('div','',card);row.append(owner.photo);
+  const data=add('div','',row);
+  add('b',owner.name,data);
+  add('small',driver.issued<0?'Primeira habilitação pendente':'Registro '+owner.id.slice(0,8).toUpperCase()+' · '+dateLabel(driver.issued),data);
+  add('strong',driver.status+(driver.status==='Suspensa'?' até '+dateLabel(driver.until):''),data);
+  if(driver.issued>=0){
+   const bar=add('progress','',card);bar.max=40;bar.value=driver.points;
+   add('small',driver.points+' de 40 pontos · Suspensão por 7 dias',card);
+  }
+  add('p',driver.status==='Suspensa'?'Faça a reciclagem gratuita para voltar antes do prazo.':
+   driver.issued<0?'A prova custa R$ 800 na aprovação. Você precisa da CNH para trabalhar de mototáxi.':
+   'Pagar multas não remove pontos. A reciclagem antecipa o fim da suspensão.',card);
+  button('GPS · Autoescola de São Bento ↗',()=>{api.route(school);dialog.close()},card);
+  const docs=add('details','');docs.className='crlv';
+  const bikes=s.owned.filter(id=>id!=='caloi');
+  add('summary','Documentos das motos · '+bikes.length,docs);
+  for(const id of bikes){
+   const doc=add('article','',docs);doc.className='detran-ticket';
+   add('small','CRLV DIGITAL · '+owner.name,doc);
+   add('b',getVehicle(id).name,doc);
+   add('strong',plate(owner.id,id),doc).className='document-plate';
+   const loan=s.finance?.loans[id],insurance=s.finance?.insurance[id],km=s.garage[id]?.km;
+   add('small',(loan?'Financiada · '+loan.left+' parcelas':'Quitada')+(km===undefined?'':' · '+km.toFixed(1)+' km'),doc);
+   add('small',insurance&&insurance>day?'Seguro até '+dateLabel(insurance):'Sem seguro ativo',doc);
+   const pending=open.filter(t=>t.bike===id);
+   add('b',pending.length?'Multas em aberto · '+pending.length:'Sem multas pendentes',doc);
+  }
   const summary=add('section','');summary.className='detran-summary';
   add('small',open.length+' EM ABERTO · '+dateLabel(day),summary);
   add('strong',cash(open.reduce((n,t)=>n+price(t,day),0)/100),summary);

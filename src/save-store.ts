@@ -1,3 +1,5 @@
+import {initial as newFinance} from './finance';
+import {applicant} from './license';
 import {object,SAVE_VERSION,validateCooldowns,validateProgress,type ProgressData,type ProgressSave} from './save-schema';
 import type {Job} from './career';
 
@@ -77,6 +79,10 @@ export class LocalProgressStore {
     caramelos:legacy('caramelos'),soloPosition:legacy('soloPosition'),nickname:originals['ride-nickname'],
    }),
   };
+  if(!Object.keys(originals).length){
+   const s=initial.data.career;
+   s.finance={...newFinance(s),driver:applicant()};
+  }
   // Leave a newer format untouched even if this version has to read the legacy copy.
   if(this.newerVersion(raw))return initial;
   try{

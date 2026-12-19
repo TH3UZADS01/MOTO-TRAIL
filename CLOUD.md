@@ -42,7 +42,15 @@ Após a 019, aplique [020_speeding.sql](supabase/migrations/020_speeding.sql) an
 
 O jogo detecta a passagem pelo radar e registra a infração no progresso. O servidor confere a moto, a sequência do histórico e o débito do Monetra. A simulação da passagem e a velocidade medida ficam no cliente. O histórico conserva todas as pendências e até 20 multas pagas, priorizando as infrações mais recentes.
 
-No celular, consulte o **DETRAN** e pague em **Monetra → Multas**. O valor tem 20% de desconto antes do vencimento e passa a ser integral no 14º dia após a infração. Os pontos são informativos nesta etapa.
+No celular, consulte o **DETRAN** e pague em **Monetra → Multas**. O valor tem 20% de desconto antes do vencimento e passa a ser integral no 14º dia após a infração.
+
+## CNH e documentos
+
+Após a 020, aplique [021_license.sql](supabase/migrations/021_license.sql) antes de usar a nova versão. Atualize o jogo em todos os dispositivos da conta. Saves anteriores sem o campo de habilitação recebem categoria A e começam com zero pontos. As multas antigas continuam no histórico.
+
+Perfis novos podem treinar gratuitamente em São Bento. A aprovação na primeira habilitação custa R$ 800 da carteira. O percurso é simulado no cliente. O servidor valida a transição da CNH, o débito e os pontos das multas novas. Aos 40 pontos, a suspensão dura sete dias do calendário do jogo ou até a aprovação na reciclagem gratuita. A pontuação volta a zero ao fim da suspensão. As dívidas continuam abertas até o pagamento.
+
+O celular mostra a CNH e os documentos das motos em **DETRAN**. O jogo gera a foto com o modelo atual do piloto e a placa fictícia a partir do perfil e do modelo da moto. Esses dados visuais dispensam upload de imagens e cadastro adicional.
 
 ## Escrita e sessões simultâneas
 
