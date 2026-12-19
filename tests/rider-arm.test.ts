@@ -9,6 +9,24 @@ import {steeringAngle} from '../src/riding';
 
 const end=(mesh:T.Mesh,y:number)=>new T.Vector3(0,y,0).multiply(mesh.scale).applyQuaternion(mesh.quaternion).add(mesh.position);
 
+test('GSX palms stay on the sloped grips through steering and throttle changes',()=>{
+ const bike=createBike('gsx750'),rig=bike.riderRig;
+ try{
+  for(const firstPerson of [true,false])for(const angle of [0,-.45,.45])for(const throttle of [0,1]){
+   bike.setSteering(angle);
+   for(let i=0;i<60;i++)rig.update(10,angle,1/60,firstPerson,0,throttle);
+   bike.root.updateMatrixWorld(true);
+   for(const l of rig.limbs){
+    const centre=bike.steering.worldToLocal(l.hand.getWorldPosition(new T.Vector3()));
+    const axis=new T.Vector3(1,0,0).applyQuaternion(l.hand.quaternion)
+     .applyQuaternion(bike.steering.quaternion.clone().invert());
+    assert.ok(centre.distanceTo(new T.Vector3(.28*l.side,-.007,-.132))<.002,centre.toArray().join());
+    assert.ok(axis.angleTo(new T.Vector3(1,-.45*l.side,-.6*l.side))<.01);
+   }
+  }
+ }finally{disposeBike(bike)}
+});
+
 test('a passenger tracks the host saddle and lean with their own bike parked',()=>{
  const driver=createBike('africaTwin'),guest=createBike('pop');
  try{

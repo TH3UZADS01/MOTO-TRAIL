@@ -166,7 +166,9 @@ export function createImportedBike(id:'gsx750'|'twister'|'r1200gs'|'africaTwin'|
   cover.material=cover.material.clone();
   Object.assign(cover.material,{transparent:true,opacity:.16,metalness:0,depthWrite:false});
  }
- const riderRig=id==='harley'?createRider(steering,1.41,.191,0x526b72,.25,-.065,-.276,.30,0,.19):id==='ktm450'?createRider(steering,1.6,.12,0x526b72,.26,.11,-.11,.36):createRider(steering,id==='gsx750'?1.38:id==='twister'?1.48:1.6,id==='gsx750'?-.02:id==='twister'?-.085:id==='africaTwin'?.162:.14,0x526b72,.25,id==='gsx750'?0:id==='africaTwin'?0:id==='twister'?twisterSeatLift:.14,id==='gsx750'?-.03:id==='twister'?-.15:id==='africaTwin'?-.24:-.10,id==='gsx750'?.31:id==='twister'?.36:.365,id==='gsx750'?.43:0);
+ // GSX clip-ons: centre and outward slope of the rubber grips in Steering space.
+ const riderRig=id==='gsx750'?createRider(steering,1.38,-.007,0x526b72,.25,0,-.132,.28,.43,-.05,{drop:.45,sweep:.60}):
+ id==='harley'?createRider(steering,1.41,.191,0x526b72,.25,-.065,-.276,.30,0,.19):id==='ktm450'?createRider(steering,1.6,.12,0x526b72,.26,.11,-.11,.36):createRider(steering,id==='twister'?1.48:1.6,id==='twister'?-.085:id==='africaTwin'?.162:.14,0x526b72,.25,id==='africaTwin'?0:id==='twister'?twisterSeatLift:.14,id==='twister'?-.15:id==='africaTwin'?-.24:-.10,id==='twister'?.36:.365,0);
  const rider=riderRig.root;body.add(rider);
  const lamp=body.getObjectByName('Steering_Headlamp');
  if(lamp&&lamp.parent!==steering){root.updateMatrixWorld(true);steering.attach(lamp)}
