@@ -1,5 +1,6 @@
 import { STARTER, prepareStarter } from "./starter";
 import { WeatherAudio } from "./weather-audio";
+import {stepSample,trafficMix,trafficVoice,type TrafficSound} from "./street-audio";
 import type { Weather } from "./weather";
 import { ENGINE_TUNING, type Powertrain } from "./powertrain";
 
@@ -227,6 +228,24 @@ export function parkedEngineGain(distance: number) {
   return 1 / (1 + (beyond * beyond) / 64);
 }
 export class Sound {
+  private stepBuffer?:AudioBuffer;
+  private trafficBuffer?:AudioBuffer;
+  private trafficVoices:ReturnType<typeof trafficVoice>[]=[];
+  playStep(){
+    const ctx=this.ctx;
+    if(!ctx||ctx.state!=='running'||!this.effectsOutput||!this.effects)return;
+    const source=ctx.createBufferSource();
+    source.buffer=this.stepBuffer??=stepSample(ctx);
+    source.connect(this.effectsOutput);
+    source.onended=()=>source.disconnect();
+    source.start();
+  }
+  updateTraffic(cars:TrafficSound[],listener:Position,right:ArrayLike<number>){
+    if(!this.ctx||!this.output||!this.trafficBuffer)return;
+    const voices=this.trafficVoices;
+    while(voices.length<cars.length)voices.push(trafficVoice(this.ctx,this.trafficBuffer,this.output));
+    for(let i=0;i<voices.length;i++)voices[i](this.ambience,cars[i]?trafficMix(cars[i],listener,right):undefined);
+  }
   private weatherAudio?:WeatherAudio;
   updateWeather(weather?:Weather,sheltered=false,washing=false){
     if(!this.ctx||!this.output)return;
@@ -599,6 +618,7 @@ export class Sound {
       });
     });
 
+    this.trafficBuffer = buffers[AUDIO_ASSETS.findIndex(a=>a.name==='engine-load')];
     this.hornBuffer = buffers[AUDIO_ASSETS.length];
     this.starterBuffer = buffers[AUDIO_ASSETS.length + 1];
     this.starterLoop = prepareStarter(this.starterBuffer!);
@@ -819,8 +839,10 @@ export class Sound {
     longitudinalAcceleration = 0,
     frontContact?: import("./traction").WheelContact,
     rearContact?: import("./traction").WheelContact,
+    listener: 'walking'|'riding'|'muted' = paused?'muted':'riding',
   ) {
     if (!this.ready || !this.ctx) return;
+    if(listener==='muted')for(const voice of this.trafficVoices)voice(0);
     const c = this.ctx,
       t = c.currentTime,
       spec = getVehicle(this.vehicle),
@@ -905,7 +927,7 @@ export class Sound {
       let gain = 0,
         rate = 1;
       if (layer.bank === "wind") {
-        gain = paused ? 0 : this.ambience * (0.06 + ratio * 0.16);
+        gain = listener==='muted'?0:this.ambience*(listener==='walking'?.13:.06+ratio*.16);
       } else if (layer.idle) {
         // O WAV compartilhado so toca quando a moto atual o utiliza.
         if (layer.idleSound === idleSound && !paused) {

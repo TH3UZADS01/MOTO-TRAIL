@@ -73,6 +73,7 @@ import {
 } from "./rear-view-mirror";
 import { TireParticles } from "./tire-particles";
 import { Sound } from "./audio";
+import { footLanded } from "./street-audio";
 import {bindAudioSettings} from './audio-settings';
 import { ExplorationProgress, mountExplorationPanel } from "./exploration";
 import { load, save } from "./persistence";
@@ -1514,6 +1515,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     eyes.hide();
     flushNeeds();
     sound.updateWeather();
+    sound.update(0,ride.gear,0,true);
     aeroPosture.cancel();
     rearBrakeTuckContext = false;
     deactivateCruise();
@@ -3090,7 +3092,8 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       while (accumulator >= 1 / 60 && world.ready) {
         if (washing) washSeconds += 1 / 60;
         const previousMetres = ride.distance;
-        if (!foot.riding && !network.passengerOf)
+        if (!foot.riding && !network.passengerOf) {
+          const previousPhase=foot.phase;
           foot.step(
             1 / 60,
             ride,
@@ -3100,6 +3103,8 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
             camera.orbit,
             camera.firstPerson,
           );
+          if(playing&&!document.hidden&&footLanded(previousPhase,foot.phase))sound.playStep();
+        }
         if (foot.riding || ride.fallen) {
           const from={x:ride.x,z:ride.z};
           ride.step(
@@ -3460,7 +3465,10 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       ride.suspension.acceleration,
       ride.frontContact,
       ride.rearContact,
+      !playing||document.hidden?'muted':foot.riding?'riding':'walking',
     );
+    const listener=person();
+    sound.updateTraffic(playing&&!document.hidden&&sound.ambience>0?traffic.nearbySounds(listener):[],listener,right);
     network.send(
       {
         crash: crashPose(),
@@ -3787,6 +3795,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   requestAnimationFrame(frame);
   renderer.domElement.addEventListener("webglcontextlost", (e) => {
     sound.updateWeather();
+    sound.update(0,ride.gear,0,true);
     e.preventDefault();
     playing = false;
     updateHorn();

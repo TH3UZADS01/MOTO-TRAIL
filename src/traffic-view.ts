@@ -284,6 +284,16 @@ export class TrafficView {
   }
   for(let i=beamCount;i<profile.groundBeams;i++)this.beams[i].intensity=0;
  }
+ nearbySounds(listener:{x:number;y:number;z:number}){
+  const nearby=[];
+  for(const group of this.pool){
+   if(!group.visible)continue;
+   const position=group.position;
+   const d2=(listener.x-position.x)**2+(listener.y-position.y)**2+(listener.z-position.z)**2;
+   if(d2<60*60)nearby.push({position,d2,speed:group.userData.speed as number,truck:group.userData.type===TRUCK_TYPE});
+  }
+  return nearby.sort((a,b)=>a.d2-b.d2).slice(0,4);
+ }
  hasCarNear(x:number,z:number,range:number){
   return this.frames.at(-1)?.cars.some(car=>Math.hypot(car[2]-x,car[4]-z)<range)??false;
  }
