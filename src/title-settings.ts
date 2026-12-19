@@ -1,4 +1,5 @@
 import {prepareCloudProfile,mountCloudMenu} from './cloud-menu';
+import {helmetId,selectHelmet} from './outfits';
 import {localProgress} from './save-store';
 import {load,save,type Settings} from './persistence';
 import {cameraControls,cameraControlNames} from './camera-preferences';
@@ -96,11 +97,11 @@ export async function prepareTitle(){
   release=()=>{draw.dispose();renderer.dispose();renderer.forceContextLoss()};
   const rider=field('rider-pause'),helmet=field('helmet-pause');
   rider.value=settings.femaleRider?'female':'male';
-  helmet.value=settings.trailHelmet?'trail':settings.fullFace?'full':'open';
+  helmet.value=helmetId(settings);
   rider.onchange=helmet.onchange=()=>{
    settings.femaleRider=rider.value==='female';
    if(!settings.femaleRider&&settings.parts.pants==='curto')settings.parts.pants='cria';
-   settings.trailHelmet=helmet.value==='trail';settings.fullFace=helmet.value==='full';
+   selectHelmet(settings,helmet.value);
    draw();save(settings);
   };
   draw();

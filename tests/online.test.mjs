@@ -17,6 +17,17 @@ test('rider selection supports older clients and only accepts booleans',()=>{
  assert.equal(validState({...state(0),femaleRider:'false'}),false);
  assert.equal(validState({...state(0),trailHelmet:'yes'}),false);
  assert.equal(validState({...state(0),trailHelmet:true,fullFace:true}),false);
+ assert.ok(validState({...state(0),jetHelmet:true}));
+ assert.ok(validState({...state(0),parts:{shoes:'airforce'},riderColors:{shoes:0xffffff,shoeTrim:0}}));
+ assert.ok(!validState({...state(0),parts:{top:'airforce'}}));
+ assert.ok(validState({...state(0),parts:{top:'moletom'}}));
+ assert.ok(!validState({...state(0),parts:{pants:'moletom'}}));
+ assert.ok(validState({...state(0),parts:{top:'redbull',pants:'baggy',shoes:'jordan'}}));
+ assert.ok(!validState({...state(0),parts:{top:'jordan',shoes:'redbull'}}));
+ assert.ok(!validState({...state(0),riderColors:{shoeTrim:0x1000000}}));
+ assert.equal(validState({...state(0),jetHelmet:'yes'}),false);
+ assert.equal(validState({...state(0),jetHelmet:true,trailHelmet:true}),false);
+ assert.equal(validState({...state(0),jetHelmet:true,fullFace:true}),false);
  for(const parts of [{top:'unknown'},{backpack:'invalid'},{shoes:4},{extra:'cria'},[]])assert.ok(!validState({...state(0),parts}));
  for(const invalid of [{skinTone:4},{skinTone:-1},{skinTone:'1'},{skinTone:1.2},{finish:'bad'},{clothingDirt:1.1},{rimColor:'#red'},{boxColor:5}])assert.ok(!validState({...state(0),...invalid}));
  for(const riderColors of [{top:-1},{shell:0x1000000},{decal:'red'},{extra:1},[],null])assert.ok(!validState({...state(0),riderColors}));

@@ -47,7 +47,7 @@ export function surface(){
   g.computeVertexNormals();
   return g;
  }
- return {loft,geometry};
+ return {loft,triangle,geometry};
 }
 
 export function fittedJacket(){

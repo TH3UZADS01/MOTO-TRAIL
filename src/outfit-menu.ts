@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {createRider} from './rider';
-import {backpacks,backpackFor,type Backpack,skinTones,partKeys,sourceFor,type PieceId,choices,outfits,activeColors,helmetId,helmets,type RiderColors} from './outfits';
+import {isSneaker,jordanColors,airForceColors,backpacks,backpackFor,type Backpack,skinTones,partKeys,sourceFor,type PieceId,choices,outfits,activeColors,helmetId,helmets,type RiderColors} from './outfits';
 import type {Settings} from './settings';
 
 // Render a still only on opening the panel or changing the outfit. Reuse
@@ -85,7 +85,7 @@ export function mountOutfitMenu(renderer:T.WebGLRenderer, settings:Settings, cha
    select.value=sourceFor(settings,slot);
   });
   palette.replaceChildren();
-  const colors=activeColors(settings),p=outfits[id==='curto'?'original':id];
+  const colors=activeColors(settings),p=outfits[id==='curto'||isSneaker(id)?'original':id];
   function group(title:string,isHelmet=false){
    const box=document.createElement('div'),header=document.createElement('div');
    header.className='dye-header';
@@ -104,7 +104,7 @@ export function mountOutfitMenu(renderer:T.WebGLRenderer, settings:Settings, cha
    palette.append(header,box);
    box.className='dye-list';
    return (slot:keyof RiderColors,label:string,base:number)=>{
-    const key=isHelmet?helmet:sourceFor(settings,slot as keyof typeof names|'trim');
+    const key=isHelmet?helmet:sourceFor(settings,slot as keyof typeof names|'trim'|'shoeTrim');
     fields.push([key,slot]);
     if(colors[slot]!==undefined)reset.disabled=false;
     const item=document.createElement('label'),input=document.createElement('input');
@@ -122,9 +122,16 @@ export function mountOutfitMenu(renderer:T.WebGLRenderer, settings:Settings, cha
    };
   }
   const clothing=group('Cores da roupa');
-  clothing('top',['cria','esportivo','casual'].includes(id)?'Camisa':'Jaqueta',p.top);
-  clothing('pants',pants==='original'?'Calça':'Shorts',pants==='original'?outfits.original.pants:outfits.cria.pants);
-  clothing('shoes',shoes==='cria'?'Chinelo':shoes==='casual'?'Tênis':'Botas',outfits[shoes==='curto'?'original':shoes].shoes);
+  clothing('top',id==='moletom'||id==='redbull'?'Moletom':['cria','esportivo','casual'].includes(id)?'Camisa':'Jaqueta',p.top);
+  if(pants==='baggy')clothing('pants','Calça baggy',outfits.baggy.pants);
+  else clothing('pants',pants==='original'?'Calça':'Shorts',pants==='original'?outfits.original.pants:outfits.cria.pants);
+  if(shoes==='jordan'){
+   clothing('shoes','Air Jordan · Base',jordanColors.shoes);
+   clothing('shoeTrim','Air Jordan · Detalhes',jordanColors.shoeTrim);
+  }else if(shoes==='airforce'){
+   clothing('shoes','Air Force · Base',airForceColors.shoes);
+   clothing('shoeTrim','Air Force · Detalhes',airForceColors.shoeTrim);
+  }else clothing('shoes',shoes==='cria'?'Chinelo':shoes==='casual'?'Tênis':'Botas',outfits[shoes==='curto'?'original':shoes].shoes);
   if(gloves==='original')clothing('gloves','Luvas',0x684430);
   if(id!=='casual')clothing('trim',id==='cria'?'Gola':'Detalhes',p.trim);
   const paint=group('Cores do capacete',true);
@@ -139,7 +146,7 @@ export function mountOutfitMenu(renderer:T.WebGLRenderer, settings:Settings, cha
    scene.add(rider.root);
   }
   rider.setFemale(settings.femaleRider);
-  rider.setFullFace(settings.fullFace,settings.trailHelmet);
+  rider.setFullFace(settings.fullFace,settings.trailHelmet,settings.jetHelmet);
   rider.setOutfit(settings.parts,activeColors(settings),settings.skinTone);
   rider.onFoot(0,0,0,angle,1,1,0,0,0);
   const oldTarget=renderer.getRenderTarget(),color=renderer.getClearColor(new T.Color()),alpha=renderer.getClearAlpha();

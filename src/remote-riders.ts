@@ -32,7 +32,7 @@ export class RemoteRiders {
    peer.bike.riderRig.clothingDirt.value=p.state.clothingDirt??0;
    peer.bike.dirt.value=p.state.dirt??0;
    applyBikeColor(peer.bike,p.state.color||DEFAULT_COLORS[p.state.vehicleId]);
-   peer.bike.riderRig.setFullFace(p.state.fullFace===true,p.state.trailHelmet===true);
+   peer.bike.riderRig.setFullFace(p.state.fullFace===true,p.state.trailHelmet===true,p.state.jetHelmet===true);
    peer.bike.riderRig.setFemale(p.state.femaleRider===true);
    peer.bike.riderRig.setOutfit(p.state.parts,p.state.riderColors,p.state.skinTone);
    peer.frames.push({time:now,state:p.state});if(peer.frames.length>20)peer.frames.shift();

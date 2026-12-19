@@ -112,17 +112,18 @@ export function validState(s) {
     (s.registration===undefined||validRegistration(s.registration)) &&
     (s.dirt === undefined || finite(s.dirt, 0, 1)) &&
     (s.trailHelmet === undefined || typeof s.trailHelmet === "boolean") &&
-    !(s.trailHelmet && s.fullFace) &&
+    (s.jetHelmet === undefined || typeof s.jetHelmet === "boolean") &&
+    [s.trailHelmet,s.fullFace,s.jetHelmet].filter(Boolean).length<=1 &&
     (s.fullFace === undefined || typeof s.fullFace === "boolean") &&
     (s.skinTone === undefined || (Number.isInteger(s.skinTone) && s.skinTone >= 0 && s.skinTone < 4)) &&
     (s.femaleRider === undefined || typeof s.femaleRider === "boolean") &&
     (s.riderColors === undefined || (s.riderColors && typeof s.riderColors === 'object' && !Array.isArray(s.riderColors) &&
-      Object.entries(s.riderColors).every(([key,v])=>['top','trim','pants','shoes','gloves','shell','decal'].includes(key) &&
+      Object.entries(s.riderColors).every(([key,v])=>['top','trim','pants','shoes','shoeTrim','gloves','shell','decal'].includes(key) &&
         Number.isInteger(v) && v>=0 && v<=0xffffff))) &&
     (s.parts === undefined || (!!s.parts && typeof s.parts==='object' && !Array.isArray(s.parts) &&
       Object.entries(s.parts).every(([k,id])=>
         (k==='backpack'&&['none','small','medium','large','motoboy','viajeiro'].includes(id))||
-        (k==='pants'&&id==='curto'&&s.femaleRider===true)||(['top','pants','shoes','gloves'].includes(k)&&outfits.includes(id))))) &&
+        (k==='top'&&['moletom','redbull'].includes(id))||(k==='shoes'&&['airforce','jordan'].includes(id))||(k==='pants'&&id==='baggy')||(k==='pants'&&id==='curto'&&s.femaleRider===true)||(['top','pants','shoes','gloves'].includes(k)&&outfits.includes(id))))) &&
     (s.outfit === undefined || outfits.includes(s.outfit)) &&
     validVehicle(s.vehicleId) &&
     (s.color === undefined ||
@@ -744,8 +745,9 @@ export function createGameServer({
         mirrors:state.mirrors,
         registration:state.registration,
         dirt: state.dirt ?? 0,
-        fullFace: state.trailHelmet ? false : state.fullFace ?? member.state.fullFace ?? false,
-        trailHelmet: state.fullFace ? false : state.trailHelmet ?? member.state.trailHelmet ?? false,
+        fullFace: state.trailHelmet || state.jetHelmet ? false : state.fullFace ?? member.state.fullFace ?? false,
+        trailHelmet: state.fullFace || state.jetHelmet ? false : state.trailHelmet ?? member.state.trailHelmet ?? false,
+        jetHelmet: state.fullFace || state.trailHelmet ? false : state.jetHelmet ?? member.state.jetHelmet ?? false,
         riderColors: state.riderColors ?? member.state.riderColors ?? {},
         parts: state.parts ?? member.state.parts ?? {},
         outfit: state.outfit ?? member.state.outfit ?? 'original',

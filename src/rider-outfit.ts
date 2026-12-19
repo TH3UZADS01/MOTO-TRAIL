@@ -1,10 +1,12 @@
 import {bootFoot,bootShaft} from './riding-boots';
-import {oversized,shortsLeg} from './loose-clothing';
+import {baggyLeg,baggyWaist,oversized,shortsLeg} from './loose-clothing';
 import {cloudSlide} from './cloud-slide';
+import {sneaker} from './air-force';
 import {quilted} from './bobojaco';
+import {hoodie} from './hoodie';
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { backpackFor,backpacks,skinTones,skinToneIndex,partKeys,type Parts,clothingKeys, helmetKeys, type RiderColors, outfits, type PieceId } from './outfits';
+import { isSneaker,backpackFor,backpacks,skinTones,skinToneIndex,partKeys,type Parts,clothingKeys, helmetKeys, type RiderColors, outfits, type PieceId } from './outfits';
 
 type Piece='torso'|'hips'|'upperArm'|'forearm'|'glove'|'thigh'|'shin'|'boot';
 const black=0x1c2229;
@@ -15,9 +17,22 @@ function garment(mesh:T.Mesh, piece:Piece,side:number){
  const g=mesh.geometry, pos=g.getAttribute('position'), color=g.getAttribute('color');
  const original=color.array.slice(), coords=pos.array.slice();
  const tint=new T.Color();
- return (choice:PieceId,paint:RiderColors,scale:number,skin:number)=>{
-  const id=choice==='curto'?'cria':choice;
+ return (choice:PieceId,paint:RiderColors,scale:number,skin:number,boots:boolean)=>{
+  const id=choice==='curto'?'cria':isSneaker(choice)?'original':choice;
   if(mesh.geometry!==g){mesh.geometry.dispose();mesh.geometry=g}
+  if(piece==='boot'&&isSneaker(choice)){
+   mesh.geometry=sneaker(choice,paint.shoes,paint.shoeTrim,side);
+   return;
+  }
+  if(id==='baggy'&&piece==='hips'){
+   mesh.geometry=baggyWaist(paint.pants??outfits.baggy.pants);
+   mesh.geometry.scale(scale/mesh.scale.x,scale/mesh.scale.y,scale/mesh.scale.z);
+   return;
+  }
+  if(id==='baggy'&&(piece==='thigh'||piece==='shin')){
+   mesh.geometry=baggyLeg(piece,paint.pants??outfits.baggy.pants,boots);
+   return;
+  }
   if(id==='cria'&&piece==='thigh'){
    const female=mesh.name==='Jeans leg';
    mesh.geometry=shortsLeg(female&&choice==='curto',female,paint.pants??outfits.cria.pants,skin);
@@ -36,9 +51,9 @@ function garment(mesh:T.Mesh, piece:Piece,side:number){
    mesh.geometry=cloudSlide(paint.shoes??outfits.cria.shoes,side,skin);
    return;
   }
-  if(id==='bobojaco'&&(piece==='torso'||piece==='upperArm'||piece==='forearm')){
-   const p={...outfits.bobojaco,...paint};
-   mesh.geometry=quilted(piece,p.top,p.trim);
+  if((id==='bobojaco'||id==='moletom'||id==='redbull')&&(piece==='torso'||piece==='upperArm'||piece==='forearm')){
+   const p={...outfits[id],...paint};
+   mesh.geometry=id==='bobojaco'?quilted(piece,p.top,p.trim):hoodie(piece,p.top,p.trim,id==='redbull');
    if(piece==='torso')mesh.geometry.scale(scale/mesh.scale.x,scale/mesh.scale.y,scale/mesh.scale.z);
    return;
   }
@@ -142,15 +157,16 @@ export function wardrobe(chest:T.Group,material:T.Material,scale:number,referenc
  let parts:Parts={},hood:T.Mesh|undefined,lift=0,phase=0,tiedHair=false;
  function updateHood(speed:number,dt:number,lean:number){
   if(!hood)return;
-  const target=T.MathUtils.smoothstep(speed,9,30);
+  const soft=parts.top==='moletom'||parts.top==='redbull';
+  const target=soft?T.MathUtils.smoothstep(speed,6,26):T.MathUtils.smoothstep(speed,9,30);
   lift+=(target-lift)*(1-Math.exp(-dt*(target>lift?5:3.6)));
   phase=(phase+dt*(10+lift*13))%(Math.PI*20);
-  const flutter=.059*Math.sin(phase)+.029*Math.sin(phase*1.7);
+  const flutter=(soft?1.35:1)*(.059*Math.sin(phase)+.029*Math.sin(phase*1.7));
   // Let the fold open below the nape as the wind catches the hood.
   const loaded=backpackFor(parts)!=='none';
-  hood.position.y=(loaded?.224:tiedHair?.187-.048*lift:.217)*scale;
+  hood.position.y=(loaded?.224:tiedHair?.187-.048*lift:soft?.217-.033*lift:.217)*scale;
   hood.scale.y=scale*(loaded?.36:1);
-  hood.scale.z=scale*(tiedHair?1-.3*lift:1);
+  hood.scale.z=scale*(tiedHair?1-.3*lift:soft?1-.22*lift:1);
   hood.rotation.set(.07+lift*((tiedHair?1.06:1.23)+flutter),lift*(.07*Math.sin(phase*.6)-.22*lean),lift*.045*Math.cos(phase),'YXZ');
  }
  const extras:T.Mesh[]=[];
@@ -181,9 +197,9 @@ export function wardrobe(chest:T.Group,material:T.Material,scale:number,referenc
    piece==='hips'||piece==='thigh'||piece==='shin'?'pants':'top';
   let shaft:T.Mesh|undefined;
   const dress=()=>{
-   apply(parts[slot]??'original',paint,scale,skinTones[tone].color);
+   const boots=parts.shoes!=='casual'&&parts.shoes!=='cria'&&!isSneaker(parts.shoes);
+   apply(parts[slot]??'original',paint,scale,skinTones[tone].color,boots);
    if(piece!=='shin')return;
-   const boots=parts.shoes!=='casual'&&parts.shoes!=='cria';
    if(shaft)shaft.visible=boots;
    if(!boots)return;
    const color=paint.shoes??outfits.original.shoes;
@@ -215,16 +231,17 @@ export function wardrobe(chest:T.Group,material:T.Material,scale:number,referenc
   if(helmetChanged)for(const apply of helmets)apply(paint);
   if(!clothingChanged)return;
   parts={...mix};
-  const id=parts.top==='curto'?'original':parts.top??'original';
+  const id=parts.top==='curto'||isSneaker(parts.top)?'original':parts.top??'original';
   for(const dress of clothes)dress();
   for(const mesh of extras){mesh.removeFromParent();mesh.geometry.dispose()}
   extras.length=0;
   hood=undefined;
   const p={...outfits[id],...paint},mask=reference.layers.mask;
   const pack=backpackFor(parts);
-  if(id==='bobojaco'){
-   hood=new T.Mesh(quilted('hood',p.top,p.trim),material);
-   hood.name='Capuz Bobojaco';
+  if(id==='bobojaco'||id==='moletom'||id==='redbull'){
+   const model=id==='bobojaco'?quilted('hood',p.top,p.trim):hoodie('hood',p.top,p.trim,id==='redbull');
+   hood=new T.Mesh(model,material);
+   hood.name=id==='redbull'?'Capuz Red Bull':id==='moletom'?'Capuz Moletom':'Capuz Bobojaco';
    hood.scale.setScalar(scale);
    hood.position.z=-.095*scale;
    hood.layers.mask=mask;

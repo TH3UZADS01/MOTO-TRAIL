@@ -5,6 +5,7 @@ import {assignLocalBikeLayer,LOCAL_BIKE_LAYER} from '../src/rear-view-mirror';
 import {createRider} from '../src/rider';
 import {backpacks,type Backpack,skinTones,outfits,type Outfit,clothingSettings,choices} from '../src/outfits';
 import {validateProgress} from '../src/save-schema';
+import {activeColors,helmetId,selectHelmet} from '../src/outfits';
 
 function visible(root:Object3D){
  const pieces:Mesh[]=[];
@@ -40,6 +41,32 @@ test('legacy saves migrate to individual pieces, preserve the skeleton and resto
   assert.deepEqual(snapshot(),original);
   assert.deepEqual(visible(rig.root).map(m=>m.uuid),initial.map(m=>m.uuid));
  }
+});
+
+test('Jet Sport retains paint, swaps cleanly and hides its visor in first person',()=>{
+ const settings=validateProgress({settings:{jetHelmet:true,riderColors:{jet:{shell:0x777777,decal:0x1188ee}}}}).settings!;
+ assert.equal(helmetId(settings),'jet');
+ const rig=createRider(new Group());
+ assignLocalBikeLayer(rig.root);
+ const head=()=>visible(rig.anatomy.head);
+ const original=head().map(m=>m.uuid);
+ rig.setFullFace(false,false,true);
+ rig.setOutfit(settings.parts,activeColors(settings),3);
+ const shell=head().find(m=>m.name==='Jet Sport')!;
+ const colors=shell.geometry.attributes.color;
+ const palette=new Set(Array.from({length:colors.count},(_,i)=>new Color().fromBufferAttribute(colors,i).getHex()));
+ assert.ok(palette.has(0x777777)&&palette.has(0x1188ee));
+ for(const female of [true,false]){
+  rig.setFemale(female);
+  assert.ok(head().every(m=>m.layers.isEnabled(LOCAL_BIKE_LAYER)&&!original.includes(m.uuid)));
+  assert.equal(head().filter(m=>m.name==='Viseira Jet Sport').length,1);
+  rig.update(0,0,1/60,true);
+  assert.equal(head().length,0);
+  rig.update(0,0,1/60);
+ }
+ selectHelmet(settings,'open');
+ rig.setFullFace(settings.fullFace,settings.trailHelmet,settings.jetHelmet);
+ assert.deepEqual(head().map(m=>m.uuid),original);
 });
 
 test('trail helmet is independent of clothing and follows the rider',()=>{
@@ -161,10 +188,11 @@ test('backpacks migrate independently of jackets and resize on both riders',()=>
  }
 });
 
-test('hood rises in the wind and settles after slowing down',()=>{
+for(const top of ['bobojaco','moletom','redbull'] as const)
+test(top+' hood rises in the wind and settles after slowing down',()=>{
  const rig=createRider(new Group());
- rig.setOutfit({top:'bobojaco'});
- const hood=rig.root.getObjectByName('Capuz Bobojaco')!;
+ rig.setOutfit({top});
+ const hood=rig.root.getObjectByName(top==='redbull'?'Capuz Red Bull':top==='moletom'?'Capuz Moletom':'Capuz Bobojaco')!;
  const rest=hood.rotation.x;
  for(let i=0;i<60;i++)rig.update(35,0,1/60);
  assert.ok(hood.rotation.x>rest+1);
@@ -202,8 +230,60 @@ test('raised hems, loose sleeves and independent gloves follow the chosen pieces
  assert.equal(settings.riderColors.original?.gloves,123);
 });
 
-test('three shoe choices and raised boot shafts track both shins',()=>{
- assert.deepEqual(Object.values(choices.shoes),['Chinelo','Tênis','Botas']);
+for(const shoe of ['airforce','jordan'] as const)
+test(shoe+' keeps its two colours independent of the other shoes',()=>{
+ const settings=validateProgress({settings:{parts:{shoes:shoe},riderColors:{
+  [shoe]:{shoes:0xede900,shoeTrim:0x881133},casual:{shoes:0x552200}
+ }}}).settings!;
+ assert.equal(settings.parts.shoes,shoe);
+ const rig=createRider(new Group());
+ for(const trim of [0x881133,0x102233]){
+  const paint=activeColors(settings);
+  assert.equal(paint.shoeTrim,trim);
+  rig.setOutfit(settings.parts,paint);
+  const shoes=visible(rig.root).filter(m=>m.geometry.name===choices.shoes[shoe]);
+  assert.equal(shoes.length,2);
+  for(const {geometry} of shoes){
+   geometry.computeBoundingBox();
+   assert.equal(geometry.boundingBox!.min.y,-1);
+   assert.ok(geometry.attributes.position.array.every(Number.isFinite));
+   const attr=geometry.attributes.color;
+   const colors=new Set(Array.from({length:attr.count},(_,i)=>new Color().fromBufferAttribute(attr,i).getHex()));
+   assert.ok(colors.has(0xede900)&&colors.has(trim));
+  }
+  settings.riderColors[shoe]!.shoeTrim=0x102233;
+ }
+ settings.parts.shoes='casual';
+ assert.equal(activeColors(settings).shoes,0x552200);
+ assert.equal(activeColors(settings).shoeTrim,undefined);
+});
+
+test('baggy jeans persist, tuck into boots and restore the fitted legs',()=>{
+ const rig=createRider(new Group());
+ for(const female of [false,true]){
+  rig.setFemale(female);
+  const settings=validateProgress({settings:{femaleRider:female,parts:{pants:'baggy',shoes:'jordan'},
+   riderColors:{baggy:{pants:0x535359}}}}).settings!;
+  assert.equal(settings.parts.pants,'baggy');
+  assert.equal(activeColors(settings).pants,0x535359);
+  for(const shoes of ['jordan','original'] as const){
+   rig.setOutfit({...settings.parts,shoes},activeColors(settings));
+   rig.update(16,.1,1/60);
+   const jeans=visible(rig.root).filter(m=>m.geometry.name.startsWith('Baggy '));
+   assert.equal(jeans.length,4);
+   for(const {geometry} of jeans){
+    geometry.computeBoundingBox();
+    assert.ok(geometry.attributes.position.array.every(Number.isFinite));
+    if(geometry.name==='Baggy shin')assert.equal(geometry.boundingBox!.max.y>0,shoes==='jordan');
+   }
+  }
+  rig.setOutfit({pants:'original'});
+  assert.ok(!visible(rig.root).some(m=>m.geometry.name.startsWith('Baggy ')));
+ }
+});
+
+test('shoe choices and raised boot shafts track both shins',()=>{
+ assert.deepEqual(Object.values(choices.shoes),['Chinelo','Tênis','Air Force','Air Jordan','Botas']);
  const saved=clothingSettings({shoes:'trilheiro'},undefined,false,{trilheiro:{shoes:0x473725}});
  assert.equal(saved.parts.shoes,'original');
  assert.equal(saved.riderColors.original?.shoes,0x473725);
@@ -211,7 +291,7 @@ test('three shoe choices and raised boot shafts track both shins',()=>{
  const shafts=()=>visible(rig.root).filter(m=>m.geometry.name==='Cano da bota');
  for(const female of [true,false]){
   rig.setFemale(female);
-  for(const shoes of ['cria','casual','original'] as const){
+  for(const shoes of ['cria','casual','airforce','jordan','original'] as const){
    rig.setOutfit({shoes,pants:'original'},{shoes:0xa53816});
    rig.update(18,.15,1/60);
    assert.equal(shafts().length,shoes==='original'?2:0);

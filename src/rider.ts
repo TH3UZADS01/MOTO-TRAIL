@@ -1,6 +1,7 @@
 import {soilMaterials} from './bike-dirt';
 import {helmets,skinTones,skinToneIndex} from './outfits';
 import {trailHelmetGeometry} from './trail-helmet';
+import {jetHelmet} from './jet-helmet';
 import {wardrobe} from './rider-outfit';
 import {joint,rigidChain} from './rider-anatomy';
 import {pivotCounterweight,seatedCornerLean} from './rider-posture';
@@ -22,10 +23,11 @@ const saddleSweep=new T.CatmullRomCurve3([
 ]);
 
 // Each rigid piece keeps the local origin and proportions of its animation anchor.
-function travellerGeometry(name:keyof typeof traveller,shape?:typeof openFace){
+function travellerGeometry(name:keyof typeof traveller,shape?:typeof openFace,faceOnly=false){
  const part=traveller[name],positions:number[]=[],colors:number[]=[];
  const swatches=part.colors.map(hex=>new T.Color('#'+hex));
  for(const [a,b,c,slot] of part.triangles){
+  if(faceOnly&&(slot>3||slot===2&&![a,b,c].every(i=>part.positions[i*3+1]>0&&part.positions[i*3+1]<.09)))continue;
   const tint=swatches[slot];
   for(const i of [a,b,c]){
    const x=part.positions[i*3],y=part.positions[i*3+1],z=part.positions[i*3+2];
@@ -113,17 +115,28 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
  bindHelmet(openHelmet,helmets.open.shell,helmets.open.decal);
  bindHelmet(integral,helmets.full.shell,helmets.full.decal,0x373940);
  let trail:T.Mesh|undefined;
- function setFullFace(enabled:boolean,offRoad=false){
+ let jet:ReturnType<typeof jetHelmet>|undefined;
+ function setFullFace(enabled:boolean,offRoad=false,openSport=false){
+  if(openSport&&!jet){
+   jet=jetHelmet();
+   jet.scale.copy(openHelmet.scale);
+   headModel.add(jet);
+   const face=mesh(jet,travellerGeometry('helmet',openFace,true),clean);
+   jet.traverse(o=>o.layers.mask=openHelmet.layers.mask);
+   bindHelmet(jet,helmets.jet.shell,helmets.jet.decal);
+   bindHelmet(face,helmets.jet.shell,helmets.jet.decal);
+  }
+  if(jet)jet.visible=openSport;
   if(offRoad&&!trail){
    trail=mesh(headModel,trailHelmetGeometry(),new T.MeshStandardMaterial({vertexColors:true,roughness:.56,metalness:.08,side:T.DoubleSide}));
    bindHelmet(trail,helmets.trail.shell,helmets.trail.decal,0xb1b6b5);
    trail.name='Capacete de trilha';
    trail.scale.copy(openHelmet.scale);trail.layers.mask=openHelmet.layers.mask;
   }
-  if(trail)trail.visible=offRoad;
-  integral.visible=enabled&&!offRoad;
-  openHelmet.visible=!enabled&&!offRoad&&!isFemale;
-  if(female)female.helmet.visible=!enabled&&!offRoad&&isFemale;
+  if(trail)trail.visible=offRoad&&!openSport;
+  integral.visible=enabled&&!offRoad&&!openSport;
+  openHelmet.visible=!enabled&&!offRoad&&!openSport&&!isFemale;
+  if(female)female.helmet.visible=!enabled&&!offRoad&&!openSport&&isFemale;
  }
  // Lazily attach the alternative clothing to the same joints, preserving
  // the existing camera, hand/foot targets and rear-view mirror layers.
@@ -178,7 +191,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
    // Let the glove cuff overlap the sleeve when the relaxed wrist turns in.
    limb.glove.scale.z=limb.gloveDepth*(enabled?1.16:1);
   }
-  setFullFace(integral.visible,trail?.visible);
+  setFullFace(integral.visible,trail?.visible,jet?.visible);
   wind=hairPhase=0;
   placeHead();
  }
