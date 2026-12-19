@@ -8,7 +8,7 @@ import {coastalHeight,shoreline} from './coast';
 import {biomeColor} from './biomes';
 import {surfaceMaterial,worldUV} from './graphics';
 import * as T from 'three';
-import {interior,horizons,tracks,mainPlan,places,villages,stations,viewpoints,specials,lake,bridges,riverX,riverStart,riverEnd,riverWidth,waterY,original,MAP_SCALE,BRISA_VIADUCT,type Track} from './map-layout';
+import {interior,horizons,tracks,mainPlan,places,villages,stations,viewpoints,specials,lake,bridges,riverX,riverStart,riverEnd,riverBedWidth,riverWidth,creekWidth,creekHalfLength,waterY,original,MAP_SCALE,BRISA_VIADUCT,type Track} from './map-layout';
 export {villages,stations,viewpoints,specials,bridges};
 export const SIZE=80000,STEP=8;
 export const LOOKOUT={...viewpoints[0],radius:18};
@@ -115,7 +115,8 @@ function expandedHeight(x:number,z:number){
    return T.MathUtils.lerp(h,T.MathUtils.lerp(plateau(n.x,n.z),h,smooth(d,8,38))+relief*massif,interior);
   }
  }
- const blend=creekBlend(z)*(1-smooth(Math.abs(x-creekX(z)),10,60));
+ // Raise the bed back into the banks before the first and last water rows.
+ const blend=(1-smooth(Math.abs(z-creek.z),creekHalfLength-60,creekHalfLength-12))*(1-smooth(Math.abs(x-creekX(z)),10,60));
  const bank=T.MathUtils.lerp(h,44,creekBlend(z)*(1-smooth(Math.abs(x-creekX(z)),38,260)));
  return T.MathUtils.lerp(bank,40,blend*(1-smooth(Math.abs(x-creekX(z)),11,28)));
 }
@@ -142,7 +143,7 @@ function raw(x:number,z:number){let h=interiorHeight(x,z,baseHeight(x,z),()=>nea
   const d=Math.hypot(dx,dz)-lakeRadius(l.r,Math.atan2(dz,dx));
   if(d<65)h=d<=0?12+Math.max(-5,d*.14):T.MathUtils.lerp(12,h,T.MathUtils.smoothstep(d,0,65));
  }
- if(z>=riverStart&&z<=riverEnd){const d=Math.abs(x-riverX(z));if(d<42)h=T.MathUtils.lerp(waterY(z)-3,h,T.MathUtils.smoothstep(d,riverWidth/2,42))}
+ if(z>=riverStart&&z<=riverEnd){const d=Math.abs(x-riverX(z));if(d<42)h=T.MathUtils.lerp(waterY(z)-3,h,T.MathUtils.smoothstep(d,riverBedWidth/2,42))}
  const cut=railCut(x,z);
  if(!cut)return h;
  // Protect every lattice vertex that can contribute to the adjacent road
@@ -228,7 +229,17 @@ function terrainGround(x:number,z:number,referenceY?:number){
  const ramp=viaductPosition(x,z);
  return ramp&&ramp.nearest.distance<=viaduct.width/2&&referenceY>=base+ramp.lift-1.15?base+ramp.lift:base;
 }
-export function deepWater(x:number,z:number){if(onReservoirBridge(x,z))return false;const basin=basinNear(x,z);if(basin&&shoreDistance(basin,x,z)<0&&height(x,z)<basin.level-.35)return true;if(onCreekDeck(x,z))return false;if(creekBlend(z)>.6&&Math.abs(x-creekX(z))<14&&height(x,z)<42)return true;if(x>shoreline(z)+8)return true;if(bridgeAt(x,z))return false;if(lakes.some(l=>Math.abs(x-l.x)<l.r+10&&Math.abs(z-l.z)<l.r+10&&height(x,z)<12))return true;return z>=riverStart&&z<=riverEnd&&Math.abs(x-riverX(z))<riverWidth/2+3&&height(x,z)<waterY(z)-.4}
+export function deepWater(x:number,z:number){
+ if(onReservoirBridge(x,z))return false;
+ const basin=basinNear(x,z);
+ if(basin&&shoreDistance(basin,x,z)<0&&height(x,z)<basin.level-.35)return true;
+ if(onCreekDeck(x,z))return false;
+ if(Math.abs(z-creek.z)<=creekHalfLength&&Math.abs(x-creekX(z))<creekWidth/2&&height(x,z)<42)return true;
+ if(x>shoreline(z)+8)return true;
+ if(bridgeAt(x,z))return false;
+ if(lakes.some(l=>Math.abs(x-l.x)<l.r+10&&Math.abs(z-l.z)<l.r+10&&height(x,z)<12))return true;
+ return z>=riverStart&&z<=riverEnd&&Math.abs(x-riverX(z))<riverWidth/2&&height(x,z)<waterY(z);
+}
 export function* terrainSteps(cx=0,cz=0,size=256){const g=new T.PlaneGeometry(size,size,size/STEP,size/STEP);g.rotateX(-Math.PI/2);g.translate(cx,0,cz);let complete=false;try{const p=g.attributes.position,colors=[];for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i),h=height(x,z);p.setY(i,h);const c=biomeColor(x,z);const basin=basinNear(x,z,25);if(basin&&shoreDistance(basin,x,z)<25)c.setHex(0xcbb782);else if(lakes.some(l=>Math.abs(x-l.x)<l.r+35&&Math.abs(z-l.z)<l.r+35)&&h<17)c.setHex(0xc8b782);else if(highlands(x)>.2&&Math.abs(height(x+8,z)-h)+Math.abs(height(x,z+8)-h)>3)c.setHex(0xaa735a);else if(h>145)c.lerp(new T.Color(0x898982),.53);colors.push(c.r,c.g,c.b);if(i%64===63)yield}g.setAttribute('color',new T.Float32BufferAttribute(colors,3));g.computeVertexNormals();worldUV(g,6);const mesh=new T.Mesh(g,surfaceMaterial('grass',0xffffff,true));mesh.receiveShadow=true;complete=true;return mesh}finally{if(!complete)g.dispose()}}
 export function terrain(cx=0,cz=0,size=256){const work=terrainSteps(cx,cz,size);let step=work.next();while(!step.done)step=work.next();return step.value}
 export function ribbon(points:T.Vector3[],width:number,color:number,offset=.055,bed=roadBed){

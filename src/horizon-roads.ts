@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {places,horizons,type Track} from './map-layout';
+import {places,horizons,creekWidth,creekHalfLength,type Track} from './map-layout';
 import {streamedTracks,clipRoad,junctions,roadQuad,shoulderWidth} from './road-junctions';
 import {surfaceMaterial,worldUV} from './graphics';
 import {onCreekDeck,trailMaterial,height,roadBed,nearRoute,creekX,pavementLift,STEP} from './terrain';
@@ -171,11 +171,11 @@ export function horizonRoads(water=inlandWater().river){
    let stream:T.Vector3[]=[];
    function flush(){
     if(!stream.length)return;
-    const mesh=new T.Mesh(channelGeometry(stream,30),water);
+    const mesh=new T.Mesh(channelGeometry(stream,creekWidth),water);
     mesh.receiveShadow=true;mesh.userData.sharedMaterial=true;group.add(mesh);stream=[];
    }
    for(let z=gz*256-128;z<gz*256+128;z+=8){
-    if(Math.abs(z-creek.z)>600||Math.round(creekX(z)/256)!==gx)continue;
+    if(Math.abs(z-creek.z)>creekHalfLength||Math.round(creekX(z)/256)!==gx)continue;
     if(stream.at(-1)?.z!==z){flush();stream.push(new T.Vector3(creekX(z),42,z))}
     stream.push(new T.Vector3(creekX(z+8),42,z+8));
    }

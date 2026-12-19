@@ -534,7 +534,9 @@ export class Ride {
       }
     };
     obstacles.forEach(checkObstacle);this.eventObstacles.forEach(checkObstacle);
-    const terrainObstacle=(cliffAt(x,z)||deepWater(x,z))&&this.y<=this.groundAt(x,z)+.35;
+    // The riverbed can drop away faster than the tyres descend. Decks are
+    // already excluded by deepWater, so don't use bed height as a bypass.
+    const terrainObstacle=deepWater(x,z)||(cliffAt(x,z)&&this.y<=this.groundAt(x,z)+.35);
     const hit=hitObject||terrainObstacle||Math.abs(x)>SIZE/2-30||Math.abs(z)>SIZE/2-30;
     if(hit){
       if(burnout)this.heading=previousHeading;

@@ -2,10 +2,52 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import {dam} from '../src/alem-da-rodovia';
-import {height,deepWater} from '../src/terrain';
+import {height,deepWater,creekX,lakes} from '../src/terrain';
+import {river,riverWidth,riverX,waterY,horizons,creekWidth,creekHalfLength} from '../src/map-layout';
+import {Ride} from '../src/riding';
 import {reservoir,tailwater,shoreline} from '../src/interior-terrain';
 import {interiorWaters} from '../src/interior-scenery';
 import {inlandWater,channelGeometry} from '../src/inland-water';
+
+test('animated channel edges end inside the banks or the receiving lake',()=>{
+ const creek:T.Vector3[]=[];
+ const centre=horizons.creek.z;
+ for(let z=Math.ceil((centre-creekHalfLength)/8)*8;z<=centre+creekHalfLength+8;z+=8)
+  creek.push(new T.Vector3(creekX(z),42,z));
+ for(const [points,width] of [[river,riverWidth],[creek,creekWidth]] as const){
+  const geometry=channelGeometry(points,width),p=geometry.attributes.position;
+  const columns=p.count/points.length;
+  function check(x:number,y:number,z:number){
+   if(lakes.some(l=>Math.hypot(x-l.x,z-l.z)<l.r&&y===12))return;
+   assert.ok(height(x,z)>y+.075,'exposed water edge at '+x+', '+z);
+  }
+  for(const edge of [0,columns-1]){
+   for(let i=edge+columns;i<p.count;i+=columns)for(let t=0;t<=1;t+=.25){
+    const a=new T.Vector3().fromBufferAttribute(p,i-columns);
+    const b=new T.Vector3().fromBufferAttribute(p,i);
+    a.lerp(b,t);check(a.x,a.y,a.z);
+   }
+  }
+  for(const row of [0,p.count-columns])for(let i=row;i<row+columns;i++)check(p.getX(i),p.getY(i),p.getZ(i));
+  geometry.dispose();
+ }
+});
+
+test('the formerly uncovered bed blocks riders without blocking dry banks',()=>{
+ const z=200,x=riverX(z);
+ for(const side of [-1,1]){
+  assert.ok(height(x+side*17,z)<waterY(z)-1);
+  assert.ok(deepWater(x+side*17,z));
+  assert.ok(!deepWater(x+side*26,z));
+  const bike=new Ride();
+  bike.x=x+side*28;bike.z=z;bike.heading=-side*Math.PI/2;bike.contact();
+  for(let i=0;i<30;i++){
+   bike.speed=22;bike.step(1/60,0,0,0,[]);
+   assert.ok(!deepWater(bike.x,bike.z));
+  }
+  assert.ok(Math.abs(bike.x-x)<26);
+ }
+});
 
 test('dam crest stays dry and level between the two shorelines',()=>{
  assert.ok(shoreline(reservoir).every(p=>p.z<=dam.z-12));
