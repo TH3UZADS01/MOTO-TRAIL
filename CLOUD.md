@@ -28,6 +28,10 @@ Mantenha a [018](supabase/migrations/018_conflict_recovery.sql) para clientes an
 
 O servidor verifica a sessão de escrita, a revisão exibida, o identificador do progresso e o formato do save. A substituição explícita é uma importação em uma única revisão. Ela confia nos dados de jogo da cópia escolhida, inclusive dinheiro e inventário, sem revalidar a origem de cada ganho. Saldos e inventários não são somados. O histórico do Pix e os recibos permanecem no servidor. Fretes importados não geram limite de transferência e a distância pendente para validar entregas é zerada. O salvamento normal continua validando cada operação com `moto_commit`. Se a conexão cair após o envio, reabra o jogo conectado para conferir a confirmação antes de tentar de novo.
 
+## Retrovisores na oficina
+
+Após a 023, aplique [024_workshop_mirrors.sql](supabase/migrations/024_workshop_mirrors.sql) antes de publicar a oficina atualizada. A troca do par entra no serviço de personalização visual da moto. O campo opcional `mirrors` identifica o par da R 1200 GS. Sem esse campo, o jogo usa a configuração de fábrica. Atualize também o servidor multiplayer para que os outros pilotos vejam os retrovisores escolhidos.
+
 ## Pix do Monetra no celular
 
 Após a 018, aplique [019_monetra_pix.sql](supabase/migrations/019_monetra_pix.sql). Cada conta com progresso recebe uma chave de jogo permanente. Somente o apelido do personagem e a chave aparecem na conferência. O Pix usa exclusivamente moeda fictícia.

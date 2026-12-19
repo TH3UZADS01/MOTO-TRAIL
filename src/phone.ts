@@ -1,5 +1,5 @@
 import {license,plate} from './license';
-import {school} from './driving-school';
+import {schoolDoor} from './driving-school';
 import {sampleWeather,type WeatherPreview} from './weather';
 import {hourOfDay,startTime,timeOfDay} from './world-clock';
 import {cash,type Career,type Site} from './career';
@@ -77,7 +77,7 @@ export function mountPhone(api:{
   add('p',driver.status==='Suspensa'?'Faça a reciclagem gratuita para voltar antes do prazo.':
    driver.issued<0?'A prova custa R$ 800 na aprovação. Você precisa da CNH para trabalhar de mototáxi.':
    'Pagar multas não remove pontos. A reciclagem antecipa o fim da suspensão.',card);
-  button('GPS · Autoescola de São Bento ↗',()=>{api.route(school);dialog.close()},card);
+  button('GPS · Autoescola de São Bento ↗',()=>{api.route(schoolDoor);dialog.close()},card);
   const docs=add('details','');docs.className='crlv';
   const bikes=s.owned.filter(id=>id!=='caloi');
   add('summary','Documentos das motos · '+bikes.length,docs);

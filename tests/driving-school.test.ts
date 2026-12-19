@@ -1,6 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {DrivingTest,cones,gates,school,lane} from '../src/driving-school';
+import {DrivingTest,cones,gates,school,lane,schoolDoor,atSchoolDoor} from '../src/driving-school';
+import {schoolRide,markSchoolBike,schoolYellow} from '../src/school-bike';
+import {createBike,disposeBike} from '../src/vehicle-models';
+import {Mesh} from 'three';
 import {license,passExam,recordPoints,plate} from '../src/license';
 import {LocalProgressStore,decodeSave} from '../src/save-store';
 import {advanceCalendar,initial} from '../src/finance';
@@ -9,6 +12,34 @@ import {acceptJob,type Career,type Job} from '../src/career';
 import {vehicles} from '../src/vehicles';
 
 const fresh=()=>new LocalProgressStore({getItem:()=>null,setItem:()=>{}}).read();
+test('DETRAN lends an independent yellow CG at the start only from the office door',()=>{
+ assert.ok(atSchoolDoor(schoolDoor));
+ assert.ok(!atSchoolDoor(school));
+ assert.ok(!atSchoolDoor(gates[0]));
+ const ride=schoolRide();
+ assert.equal(ride.spec.id,'cg150');
+ assert.equal(ride.x,school.x);
+ assert.equal(ride.z,school.z);
+ assert.equal(ride.heading,0);
+ assert.ok(ride.engine.running);
+ assert.equal(new DrivingTest('Treino').step(ride,1/60,false),undefined);
+ ride.equipment.motor=0;
+ assert.equal(schoolRide().equipment.motor,100);
+ const bike=createBike('cg150');
+ try{
+  markSchoolBike(bike);
+  assert.equal('#'+bike.paintMaterials[0].color.getHexString(),schoolYellow);
+  const labels=bike.root.getObjectsByProperty('name','DETRAN');
+  assert.equal(labels.length,2);
+  labels.forEach((label,i)=>{
+   assert.ok(label instanceof Mesh);
+   const p=label.geometry.attributes.position;
+   assert.ok(p.count>6);
+   for(let j=0;j<p.count;j++)assert.ok(p.getX(j)*(i?1:-1)>.09);
+  });
+ }finally{disposeBike(bike)}
+});
+
 test('all riders start unlicensed, only new approvals survive reload',()=>{
  const profile=fresh(),s=profile.data.career as Career;
  assert.equal(license(s).status,'Não habilitado');

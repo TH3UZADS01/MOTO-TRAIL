@@ -1,6 +1,6 @@
 import * as T from 'three';
 
-export type BikeStyle={finish?:'fosco'|'brilho'|'metalico';rimColor?:string;boxColor?:string};
+export type BikeStyle={finish?:'fosco'|'brilho'|'metalico';rimColor?:string;boxColor?:string;mirrors?:'r1200gs'};
 export function bindBikeStyle(wheels:T.Group[],radii:number[],paint:T.MeshStandardMaterial[],box:T.MeshStandardMaterial){
  const factory=paint.map(m=>({roughness:m.roughness,metalness:m.metalness}));
  const originalBox=box.color.clone();

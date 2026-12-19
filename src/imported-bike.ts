@@ -24,6 +24,32 @@ function buffer(encoded:string){
  }
  return bytes.buffer;
 }
+// Extract one complete right mirror from the same packed steering meshes as the GS.
+// The left assembly is its reflection. Keep only the referenced vertices.
+export function gsMirrorPart(glass:boolean){
+ const name=glass?'object_17':'object_0';
+ const source=gs.parts.find(p=>p.name==='Steering')!.meshes.find(m=>m.material===name)!;
+ const ranges=glass?[0,72]:[12585,14013,15441,15729,15825,15921,16113,16161,16257,16293,16329,16425];
+ const vertices=new Float32Array(buffer(source.positions)),normals=new Int16Array(buffer(source.normals));
+ const indices=new Uint32Array(buffer(source.indices));
+ const p:number[]=[],n:number[]=[],faces:number[]=[],ids=new Map<number,number>();
+ for(let j=0;j<ranges.length;j+=2)for(let k=ranges[j];k<ranges[j+1];k++){
+  const i=indices[k]*3;
+  if(!ids.has(i)){
+   ids.set(i,ids.size);
+   // Centre of the threaded foot in the GS steering frame.
+   p.push(vertices[i]-.234,vertices[i+1]-.196,vertices[i+2]+.094);
+   n.push(normals[i],normals[i+1],normals[i+2]);
+  }
+  faces.push(ids.get(i)!);
+ }
+ const geometry=new T.BufferGeometry();
+ geometry.setAttribute('position',new T.Float32BufferAttribute(p,3));
+ geometry.setAttribute('normal',new T.Int16BufferAttribute(n,3,true));
+ geometry.setIndex(faces);
+ const props=gs.materials[name];
+ return new T.Mesh(geometry,new T.MeshStandardMaterial({...props,color:new T.Color().fromArray(props.color),side:T.DoubleSide}));
+}
 export function createImportedBike(id:'gsx750'|'twister'|'r1200gs'|'africaTwin'|'ktm450'|'harley'){
  const model=id==='harley'?harley:id==='ktm450'?ktm:id==='africaTwin'?africa:id==='gsx750'?gsx:id==='twister'?twister:gs,root=new T.Group();
  root.name=id+'-Blender';

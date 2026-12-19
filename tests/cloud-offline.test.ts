@@ -262,6 +262,31 @@ async function cloudFixture(t:TestContext,seed:ProgressSave,current=false){
  return {pg,owner,deviceA,a,b,loseNextReply:()=>{loseReply=true}};
 }
 
+test('024: the workshop charges one visual service for a GS mirror swap or removal',async t=>{
+ const seed=profileStore(storage(),null).read();
+ seed.data.career.money=1000;
+ seed.data.career.garage.pop!.color='#ffffff';
+ const {pg,a,owner}=await cloudFixture(t,seed,true);
+ await pg.exec('reset role');
+ for(const file of ['023_replace_progress','024_workshop_mirrors'])
+  await pg.exec(await readFile(new URL('../supabase/migrations/'+file+'.sql',import.meta.url),'utf8'));
+ await pg.exec('set role authenticated');
+ const next=structuredClone(seed);next.revision++;
+ next.data.career.garage.pop!.mirrors='r1200gs';
+ const action=operationBetween(seed,next);
+ assert.equal(action.kind,'paint');
+ await assert.rejects(a.commit(owner,1,next,false,crypto.randomUUID(),action),RejectedProgress);
+ next.data.career.money-=prices.paint;
+ const saved=await a.commit(owner,1,next,false,crypto.randomUUID(),action);
+ assert.equal(saved?.document.data.career.garage.pop?.mirrors,'r1200gs');
+ const original=structuredClone(next);original.revision++;
+ original.data.career.money-=prices.paint;
+ delete original.data.career.garage.pop!.mirrors;
+ const restored=await a.commit(owner,2,original,false,crypto.randomUUID(),operationBetween(next,original));
+ assert.equal(restored?.document.data.career.garage.pop?.mirrors,undefined);
+ assert.equal(restored?.cloudRevision,3);
+});
+
 test('023: complete replacement ignores an incomplete queue, pins the head and survives a lost reply',async t=>{
  const seed=profileStore(storage(),null).read();
  seed.data.career.money=1200;

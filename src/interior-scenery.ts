@@ -1,4 +1,4 @@
-import {school,lane,cones,gates,boundaries,edgeCones,boardStart,boardEnd,boardHalf,finish} from './driving-school';
+import {school,schoolDoor,schoolBuilding,lane,cones,gates,boundaries,edgeCones,boardStart,boardEnd,boardHalf,finish} from './driving-school';
 import * as T from 'three';
 import {interior,stations} from './map-layout';
 import {besideTrack,dam,town,type InteriorSite} from './alem-da-rodovia';
@@ -201,7 +201,8 @@ export function interiorScenery(){
  // with short sections so the training track follows the wheel contacts.
  for(let z=-14;z<=98;z+=28)add(lane(0,z),()=>{},34);
  add(lane(0,40),b=>{
-  building(b,lane(-19,3),Math.PI,18,5,10,0,'DETRAN');
+  building(b,schoolBuilding,Math.PI,18,5,10,0,'DETRAN');
+  b.board('PROVAS E TREINOS',schoolDoor.x,height(schoolDoor.x,schoolDoor.z)+2.55,schoolDoor.z+1.7,4.4,Math.PI,.48);
   const part=(x:number,z:number,w:number,d:number,color:number,lift=.08,yaw=0)=>{
    const p=lane(x,z);
    b.part('box',p.x,height(p.x,p.z)+lift-.055,p.z,w,.11,d,color,yaw);

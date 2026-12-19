@@ -27,6 +27,27 @@ test('network accepts each engine at its own cutoff',()=>{
 });
 async function client(port, autoConfirm=true){const ws=new WebSocket(`ws://127.0.0.1:${port}/ws`,{origin});const messages=[];let resuming=false;ws.on('message',data=>{const m=JSON.parse(data.toString());if(autoConfirm&&m.type==='reservation'){resuming=true;ws.send(JSON.stringify({type:'resumeConfirm'}))}if(autoConfirm&&resuming&&m.type==='welcome')ws.send(JSON.stringify({type:'resumeReady'}));messages.push(m)});await new Promise((resolve,reject)=>{ws.once('open',resolve);ws.once('error',reject)});return {ws,messages,send:m=>ws.send(JSON.stringify(m)),wait:async predicate=>{const deadline=Date.now()+5000;while(Date.now()<deadline){const index=messages.findIndex(predicate);if(index>=0)return messages.splice(index,1)[0];await new Promise(r=>setTimeout(r,10))}throw new Error('Timed out waiting for server message')}}}
 const hello=(type,name,extra={})=>({type,name,world:WORLD,vehicleId:'pop',...extra});
+test('a DETRAN loan is visible to friends without replacing the saved room bike',async t=>{
+ const dir=mkdtempSync(join(tmpdir(),'mototrail-school-'));
+ const game=createGameServer({dataDir:dir,origins:[origin]});
+ const {port}=await game.listen(0);
+ const rider=await client(port),friend=await client(port);
+ t.after(async()=>{rider.ws.terminate();friend.ws.terminate();await game.close();rmSync(dir,{recursive:true,force:true})});
+ rider.send(hello('create','Ana',{trafficEnabled:false}));
+ const w=await rider.wait(m=>m.type==='welcome');
+ friend.send(hello('join','Beto',{code:w.code}));await friend.wait(m=>m.type==='welcome');
+ const observe=seq=>friend.wait(m=>m.type==='snapshot'&&m.players.some(p=>p.id===w.id&&p.state.sequence===seq));
+ const own={...state(-17679),z:-7989,speed:0};
+ rider.send({type:'state',state:own});await observe(0);
+ rider.send({type:'state',state:{...state(-17660,1),z:-7985,vehicleId:'cg150',schoolBike:true,color:'#ffcc00'}});
+ const frame=await observe(1);
+ assert.equal(frame.players.find(p=>p.id===w.id).state.schoolBike,true);
+ const member=game.rooms.get(w.code).members.get(w.id);
+ assert.equal(member.state.vehicleId,'cub');
+ rider.send({type:'state',state:{...own,sequence:2}});
+ const restored=await observe(2);
+ assert.equal(restored.players.find(p=>p.id===w.id).state.vehicleId,'cub');
+});
 test('a reserved rider resumes at the validated frame, at rest, with private freight and a new credential',async t=>{
  const dir=mkdtempSync(join(tmpdir(),'mototrail-reservation-'));
  const game=createGameServer({dataDir:dir,origins:[origin]});

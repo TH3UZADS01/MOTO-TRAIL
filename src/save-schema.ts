@@ -61,6 +61,7 @@ function validateEquipment(value:unknown):Equipment|undefined {
  if(validColor(color))gear.color=color;
  if(validColor(saved.rimColor))gear.rimColor=saved.rimColor;
  if(validColor(saved.boxColor))gear.boxColor=saved.boxColor;
+ if(saved.mirrors==='r1200gs')gear.mirrors=saved.mirrors;
  if(saved.finish==='brilho'||saved.finish==='fosco'||saved.finish==='metalico')gear.finish=saved.finish;
  if(finite(saved.km))gear.km=nonnegative(saved.km);
  if(finite(saved.forkCondition))gear.forkCondition=condition(saved.forkCondition);

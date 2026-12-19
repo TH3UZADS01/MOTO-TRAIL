@@ -1,4 +1,4 @@
-import {school} from './driving-school';
+import {schoolDoor} from './driving-school';
 import {license,tuition} from './license';
 import {bindNeedsPanel} from './needs-hud';
 import {foodTime,instruction,professionOffers,repairs,jobLocations,type Workplace} from './professions';
@@ -87,6 +87,7 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
  }
  const depotOffers:Job[]=[];
  function canOpen(){
+  if(mode==='Autoescola')return !!training?.nearby(position())&&(player.walking()||parked());
   if(mode==='Conveniência')return !!site&&distance(site,position())<2.5&&(player.walking()||parked());
   return parked();
  }
@@ -155,13 +156,14 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
    const current=license(store.state);
    const exam=current.status==='Suspensa'?'Reciclagem':current.status==='Válida'?'Treino':'Primeira habilitação';
    line('h3',exam+' · Categoria A');
-   line('p','Alinhe a moto com o portal AUTOESCOLA. Siga os círculos verdes até 25 km/h. Fique entre as linhas, desvie dos cones e faça o oito. Sinalize antes de cada curva com Z e Y ou pelos botões da prova.');
+   line('p','A autoescola empresta uma CG 150 amarela na largada. Ao terminar, você volta à porta do DETRAN.');
+   line('p','Siga os círculos verdes até 25 km/h. Fique entre as linhas, desvie dos cones e faça o oito. Sinalize antes de cada curva com Z e Y ou pelos botões da prova.');
    line('p','Atravesse a prancha sem parar e freie por 2 segundos na linha final. Cair, sair da pista ou levar garupa encerra a prova.');
    if(exam==='Primeira habilitação')line('p','Tenha '+cash(tuition)+' na carteira. Só cobramos se você passar.');
-   if(player.walking()||id()==='caloi'||!player.seatFree()||store.state.job?.profession==='taxi')
-    line('p','Venha pilotando uma moto sem garupa e encerre corridas de mototáxi.');
+   if(!player.seatFree()||store.state.job?.profession==='taxi')
+    line('p','Desocupe a garupa e encerre corridas de mototáxi.');
    else{
-    const start=(mode:typeof exam)=>{training!.start(mode);close()};
+    const start=(mode:typeof exam)=>{if(training!.nearby(position())&&training!.start(mode))close()};
     if(exam!=='Treino')button('Iniciar '+exam.toLowerCase(),()=>start(exam)).disabled=exam==='Primeira habilitação'&&store.state.money<tuition;
     button('Treinar grátis',()=>start('Treino'));
    }
@@ -417,7 +419,7 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
   const workplace=workplaces.find(w=>distance(w,p)<4.5);
   mode=repair&&player.walking()?'Reparo':action?.mode??(entrance?'Conveniência':workplace?jobLocations[workplace.profession]:dealer?'Concessionária':shop?'Oficina':!j&&nearNpc?'Ajudar motociclista':!j&&depot?'Fretes':'');
   site=repair?target(j!):(action?.mode==='Garagem'?action.home.garage:action?.home.entry)||entrance||workplace||dealer||shop||(nearNpc?npc.site:null)||depot||null;
-  if(training?.nearby(p)&&!inside){mode='Autoescola';site=school}
+  if(training?.nearby(p)&&!inside){mode='Autoescola';site=schoolDoor}
   prompt.hidden=!active||!mode||!canOpen()||(inside&&mode!=='Reparo');  prompt.textContent=(mode==='Oficina'?'Oficina · Mecânico':action?.mode==='Casa à venda'?'Casa · '+cash(homePrices[action.home.index]):action?.mode==='Descansar'?(solo()?'Dormir 6 h':'Descanso pausado'):mode)+' · G / A';
   if(active&&parked()&&j&&!repair&&(j.profession!=='guide'||player.walking())&&
      (j.profession!=='taxi'||(!player.walking()&&player.seatFree()))&&id()===j.vehicle&&arriving&&!busy&&freightAvailable()){

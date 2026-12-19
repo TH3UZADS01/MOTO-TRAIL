@@ -1,10 +1,10 @@
 import * as T from 'three';
-import {DrivingTest,gates,school} from './driving-school';
+import {DrivingTest,gates,atSchoolDoor} from './driving-school';
 import {height} from './terrain';
 import {passExam,type Exam} from './license';
 import type {openCareer} from './career';
 
-export function schoolView(scene:T.Scene,store:ReturnType<typeof openCareer>,notify:(s:string)=>void){
+export function schoolView(scene:T.Scene,store:ReturnType<typeof openCareer>,borrow:()=>boolean,finish:(message:string,reload:boolean)=>void){
  const marker=new T.Mesh(new T.RingGeometry(.82,1,44),new T.MeshBasicMaterial({color:0x64ffbb,side:T.DoubleSide}));
  marker.rotation.x=-Math.PI/2;marker.visible=false;scene.add(marker);
  const panel=document.createElement('div');panel.className='school-hud';panel.hidden=true;
@@ -16,8 +16,9 @@ export function schoolView(scene:T.Scene,store:ReturnType<typeof openCareer>,not
  }
  function signal(side:number){if(test){test.signal=side;show()}}
  const left=action('◀ Z',()=>signal(1)),right=action('Y ▶',()=>signal(-1));
- function end(message:string){
-  test=undefined;marker.visible=false;panel.hidden=true;notify(message);
+ function end(message:string,reload=true){
+  if(!test)return;
+  test=undefined;marker.visible=false;panel.hidden=true;finish(message,reload);
  }
  action('Sair',()=>end('Prova encerrada. Nenhuma cobrança.'));
  function show(){
@@ -32,13 +33,15 @@ export function schoolView(scene:T.Scene,store:ReturnType<typeof openCareer>,not
  return {
   get active(){return !!test},
   signal,
-  cancel(){if(test)end('Prova encerrada. Nenhuma cobrança.')},
+  cancel(){end('Atividade encerrada. Nenhuma cobrança.',false)},
   start(exam:Exam){
+   if(test||!borrow())return false;
    test=new DrivingTest(exam);panel.hidden=false;marker.visible=true;show();
+   return true;
   },
   step(ride:{x:number;z:number;speed:number},eligible:boolean,brake:boolean){
    if(!test)return;
-   if(!eligible)return end('Prova interrompida. Volte à autoescola com a moto e sem garupa.');
+   if(!eligible)return end('Atividade interrompida. Volte à porta do DETRAN.');
    const before=test.index,result=test.step(ride,1/60,brake);
    if(result==='ok'){
     const exam=test.exam;
@@ -50,6 +53,6 @@ export function schoolView(scene:T.Scene,store:ReturnType<typeof openCareer>,not
    }else if(result)end(result+' Tente novamente na autoescola.');
    else if(before!==test.index)show();
   },
-  nearby(p:{x:number;z:number}){return !test&&Math.hypot(p.x-school.x,p.z-school.z)<7}
+  nearby(p:{x:number;z:number}){return !test&&atSchoolDoor(p)}
  };
 }

@@ -2,6 +2,9 @@ import type {Exam} from './license';
 
 export const school={name:'DETRAN · Autoescola de São Bento',x:-17660,z:-7985};
 export const lane=(x:number,z:number)=>({x:school.x+x,z:school.z+z});
+export const schoolBuilding=lane(-19,3);
+export const schoolDoor={name:school.name,x:schoolBuilding.x,z:schoolBuilding.z-7};
+export const atSchoolDoor=(p:{x:number;z:number})=>Math.hypot(p.x-schoolDoor.x,p.z-schoolDoor.z)<3;
 export const inSchool=(x:number,z:number)=>Math.abs(x-school.x)<24&&z>=school.z-32&&z<=school.z+112;
 export const cones=[15,23,31,39,47].map(z=>lane(0,z));
 export const boardStart=82,boardEnd=94,boardHalf=.88,finish=104;

@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {Mesh,Scene} from 'three';
+import {Mesh,Scene,Vector3} from 'three';
 import {roadGrime,WashPass} from '../src/bike-dirt';
 import {WashJet,washStation} from '../src/wash-jet';
 import {validateProgress} from '../src/save-schema';
@@ -52,17 +52,56 @@ test('wash requires both the bike on the pad and a rider near the hose',()=>{
 });
 
 test('visual upgrades and clothing dirt survive validation with invalid options removed',()=>{
- const gear={finish:'metalico',rimColor:'#2266aa',boxColor:'#445566',box:true};
+ const gear={finish:'metalico',rimColor:'#2266aa',boxColor:'#445566',box:true,mirrors:'r1200gs'};
  const data=validateProgress({career:{garage:{pop:gear}},clothingDirt:.57});
  assert.equal(data.clothingDirt,.57);
  const saved=data.career.garage.pop!;
  assert.equal(saved.finish,gear.finish);
  assert.equal(saved.rimColor,gear.rimColor);
  assert.equal(saved.boxColor,gear.boxColor);
+ assert.equal(saved.mirrors,gear.mirrors);
  const invalid=validateProgress({career:{garage:{pop:{rimColor:'red',finish:'oops'}}},clothingDirt:-5});
  assert.equal(invalid.career.garage.pop?.rimColor,undefined);
  assert.equal(invalid.career.garage.pop?.finish,undefined);
  assert.equal(invalid.clothingDirt,0);
+});
+
+test('GS mirrors replace factory assemblies and stay bolted on through steering',()=>{
+ for(const {id} of vehicles){
+  const bike=createBike(id);
+  try{
+   const parent=id==='gsx750'?bike.body:bike.steering;
+   const meshes=parent.children.filter((o):o is Mesh=>o instanceof Mesh&&!!o.geometry.index);
+   const original=meshes.map(m=>m.geometry.index!.array.slice());
+   bike.setSteering(.38);
+   bike.applyStyle({mirrors:'r1200gs'});
+   bike.root.updateMatrixWorld(true);
+   const pair=parent.getObjectByName('R1200GS_Mirrors');
+   if(id==='r1200gs'){assert.ok(!pair);continue}
+   assert.ok(pair?.visible,id);
+   assert.equal(pair.children.length,2);
+   if(!['sahara','cg150','ktm450'].includes(id))
+    assert.ok(meshes.some(m=>!m.visible||m.geometry.drawRange.count<m.geometry.index!.count),id);
+   for(const mount of pair.children){
+    const p=new Vector3(),socket=mount.getWorldPosition(new Vector3());
+    let nearest=Infinity;
+    for(const m of meshes){
+     if(!m.visible)continue;
+     const g=m.geometry;
+     for(let i=0;i<Math.min(g.index!.count,g.drawRange.count);i++){
+      p.fromBufferAttribute(g.attributes.position,g.index!.getX(i)).applyMatrix4(m.matrixWorld);
+      nearest=Math.min(nearest,p.distanceTo(socket));
+     }
+    }
+    assert.ok(nearest<.002||(['caloi','urban'].includes(id)&&nearest<.04),id+' '+nearest);
+   }
+   bike.applyStyle({});
+   assert.equal(pair.visible,false);
+   meshes.forEach((m,i)=>assert.deepEqual(m.geometry.index!.array,original[i]));
+   bike.applyStyle({mirrors:'r1200gs'});
+   assert.equal(parent.getObjectByName(pair.name),pair);
+  }finally{disposeBike(bike)}
+ }
 });
 
 test('wheel stripes and finish are reversible on every bike',()=>{

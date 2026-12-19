@@ -1,3 +1,4 @@
+import {markSchoolBike} from './school-bike';
 import {getVehicle} from './vehicles';
 import {ENGINE_TUNING} from './powertrain';
 import {TireParticles} from './tire-particles';
@@ -12,7 +13,7 @@ import type {RemotePlayer,RiderState} from './network';
 import {contactSurface,ground} from './terrain';
 const poseKeys=['stand','rise','sideLean','brace','absorption'] as const;
 type Frame={time:number;state:RiderState};
-type Peer={pose:import("./rider-posture").RiderPose;blipTime:number;blipSequence:number;smoke:TireParticles;bike:ReturnType<typeof createBike>;label:T.Sprite;frames:Frame[];name:string;connected:boolean;vehicleId:string};
+type Peer={schoolBike?:boolean;pose:import("./rider-posture").RiderPose;blipTime:number;blipSequence:number;smoke:TireParticles;bike:ReturnType<typeof createBike>;label:T.Sprite;frames:Frame[];name:string;connected:boolean;vehicleId:string};
 export class RemoteRiders {
  peers=new Map<string,Peer>();
  private occupiedSeats=new Set<string>();
@@ -21,8 +22,8 @@ export class RemoteRiders {
  update(players:RemotePlayer[],now=performance.now()){
   const live=new Set(players.map(p=>p.id));for(const [id,p] of this.peers)if(!live.has(id))this.remove(id,p);
   for(const p of players){let peer=this.peers.get(p.id);
-   if(peer&&peer.vehicleId!==p.state.vehicleId){this.remove(p.id,peer);peer=undefined}
-   if(!peer){const bike=createBike(p.state.vehicleId),label=this.label(p.name);enableShadows(bike.root);this.scene.add(bike.root,label);peer={pose:{stand:0,rise:0,sideLean:0,brace:0,absorption:0},blipTime:0,blipSequence:p.state.revMatchSequence??0,smoke:new TireParticles(this.scene),bike,label,frames:[],name:p.name,connected:p.connected,vehicleId:p.state.vehicleId};this.peers.set(p.id,peer)}
+   if(peer&&(peer.vehicleId!==p.state.vehicleId||peer.schoolBike!==p.state.schoolBike)){this.remove(p.id,peer);peer=undefined}
+   if(!peer){const bike=createBike(p.state.vehicleId),label=this.label(p.name);if(p.state.schoolBike)markSchoolBike(bike);enableShadows(bike.root);this.scene.add(bike.root,label);peer={schoolBike:p.state.schoolBike,pose:{stand:0,rise:0,sideLean:0,brace:0,absorption:0},blipTime:0,blipSequence:p.state.revMatchSequence??0,smoke:new TireParticles(this.scene),bike,label,frames:[],name:p.name,connected:p.connected,vehicleId:p.state.vehicleId};this.peers.set(p.id,peer)}
    if(peer.name!==p.name||peer.connected!==p.connected){this.scene.remove(peer.label);peer.label.material.map?.dispose();peer.label.material.dispose();peer.label=this.label(p.name+(p.connected?'':' · reconectando'));this.scene.add(peer.label);peer.name=p.name;peer.connected=p.connected;}
    const sequence=p.state.revMatchSequence??0;if(sequence>peer.blipSequence&&p.connected)peer.blipTime=ENGINE_TUNING.revMatchDuration;peer.blipSequence=sequence;
    peer.bike.cargo.visible=p.state.cargo===true;

@@ -66,7 +66,7 @@ async function enter(mode:'solo'|'restore'|Room){
   progress(15);
   const firstPerson=menu.firstPerson();
   menu.dispose();
-  await boot(progress,audio,firstPerson);
+  await boot(progress,audio,firstPerson,schoolResult);
   progress(100);
   await new Promise(resolve=>setTimeout(resolve,230));
   app.inert=false;
@@ -125,5 +125,11 @@ function resuming(){
   return !!(room?.code&&room.token&&room.instance&&multiplayerUrl&&room.url===multiplayerUrl);
  }catch{return false}
 }
+let schoolResult:string|null=null;
+try{
+ schoolResult=sessionStorage.getItem('detran-return');
+ sessionStorage.removeItem('detran-return');
+}catch{}
 if(resuming()||import.meta.env.DEV&&query.has('inspect'))void enter('restore');
+else if(schoolResult&&!invite)void enter('solo');
 else void profile.catch(failed);

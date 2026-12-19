@@ -1,5 +1,6 @@
 import {BODY_TUNING} from './body-control';
 import {bindBikeStyle} from './bike-style';
+import {bindMirrors} from './bike-mirrors';
 import {createImportedBike} from './imported-bike';
 import {bindSteering,rakeDegrees} from './steering';
 import {bindDirt} from './bike-dirt';
@@ -77,7 +78,11 @@ export function createBike(id:VehicleId='pop'){
  // Measure each rolling radius from the neutral contact plane, including
  // the front fork's parent transform. Leave the calibrated gearing alone.
  const radii=bike.wheels.map((wheel,i)=>wheel.position.y+(i===1?bike.steering.position.y:0));
- const applyStyle=bindBikeStyle(bike.wheels,radii,bike.paintMaterials,shell);
+ const paintStyle=bindBikeStyle(bike.wheels,radii,bike.paintMaterials,shell);
+ const mirrors=bindMirrors(id,bike);
+ function applyStyle(style:import('./bike-style').BikeStyle={}){
+  paintStyle(style);mirrors(style.mirrors==='r1200gs');
+ }
  const dirt=bindDirt(bike.body,[bike.rider,passengerPetAnchor,headlight.lens,brakeLight.lens]);
  function roll(distance:number,rearLocked:boolean,rearDistance=distance){
   bike.wheels.forEach((wheel,i)=>{if(i!==0||!rearLocked)wheel.rotation.x+=(i===0?rearDistance:distance)/radii[i]});
@@ -177,7 +182,11 @@ function buildBike(id:VehicleId){
   for(const s of [-1,1])bar(body,silver,[s*.17,.77,-.56],[s*.17,.77,-.82],.013);
  }
  if(!moped)for(const side of [-1,1])bar(steering,silver,[side*.13,handleY,-.12],[side*.32,handleY,gripZ],.018);
- for(const side of [-1,1]){bar(steering,black,[side*.26,handleY,gripZ],[side*.36,handleY,gripZ],.025);bar(steering,silver,[side*.28,handleY,gripZ],[side*.34,handleY+.22,gripZ+.03],.009);ell(steering,black,side*.34,handleY+.24,gripZ+.03,moped?.08:.06,.04,.025);}
+ for(const side of [-1,1]){
+  bar(steering,black,[side*.26,handleY,gripZ],[side*.36,handleY,gripZ],.025);
+  bar(steering,silver,[side*.28,handleY,gripZ],[side*.34,handleY+.22,gripZ+.03],.009).name='FactoryMirror';
+  ell(steering,black,side*.34,handleY+.24,gripZ+.03,moped?.08:.06,.04,.025).name='FactoryMirror';
+ }
  // Instrument cluster sits beneath the first-person eye line.
  const dashY=handleY+(moped?.04:.145);
  const dial=mesh(steering,new T.CircleGeometry(.065,24),black,0,dashY,-.14);dial.rotation.x=-Math.PI/2;

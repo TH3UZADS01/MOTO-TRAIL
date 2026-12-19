@@ -108,6 +108,7 @@ export function validState(s) {
     (s.clothingDirt === undefined || finite(s.clothingDirt,0,1)) &&
     (s.finish === undefined || ['fosco','brilho','metalico'].includes(s.finish)) &&
     [s.rimColor,s.boxColor].every(c=>c===undefined||typeof c==='string'&&/^#[0-9a-f]{6}$/i.test(c)) &&
+    (s.mirrors===undefined||s.mirrors==='r1200gs') &&
     (s.dirt === undefined || finite(s.dirt, 0, 1)) &&
     (s.trailHelmet === undefined || typeof s.trailHelmet === "boolean") &&
     !(s.trailHelmet && s.fullFace) &&
@@ -167,15 +168,17 @@ export function validState(s) {
     s.sequence >= 0
   );
 }
+// A loan bike is visible in the room but never becomes a garage or reconnect vehicle.
+const schoolBikes=new WeakMap();
 const publicMember = (p) => ({
   id: p.id,
   name: p.name,
   connected: !!p.socket && !p.offlineAt,
   state: {
-    ...p.state,
-    stored:!!p.stored,
+    ...(schoolBikes.get(p)??p.state),
+    stored:!!p.stored&&!schoolBikes.has(p),
     passengerOf:p.passengerOf,
-    braking: !!(p.state.braking ?? (p.state.brake ?? 0) > 0.05),
+    braking: !!(schoolBikes.get(p)?.braking ?? p.state.braking ?? (p.state.brake ?? 0) > 0.05),
   },
 });
 export function createGameServer({
@@ -568,7 +571,7 @@ export function createGameServer({
         }else if(message.action==='board'){
           const driver=room.members.get(message.driverId),walker=member.state.walker;
           if(member.passengerOf||member.state.fallen||!walker||walker.blend<.9||walker.hold>.1)return answer('Desça da sua moto para pegar carona.');
-          if(!driver?.socket||driver===member||driver.passengerOf||driver.state.walker||driver.state.fallen||
+          if(!driver?.socket||schoolBikes.has(driver)||schoolBikes.has(member)||driver===member||driver.passengerOf||driver.state.walker||driver.state.fallen||
             driver.state.vehicleId==='caloi'||Math.abs(driver.state.speed)>1||driver.state.burnoutSpeed>.2||
             Math.hypot(driver.state.x-walker.x,driver.state.z-walker.z)>2.8||Math.abs(driver.state.y-walker.y)>1.5)
             return answer('Chegue perto da moto parada do seu amigo.');
@@ -664,19 +667,22 @@ export function createGameServer({
         return fail("Estado inválido.", true);
       }
       const state = message.state;
-      if (state.sequence <= member.state.sequence) return;
+      if (state.sequence <= (schoolBikes.get(member)??member.state).sequence) return;
+      const lesson=state.schoolBike===true;
+      if(lesson&&(state.vehicleId!=='cg150'||state.walker||member.passengerOf||
+        Math.abs(state.x+17660)>25||state.z< -8018||state.z> -7872))return;
       if(member.passengerOf&&!state.walker)return;
       if(blockedBay(room,member,state)){
         send(ws,{type:'bayBlocked',x:member.state.x,z:member.state.z});
         return;
       }
-      if(member.stored&&!state.walker||member.parked?.some(v=>v.id===state.vehicleId)&&!member.stored)return;
+      if(!lesson&&(member.stored&&!state.walker||member.parked?.some(v=>v.id===state.vehicleId)&&!member.stored))return;
       if(!member.stored&&member.parked?.length&&member.state.vehicleId!==state.vehicleId&&state.walker)return;
       if(awaitFallUntil>now && !state.fallen)return;
       if(state.fallen)awaitFallUntil=0;
       // Compare against the car frame the rider actually saw, within the recent server history.
       const rideAt=Number.isFinite(message.at)?Math.max(lastRideAt,now-300,Math.min(now,message.at)):now;
-      const hit=room.contacts?.detect(member.state,state,lastRideAt,rideAt);
+      const hit=!lesson&&room.contacts?.detect(member.state,state,lastRideAt,rideAt);
       lastRideAt=rideAt;
       if(hit){
         const fresh=hit.carId!==lastCarId || now-lastContactAt>450;
@@ -722,6 +728,7 @@ export function createGameServer({
         cargo: state.cargo === true,
         clothingDirt: state.clothingDirt ?? 0,
         finish: state.finish, rimColor: state.rimColor, boxColor: state.boxColor,
+        mirrors:state.mirrors,
         dirt: state.dirt ?? 0,
         fullFace: state.trailHelmet ? false : state.fullFace ?? member.state.fullFace ?? false,
         trailHelmet: state.fullFace ? false : state.trailHelmet ?? member.state.trailHelmet ?? false,
@@ -761,6 +768,13 @@ export function createGameServer({
       };
       room.updated = now;
       member.lastSeen = now;
+      if(lesson){
+        member.state.schoolBike=true;
+        schoolBikes.set(member,member.state);
+        member.state=previous;
+        return;
+      }
+      schoolBikes.delete(member);
       trackReturnPoint(member, member.state, now);
       if (message.checkpoint !== undefined && member.returnState === member.state)
         member.checkpoint = checkpoint(message.checkpoint);
@@ -769,6 +783,7 @@ export function createGameServer({
     ws.on("close", () => {
       clearTimeout(handshake);
       if (member?.socket === ws) {
+        schoolBikes.delete(member);
         releaseCarpool(room,member);
         member.socket = null;
         releaseTrafficIfEmpty(room);
