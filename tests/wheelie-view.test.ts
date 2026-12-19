@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
-import {FollowCamera} from '../src/camera';
+import {CAMERA_TUNING,FollowCamera} from '../src/camera';
 import {Ride} from '../src/riding';
 import {vehicles} from '../src/vehicles';
 import {createBike,disposeBike} from '../src/vehicle-models';
@@ -25,11 +25,19 @@ test('first person gaze stays on the road at different wheelie angles and follow
  for(const spec of vehicles){const b=createBike(spec.id),r=new Ride(),c=new FollowCamera();r.spec=spec;r.heading=.7;r.pitch=.1;r.speed=8;c.toggle();
   b.root.position.set(r.x,r.y,r.z);b.root.rotation.y=r.heading;
   for(const angle of [.4,.8,1.2]){r.wheelie=angle;
-   for(let i=0;i<120;i++){b.riderRig.update(8,0,1/60,true,0,1,false,angle);applyBikePose(b,r.pitch,0,angle);c.update(r,1/60,spec.eyeHeight,b.body,b.riderRig.eye)}
+   for(let i=0;i<120;i++){b.riderRig.update(8,0,1/60,true,0,1,false,angle);applyBikePose(b,r.pitch,0,angle);c.update(r,1/60,spec.eyeHeight,b.body,b.riderRig.neckPivot)}
    const direction=c.camera.getWorldDirection(new T.Vector3());
    assert.ok(Math.abs(Math.asin(direction.y)-r.pitch)<.2,`${spec.id}: camera points skyward`);
-   const eye=b.body.localToWorld(b.riderRig.eye.clone().add(new T.Vector3(0,0,.06)));
-   assert.ok(c.camera.position.distanceTo(eye)<1e-5);
+   // Match the in-game neck anchor. Lift is vertical and advance follows
+   // the road heading, not the tilted forward axis of the motorcycle.
+   const pivot=b.body.localToWorld(b.riderRig.neckPivot.clone());
+   const delta=c.camera.position.clone().sub(pivot);
+   const forward=new T.Vector3(Math.sin(r.heading),0,Math.cos(r.heading));
+   const lateral=new T.Vector3(Math.cos(r.heading),0,-Math.sin(r.heading));
+   const lift=T.MathUtils.smoothstep(angle,.04,.85);
+   assert.ok(Math.abs(delta.dot(lateral))<1e-5,spec.id);
+   assert.ok(Math.abs(delta.dot(forward)-CAMERA_TUNING.wheelieEyeAdvance*lift)<1e-5,spec.id);
+   assert.ok(Math.abs(delta.y-CAMERA_TUNING.wheelieEyeLift*lift)<1e-5,spec.id);
   }
   disposeBike(b);
  }

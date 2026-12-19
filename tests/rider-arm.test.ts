@@ -4,6 +4,7 @@ import * as T from 'three';
 import {createBike,disposeBike} from '../src/vehicle-models';
 import {vehicles} from '../src/vehicles';
 import {RIDER_TUNING} from '../src/rider';
+import {applyBikePose} from '../src/bike-pose';
 import {ergonomics} from '../src/rider-posture';
 import {steeringAngle} from '../src/riding';
 
@@ -105,6 +106,25 @@ test('throttle keeps rigid arms connected at elbow and rotating wrist on every m
   for(let i=0;i<120;i++)b.riderRig.update(12,0,1/60,false,0,1);
   assert.ok(Math.abs(b.riderRig.limbs.find(l=>l.side===-1)!.hand.rotation.x+RIDER_TUNING.throttleWrist)<1e-6,'full wrist intensity retained');
   disposeBike(b);
+ }
+});
+
+test('the visible support sole stays on the road after stop lean and suspension travel',()=>{
+ for(const spec of vehicles){
+  const bike=createBike(spec.id),rig=bike.riderRig;
+  try{
+   for(let i=0;i<240;i++)rig.update(0,0,1/60);
+   const left=rig.limbs.find(l=>l.side===1)!;
+   for(const shoes of ['jordan','airforce','original','casual','cria'] as const){
+    rig.setOutfit({shoes});
+    for(const [front,rear] of [[0,0],[.012,.022]]){
+     applyBikePose(bike,0,0,0,rig.restPose,front,rear,spec.wheelbase);
+     bike.root.updateMatrixWorld(true);
+     const sole=new T.Box3().setFromObject(left.leg.tip,true).min.y;
+     assert.ok(Math.abs(sole)<.001,spec.id+' '+shoes+' sole '+sole);
+    }
+   }
+  }finally{disposeBike(bike)}
  }
 });
 
