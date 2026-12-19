@@ -134,8 +134,21 @@ export function openFace(x:number,y:number,z:number,slot:number):Point {
 }
 
 const chestnut=[0x502919,0x703823,0x8c4828,0x5e2f1d,0xa35a31,0x74391f,0x482418];
+// Sweep the roots from under the rear helmet rim down behind the ears.
+// Both hairstyles share the head origin so tying the hair never moves the hairline.
+function hairRoots(hair:ReturnType<typeof surface>){
+ hair.loft([
+  [-.14,.062,-.129,-.045],[-.116,.086,-.128,-.014],
+  [-.093,.101,-.122,.055],[-.068,.108,-.128,.116],
+  [-.046,.111,-.131,.126],[-.022,.107,-.121,.118]
+ ],24,(_,s)=>chestnut[s%chestnut.length],(p,row,a)=>{
+  if(p[2]>0){p[0]*=.84;p[2]*=.15}
+  p[1]+=.009*Math.sin(a)**2*(1-row/5);
+ });
+}
 export function napeHair(){
  const hair=surface();
+ hairRoots(hair);
  hair.loft([
   [-.151,.047,-.152,-.054],[-.124,.085,-.170,-.032],
   [-.095,.104,-.149,.002],[-.055,.098,-.104,-.004],
@@ -166,15 +179,16 @@ export function ponytail(){
 // Gather the hair at the nape, with a narrow elastic around the folded lock.
 export function tiedBun(){
  const hair=surface();
+ hairRoots(hair);
  hair.loft([
-  [-.111,.028,-.117,-.069],[-.096,.064,-.145,-.046],
-  [-.068,.087,-.132,-.028],[-.046,.078,-.108,-.037],
+  [-.152,.028,-.123,-.075],[-.137,.064,-.151,-.052],
+  [-.109,.087,-.138,-.034],[-.087,.078,-.114,-.043],
  ],16,(_,side)=>chestnut[side%chestnut.length]);
  hair.loft([
-  [-.106,.019,-.166,-.123],[-.098,.044,-.181,-.113],
-  [-.081,.055,-.194,-.108],[-.076,.056,-.195,-.107],
-  [-.066,.056,-.195,-.107],[-.061,.055,-.194,-.108],
-  [-.043,.046,-.185,-.111],[-.033,.025,-.168,-.125],
+  [-.147,.019,-.172,-.129],[-.139,.044,-.187,-.119],
+  [-.122,.055,-.200,-.114],[-.117,.056,-.201,-.113],
+  [-.107,.056,-.201,-.113],[-.102,.055,-.200,-.114],
+  [-.084,.046,-.191,-.117],[-.074,.025,-.174,-.131],
  ],20,(band,side)=>band===3?0x241918:chestnut[side%chestnut.length],
   (p,row,a)=>{p[1]+=p[0]*.16;p[0]+=.006*Math.sin(a*2+row*.5)});
  return hair.geometry();

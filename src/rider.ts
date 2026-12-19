@@ -161,7 +161,6 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   const hair=part(headModel,'Nape',napeHair());
   const tail=part(headModel,'Ponytail',ponytail());
   const bun=part(headModel,'Coque',tiedBun());
-  bun.position.set(0,-.041*size,-.006*size);
   bun.userData.hair=hair.userData.hair=tail.userData.hair=true;
   tail.position.set(0,-.113*size,-.145*size);
   return {top,jeans,legs,helmet,hair,tail,bun};

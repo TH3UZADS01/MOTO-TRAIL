@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {Group,Mesh,Object3D,Vector3} from 'three';
+import {Group,Mesh,Object3D,Raycaster,Vector3} from 'three';
 import {assignLocalBikeLayer,LOCAL_BIKE_LAYER} from '../src/rear-view-mirror';
 import {createRider} from '../src/rider';
 import {validateProgress} from '../src/save-schema';
@@ -93,6 +93,22 @@ test('the female rider keeps the same grips, footrests and camera on every vehic
     assert.ok(ankle.distanceTo(l.ankleTarget)<1e-7,id+' peg');
    }
   }finally{disposeBike(bike)}
+ }
+});
+
+test('hair covers the nape below the Jet rim with and without a hood',()=>{
+ const rig=createRider(new Group());
+ rig.setFemale(true);
+ rig.setFullFace(false,false,true);
+ for(const top of ['moletom','casual'] as const){
+  rig.setOutfit({top});
+  rig.root.updateMatrixWorld(true);
+  const hair=visible(rig.anatomy.head).find(m=>m.name===(top==='moletom'?'Coque':'Nape'))!;
+  for(const x of [-.064,0,.064]){
+   const origin=hair.localToWorld(new Vector3(x,-.071,-.3));
+   const direction=new Vector3(0,0,1).transformDirection(hair.matrixWorld);
+   assert.ok(new Raycaster(origin,direction).intersectObject(hair).length);
+  }
  }
 });
 
