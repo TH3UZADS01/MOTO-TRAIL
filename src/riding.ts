@@ -317,8 +317,7 @@ export class Ride {
     const staticRear=(baseMass+this.cargoLoad)*9.81*(1-this.spec.centerOfMassRearDistance/this.spec.wheelbase);
     const rearLoad=this.rearWheelGrounded?(this.rearContact.normalLoad>0?this.rearContact.normalLoad/staticRear:1):0;
     const previousSlip=this.drift.slip;
-    if(this.airborne)this.drift.active=false;
-    else this.drift.update(dt,locked&&this.rearWheelGrounded,this.speed,this.steer,rearSurface,this.rearContact.lateralGrip,rearLoad);
+    let powerSlip=0,drivingRear=false;
     if(locked)this.brakeInput=1;
     const burnout=this.rearWheelGrounded&&!locked&&lever===0&&!push&&Math.abs(this.speed)<.20&&this.wheelie<.02&&throttle*motor>=.18&&brake>=.25&&this.gear>0&&!this.engine.stalled;
     if(burnout){
@@ -361,6 +360,7 @@ export class Ride {
       const drag=roadDrag(this.spec,this.engine,this.speed,this.topSpeed,this.bodyLean);
       const baseAcceleration=coastingAcceleration(this.speed,rollingGrip,drag,this.topSpeed);
       const driveAcceleration=stalled?0:this.engine.wheelForce(this.spec,this.speed,gearThrottle)*driveGrip*rearTraction/mass;
+      drivingRear=driveAcceleration>0;
       const netAcceleration=!this.engine.running?baseAcceleration:stalled?Math.min(0,baseAcceleration):baseAcceleration+driveAcceleration;
       const profile=this.spec.accelerationProfile;
       const profileScale=profile?T.MathUtils.lerp(profile.low*(1+2*(1-T.MathUtils.smoothstep(this.speed*3.6,0,100))),profile.high,
@@ -408,7 +408,17 @@ export class Ride {
             const requestedSide=frontSideForce+rearSideForce;
             if(Math.abs(requestedSide)>.01)lateralForceScale=clamp((frontLateral+rearLateral)/requestedSide,0,1);
             this.frontContact.update(dt,frontSurface,this.equipment.tyre,health,frontLoad,frontForce,frontLateral,this.speed);
-            this.rearContact.update(dt,rearSurface,this.equipment.tyre,health,rearLoad,rearForce,rearLateral,this.speed);
+            // Only the ground force is capped. Excess drive torque spins the tyre on loose soil.
+            const spinning=!paved&&drivingRear&&brake<.05&&rearLoad>0&&rearLongitudinal>rearForce;
+            const tyreDemand=spinning?rearForce+.65*(rearLongitudinal-rearForce):rearForce;
+            this.rearContact.update(dt,rearSurface,this.equipment.tyre,health,rearLoad,tyreDemand,rearLateral,this.speed);
+            if(spinning){
+              const spin=T.MathUtils.smoothstep(this.rearContact.slipRatio,.08,.45);
+              const pace=T.MathUtils.smoothstep(this.speed,1,6)*(1-.65*T.MathUtils.smoothstep(this.speed,15,32));
+              // Vary the breakaway direction along the trail. Steering into the slide can catch it.
+              const rut=Math.sin(this.x*.24+this.z*.31)+.4*Math.sin(this.x*.46-this.z*.21);
+              powerSlip=spin*pace*clamp(.17*rut+.48*this.steer,-.32,.32);
+            }
             const rolling=(frontLoad*this.frontContact.rollingResistance+rearLoad*this.rearContact.rollingResistance)/weight;
             accelerationApplied-=rolling*(.65+.055*this.speed)*Math.min(1,this.speed);
             if(frontLoad+rearLoad===0)accelerationApplied=baseAcceleration;
@@ -442,6 +452,8 @@ export class Ride {
      this.frontContact.update(dt,frontSurface,this.equipment.tyre,health,this.frontWheelGrounded?weight*bias:0,0,0,this.speed);
      this.rearContact.update(dt,rearSurface,this.equipment.tyre,health,this.rearWheelGrounded?weight*(1-bias):0,burnout&&this.rearWheelGrounded?weight:0,0,this.speed);
     }
+    if(this.airborne)this.drift.active=false;
+    else this.drift.update(dt,locked&&this.rearWheelGrounded,initialSpeed,this.steer,rearSurface,this.rearContact.lateralGrip,rearLoad,powerSlip);
     // Front-wheel steering has less authority while lifted; retain assisted balance.
     const steeringGrip=1-(1-BODY_TUNING.wheelieSteering)*clamp(this.wheelie/BODY_TUNING.balancePoint,0,1);
     const postureGain=this.posture.stand*ergonomics[this.spec.id].assist;
@@ -459,7 +471,7 @@ export class Ride {
     const moving=this.speed>.15&&!this.airborne;
     if(!this.airborne&&!moving)this.drift.reset();
     this.heading+=burnout?BODY_TUNING.burnoutYawRate*this.steer*throttle*dt:moving?this.drift.chassisTurn(yaw*dt,previousSlip):yaw*dt;
-    const slideTarget=!burnout&&!push?this.rearContact.lateralSlip*.16:0;
+    const slideTarget=!burnout&&!push?this.rearContact.lateralSlip*.16+powerSlip*.32:0;
     this.assistedSlide+=(slideTarget-this.assistedSlide)*(1-Math.exp(-dt*9));
     const travelHeading=this.airborne?this.flightHeading:this.heading-this.drift.slip-this.assistedSlide*(1-this.slideAssist);
     let x=this.x+Math.sin(travelHeading)*this.speed*dt,z=this.z+Math.cos(travelHeading)*this.speed*dt;
@@ -533,7 +545,22 @@ export class Ride {
     if(launchCommand&&!this.wheelieLaunchCommandActive)this.wheelieLaunch=Math.max(this.wheelieLaunch,launchLoad);
     else this.wheelieLaunch*=Math.exp(-1.8*dt);
     this.wheelieLaunchCommandActive=launchCommand;
-    const pitchMoment=activeWheelie?wheeliePhysics.pitchTorque*BODY_TUNING.wheeliePitchForceScale*(this.spec.wheelieAssist??1)*(1+BODY_TUNING.launchPitchBoost*launchLoad):0;
+    let pitchMoment=activeWheelie?wheeliePhysics.pitchTorque*BODY_TUNING.wheeliePitchForceScale*(this.spec.wheelieAssist??1)*(1+BODY_TUNING.launchPitchBoost*launchLoad):0;
+    // Power lift uses the actual gear, clutch, torque curve and loaded centre of mass.
+    // Keep the existing body pull and clutch kick available for deliberate wheelies.
+    if(drivingRear&&!hit&&this.speed>=BODY_TUNING.minWheelieSpeed&&brake<.05&&launchLoad<.12){
+      const gripShare=clamp(this.rearContact.longitudinalGrip/surfaces.asfalto.long,0,1);
+      const support=(baseMass+this.cargoLoad)*9.81*this.spec.centerOfMassRearDistance;
+      const drive=wheeliePhysics.tractionForce*this.spec.centerOfMassHeight/support;
+      // Let the clutch take up from a standstill before the front unloads.
+      const takeUp=T.MathUtils.smoothstep(this.speed,4,6);
+      const power=drive*(this.gear===1?1.19:1.1)*gripShare*(1-.55*Math.abs(this.lean))*takeUp;
+      if(!airborne)pitchMoment*=takeUp;
+      if(rearSurface==='asfalto'){
+        const lift=power-1.8*this.wheelie;
+        pitchMoment=Math.max(pitchMoment,wheeliePhysics.stabilizingTorque*clamp(lift,0,1.28));
+      }else pitchMoment*=gripShare;
+    }
      const mass=baseMass+adventure.cargo.inertia*this.cargoLoad;
      const gravityMoment=wheeliePhysics.stabilizingTorque*Math.cos(this.wheelie)-mass*9.81*this.spec.centerOfMassHeight*Math.sin(this.wheelie)*BODY_TUNING.gravityLiftFactor;
     const brakeMoment=brake*wheeliePhysics.stabilizingTorque*1.6;

@@ -9,17 +9,17 @@ export class Drift {
  private rate=0;
  reset(){this.active=false;this.slip=0;this.rate=0}
 
- update(dt:number,held:boolean,speed:number,steer:number,surface:ContactSurface,grip:number,load:number){
+ update(dt:number,held:boolean,speed:number,steer:number,surface:ContactSurface,grip:number,load:number,powerSlip=0){
   if(speed<=.15){this.reset();return}
   this.active=held;
   const traction=clamp(grip*load,.5,1.5);
   const pace=clamp((speed*3.6-8)/24,0,1);
-  const target=held?clamp(steer*pace*skidAngle[surface]/traction,-.36,.36):0;
+  const target=held?clamp(steer*pace*skidAngle[surface]/traction,-.36,.36):powerSlip;
   // Critically damped rotation of the rear about the front tyre.
-  const response=held?9.5:7.5+.32*surfaces[surface].recovery*traction;
+  const response=held||powerSlip!==0?9.5:7.5+.32*surfaces[surface].recovery*traction;
   // On release, keep only the rotation that can settle to zero without
   // opening farther or overshooting after a countersteer.
-  if(!held){
+  if(!held&&!powerSlip){
    const limit=-response*this.slip;
    this.rate=clamp(this.rate,Math.min(0,limit),Math.max(0,limit));
   }
