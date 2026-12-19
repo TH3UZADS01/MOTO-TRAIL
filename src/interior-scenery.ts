@@ -14,8 +14,8 @@ type Shape='box'|'roof'|'stone'|'pole'|'crown';
 type Geo={x:number;z:number};
 type Draw=(b:Batch)=>void;
 const cell=(x:number,z:number)=>Math.round(x/256)+','+Math.round(z/256);
-const palettes=[0xe6c591,0xadcac3,0xf1d9b0,0xd99b7f,0x9fbfc9,0xc2b7cf];
-const tile=[0xb96640,0x995a40,0xc27448,0xa85b47];
+const palettes=[0xe6c591,0x8dc9bb,0xf1d9b0,0xdf9073,0x81b6d2,0xada1d7];
+const tile=[0xc75239,0x9f4638,0xc96940,0xb4433c];
 const wood=0x79523a,iron=0x696d63;
 const shapes:Record<Shape,T.BufferGeometry>={
  box:new T.BoxGeometry(),roof:new T.ConeGeometry(.71,1,4).rotateY(Math.PI/4),
@@ -93,8 +93,8 @@ function building(b:Batch,p:Geo,yaw:number,w:number,h:number,d:number,variant:nu
 }
 function tree(b:Batch,p:Geo,s=1){
  const y=height(p.x,p.z);b.part('pole',p.x,y+1.8*s,p.z,.45*s,3.8*s,.45*s,wood,0,true);
- b.part('crown',p.x,y+4.9*s,p.z,3.2*s,2.2*s,3*s,0x738649,.6);
- for(const side of [-1,1])b.part('crown',p.x+side*1.45*s,y+4.45*s,p.z+side*s,2.35*s,1.65*s,2.25*s,side>0?0x899f4b:0x607e38,side);
+ b.part('crown',p.x,y+4.9*s,p.z,3.2*s,2.2*s,3*s,0x438e49,.6);
+ for(const side of [-1,1])b.part('crown',p.x+side*1.45*s,y+4.45*s,p.z+side*s,2.35*s,1.65*s,2.25*s,side>0?0x68a33f:0x327944,side);
 }
 function shelter(b:Batch,p:Geo,yaw:number,s=1){
  const y=height(p.x,p.z);

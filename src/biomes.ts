@@ -18,7 +18,7 @@ export function biomeAt(x:number,z:number):BiomeWeights{
  const coast=coastalBlend(x,z),forest=western*T.MathUtils.smoothstep(-z,-t.forestNorth-t.transition,-t.forestNorth+t.transition);
  return {forest:(1-dry)*(1-urban)*forest*(1-coast),pasture:(1-dry)*(1-urban)*(1-forest)*(1-coast),dry:dry*(1-urban)*(1-coast),urban:urban*(1-coast),coast};
 }
-const tones={forest:new T.Color('#69824e'),pasture:new T.Color('#a3aa64'),dry:new T.Color('#bd9d6b'),urban:new T.Color('#9c9d7c'),coast:new T.Color('#dfcf9c')};
+const tones={forest:new T.Color('#528344'),pasture:new T.Color('#99af57'),dry:new T.Color('#bd9d6b'),urban:new T.Color('#98ad60'),coast:new T.Color('#dfcf9c')};
 const toneKeys=Object.keys(tones) as (keyof BiomeWeights)[];
 export function biomeColor(x:number,z:number){
  const weights=biomeAt(x,z),c=new T.Color(0,0,0);

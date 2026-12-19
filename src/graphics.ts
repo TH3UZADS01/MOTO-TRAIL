@@ -12,9 +12,11 @@ export function configureWorldColors(renderer:T.WebGLRenderer){
    float low = min(mapped.r, min(mapped.g, mapped.b));
    float high = max(mapped.r, max(mapped.g, mapped.b));
    float saturation = (high - low) / max(.001, high);
-   float mid = smoothstep(.008, .085, luma) * (1. - smoothstep(.58, .94, high));
-   float vibrance = .32 * mid * (1. - saturation * saturation);
-   return saturate(mapped + (mapped - vec3(luma)) * vibrance);
+   float mid = smoothstep(.008, .075, luma) * (1. - smoothstep(.66, .97, high));
+   float vibrance = .66 * mid * (1. - saturation * saturation);
+   // Leave room in the darkest and brightest channels to retain colour detail.
+   float headroom = min(low / max(.001, luma - low), (1. - high) / max(.001, high - luma));
+   return mapped + (mapped - vec3(luma)) * min(vibrance, .9 * headroom);
  }`;
  const chunks=T.ShaderChunk;
  chunks.tonemapping_pars_fragment=chunks.tonemapping_pars_fragment.replace(slot,grade);

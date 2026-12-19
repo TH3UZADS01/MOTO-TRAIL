@@ -5,8 +5,8 @@ import {dayMs,hourOfDay,startHour,startTime} from './world-clock';
 export const DAY_TUNING={cycleSeconds:dayMs/1000,startHour,sunIntensity:2.6,moonIntensity:.35,nightAmbient:.34,dayAmbient:.95};
 export function sampleDay(timeMs:number){const hour=hourOfDay(timeMs+startTime),angle=(hour-6)/24*Math.PI*2,elevation=Math.sin(angle),daylight=T.MathUtils.smoothstep(elevation,-.12,.22),night=1-T.MathUtils.smoothstep(elevation,-.08,.12);return {hour,angle,elevation,daylight,night}}
 const colors={
- dayFog:new T.Color(0xc3daf0),seaFog:new T.Color(0xbce2ed),nightFog:new T.Color(0x111e32),
- dusk:new T.Color(0xe8a47b),daySky:new T.Color(0x3979be),nightSky:new T.Color(0x071327),
+ dayFog:new T.Color(0xb5d3fa),seaFog:new T.Color(0xabe2f6),nightFog:new T.Color(0x111e32),
+ dusk:new T.Color(0xe8a47b),daySky:new T.Color(0x246ec5),nightSky:new T.Color(0x071327),
  sun:new T.Color(0xffebce),duskSun:new T.Color(0xffa367),moon:new T.Color(0x91b6ed),
  skyLight:new T.Color(0xc6dfff),bounce:new T.Color(0x969080),
 };
@@ -14,7 +14,7 @@ export function skyGradient(g:T.BufferGeometry,horizon=colors.dayFog,zenith=colo
  const {position,color}=g.attributes,col=new T.Color();
  for(let i=0;i<position.count;i++){
   const h=Math.max(0,position.getY(i)/440);
-  const blend=T.MathUtils.lerp(T.MathUtils.smoothstep(h,0,.85),1-(1-h)**4,clearDay);
+  const blend=T.MathUtils.lerp(T.MathUtils.smoothstep(h,0,.85),1-(1-h)**5,clearDay);
   col.copy(horizon).lerp(zenith,blend);
   color.setXYZ(i,col.r,col.g,col.b);
  }

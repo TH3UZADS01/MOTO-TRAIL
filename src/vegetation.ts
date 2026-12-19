@@ -20,7 +20,10 @@ export function vegetationFactory(){
   const group=new T.Group(),details=new T.Group(),hits:{x:number;z:number;r:number}[]=[];group.add(details);
   const meshes=Object.fromEntries(Object.entries(geometries).map(([key,g])=>{const m=new T.InstancedMesh(g,foliage,samples.length);m.count=0;(key==='grass'||key==='shrub'?details:group).add(m);return [key,m]})) as unknown as Record<Plant,T.InstancedMesh>;
   const trunks=new T.InstancedMesh(trunkGeometry,bark,samples.length);trunks.count=0;group.add(trunks);
-  for(const p of samples){const kind=plantAt(p.x,p.z,p.r),m=meshes[kind];dummy.position.set(p.x,p.y,p.z);dummy.rotation.set(0,p.rotation,0);dummy.scale.set(p.s,p.s*(.85+p.tint*.3),p.s);dummy.updateMatrix();m.setMatrixAt(m.count,dummy.matrix);const dry=kind==='cactus'||kind==='shrub';m.setColorAt(m.count++,new T.Color().setHSL(dry?.19:.25+p.tint*.05,dry?.24:.31,.25+p.tint*.13));
+  for(const p of samples){const kind=plantAt(p.x,p.z,p.r),m=meshes[kind];dummy.position.set(p.x,p.y,p.z);dummy.rotation.set(0,p.rotation,0);dummy.scale.set(p.s,p.s*(.85+p.tint*.3),p.s);dummy.updateMatrix();m.setMatrixAt(m.count,dummy.matrix);
+   const dry=kind==='cactus'||kind==='shrub';
+   const leaf=new T.Color().setHSL(dry?.19:.29+p.tint*.075,dry?.24:.62,dry?.25+p.tint*.13:.16+p.tint*.12);
+   m.setColorAt(m.count++,leaf);
    if(['broadleaf','pine','palm'].includes(kind)){const h=(kind==='palm'?8:4)*(.85+p.tint*.3);dummy.position.y=p.y+h*p.s/2;dummy.scale.set(p.s,h*p.s,p.s);dummy.updateMatrix();trunks.setMatrixAt(trunks.count++,dummy.matrix);hits.push({x:p.x,z:p.z,r:.45*p.s})}else if(kind==='cactus')hits.push({x:p.x,z:p.z,r:.45*p.s});
   }
   group.traverse(o=>{if(o instanceof T.InstancedMesh){o.castShadow=true;o.receiveShadow=true;o.computeBoundingBox();o.computeBoundingSphere()}});
