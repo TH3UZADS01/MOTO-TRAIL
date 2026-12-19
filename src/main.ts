@@ -3420,6 +3420,11 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       );
     }
 
+    // Walking or strafing can turn the body independently of the orbit base.
+    const walkingOffset=foot.riding||passengerHost?0:ride.heading-foot.heading;
+    bike.riderRig.followCamera(dt,camera.orbit+walkingOffset,camera.pitch,
+      !camera.firstPerson&&!crashView.active&&!ride.fallen&&!washing&&
+      (foot.riding||!!passengerHost||foot.mode==='WALKING'||foot.mode==='PUSHING'));
     if(!camera.firstPerson&&!crashView.active){
       for(const home of world.homes)home.cameraLimit(camera.camera,camera.look);
     }

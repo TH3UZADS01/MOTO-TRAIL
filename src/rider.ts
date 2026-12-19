@@ -88,6 +88,25 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
    female.tail.rotation.set(lift,0,.12*walkSwing+wind*(.11*Math.sin(hairPhase)-lean*.55),'ZXY');
   }
  }
+ // Compose the player's gaze after the pose. Leave the camera anchor and
+ // steering targets alone, especially when switching to first person.
+ let gazeYaw=0,gazePitch=0;
+ const gazeAngles=new T.Euler(0,0,0,'YXZ'),gazeRotation=new T.Quaternion();
+ function followCamera(dt:number,yaw:number,pitch:number,enabled:boolean){
+  if(!enabled||!head.visible){
+   gazeYaw=gazePitch=0;
+   return;
+  }
+  const turn=Math.atan2(Math.sin(yaw),Math.cos(yaw));
+  // Ease back to neutral in the blind spot instead of snapping across ±π.
+  const side=1-T.MathUtils.smoothstep(Math.abs(turn),2.25,Math.PI);
+  const response=1-Math.exp(-10*Math.min(.1,Math.max(0,dt)));
+  gazeYaw=T.MathUtils.lerp(gazeYaw,T.MathUtils.clamp(turn*.85,-1.14,1.14)*side,response);
+  gazePitch=T.MathUtils.lerp(gazePitch,T.MathUtils.clamp(pitch*.64,-.38,.43),response);
+  const weight=1-reverseBlend;
+  gazeAngles.set(gazePitch*weight,gazeYaw*weight,0,'YXZ');
+  skull.quaternion.multiply(gazeRotation.setFromEuler(gazeAngles));
+ }
  const openHelmet=ell(headModel,clean,0,0,0,.133,.156,.133,"helmet");
  const integral=mesh(headModel,roadHelmetGeometry(),new T.MeshStandardMaterial({vertexColors:true,roughness:.35,metalness:.15}));
  integral.scale.copy(openHelmet.scale);integral.visible=false;
@@ -557,7 +576,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   }
  }
  update(0,0,0);
- return {clothingDirt,anatomy:{pelvis:hips,spine,chest,neck:neckJoint,head:skull},accident,onFoot,onPassenger,
+ return {clothingDirt,anatomy:{pelvis:hips,spine,chest,neck:neckJoint,head:skull},accident,onFoot,onPassenger,followCamera,
   root,head,headRollPivot,setFullFace,setFemale,setOutfit,neck,neckPivot,hips,torso,limbs,eye,update,
   get lean(){return lean},get foreAft(){return foreAft},get stopPose(){return stopPose},
   get restPose(){return stopPose*(1-pivotWeight)}
