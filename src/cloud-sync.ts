@@ -8,7 +8,11 @@ import {RejectedProgress,WriterConflict,ExpiredAccount} from './cloud-progress';
 type Disk=Pick<Storage,'getItem'|'setItem'|'removeItem'> & Partial<Pick<Storage,'key'|'length'>>;
 type Branch={local:ProgressSave;ops:PendingOperation[];base?:Snapshot|null;request?:PendingOperation|null;overflow?:boolean;damagedJournal?:string|null};
 type Resolution={local:ProgressSave;target:ProgressSave;revision:number};
+export type PixRequest={mode:'open'}|{mode:'lookup'|'send';key:string;cents:number};
+export type PixResult={key:string;name:string|null;limit:number;delta:number;
+ history:{id:string;sent:string;amount:number;handle:string;received:boolean}[]};
 export interface SyncBackend {
+ pix?(expected:number,id:string,request:PixRequest):Promise<{row:Snapshot;info:PixResult}>;
  read(owner:string):Promise<Snapshot|null>;
  resolve?(owner:string,expected:number,steps:PendingOperation[]):Promise<Snapshot|null>;
  claim?(takeover?:boolean,owner?:string):Promise<void>;
@@ -84,6 +88,37 @@ export class ProgressSync {
   if(!this.db.claim||(!force && this.nextRenewal>Date.now()))return;
   await this.db.claim(force,this.owner);
   this.hadLease=true;this.nextRenewal=Date.now()+60000;
+ }
+ async pix(request:PixRequest):Promise<PixResult>{
+  if(this.flight)await this.flight;
+  if(!this.db.pix||this.stopped||this.otherDevice||!this.online())throw Error('Conecte sua conta do Moto Trail Cloud para usar o Pix.');
+  await this.sync({inspect:true});
+  const base=this.confirmed;
+  if(this.state!=='clean'||!base?.cloudRevision||this.flight||!same(this.local,base.document))
+   throw Error('Sincronize o progresso no Moto Trail Cloud antes de usar o Pix.');
+  const task=this.db.pix(base.cloudRevision,crypto.randomUUID(),request);
+  this.flight=task.then(()=>{},()=>{});
+  try{
+   const {row,info}=await task;
+   if(info.delta===0&&request.mode!=='send'&&row.cloudRevision===base.cloudRevision&&same(row.document,base.document))return info;
+   const expected=structuredClone(base.document);
+   const finance=expected.data.career.finance;
+   if(!finance||!Number.isSafeInteger(info.delta)||(request.mode==='send'?info.delta!==-request.cents:request.mode!=='open'||info.delta<=0))
+    throw Error('Confirmação Pix inválida. Confira o extrato.');
+   finance.bank+=info.delta;
+   expected.updatedAt=row.document.updatedAt;expected.revision++;
+   if(row.cloudRevision!==base.cloudRevision+1||!same(expected,row.document)||!same(this.local,base.document)){
+    this.remote=row;this.status('conflict');
+    throw Error('O progresso mudou durante o Pix. Confira o Cloud antes de continuar.');
+   }
+   this.disk.setItem(this.key(progressKey+'-previous'),JSON.stringify(base.document));
+   this.disk.setItem(this.key(progressKey),JSON.stringify(row.document));
+   this.acknowledge(row);
+   return info;
+  }catch(error){
+   this.ready=false;
+   throw error;
+  }finally{this.flight=undefined}
  }
  async takeover(){
   if(this.flight)await this.flight;

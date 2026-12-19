@@ -2368,7 +2368,14 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   mapButton.textContent = "Mapa (M)";
   mapButton.onclick = openMap;
   el("resume").after(mapButton);
+  const phoneView=camera.camera.clone(false);
   const phone=mountPhone({
+    pix:async request=>{
+      if(!career.state.finance)career.changeNow(s=>{ledger(s)});
+      const info=await cloudMenu.pix(request);
+      if(info.delta)career.refreshBank();
+      return info;
+    },
     forecast:()=>{
       const solo=soloMode()||canRestAlone();
       const clock=solo?(career.state.finance?.time??initial(career.state).time)+needsSeconds*1000-startTime+dayMs:network.clock;
@@ -2697,7 +2704,14 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       else if (pad.previous || pad.shiftUp)
         actions[(focus - 1 + actions.length) % actions.length]?.focus();
       else if (pad.start) actions[focus]?.click();
-      renderer.render(scene, camera.camera);
+      const lens=phone.lens;
+      if(lens){
+        const view=phoneView.copy(camera.camera,false);
+        view.rotateY(lens.yaw);view.rotateX(lens.pitch);
+        view.zoom*=lens.zoom;view.updateProjectionMatrix();
+        renderer.render(scene,view);
+        phone.frame(renderer.domElement);
+      }else renderer.render(scene, camera.camera);
       return;
     }
     if (

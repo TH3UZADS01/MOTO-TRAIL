@@ -308,6 +308,7 @@ export function openCareer(){
  }
  return {
   get state(){return current},get freightSession(){return session},canceledOnLoad,changeNow,change,collectAutopay,
+  refreshBank(){current=readCurrent();collectAutopay()},
   onNewDay(listener:()=>void){onNewDay=listener},
   onFreightChange(listener:(prioritized?:boolean)=>void){onFreightChange=listener},
   interruptFreight(){freightEpoch++},

@@ -1,5 +1,6 @@
 import {createClient,type SupabaseClient,type User} from '@supabase/supabase-js';
 import {isPublicCloudKey} from './cloud-key';
+import type {PixRequest,PixResult} from './cloud-sync';
 import {decodeSave} from './save-store';
 import type {InitialProgressBackend,Snapshot} from './cloud-progress';
 import type {Market} from './adventures';
@@ -80,6 +81,22 @@ export class CloudAccount implements InitialProgressBackend {
  }
  async usedMarket(){
   return checked(await this.client.rpc('moto_used_market',{p_device:this.device})) as Market;
+ }
+ async pix(expected:number,id:string,request:PixRequest){
+  const result=await this.client.rpc('moto_pix',{p_device:this.device,p_operation:id,p_expected:expected,
+   p_mode:request.mode,p_key:request.mode==='open'?'':request.key,p_cents:request.mode==='open'?0:request.cents});
+  if(result.error){
+   const messages:Record<string,string>={
+    PGRST202:'O servidor precisa da migração 019 para ativar o Pix.',
+    MT404:'Chave inexistente ou pertencente a esta conta.',
+    '23514':'Confira o saldo e o limite disponível para Pix.',
+    '40001':'A conta mudou. Atualize o Pix e confira o extrato.',
+    '23505':'Operação já registrada. Confira o extrato.',
+   };
+   if(messages[result.error.code])throw Error(messages[result.error.code]);
+  }
+  const info=checked(result) as PixResult & {document:unknown;saved_at:string;cloud_revision:number};
+  return {row:this.snapshot(info),info};
  }
  async release(){checked(await this.client.rpc('moto_release_writer',{p_device:this.device}))}
  async user():Promise<User|null>{

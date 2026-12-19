@@ -48,6 +48,31 @@ header:has(#phone-open) { gap: 7px }
 .phone-grid button:nth-child(4) svg { background:#cbb9ff }
 .phone-grid button:nth-child(5) svg { background:#98ece9 }
 .phone-grid button:nth-child(6) svg { background:#ffa88d }
+.phone-grid button:first-child svg {background:#edf4ef}
+.phone-grid button:nth-child(2) svg {background:#5dffce}
+.phone-grid button:nth-child(7) svg {background:#98ece9}
+.phone-grid button:nth-child(8) svg {background:#ffa88d}
+.trail-phone.phone-camera {width:min(940px,96vw);text-align:center;background:#08191e}
+.phone-camera canvas {
+ display:block;width:auto;height:auto;max-width:100%;max-height:max(110px,calc(95dvh - 210px));
+ margin:auto;border-radius:12px;touch-action:none;cursor:move;
+}
+.phone-lens {display:flex;gap:6px;justify-content:center;margin:12px 0 6px}
+.phone-lens button {padding:10px 14px;background:#ffffff19}
+.phone-lens button[aria-pressed=true] {color:#ffdc77;background:#ffffff30}
+.phone-lens button:last-child {background:#fcfaed;color:#0c2528;font-weight:bold}
+.phone-pix>small {color:#6ff4c6;letter-spacing:2px;font-weight:bold}
+.phone-pix input {
+ display:block;width:100%;box-sizing:border-box;background:#081c26;color:#fff;
+ padding:12px;border-radius:10px;border:1px solid #ffffff40;margin:6px 0 10px;font-size:16px;
+}
+.pix-card {padding:14px;border-radius:18px;background:linear-gradient(115deg,#54ebba,#bbffb5);color:#072e30}
+.pix-card strong {display:block;margin:4px 0 16px;font-size:24px;overflow-wrap:anywhere}
+.pix-card input {font-family:monospace;margin-bottom:0}
+.pix-entry {border-top:1px solid #ffffff30;padding:10px 0}
+.pix-entry small {display:block;color:#c1e6de;margin-top:4px}
+.phone-pix p {overflow-wrap:anywhere}
+.phone-pix [role=status]:not(:empty) {color:#ffe8a0}
 .trail-phone .phone-row,.trail-phone .phone-manage {
   width:100%; padding:12px; text-align:left; background:#ffffff10; margin-top:5px; border-radius:12px;
 }

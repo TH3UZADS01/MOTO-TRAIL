@@ -3,6 +3,14 @@ import assert from 'node:assert/strict';
 import {forecast,nearestWork} from '../src/phone';
 import {sampleWeather} from '../src/weather';
 import {startTime,timeOfDay} from '../src/world-clock';
+import {pixCents} from '../src/phone-pix';
+
+test('Pix parses centavos exactly and rejects ambiguous amounts',()=>{
+ assert.equal(pixCents('0,01'),1);
+ assert.equal(pixCents('123.4'),12340);
+ assert.equal(pixCents('100'),10000);
+ for(const bad of ['-1','1,009','1e2','1.000,00','NaN',''])assert.equal(pixCents(bad),0);
+});
 
 test('phone forecasts use the actual weather clock at sunset, midnight and sunrise',()=>{
  for(const h of [17.5,23.5,5.5]){

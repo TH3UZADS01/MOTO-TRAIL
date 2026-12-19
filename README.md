@@ -4,6 +4,10 @@
 
 Durante o passeio, pressione **N**, toque no ícone ao lado da pausa ou escolha **Celular** no menu de pausa. Use **Esc** para voltar. O banco, o GPS e o guincho usam os mesmos dados e serviços do passeio.
 
+Em **Câmera**, arraste o visor, selecione 1×, 2× ou 3× e toque em **Tirar foto**. Use **Baixar foto** antes de sair para guardar o JPEG sem o HUD.
+
+Em **Pix**, o Monetra permite enviar dinheiro do jogo entre contas Cloud. Abra o app para receber, copiar a chave ou consultar o extrato. O recurso exige a [migração 019](supabase/migrations/019_monetra_pix.sql) após a 018. Consulte os limites em [CLOUD.md](CLOUD.md).
+
 Em **Trabalhos**, escolha uma profissão para traçar a rota até o ponto mais próximo. Aceite o serviço no local. Também dá para gerenciar entregas e expedições pelo celular. **Classificados** permite comprar as mesmas motos usadas da concessionária. **Tempo** mostra as próximas seis horas do jogo na sua localização.
 
 ## Banco e calendário

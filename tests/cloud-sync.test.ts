@@ -5,6 +5,7 @@ import {LocalProgressStore,profileStore,progressKey,profileKey} from '../src/sav
 import type {ProgressSave,ProgressData} from '../src/save-schema';
 import type {Snapshot} from '../src/cloud-progress';
 import {buyVehicle,type Career} from '../src/career';
+import {initial} from '../src/finance';
 import {operationBetween,type PendingOperation} from '../src/cloud-operations';
 
 const owner='pilot';
@@ -42,6 +43,33 @@ function device(t:TestContext,db:SyncBackend,disk=storage()){
  }
  return {disk,sync,change,disconnect(){online=false;sync.offline()},connect(){online=true}};
 }
+
+test('Pix settles only a confirmed bank change, preserves the next autosave and never resends offline',async t=>{
+ const server=database(),doc=server.head().document;
+ doc.data.career.finance=initial(doc.data.career);
+ let calls=0;
+ server.db.pix=async(expected,id,request)=>{
+  assert.equal(request.mode,'open');
+  assert.equal(expected,1);
+  calls++;
+  const row=server.head();
+  row.document.revision++;row.cloudRevision=2;
+  row.document.data.career.finance!.bank=2500;
+  return {row,info:{key:'MT-1234567890ABCDEF',name:null,limit:2500,delta:2500,history:[]}};
+ };
+ const a=device(t,server.db);
+ await a.sync.sync({boot:true});
+ await a.sync.pix({mode:'open'});
+ assert.equal(a.sync.local?.data.career.finance?.bank,2500);
+ assert.equal(a.sync.state,'clean');
+ a.change(d=>{d.nickname='Depois do Pix'});
+ await a.sync.sync();
+ assert.equal(server.counts.writes,1);
+ assert.equal(server.head().document.data.career.finance?.bank,2500);
+ a.disconnect();
+ await assert.rejects(a.sync.pix({mode:'send',key:'MT-1234567890ABCDEF',cents:1}));
+ assert.equal(calls,1);
+});
 
 test('fractional currency noise never masks a real cent or a fuel rescue',()=>{
  const before=profileStore(storage(),null).read(),after=structuredClone(before);

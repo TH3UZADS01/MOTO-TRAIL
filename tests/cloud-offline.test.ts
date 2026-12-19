@@ -17,6 +17,7 @@ import {buyHome,sleepSixHours} from '../src/real-estate';
 import {chargeTransport,financePurchase,advanceCalendar,transfer,setAutopay,nextAutopay,payLoan,lease,evictTenant,depositRent,insure,today,quote} from '../src/finance';
 import {normalizeNeeds} from '../src/needs';
 import {Fuel} from '../src/fuel';
+import {initial} from '../src/finance';
 
 function storage(){
  const m=new Map<string,string>();
@@ -251,6 +252,60 @@ async function cloudFixture(t:TestContext,seed:ProgressSave){
  await pg.query('select public.moto_link_progress($1,$2,$3)',[owner,deviceA,JSON.stringify(seed)]);
  return {pg,owner,deviceA,a,b,loseNextReply:()=>{loseReply=true}};
 }
+
+test('019: Monetra settles once between separate accounts and preserves offline progress',async t=>{
+ const seed=profileStore(storage(),null).read();
+ seed.data.career.money=10000;
+ const {pg,owner,deviceA,a}=await cloudFixture(t,seed);
+ await pg.exec('reset role');
+ for(const file of ['004_progress_rewards','018_conflict_recovery','019_monetra_pix']){
+  if(file.startsWith('018'))await upgradeEconomy(pg);
+  await pg.exec(await readFile(new URL('../supabase/migrations/'+file+'.sql',import.meta.url),'utf8'));
+ }
+ seed.data.career.finance=initial(seed.data.career);seed.data.career.finance.bank=50000;
+ seed.data.career.money-=500;seed.revision++;
+ await a.commit(owner,1,seed,false,crypto.randomUUID(),{kind:'transfer'});
+ await pg.exec('reset role');
+ const friend=crypto.randomUUID(),other=crypto.randomUUID();
+ await pg.query('insert into auth.users values ($1)',[friend]);
+ await pg.query('insert into auth.sessions values ($1,$2)',[other,friend]);
+ const login=async(id:string,device:string)=>{
+  await pg.exec('set role authenticated');
+  await pg.query("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({sub:id,email:'pix@example.test',session_id:device})]);
+  await pg.query('select public.moto_claim_writer($1,true)',[device]);
+ };
+ const pix=async(device:string,rev:number,mode='open',key='',cents=0,id=crypto.randomUUID())=>{
+  const r=await pg.query<{p:{key:string;limit:number;delta:number;document:ProgressSave;history:unknown[]}}>(
+   'select public.moto_pix($1,$2,$3,$4,$5,$6) p',[device,rev,id,mode,key,cents]);
+  return r.rows[0].p;
+ };
+ await login(friend,other);
+ await pg.query('select public.moto_link_progress($1,$2,$3)',[friend,other,JSON.stringify({...seed,progressId:crypto.randomUUID()})]);
+ const {key}=await pix(other,1);
+ await login(owner,deviceA);
+ const sender=await pix(deviceA,2);
+ assert.notEqual(sender.key,key);
+ await assert.rejects(pix(deviceA,2,'send',key,100)); // imported balance
+ await pg.exec('reset role');
+ await pg.query('insert into moto_private.deliveries values($1,$2)',[owner,crypto.randomUUID()]);
+ await login(owner,deviceA);
+ await assert.rejects(pix(deviceA,2,'send',sender.key,100));
+ await assert.rejects(pix(deviceA,2,'send',key,-20));
+ await assert.rejects(pix(deviceA,2,'send',key,17501));
+ assert.equal((await pix(deviceA,2,'lookup',key,1234)).delta,0);
+ const op=crypto.randomUUID();
+ const sent=await pix(deviceA,2,'send',key,1234,op);
+ assert.equal(sent.document.data.career.finance!.bank,48766);
+ await assert.rejects(pix(deviceA,2,'send',key,1234));
+ await assert.rejects(pix(deviceA,3,'send',key,1234,op));
+ await login(friend,other);
+ const received=await pix(other,1);
+ assert.equal(received.delta,1234);assert.equal(received.limit,1234);
+ assert.equal(received.document.data.career.finance!.bank,51234);
+ assert.equal((await pix(other,2)).delta,0);
+ assert.equal((await pix(other,2)).history.length,1);
+ await assert.rejects(pg.query('select * from moto_private.pix_payments'));
+});
 
 test('018: writer handoff, atomic offline replay, backup restore and lost confirmation',async t=>{
  const seed=profileStore(storage(),null).read();seed.data.career.money=50000;

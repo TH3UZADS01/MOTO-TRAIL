@@ -1,6 +1,8 @@
 import {sampleWeather,type WeatherPreview} from './weather';
 import {hourOfDay,startTime,timeOfDay} from './world-clock';
 import type {Site} from './career';
+import {showPix} from './phone-pix';
+import type {PixRequest,PixResult} from './cloud-sync';
 
 export function forecast(clock:number,y:number,preview?:WeatherPreview,skyClock=clock){
  const hour=hourOfDay(skyClock+startTime);
@@ -20,6 +22,8 @@ export function nearestWork(here:{x:number;z:number},sites:Site[]){
 }
 
 const paths={
+ Câmera:'M3 7h4l2-3h6l2 3h4v13H3zM16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
+ Pix:'M2 12 12 2l10 10-10 10zM6 8h3l3 3 3-3h3M6 16h3l3-3 3 3h3',
  Banco:'M2 9 12 3l10 6H2ZM5 12v6m5-6v6m4-6v6m5-6v6M2 21h20',
  GPS:'M3 10 21 3l-7 18-3-8-8-3Z',
  Trabalhos:'M3 7h18v13H3zM8 7V4h8v3M3 12l9 2 9-2M12 13v3',
@@ -29,6 +33,7 @@ const paths={
 };
 
 export function mountPhone(api:{
+ pix:(request:PixRequest)=>Promise<PixResult>;
  forecast:()=>ReturnType<typeof forecast>;balance:()=>string;work:()=>[string,Site[]][];
  position:()=>{x:number;z:number};route:(s:Site)=>void;
  bank:()=>void;map:()=>void;manage:()=>void;market:()=>void;tow:()=>void;
@@ -43,10 +48,55 @@ export function mountPhone(api:{
  function button(text:string,click:()=>void,parent:HTMLElement=dialog){
   const b=add('button',text,parent);b.onclick=click;return b;
  }
- let page:'home'|'jobs'|'weather'='home';
+ let page:'home'|'jobs'|'weather'|'pix'|'camera'='home';
+ let preview:HTMLCanvasElement|undefined;
+ const lens={yaw:0,pitch:0,zoom:1};
+ let frozen=false;
+ function cameraPage(){
+  const canvas=add('canvas','');preview=canvas;
+  canvas.setAttribute('aria-label','Visor da câmera');
+  const controls=add('div','');controls.className='phone-lens';
+  const hint=add('small','Arraste para enquadrar');
+  let x=0,y=0;
+  canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);x=e.clientX;y=e.clientY};
+  canvas.onpointermove=e=>{
+   if(frozen||!canvas.hasPointerCapture(e.pointerId))return;
+   lens.yaw+=(e.clientX-x)*2/(canvas.clientWidth*lens.zoom);
+   lens.pitch=Math.max(-1.25,Math.min(1.25,lens.pitch+(e.clientY-y)*1.5/(canvas.clientHeight*lens.zoom)));
+   x=e.clientX;y=e.clientY;
+  };
+  function live(){
+   frozen=false;controls.replaceChildren();hint.textContent='Arraste para enquadrar';
+   for(const zoom of [1,2,3]){
+    const b=button(zoom+'×',()=>{
+     lens.zoom=zoom;
+     controls.querySelectorAll('[aria-pressed]').forEach(el=>el.setAttribute('aria-pressed',String(el===b)));
+    },controls);
+    b.setAttribute('aria-pressed',String(lens.zoom===zoom));
+   }
+   button('Tirar foto',()=>{
+    if(!canvas.dataset.ready)return;
+    frozen=true;
+    controls.replaceChildren();hint.textContent='Baixe para guardar esta foto';
+    button('Outra foto',live,controls);
+    const save=button('Baixar foto',()=>{
+     canvas.toBlob(blob=>{
+      if(!blob){hint.textContent='Não foi possível gerar a foto.';return}
+      const link=document.createElement('a');
+      link.download='Moto-Trail-'+Date.now()+'.jpg';link.href=URL.createObjectURL(blob);link.click();
+      setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+     },'image/jpeg',.95);
+    },controls);
+    save.focus();
+   },controls);
+  }
+  live();
+ }
  let updateClock=()=>{};
  function draw(next:typeof page){
   page=next;
+  preview=undefined;frozen=false;Object.assign(lens,{yaw:0,pitch:0,zoom:1});
+  dialog.classList.toggle('phone-camera',page==='camera');
   dialog.replaceChildren();
   dialog.scrollTop=0;
   const bar=add('div','');bar.className='phone-bar';
@@ -66,7 +116,7 @@ export function mountPhone(api:{
    };
    add('small','Previsão local  ›',widget);
    const grid=add('div','');grid.className='phone-grid';
-   const apps={Banco:api.bank,GPS:api.map,Trabalhos:()=>draw('jobs'),Classificados:api.market,Tempo:()=>draw('weather'),Guincho:api.tow};
+   const apps={Câmera:()=>draw('camera'),Pix:()=>draw('pix'),Banco:api.bank,GPS:api.map,Trabalhos:()=>draw('jobs'),Classificados:api.market,Tempo:()=>draw('weather'),Guincho:api.tow};
    for(const name of Object.keys(paths) as (keyof typeof paths)[]){
     const b=button('',apps[name],grid);
     b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+paths[name]+'"/></svg>';
@@ -74,7 +124,9 @@ export function mountPhone(api:{
    }
    const balance=button('',api.bank);balance.className='phone-row';
    add('small','Conta corrente',balance);add('b',api.balance(),balance);
-  }else if(page==='weather'){
+  }else if(page==='camera')cameraPage();
+  else if(page==='pix')showPix(add('div',''),api.pix,api.balance);
+  else if(page==='weather'){
    add('h2','Previsão local');
    add('p','Próximas 6 horas no jogo');
    const rows=readings.map(({label,icon,weather},i)=>{
@@ -103,10 +155,18 @@ export function mountPhone(api:{
   if(dialog.open)dialog.querySelector('button')?.focus();
  }
  dialog.oncancel=e=>{if(page!=='home'){e.preventDefault();draw('home')}};
- return {dialog,open(){
+ return {dialog,get lens(){return dialog.open&&preview&&!frozen?lens:undefined},
+  frame(source:HTMLCanvasElement){
+   if(!preview||frozen)return;
+   if(preview.width!==source.width||preview.height!==source.height){
+    preview.width=source.width;preview.height=source.height;
+   }
+   preview.getContext('2d')!.drawImage(source,0,0);
+   preview.dataset.ready='true';
+  },open(){
    draw('home');dialog.showModal();
    const timer=setInterval(()=>updateClock(),1000);
-   dialog.addEventListener('close',()=>clearInterval(timer),{once:true});
+   dialog.addEventListener('close',()=>{clearInterval(timer);preview=undefined;dialog.replaceChildren()},{once:true});
   },refresh(){if(dialog.open)draw(page)},
   back(){if(page==='home')dialog.close();else draw('home')}};
 }

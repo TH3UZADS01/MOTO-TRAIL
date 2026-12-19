@@ -28,6 +28,14 @@ Depois da 017, aplique [018_conflict_recovery.sql](supabase/migrations/018_confl
 
 O servidor bloqueia a revisão durante a transação e aplica as mesmas regras de `moto_commit` a cada etapa. Não há soma de inventários ou saldos. Uma rejeição desfaz todo o lote. O limite de 90 gravações por minuto permite no máximo 89 etapas além da autorização da recuperação. Em caso de histórico incompatível, preserve o arquivo e os dados do navegador para análise. Se a conexão cair após o envio, reabra o jogo conectado para conferir a confirmação antes de tentar de novo.
 
+## Pix do Monetra no celular
+
+Após a 018, aplique [019_monetra_pix.sql](supabase/migrations/019_monetra_pix.sql). Cada conta com progresso recebe uma chave de jogo permanente. Somente o apelido do personagem e a chave aparecem na conferência. O Pix usa exclusivamente moeda fictícia.
+
+Abra o celular com **N**. Em **Banco**, deposite dinheiro na conta corrente. Em **Pix**, copie a sua chave ou informe a chave do outro jogador e o valor. Confira o apelido antes de confirmar. A conta de destino pode estar offline. O valor entra quando o destinatário abre ou atualiza o Pix com o progresso sincronizado.
+
+O saldo inicial importado tem origem não verificada. Cada entrega com recibo em `moto_private.deliveries` libera R$ 175 de limite. O limite aumenta com Pix recebidos, diminui com envios e nunca excede o saldo bancário. O servidor valida sessão, autorização de escrita e revisão antes de movimentar centavos inteiros. Se a conexão cair, confira o extrato antes de iniciar outro envio.
+
 ## Escrita e sessões simultâneas
 
 A autenticação continua com o SDK do Supabase. A permissão para **gravar progresso** tem um ciclo próprio. O PostgreSQL associa o titular, o identificador do dispositivo e o `session_id` do JWT a uma autorização de 150 segundos. As operações de escrita também conferem se a sessão ainda existe em `auth.sessions`. O jogo a renova periodicamente enquanto está aberto. Se houver outro escritor, o painel oferece continuar neste dispositivo ou cancelar. A transferência explícita e cada gravação bloqueiam a mesma linha. Uma requisição do escritor anterior é recusada inclusive se já estava em trânsito. A notificação chega na próxima renovação ou tentativa de gravação. Dispositivos desconectados a recebem quando voltam. A saída da conta libera a autorização. O servidor reaproveita ou recolhe autorizações expiradas em lotes pequenos.
