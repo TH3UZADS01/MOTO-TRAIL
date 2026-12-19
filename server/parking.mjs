@@ -1,9 +1,11 @@
 import {move,inBay,lots,onProperty} from '../src/parking.mjs';
 
+export const validRegistration=value=>typeof value==='string'&&/^[A-Z]{3}[0-9][A-Z][0-9]{2}$/.test(value);
 function style(s={}){
  const result={cargo:s?.cargo===true,dirt:Number.isFinite(s?.dirt)?Math.min(1,Math.max(0,s.dirt)):0};
  for(const key of ['color','rimColor','boxColor'])if(typeof s?.[key]==='string'&&/^#[0-9a-f]{6}$/i.test(s[key]))result[key]=s[key];
  if(['fosco','brilho','metalico'].includes(s?.finish))result.finish=s.finish;
+ if(validRegistration(s?.registration))result.registration=s.registration;
  return result;
 }
 const owns=(p,index)=>!!((p.homeKeys??1)&(1<<index));

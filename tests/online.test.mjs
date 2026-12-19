@@ -9,6 +9,8 @@ import {buildTrafficRoute,TrafficSimulation} from '../server/traffic-core.mjs';
 const origin='http://127.0.0.1:5173';
 const state=(x,sequence=0)=>({vehicleId:'cub',x,y:12,z:0,heading:1,speed:9,pitch:.05,lean:.1,steer:.2,sequence});
 test('rider selection supports older clients and only accepts booleans',()=>{
+ assert.ok(validState({...state(0),registration:'BRA2E19'}));
+ for(const registration of ['ABC1234','invalid',{},'BRA2E19!'])assert.equal(validState({...state(0),registration}),false);
  for(const femaleRider of [true,false,undefined])assert.ok(validState({...state(0),femaleRider}));
  assert.equal(validState({...state(0),femaleRider:'false'}),false);
  assert.equal(validState({...state(0),trailHelmet:'yes'}),false);
@@ -37,16 +39,19 @@ test('a DETRAN loan is visible to friends without replacing the saved room bike'
  const w=await rider.wait(m=>m.type==='welcome');
  friend.send(hello('join','Beto',{code:w.code}));await friend.wait(m=>m.type==='welcome');
  const observe=seq=>friend.wait(m=>m.type==='snapshot'&&m.players.some(p=>p.id===w.id&&p.state.sequence===seq));
- const own={...state(-17679),z:-7989,speed:0};
+ const own={...state(-17679),z:-7989,speed:0,registration:'BRA2E19'};
  rider.send({type:'state',state:own});await observe(0);
- rider.send({type:'state',state:{...state(-17660,1),z:-7985,vehicleId:'cg150',schoolBike:true,color:'#ffcc00'}});
+ rider.send({type:'state',state:{...state(-17660,1),z:-7985,vehicleId:'cg150',schoolBike:true,color:'#ffcc00',registration:'DTR1A50'}});
  const frame=await observe(1);
  assert.equal(frame.players.find(p=>p.id===w.id).state.schoolBike,true);
+ assert.equal(frame.players.find(p=>p.id===w.id).state.registration,'DTR1A50');
  const member=game.rooms.get(w.code).members.get(w.id);
  assert.equal(member.state.vehicleId,'cub');
  rider.send({type:'state',state:{...own,sequence:2}});
  const restored=await observe(2);
  assert.equal(restored.players.find(p=>p.id===w.id).state.vehicleId,'cub');
+ assert.equal(restored.players.find(p=>p.id===w.id).state.registration,'BRA2E19');
+ assert.equal(restored.parking.find(p=>p.owner===w.id).active.style.registration,'BRA2E19');
 });
 test('a reserved rider resumes at the validated frame, at rest, with private freight and a new credential',async t=>{
  const dir=mkdtempSync(join(tmpdir(),'mototrail-reservation-'));

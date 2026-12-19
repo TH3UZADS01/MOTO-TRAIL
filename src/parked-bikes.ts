@@ -42,7 +42,8 @@ export class ParkedBikes{
    keep.add(key);
    const stamp=JSON.stringify([v.x,v.z,v.heading,style]);
    if(old?.stamp===stamp)continue;
-   const bike=old?.bike??createBike(v.id);
+   const bike=old?.bike??createBike(v.id,style.registration);
+   if(style.registration)bike.licensePlate.setPlate(style.registration);
    bike.rider.visible=false;bike.cargo.visible=!!style.cargo;
    bike.applyStyle(style);bike.dirt.value=style.dirt??0;
    applyBikeColor(bike,style.color??DEFAULT_COLORS[v.id]);

@@ -4,6 +4,8 @@ import {DEFAULT_COLORS,PALETTE,applyBikeColor} from './paint';
 import {cash,prices,type Equipment} from './career';
 import type {VehicleId} from './vehicles';
 import type {BikeStyle} from './bike-style';
+import {plate} from './license';
+import {localProgress} from './save-store';
 
 type Design=BikeStyle & {color:string};
 
@@ -27,7 +29,7 @@ export function workshop(dialog:HTMLElement,renderer:T.WebGLRenderer,id:VehicleI
  const canvas=panel.querySelector('canvas')!,ctx=canvas.getContext('2d')!;
  const [body,toggle,rims,box]=Array.from(panel.querySelectorAll('input'));
  const finish=panel.querySelector('select')!,buyButton=panel.querySelector<HTMLButtonElement>('.buy')!;
- const preview=createBike(id);
+ const preview=createBike(id,plate(localProgress().read().progressId,id));
  const mirrors=panel.querySelector<HTMLSelectElement>('.mirrors')!;
  mirrors.disabled=id==='r1200gs';
  mirrors.onchange=()=>{draft.mirrors=mirrors.value==='r1200gs'?'r1200gs':undefined;draw()};

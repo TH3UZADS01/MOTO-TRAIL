@@ -1,5 +1,7 @@
 import {BODY_TUNING} from './body-control';
 import {bindBikeStyle} from './bike-style';
+import {mountPlate} from './bike-plate';
+import {plate} from './license';
 import {bindMirrors} from './bike-mirrors';
 import {createImportedBike} from './imported-bike';
 import {bindSteering,rakeDegrees} from './steering';
@@ -19,7 +21,7 @@ const contactOffsets:Record<VehicleId,[number,number]>={
  urban:[0,0],caloi:[0,0],gsx750:[-.0098,-.0036],twister:[-.0056,-.0025],
  r1200gs:[-.0016,-.0039],africaTwin:[-.0041,-.0006],harley:[-.0051,.0002],ktm450:[-.0051,-.0041]
 };
-export function createBike(id:VehicleId='pop'){
+export function createBike(id:VehicleId='pop',registration=plate('Moto Trail',id)){
  const bike=id==='gsx750'||id==='twister'||id==='r1200gs'||id==='africaTwin'||id==='ktm450'||id==='harley'?createImportedBike(id):id==='sahara'?createSahara():id==='cub'?createCub():buildBike(id),brakeLight=createBrakeLight(bike.body,bike.wheels[0].position.z-(id==='pop'?.115:id==='cg150'?.135:id==='cub'?.14:id==='sahara'?.16:id==='ktm450'?.18:0),id==='r1200gs'||id==='gsx750'?.08:1);
  // The deployed foot ends on the ground after the chassis rolls onto its stand.
  const spec=getVehicle(id),stand=new T.Group();
@@ -84,6 +86,7 @@ export function createBike(id:VehicleId='pop'){
   paintStyle(style);mirrors(style.mirrors==='r1200gs');
  }
  const dirt=bindDirt(bike.body,[bike.rider,passengerPetAnchor,headlight.lens,brakeLight.lens]);
+ const licensePlate=mountPlate(bike.body,id,registration);
  function roll(distance:number,rearLocked:boolean,rearDistance=distance){
   bike.wheels.forEach((wheel,i)=>{if(i!==0||!rearLocked)wheel.rotation.x+=(i===0?rearDistance:distance)/radii[i]});
  }
@@ -106,7 +109,7 @@ export function createBike(id:VehicleId='pop'){
    rearAssembly.position.copy(pivot).applyAxisAngle(axis,angle).negate().add(pivot);
   }
  }
- return {...bike,stand,contactOffsets:contactOffsets[id],applyStyle,setSuspension,headlight,brakeLight,passengerSeat,passengerPetAnchor,pet,cargo,dirt,roll,setSteering:bindSteering(bike.steering,id)};
+ return {...bike,licensePlate,stand,contactOffsets:contactOffsets[id],applyStyle,setSuspension,headlight,brakeLight,passengerSeat,passengerPetAnchor,pet,cargo,dirt,roll,setSteering:bindSteering(bike.steering,id)};
 }
 function createBrakeLight(body:T.Group,rearZ:number,glowScale=1){
  const imported=body.getObjectByName('Body_TailLens') as T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>|undefined;

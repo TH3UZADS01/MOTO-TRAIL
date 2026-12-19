@@ -1,4 +1,4 @@
-import {blockedBay,fleets,parkingCommand,restoreParking,releaseGuestBikes} from './parking.mjs';
+import {blockedBay,fleets,parkingCommand,restoreParking,releaseGuestBikes,validRegistration} from './parking.mjs';
 import {RoomTraffic} from './traffic.mjs';
 import {reservationMs, trackReturnPoint, parkedState, checkpoint} from './ride-reservation.mjs';
 import {trafficDensities,defaultTrafficDensity,isTrafficDensity,maxRoomTraffic} from '../src/traffic-density.mjs';
@@ -109,6 +109,7 @@ export function validState(s) {
     (s.finish === undefined || ['fosco','brilho','metalico'].includes(s.finish)) &&
     [s.rimColor,s.boxColor].every(c=>c===undefined||typeof c==='string'&&/^#[0-9a-f]{6}$/i.test(c)) &&
     (s.mirrors===undefined||s.mirrors==='r1200gs') &&
+    (s.registration===undefined||validRegistration(s.registration)) &&
     (s.dirt === undefined || finite(s.dirt, 0, 1)) &&
     (s.trailHelmet === undefined || typeof s.trailHelmet === "boolean") &&
     !(s.trailHelmet && s.fullFace) &&
@@ -740,6 +741,7 @@ export function createGameServer({
         clothingDirt: state.clothingDirt ?? 0,
         finish: state.finish, rimColor: state.rimColor, boxColor: state.boxColor,
         mirrors:state.mirrors,
+        registration:state.registration,
         dirt: state.dirt ?? 0,
         fullFace: state.trailHelmet ? false : state.fullFace ?? member.state.fullFace ?? false,
         trailHelmet: state.fullFace ? false : state.trailHelmet ?? member.state.trailHelmet ?? false,

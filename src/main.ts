@@ -91,6 +91,7 @@ import {
 } from "./terrain";
 import { RideNetwork, type RideCheckpoint } from "./network";
 import { localProgress } from "./save-store";
+import {plate} from './license';
 import { validateSoloPosition } from "./save-schema";
 import { reconnectDialog } from "./reconnect-dialog";
 import { RemoteRiders } from "./remote-riders";
@@ -259,7 +260,9 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   }
   setBeam(false);
   progress(54);
-  let bike = createBike(settings.vehicle);
+  const profileId=localProgress().read().progressId;
+  const registration=(id:VehicleId)=>plate(profileId,id);
+  let bike = createBike(settings.vehicle,registration(settings.vehicle));
   bike.dirt.value = dirtLevels[settings.vehicle];
   bike.riderRig.clothingDirt.value=localProgress().read().data.clothingDirt??0;
   bike.riderRig.setFemale(settings.femaleRider);
@@ -1084,7 +1087,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     disposeBike(bike);
     settings.vehicle = id;
     setBeam(false);
-    bike = createBike(id);
+    bike = createBike(id,registration(id));
     bike.dirt.value = dirtLevels[id];
     bike.riderRig.clothingDirt.value=clothingDirt;
     bike.pet.setUnlocked(career.state.pet && caramelosMission.petUnlocked);
@@ -1545,6 +1548,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         rimColor: ride.equipment.rimColor,
         boxColor: ride.equipment.boxColor,
         mirrors: ride.equipment.mirrors,
+        registration: bike.licensePlate.code,
         femaleRider: settings.femaleRider,
         skinTone: settings.skinTone,
         parts: settings.parts,
@@ -1875,7 +1879,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   }
   function updateParking(){
     const players=fleetPlayers();
-    parkedBikes.update(players,person(),garageOwner(),v=>appearance(v.id));
+    parkedBikes.update(players,person(),garageOwner(),v=>({...appearance(v.id),registration:registration(v.id)}));
     const shared:typeof obstacles=[];
     for(const p of players){
       const v=p.active;
@@ -1900,7 +1904,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     garageBusy=true;
     try{
       if(network.active){
-        await network.garage(request);
+        await network.garage({...request,style:{...request.style,registration:registration(id)}});
         const confirmed=network.parking.find(p=>p.owner===mine.owner);
         if(!confirmed)throw Error('Aguardando reconexão.');
         result.active=confirmed.active;
@@ -2015,7 +2019,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   function borrowSchoolBike(){
     if(personal||garageBusy||network.passengerOf||network.hasPassenger)return false;
     flushLocalProgress();
-    const loan=createBike('cg150');
+    const loan=createBike('cg150','DTR1A50');
     markSchoolBike(loan);
     loan.cargo.visible=false;
     loan.riderRig.clothingDirt.value=bike.riderRig.clothingDirt.value;
@@ -3438,6 +3442,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         rimColor: ride.equipment.rimColor,
         boxColor: ride.equipment.boxColor,
         mirrors: ride.equipment.mirrors,
+        registration: bike.licensePlate.code,
         femaleRider: settings.femaleRider,
         skinTone: settings.skinTone,
         parts: settings.parts,

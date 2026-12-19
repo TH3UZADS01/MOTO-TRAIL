@@ -23,9 +23,10 @@ export class RemoteRiders {
   const live=new Set(players.map(p=>p.id));for(const [id,p] of this.peers)if(!live.has(id))this.remove(id,p);
   for(const p of players){let peer=this.peers.get(p.id);
    if(peer&&(peer.vehicleId!==p.state.vehicleId||peer.schoolBike!==p.state.schoolBike)){this.remove(p.id,peer);peer=undefined}
-   if(!peer){const bike=createBike(p.state.vehicleId),label=this.label(p.name);if(p.state.schoolBike)markSchoolBike(bike);enableShadows(bike.root);this.scene.add(bike.root,label);peer={schoolBike:p.state.schoolBike,pose:{stand:0,rise:0,sideLean:0,brace:0,absorption:0},blipTime:0,blipSequence:p.state.revMatchSequence??0,smoke:new TireParticles(this.scene),bike,label,frames:[],name:p.name,connected:p.connected,vehicleId:p.state.vehicleId};this.peers.set(p.id,peer)}
+   if(!peer){const bike=createBike(p.state.vehicleId,p.state.registration),label=this.label(p.name);if(p.state.schoolBike)markSchoolBike(bike);enableShadows(bike.root);this.scene.add(bike.root,label);peer={schoolBike:p.state.schoolBike,pose:{stand:0,rise:0,sideLean:0,brace:0,absorption:0},blipTime:0,blipSequence:p.state.revMatchSequence??0,smoke:new TireParticles(this.scene),bike,label,frames:[],name:p.name,connected:p.connected,vehicleId:p.state.vehicleId};this.peers.set(p.id,peer)}
    if(peer.name!==p.name||peer.connected!==p.connected){this.scene.remove(peer.label);peer.label.material.map?.dispose();peer.label.material.dispose();peer.label=this.label(p.name+(p.connected?'':' · reconectando'));this.scene.add(peer.label);peer.name=p.name;peer.connected=p.connected;}
    const sequence=p.state.revMatchSequence??0;if(sequence>peer.blipSequence&&p.connected)peer.blipTime=ENGINE_TUNING.revMatchDuration;peer.blipSequence=sequence;
+   if(p.state.registration)peer.bike.licensePlate.setPlate(p.state.registration);
    peer.bike.cargo.visible=p.state.cargo===true;
    peer.bike.applyStyle(p.state);
    peer.bike.riderRig.clothingDirt.value=p.state.clothingDirt??0;

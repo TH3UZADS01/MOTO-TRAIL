@@ -2,7 +2,7 @@ import type {VehicleId} from './vehicles';
 import type {BikeStyle} from './bike-style';
 export type Point={x:number;z:number};
 export type Bay=Point&{heading:number};
-export type Park=Bay&{id:VehicleId;home?:number;slot?:number;style?:BikeStyle&{color?:string;dirt?:number;cargo?:boolean}};
+export type Park=Bay&{id:VehicleId;home?:number;slot?:number;style?:BikeStyle&{color?:string;dirt?:number;cargo?:boolean;registration?:string}};
 export type Fleet={openHome?:number;owner:string;name:string;list:Park[];active:Park|null};
 export type Request={id:VehicleId;home:number;action:'draw'|'swap'|'store'|'take'|'park'|'transport';replace?:VehicleId;fee?:number;style?:Park['style']};
 export const lots:Bay[][];
