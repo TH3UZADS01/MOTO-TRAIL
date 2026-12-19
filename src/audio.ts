@@ -71,6 +71,7 @@ export const AFRICA_AUDIO_TUNING = {
 // Ajustes exclusivos da GSX. Ganhos e pitches s�o multiplicadores.
 // minRate/maxRate acompanham o RPM. O pitch geral continua em vehicles.ts.
 export const GSX_AUDIO_TUNING = {
+  outputGain: 1.6,
   accelerationGain: 0.9, // Volume acelerando.
   coastGain: 0.4, // Volume desacelerando em movimento.
   coastIdleGain: 0.2, // Volume do gsx-off em baixa velocidade.
@@ -993,6 +994,7 @@ export class Sound {
       ) {
         rate *= spec.pitch;
       }
+      if (layer.bank === "gsx750") gain *= GSX_AUDIO_TUNING.outputGain;
       if (layer.bank === "gsx750" && !layer.idle) {
         const band=layer.band??"mid",bandTuning=GSX_RPM_BANDS[band];
         gain *= gsxBandGain(spec.idleRpm+rev*(spec.redlineRpm-spec.idleRpm),band,layer.load?gsxOn:gsxOff)*bandTuning.gain;

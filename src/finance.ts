@@ -15,7 +15,7 @@ const weeklyRentPercent=1;
 // Older contracts stored just the due day and paid 1.5% of the house price.
 type Lease=number|{due:number;amount:number};
 export type Loan={auto?:true;amount:number;left:number;due:number};
-export type Parking={list:Park[];stored:boolean;receipt?:{key:string;amount:number}};
+export type Parking={list:Park[];stored:boolean;receipt?:{key:string;amount:number;fastTravelUntil?:number}};
 export type Finance={
  driver?:Driver;
  tickets?:Ticket[];
@@ -35,7 +35,9 @@ export function chargeTransport(s:Career,r:{key:string;amount:number}){
   if(parking.receipt?.key===r.key)return;
   if(!Number.isSafeInteger(r.amount)||r.amount<10||r.amount>s.money)throw Error('Saldo insuficiente.');
   s.money-=r.amount;
-  parking.receipt=r;
+  // A later tow or garage transfer must not reset the travel timer.
+  const until=parking.receipt?.fastTravelUntil;
+  parking.receipt=until?{...r,fastTravelUntil:until}:r;
 }
 export function today(s:Account){return Math.floor((s.finance?.time??initial(s).time)/dayMs)}
 export function advanceCalendar(s:Account,seconds:number){
@@ -94,7 +96,10 @@ export function readFinance(value:unknown,s:Account & Pick<Career,'owned'>){
     list.push({x:v.x,z:v.z,heading:v.heading,id:v.id});
   }
   const r=f.parking.receipt;
-  if(r&&typeof r.key==='string'&&valid(r.amount))parking.receipt={key:r.key,amount:r.amount};
+  if(r&&typeof r.key==='string'&&valid(r.amount)){
+   parking.receipt={key:r.key,amount:r.amount};
+   if(r.fastTravelUntil&&valid(r.fastTravelUntil))parking.receipt.fastTravelUntil=r.fastTravelUntil;
+  }
   out.parking=parking;
  }
  return out;

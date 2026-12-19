@@ -1638,6 +1638,18 @@ select {
   text-align: center;
   pointer-events: none;
 }
+.map-trip:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid #52746b;
+  font-size: .85rem;
+  color: #e1e5d7;
+}
+.map-trip span { flex: 1 1 215px; }
+.map-trip button:last-child:enabled { background: #edcf91; color: #122f2a; }
 .world-chart[open] {
   box-sizing: border-box;
   width: min(1060px, 96vw);

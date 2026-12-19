@@ -2,14 +2,45 @@ import {basins,shoreline} from './interior-terrain';
 import {interior} from './map-layout';
 import {Navigation,roadPath,type RoutePreference,type RoadPath,type Destination,type MapPoint} from './navigation';
 import type {Track} from './map-layout';
+import {travelFare,travelRate} from './fast-travel';
+import {cash} from './career';
 
 export type MapFilters=Record<string,Destination[]>;
-export function worldMap(roads:Track[],filters:MapFilters,gps:Navigation,player:()=>MapPoint,heading:()=>number,sync:()=>void){
+type Travel={blocked:()=>string|undefined;balance:()=>number;go:(site:Destination,route:RoadPath)=>void};
+export function worldMap(roads:Track[],filters:MapFilters,gps:Navigation,player:()=>MapPoint,heading:()=>number,sync:()=>void,travel:Travel){
  const dialog=document.createElement('dialog');dialog.className='world-chart';
  dialog.innerHTML='<header><h2>Mapa do Horizonte</h2><div class="map-legend"><span>Asfalto</span><span>Terra</span><span>Trilha</span></div><button data-close aria-label="Fechar mapa">Fechar</button></header><canvas aria-label="Mapa das estradas e localidades"></canvas><footer><label>Filtrar <select data-filter></select></label><label>Destino <select data-site><option value="">Selecione no mapa</option></select></label><label>Percurso <select data-preference><option value="curta">Mais curto</option><option value="rápida">Priorizar asfalto</option><option value="trilha">Priorizar trilhas</option></select></label><button data-go>Traçar rota</button><button data-clear>Cancelar GPS</button><button data-all>Mapa inteiro</button><button data-center>Centralizar</button><button data-out aria-label="Afastar">−</button><button data-in aria-label="Aproximar">+</button></footer><output aria-live="polite"></output>';
  document.body.append(dialog);
  const canvas=dialog.querySelector('canvas')!,ctx=canvas.getContext('2d')!,select=dialog.querySelector<HTMLSelectElement>('[data-site]')!,info=dialog.querySelector('output')!;
  const preference=dialog.querySelector<HTMLSelectElement>('[data-preference]')!;
+ const trip=document.createElement('div');
+ trip.className='map-trip';
+ const summary=document.createElement('span'),button=document.createElement('button'),back=document.createElement('button');
+ back.textContent='Voltar';
+ trip.append(summary,back,button);dialog.append(trip);
+ let confirming=false,timer=0;
+ function refreshTrip(){
+  trip.hidden=!selected||!preview;
+  if(!selected||!preview)return;
+  const price=preview.metres>0?travelFare(preview.metres):0;
+  const reason=travel.blocked()||(!price?'Você já está aqui.':travel.balance()<price?'Saldo insuficiente na carteira.':'');
+  if(reason)confirming=false;
+  back.hidden=!confirming;button.disabled=!!reason;
+  const label=confirming?'Confirmar · '+cash(price):'Viagem rápida'+(price?' · '+cash(price):'');
+  const detail=reason||(confirming?'Ir com a moto até a estrada perto de '+selected.name+'? Carteira · '+cash(travel.balance()):
+    cash(travelRate)+'/km · mín. R$ 10 · máx. R$ 999 · intervalo de 5 min');
+  if(summary.textContent!==detail)summary.textContent=detail;
+  if(button.textContent!==label)button.textContent=label;
+ }
+ function resetTrip(){confirming=false;refreshTrip()}
+ back.onclick=resetTrip;
+ button.onclick=()=>{
+  if(!selected||!preview)return;
+  if(!confirming){confirming=true;refreshTrip();return}
+  try{travel.go(selected,preview);dialog.close()}
+  catch(error){resetTrip();info.textContent=error instanceof Error?error.message:'Viagem indisponível.'}
+ };
+ dialog.addEventListener('close',()=>window.clearInterval(timer));
  const water=basins.map(shoreline);
  const regions=interior.sites.filter(s=>['square','paddock','dam'].includes(s.feature)||s.name==='Ferrovia Abandonada'||s.name==='Serra das Águias'||s.name==='Zona Rural do Horizonte');
  const category=dialog.querySelector<HTMLSelectElement>('[data-filter]')!;
@@ -23,6 +54,7 @@ export function worldMap(roads:Track[],filters:MapFilters,gps:Navigation,player:
  }
  function resetPreview(){
   selected=null;preview=null;select.value='';
+  resetTrip();
   info.textContent=sites.length+' destinos · selecione na lista ou no mapa';
   dialog.querySelector<HTMLButtonElement>('[data-go]')!.disabled=true;
   draw();
@@ -109,7 +141,7 @@ export function worldMap(roads:Track[],filters:MapFilters,gps:Navigation,player:
  }
  function pick(s:Destination){selected=s;const i=sites.indexOf(s);select.value=i>=0?String(i):'';
   const route=preview=roadPath(player(),s,preference.value as RoutePreference);info.textContent=route?s.name+' · '+(route.metres/1000).toFixed(1)+' km por estrada':s.name+' · sem acesso pela malha rodoviária';
-  dialog.querySelector<HTMLButtonElement>('[data-go]')!.disabled=!route;draw()}
+  dialog.querySelector<HTMLButtonElement>('[data-go]')!.disabled=!route;resetTrip();draw()}
  preference.onchange=()=>{if(selected)pick(selected)};
  select.onchange=()=>{if(select.value!=='')pick(sites[Number(select.value)]);else resetPreview()};
  let drag:{x:number;y:number;ox:number;oz:number;moved:boolean}|null=null;
@@ -130,17 +162,17 @@ export function worldMap(roads:Track[],filters:MapFilters,gps:Navigation,player:
  action('all',()=>{center={x:(bounds.left+bounds.right)/2,z:(bounds.top+bounds.bottom)/2};zoom=1;draw()});
  action('center',()=>{center={x:player().x,z:player().z};zoom=Math.max(zoom,4);draw()});
  action('go',()=>{if(selected){gps.mark(selected,preference.value as RoutePreference);sync();dialog.close()}});
- action('clear',()=>{gps.cancel();sync();selected=null;preview=null;select.value='';info.textContent='GPS cancelado';dialog.querySelector<HTMLButtonElement>('[data-go]')!.disabled=true;draw()});
+ action('clear',()=>{gps.cancel();sync();resetPreview();info.textContent='GPS cancelado'});
  new ResizeObserver(draw).observe(canvas);
  return {dialog,get filtered(){return category.value===all?null:sites},clearDestination(site:Destination){
   if(selected?.x===site.x&&selected.z===site.z){
-   selected=null;preview=null;select.value='';info.textContent='Selecione um local ou toque perto de uma estrada.';
-   dialog.querySelector<HTMLButtonElement>('[data-go]')!.disabled=true;
+   resetPreview();info.textContent='Selecione um local ou toque perto de uma estrada.';
   }
   draw();
  },open(){sync();
   refreshList();
   dialog.showModal();
+  timer=window.setInterval(refreshTrip,1000);
   preference.value=gps.manual?gps.preference:'curta';
   if(gps.goal&&(category.value===all||sites.includes(gps.goal)))pick(gps.goal);
   else resetPreview();

@@ -14,6 +14,7 @@ import {createRider} from './rider';
 import {hideVehicle,ParkedBikes} from './parked-bikes';
 import {move,inBay,lots,onProperty,type Fleet,type Request as ParkingRequest} from './parking.mjs';
 import {openTow,quoteTow,towArrival,towBlock} from './towing';
+import {payTravel,travelArrival,travelBlock,travelFare} from './fast-travel';
 import {chargeTransport,insured,graceDays,ledger,overdueBikes,advanceCalendar,dateLabel,initial,nextDue,today} from './finance';
 import {dayMs,startTime,worldTimeAt} from './world-clock';
 import {ownsHome} from "./real-estate";
@@ -1648,39 +1649,46 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   towDialog.className='career-dialog';
   towDialog.setAttribute('aria-label','Chamar guincho');
   document.body.append(towDialog);
-  function towUnavailable(){
+  function transportUnavailable(){
     if(personal)return 'Encerre a atividade na autoescola primeiro.';
-    if(!started)return 'Inicie o passeio para chamar o guincho.';
+    if(!started)return 'Inicie o passeio primeiro.';
     if(garageBusy||network.connecting||network.recovery||network.active&&!network.connected)
       return 'Aguarde a sincronização da moto.';
     if(foot.stored)return 'Retire uma moto da garagem primeiro.';
-    if(network.passengerOf||network.hasPassenger)return 'Desocupe a garupa antes de chamar o guincho.';
+    if(network.passengerOf||network.hasPassenger)return 'Desocupe a garupa primeiro.';
     if(!foot.riding&&Math.hypot(foot.x-ride.x,foot.z-ride.z)>8)return 'Aproxime-se da sua moto.';
+  }
+  function transportObstacles(){
+    const hits=nearbyObstacles();
+    for(const player of fleetPlayers())for(const v of player.list)hits.push({...v,r:1.2});
+    return hits;
+  }
+  function transportTo(dest:ReturnType<typeof towArrival>,charge:Parameters<typeof career.changeNow>[0]){
+    const travel=validateSoloPosition({...foot.snapshot(ride),...dest,bx:dest.x,by:dest.y,bz:dest.z,
+      bh:dest.heading,walking:false,engineRunning:false});
+    if(!travel)throw Error('Destino indisponível.');
+    career.changeNow(charge,undefined,soloMode()?travel:undefined);
+    deactivateCruise();
+    crashView.reset();fallEventHandled=false;foot.reset();
+    Object.assign(ride,dest);
+    ride.liftHere();ride.engine.stop();headlightOn=false;setBeam(false);
+    camera.initialized=false;mapHeading=NaN;
   }
   function showTow(){
     const id=settings.vehicle;
-    openTow(towDialog,career.state,id,ride,towUnavailable(),(where,quote)=>{
-      const reason=towUnavailable();
+    openTow(towDialog,career.state,id,ride,transportUnavailable(),(where,quote)=>{
+      const reason=transportUnavailable();
       if(reason)throw Error(reason);
       if(id!==settings.vehicle||playing)throw Error('Abra o guincho novamente.');
-      const hits=nearbyObstacles();
-      for(const player of fleetPlayers())for(const v of player.list)hits.push({...v,r:1.2});
-      const dest=towArrival(quote.station,where,hits);
-      const travel=validateSoloPosition({...foot.snapshot(ride),...dest,bx:dest.x,by:dest.y,bz:dest.z,
-        bh:dest.heading,walking:false,engineRunning:false});
-      if(!travel)throw Error('Destino indisponível.');
-      career.changeNow(s=>{
+      const dest=towArrival(quote.station,where,transportObstacles());
+      transportTo(dest,s=>{
         const blocked=towBlock(s,id);
         if(blocked)throw Error(blocked);
         const current=quoteTow(ride,insured(s,id));
         if(current.station!==quote.station||current.price!==quote.price)
           throw Error('Orçamento alterado. Consulte novamente.');
         chargeTransport(s,{key:crypto.randomUUID(),amount:quote.price});
-      },undefined,soloMode()?travel:undefined);
-      crashView.reset();fallEventHandled=false;foot.reset();
-      Object.assign(ride,dest);
-      ride.liftHere();ride.engine.stop();headlightOn=false;setBeam(false);
-      camera.initialized=false;mapHeading=NaN;
+      });
       towDialog.close();
       if(phone.dialog.open)phone.dialog.close();else resume();
       syncGps();
@@ -2458,6 +2466,12 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     }
   }
   const workSites=[...world.workplaces,...world.shops,...world.depots];
+  function travelUnavailable(){
+    return travelBlock(career.state)??transportUnavailable()??
+      (stop.order?'Conclua a abordagem policial primeiro.':
+       ride.fallen?'Levante a moto antes de viajar.':
+       playing?'Abra o mapa para viajar.':undefined);
+  }
   const chart = worldMap(
     chartRoutes,
     {
@@ -2482,6 +2496,19 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     person,
     () => (foot.riding ? ride.heading : foot.heading),
     syncGps,
+    {
+      blocked:travelUnavailable,
+      balance:()=>career.state.money,
+      go(site,route){
+        const reason=travelUnavailable();
+        if(reason)throw Error(reason);
+        const dest=travelArrival(site,transportObstacles());
+        transportTo(dest,s=>payTravel(s,route.metres));
+        gps.mark(site);
+        syncGps();
+        notify('Viagem rápida · '+site.name+' · −'+cash(travelFare(route.metres)));
+      },
+    },
   );
   let resumeAfterMap = false;
   function openMap() {
