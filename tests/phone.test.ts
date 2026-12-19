@@ -4,8 +4,19 @@ import {forecast,nearestWork} from '../src/phone';
 import {sampleWeather} from '../src/weather';
 import {startTime,timeOfDay} from '../src/world-clock';
 import {pixCents} from '../src/phone-pix';
-import {PerspectiveCamera} from 'three';
+import {PerspectiveCamera,Vector3} from 'three';
 import {PhotoCamera,type PhotoKey} from '../src/photo-camera';
+
+test('photo camera looks in the direction of the drag on both screen axes',()=>{
+ const base=new PerspectiveCamera(),view=new PerspectiveCamera(),lens=new PhotoCamera();
+ for(const [dx,dy] of [[1,0],[-1,0],[0,-1],[0,1]]){
+  lens.reset();
+  lens.drag(dx*.1,dy*.1);
+  lens.update(view,base,0);
+  const direction=view.getWorldDirection(new Vector3());
+  assert.ok(dx?direction.x*dx>0:direction.y*dy<0);
+ }
+});
 
 test('photo camera moves in six directions independently of the ride and recenters',()=>{
  const base=new PerspectiveCamera(),view=new PerspectiveCamera(),lens=new PhotoCamera();

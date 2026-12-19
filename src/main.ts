@@ -54,7 +54,7 @@ import { Controller, touchSteering } from "./input";
 import { AeroPostureControl } from "./aero-posture-control";
 import { Ride, CruiseControl, automaticTuckInput } from "./riding";
 import { BODY_TUNING } from "./body-control";
-import { FollowCamera, CAMERA_TUNING } from "./camera";
+import { FollowCamera } from "./camera";
 import {
   RearViewMirror,
   assignLocalBikeLayer,
@@ -1809,11 +1809,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         return;
       }
       camera.orbit -= (e.clientX - oldX) * 0.006;
-      camera.pitch = T.MathUtils.clamp(
-        camera.pitch - (e.clientY - oldY) * 0.004,
-        camera.firstPerson ? CAMERA_TUNING.minLookPitch : -0.65,
-        CAMERA_TUNING.maxLookPitch,
-      );
+      camera.lookVertical((e.clientY - oldY) * 0.004);
       oldX = e.clientX;
       oldY = e.clientY;
     }
@@ -3041,11 +3037,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         notify(cause + " Ao levantar, aproxime-se da moto e use V para erguê-la. R recupera na estrada.");
       } else if (!ride.fallen) fallEventHandled = false;
       camera.orbit -= pad.lookX * dt * 2;
-      camera.pitch = T.MathUtils.clamp(
-        camera.pitch - pad.lookY * dt * 1.4,
-        camera.firstPerson ? CAMERA_TUNING.minLookPitch : -0.65,
-        CAMERA_TUNING.maxLookPitch,
-      );
+      camera.lookVertical(pad.lookY * dt * 1.4);
       camera.recenter(dt, dragging || !!pad.lookX || !!pad.lookY, foot.riding || !!network.passengerOf);
     }
     if (!ride.fallen) {

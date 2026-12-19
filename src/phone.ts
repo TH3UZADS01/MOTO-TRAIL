@@ -98,8 +98,7 @@ export function mountPhone(api:{
   canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);x=e.clientX;y=e.clientY};
   canvas.onpointermove=e=>{
    if(frozen||!canvas.hasPointerCapture(e.pointerId))return;
-   lens.yaw+=(e.clientX-x)*2/(canvas.clientWidth*lens.zoom);
-   lens.pitch=Math.max(-1.25,Math.min(1.25,lens.pitch+(e.clientY-y)*1.5/(canvas.clientHeight*lens.zoom)));
+   lens.drag((e.clientX-x)/canvas.clientWidth,(e.clientY-y)/canvas.clientHeight);
    x=e.clientX;y=e.clientY;
   };
   function live(){

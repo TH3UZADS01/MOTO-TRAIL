@@ -9,6 +9,11 @@ export class FollowCamera {
  camera=new T.PerspectiveCamera(52,typeof innerWidth==='number'?innerWidth/innerHeight:16/9,.04,900);look=new T.Vector3();target=new T.Vector3();initialized=false;orbit=0;pitch=0;firstPerson=false;
  private chaseHeading=0;private chaseHeight=0;
  private recenterElapsed=0;private recenterOrbit=0;private recenterPitch=0;
+ lookVertical(deltaY:number){
+  // Positive input looks down: raise the chase camera or lower the first-person gaze.
+  this.pitch=T.MathUtils.clamp(this.pitch+(this.firstPerson?-deltaY:deltaY),
+   this.firstPerson?CAMERA_TUNING.minLookPitch:-.65,CAMERA_TUNING.maxLookPitch);
+ }
  recenter(dt:number,lookActive:boolean,enabled=true){
   // Full turns are equivalent orientations; return along the shortest arc.
   this.orbit=Math.atan2(Math.sin(this.orbit),Math.cos(this.orbit));

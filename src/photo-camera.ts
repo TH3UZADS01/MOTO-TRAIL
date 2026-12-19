@@ -15,6 +15,10 @@ export class PhotoCamera {
  private held=new Map<string,PhotoKey>();
  private taps=new Set<PhotoKey>();
 
+ drag(dx:number,dy:number){
+  this.yaw-=dx*2/this.zoom;
+  this.pitch=Math.max(-1.25,Math.min(1.25,this.pitch-dy*1.5/this.zoom));
+ }
  press(source:string,key:PhotoKey){
   this.held.set(source,key);
   this.taps.add(key);

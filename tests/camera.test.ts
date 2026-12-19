@@ -7,6 +7,22 @@ import {Group,Vector3} from 'three';
 import {cameraControlNames,cameraControls,type CameraPreferences} from '../src/camera-preferences';
 import {load,save} from '../src/persistence';
 
+test('vertical input follows screen direction on foot and on the bike in both views',()=>{
+ for(const firstPerson of [false,true])for(const walking of [false,true]){
+  const gazeY=(deltaY:number)=>{
+   const view=new FollowCamera(),ride=new Ride();
+   if(firstPerson)view.toggle();
+   view.lookVertical(deltaY);
+   if(walking)view.followWalker(ride.x,ride.y,ride.z,0,1/60,new Group());
+   else view.update(ride,1/60);
+   return view.camera.getWorldDirection(new Vector3()).y;
+  };
+  const neutral=gazeY(0);
+  assert.ok(gazeY(-.2)>neutral);
+  assert.ok(gazeY(.2)<neutral);
+ }
+});
+
 test('camera recenters by the shortest arc and external return takes three seconds',()=>{
  for(const fps of [30,60,120])for(const sign of [-1,1]){
   const c=new FollowCamera();c.orbit=sign*(10*Math.PI+1);c.pitch=.5;
