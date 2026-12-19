@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import {Ride} from '../src/riding';
 import {getVehicle,type VehicleId} from '../src/vehicles';
 
-function clutchStart(surface:'asfalto'|'terra'|'lama',wet=0,hz=60,releaseSeconds=0,gear=1,gas=1){
+function clutchStart(surface:'asfalto'|'terra'|'lama',wet=0,hz=60,releaseSeconds=0,gear=1,gas=1,id:VehicleId='ktm450'){
  const r=new Ride(()=>0);
- r.spec=getVehicle('ktm450');r.gear=gear;r.x=-310;r.z=0;r.heading=0;
+ r.spec=getVehicle(id);r.gear=gear;r.x=-310;r.z=0;r.heading=0;
  r.sampleContact=()=>surface;r.wetness=wet;r.contact();
  const step=(lever:number)=>r.step(1/hz,gas,0,0,[],false,0,false,false,lever);
  for(let i=0;i<hz;i++)step(1);
@@ -19,8 +19,19 @@ function clutchStart(surface:'asfalto'|'terra'|'lama',wet=0,hz=60,releaseSeconds
   peak=Math.max(peak,r.engine.releaseImpulse);
  }
  assert.equal(r.engine.releaseImpulse,0);
- return {lift,slide,spin,peak};
+ return {lift,slide,spin,peak,fallen:r.fallen};
 }
+
+test('clutch release on asphalt scales with engine power and preserves the dirt launch',()=>{
+ const start=(id:VehicleId)=>clutchStart('asfalto',0,60,0,1,1,id);
+ const gsx=start('gsx750'),cg=start('cg150');
+ assert.ok(gsx.lift>.35&&gsx.lift>cg.lift*3);
+ for(const result of [gsx,cg,start('ktm450'),start('r1200gs'),start('africaTwin')]){
+  assert.equal(result.fallen,false);
+ }
+ const dirt=clutchStart('terra',0,60,0,1,1,'gsx750');
+ assert.ok(dirt.lift===0&&Math.abs(dirt.spin-.834)<.01);
+});
 
 test('abrupt lever release from rest lifts on dry pavement and spins on slippery surfaces',()=>{
  for(const hz of [30,60,120]){
