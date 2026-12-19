@@ -56,7 +56,8 @@ export class RemoteRiders {
    p.bike.root.rotation.y=s.heading+Math.atan2(Math.sin(e.heading-s.heading),Math.cos(e.heading-s.heading))*u;
    p.bike.headlight.update(e.headlightOn===undefined?night:1,e.headlightOn??((e.rpm??1)>0),e.highBeam===true);p.bike.brakeLight.update(p.connected?T.MathUtils.lerp(Number(s.braking??false),Number(e.braking??false),u):0,dt);
    const speed=p.connected?T.MathUtils.lerp(s.speed,e.speed,u):0,steer=T.MathUtils.lerp(s.steer,e.steer,u),lift=T.MathUtils.lerp(s.wheelie??0,e.wheelie??0,u);
-   p.bike.setSteering(steeringAngle(speed,steer,lift));
+   const fallback=steeringAngle(speed,steer,lift);
+   p.bike.setSteering(T.MathUtils.lerp(s.barAngle??fallback,e.barAngle??fallback,u));
    const bank=T.MathUtils.lerp(s.lean,e.lean,u);
    const burnout=p.connected&&!e.fallen?(e.burnoutSpeed??0):0;
    if(e.pose){for(const k of poseKeys)p.pose[k]=T.MathUtils.lerp(s.pose?.[k]??0,e.pose[k],u)}

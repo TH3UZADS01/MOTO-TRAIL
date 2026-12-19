@@ -3,8 +3,59 @@ import assert from 'node:assert/strict';
 import {Ride} from '../src/riding';
 import {getVehicle,type VehicleId} from '../src/vehicles';
 
-function launch(id:VehicleId,surface:'terra'|'asfalto',throttle=1){
+function clutchStart(surface:'asfalto'|'terra'|'lama',wet=0,hz=60,releaseSeconds=0,gear=1,gas=1){
+ const r=new Ride(()=>0);
+ r.spec=getVehicle('ktm450');r.gear=gear;r.x=-310;r.z=0;r.heading=0;
+ r.sampleContact=()=>surface;r.wetness=wet;r.contact();
+ const step=(lever:number)=>r.step(1/hz,gas,0,0,[],false,0,false,false,lever);
+ for(let i=0;i<hz;i++)step(1);
+ assert.equal(r.speed,0);
+ let lift=0,slide=0,spin=0,peak=0;
+ for(let i=1;i<=hz*1.5;i++){
+  step(releaseSeconds?Math.max(0,1-i/(hz*releaseSeconds)):0);
+  lift=Math.max(lift,r.wheelie);
+  slide=Math.max(slide,Math.abs(r.drift.slip));
+  spin=Math.max(spin,r.rearContact.slipRatio);
+  peak=Math.max(peak,r.engine.releaseImpulse);
+ }
+ assert.equal(r.engine.releaseImpulse,0);
+ return {lift,slide,spin,peak};
+}
+
+test('abrupt lever release from rest lifts on dry pavement and spins on slippery surfaces',()=>{
+ for(const hz of [30,60,120]){
+  const dry=clutchStart('asfalto',0,hz);
+  assert.ok(dry.peak>.9&&dry.lift>.12);
+  for(const slippery of [clutchStart('terra',0,hz),clutchStart('lama',0,hz),clutchStart('asfalto',1,hz)]){
+   assert.ok(slippery.spin>dry.spin+.25&&slippery.slide>.015);
+   assert.ok(slippery.lift<dry.lift*.5);
+  }
+ }
+});
+
+test('gradual engagement, neutral and low revs do not trigger a clutch kick',()=>{
+ assert.equal(clutchStart('asfalto',0,60,.6).peak,0);
+ assert.equal(clutchStart('asfalto',0,60,0,0).peak,0);
+ assert.equal(clutchStart('asfalto',0,60,0,1,.2).peak,0);
+});
+
+test('no stored impulse after changing gear or losing rear contact',()=>{
+ for(const changeGear of [true,false]){
+  const r=new Ride(()=>0);
+  r.spec=getVehicle('ktm450');r.gear=1;
+  for(let i=0;i<30;i++)r.step(1/60,1,0,0,[],false,0,false,false,1);
+  if(changeGear)r.gear=2;
+  else r.engine.updateLeverRelease(1/60,r.spec,0,1,1,false);
+  for(let i=0;i<30;i++){
+   r.step(1/60,1,0,0,[],false,0,false);
+   assert.equal(r.engine.releaseImpulse,0);
+  }
+ }
+});
+
+function launch(id:VehicleId,surface:'terra'|'asfalto'|'lama',throttle=1,wetness=0){
  const ride=new Ride(()=>0);
+ ride.wetness=wetness;
  ride.spec=getVehicle(id);
  ride.x=-310;ride.z=0;ride.heading=0;ride.gear=1;
  ride.sampleContact=()=>surface;
@@ -14,6 +65,7 @@ function launch(id:VehicleId,surface:'terra'|'asfalto',throttle=1){
   ride.step(1/60,throttle,0,0,[]);
   lift=Math.max(lift,ride.wheelie);
   slide=Math.max(slide,Math.abs(ride.drift.slip));
+  if(Math.abs(ride.drift.slip)>.065)assert.ok(ride.handlebarAngle*ride.drift.slip<0);
   spin=Math.max(spin,ride.rearContact.slipRatio);
   offset=Math.max(offset,Math.abs(ride.x+310));
  }
@@ -29,6 +81,24 @@ test('power alone lifts the front on asphalt only with sufficient drive torque',
   assert.equal(launch(id,'asfalto',.4).lift,0);
  }
  for(const id of ['pop','cg150'] as const)assert.equal(launch(id,'asfalto').lift,0);
+});
+
+test('wet asphalt lets the rear spin and slide under power, mud countersteers too',()=>{
+ const dry=launch('gsx750','asfalto'),wet=launch('gsx750','asfalto',1,1);
+ assert.ok(wet.spin>dry.spin+.1&&wet.slide>.025);
+ assert.ok(launch('ktm450','lama').slide>.065);
+});
+
+test('countersteering follows the skid in both directions without reversing the turn',()=>{
+ for(const side of [-1,1]){
+  const r=new Ride(()=>0);
+  r.sampleContact=()=>'asfalto';r.heading=0;r.speed=16;r.contact();
+  for(let i=0;i<32;i++)r.step(1/60,0,0,side,[],false,0,true,false,0,true);
+  assert.ok(r.drift.slip*side>.065&&r.heading*side>0);
+  assert.ok(r.handlebarAngle*side<0);
+  for(let i=0;i<90;i++)r.step(1/60,0,0,0,[]);
+  assert.ok(Math.abs(r.handlebarAngle)<.002);
+ }
 });
 
 test('loose ground turns excess drive into recoverable wheelspin and lateral motion',()=>{

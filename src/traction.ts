@@ -2,7 +2,7 @@ import type {Tyre} from './career';
 
 // Friction coefficients, additional rolling deceleration (m/s²), slip recovery (1/s).
 export const surfaces={
- asfalto:{long:1.12,lat:1.12,brake:1,roll:0,recovery:10},
+ asfalto:{long:1.12,lat:.98,brake:.97,roll:0,recovery:9.5},
  paralelepipedo:{long:.88,lat:.88,brake:.9,roll:.025,recovery:8.2},
  terra:{long:.79,lat:.76,brake:.8,roll:.18,recovery:7},
  cascalho:{long:.63,lat:.53,brake:.7,roll:.32,recovery:5},
@@ -13,7 +13,7 @@ export const surfaces={
 export type ContactSurface=keyof typeof surfaces;
 // Relative reduction at saturation. Dirt tends towards the existing mud
 // coefficients without changing the dry surface ID used by the suspension.
-const loss = {asfalto:.23,paralelepipedo:.31,terra:.43,cascalho:.23,areia:.06,lama:.04,grama:.32};
+const loss = {asfalto:.41,paralelepipedo:.31,terra:.43,cascalho:.23,areia:.06,lama:.04,grama:.32};
 export function rainGrip(surface:ContactSurface, wet:number){
  return 1-loss[surface]*wet;
 }
@@ -43,7 +43,7 @@ export class WheelContact{
   // Smooth saturation of the combined contact forces near the friction limit.
   this.forceScale=1/Math.pow(1+demand**6,1/6);
   const lost=1-this.forceScale;
-  const recovery=p.recovery*1.35;
+  const recovery=p.recovery*1.35*(surface==='asfalto'?grip:1);
   const relax=(old:number,target:number)=>old+(target-old)*(1-Math.exp(-dt*(Math.abs(target)>Math.abs(old)?touringAssist.slipResponse*1.18:recovery)));
   this.slipRatio=relax(this.slipRatio,Math.tanh(longitudinal)*lost);
   this.lateralSlip=relax(this.lateralSlip,Math.tanh(lateral)*lost*Math.min(1,Math.abs(speed)/4));

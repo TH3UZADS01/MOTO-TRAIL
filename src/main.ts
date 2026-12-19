@@ -1582,6 +1582,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         pitch: ride.visualPitch,
         lean: ride.visualLean,
         steer: ride.steer,
+        barAngle: ride.handlebarAngle,
       },
       performance.now(),
       true,
@@ -3511,6 +3512,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         pitch: ride.visualPitch,
         lean: ride.visualLean,
         steer: ride.steer,
+        barAngle: ride.handlebarAngle,
       },
       now,
     );

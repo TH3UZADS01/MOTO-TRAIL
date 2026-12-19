@@ -167,7 +167,52 @@ export class Powertrain {
   private kickGear = 1;
   private kickBaseRpm = 0;
   clutchKickGain = 1;
+  private releaseGear = 0;
+  private leverHeld = 0;
+  private releaseCharge = 0;
+  private releaseDelay = 0;
+  private releaseTime = 0;
+  releaseImpulse = 0;
+  private clearRelease() {
+    this.releaseGear = this.leverHeld = this.releaseCharge = this.releaseDelay = this.releaseTime = this.releaseImpulse = 0;
+  }
+  // Store the excess engine speed while the rider holds the lever. A slow
+  // engagement dissipates that energy before the clutch bites.
+  updateLeverRelease(dt:number,spec:VehicleSpec,speed:number,lever:number,throttle:number,enabled:boolean) {
+    if(!enabled||!this.running||this.stalled||this.gear<1||throttle<.35||
+       (this.releaseGear && this.releaseGear!==this.gear)){
+      this.clearRelease();
+      return;
+    }
+    if(lever>=.8){
+      const coupled=Math.max(spec.idleRpm,this.wheelRpmFromSpeed(speed,spec));
+      const gap=(this.rpm-coupled)/(spec.redlineRpm-spec.idleRpm);
+      this.releaseGear=this.gear;
+      this.leverHeld=Math.min(.15,this.leverHeld+dt);
+      this.releaseCharge=smoothstep((gap-.18)/.65)*smoothstep(this.leverHeld/.15);
+      this.releaseDelay=this.releaseTime=this.releaseImpulse=0;
+      return;
+    }
+    if(!this.releaseGear)return;
+    const duration=.62;
+    if(this.releaseTime===0){
+      if(lever>.28){
+        this.releaseDelay+=dt;
+        if(this.releaseDelay>=.2)this.clearRelease();
+        return;
+      }
+      this.leverHeld=0;
+      this.releaseCharge*=1-smoothstep(this.releaseDelay/.2);
+      if(!this.releaseCharge){this.clearRelease();return}
+      this.releaseTime=duration;
+    }
+    if(lever>.28){this.clearRelease();return}
+    this.releaseTime=Math.max(0,this.releaseTime-dt);
+    if(!this.releaseTime){this.clearRelease();return}
+    this.releaseImpulse=this.releaseCharge*Math.sin(Math.PI*this.releaseTime/duration);
+  }
   resetClutchKick() {
+    this.clearRelease();
     this.kickTime = 0;
     this.kickCooldown = 0;
     this.kickHeld = false;
@@ -186,6 +231,7 @@ export class Powertrain {
     const t = BODY_TUNING,
       held = bodyInput < -0.55;
     if (!held) this.kickHeld = false;
+    else if (this.releaseImpulse>0) this.kickHeld = true;
     this.kickCooldown = Math.max(0, this.kickCooldown - dt);
     this.clutchKickGain = 1;
     const allowed =

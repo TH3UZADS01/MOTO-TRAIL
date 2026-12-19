@@ -71,7 +71,7 @@ export const AFRICA_AUDIO_TUNING = {
 // Ajustes exclusivos da GSX. Ganhos e pitches s�o multiplicadores.
 // minRate/maxRate acompanham o RPM. O pitch geral continua em vehicles.ts.
 export const GSX_AUDIO_TUNING = {
-  outputGain: 1.6,
+  outputGain: 3.2,
   accelerationGain: 0.9, // Volume acelerando.
   coastGain: 0.4, // Volume desacelerando em movimento.
   coastIdleGain: 0.2, // Volume do gsx-off em baixa velocidade.

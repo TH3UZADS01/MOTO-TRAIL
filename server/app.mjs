@@ -150,6 +150,7 @@ export function validState(s) {
     finite(s.pitch, -1.6, 1.6) &&
     finite(s.lean, -0.8, 0.8) &&
     finite(s.steer, -1, 1) &&
+    (s.barAngle === undefined || finite(s.barAngle, -.7, .7)) &&
     finite(
       s.speed,
       -1.3,
@@ -777,6 +778,7 @@ export function createGameServer({
         pitch: state.pitch,
         lean: state.lean,
         steer: state.steer,
+        barAngle: state.barAngle,
         sequence: state.sequence,
       };
       room.updated = now;
