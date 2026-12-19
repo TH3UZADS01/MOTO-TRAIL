@@ -43,7 +43,7 @@ import { makeDeliveryMarker } from "./delivery-marker";
 import { type Career, cash, repossess, openCareer, equipment, target, awardCub } from "./career";
 import { careerUI } from "./career-ui";
 import { Roadside } from "./roadside";
-import { inWashBay, loadDirt, roadGrime, saveDirt, WashPass } from "./bike-dirt";
+import { inWashBay, loadDirt, rainRinse, roadGrime, saveDirt, WashPass } from "./bike-dirt";
 import { DayCycle } from "./day-cycle";
 import { Rain } from "./rain";
 import type { WeatherPreview } from "./weather";
@@ -3116,6 +3116,11 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       }
       if (performancePanel.enabled)
         performancePanel.physicsMs = performance.now() - physicsStart;
+      const exposure=schoolFrame||foot.stored||washing?0:rain.exposure(ride.x,ride.z,weather.rain);
+      if (exposure) {
+        bike.dirt.value=rainRinse(bike.dirt.value,exposure,dt);
+        dirtLevels[settings.vehicle]=bike.dirt.value;
+      }
       if (!schoolFrame&&(ride.distance > before || washSeconds)) {
         const layer=roadGrime(ride.sampleContact(ride.x,ride.z),weather.wet,ride.distance-before);
         const clothes=bike.riderRig.clothingDirt;

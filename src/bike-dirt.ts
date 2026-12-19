@@ -15,6 +15,10 @@ export function roadGrime(surface:keyof typeof metresToFull,wet:number,metres:nu
  const dirt=Math.max(0,metres)*spray/rate;
  return {bike:dirt,clothes:dirt*(muddy?.81:paved?.24:.52)};
 }
+// Rain removes loose grime. Only the wash bay removes the last 20%.
+export function rainRinse(level:number,exposure:number,seconds:number){
+ return level<=.2?level:Math.max(.2,level-exposure*seconds*.003);
+}
 // A light coat still takes a full pass of the lance. Heavier grime
 // extends the wash to five seconds. A released trigger preserves progress.
 export class WashPass {

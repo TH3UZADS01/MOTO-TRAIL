@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Mesh,Scene,Vector3} from 'three';
-import {roadGrime,WashPass} from '../src/bike-dirt';
+import {rainRinse,roadGrime,WashPass} from '../src/bike-dirt';
 import {WashJet,washStation} from '../src/wash-jet';
 import {validateProgress} from '../src/save-schema';
 import {createBike,disposeBike} from '../src/vehicle-models';
@@ -22,6 +22,19 @@ test('wet trails soil bike and clothes faster, stopping adds no dirt',()=>{
  assert.equal(wash.rinse(.8,4),.8);
  wash.reset();
  assert.ok(wash.rinse(.01,1)<.01);
+});
+
+test('rain rinses exposed bikes gradually and leaves stubborn grime for the wash bay',()=>{
+ assert.equal(rainRinse(.8,0,60),.8);
+ assert.equal(rainRinse(.1,1,600),.1);
+ assert.equal(rainRinse(1,.5,60),rainRinse(1,1,30));
+ assert.ok(Math.abs(rainRinse(1,1,60)-.82)<1e-8);
+ const bike={value:rainRinse(1,1,600)},clothes={value:.7};
+ assert.equal(bike.value,.2);
+ const wash=new WashPass();
+ wash.update(bike,clothes,roadGrime('asfalto',1,0),5);
+ assert.equal(bike.value,0);
+ assert.equal(clothes.value,.7);
 });
 
 test('the wash only rinses the bike even when clothes are dirtier',()=>{

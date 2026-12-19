@@ -124,6 +124,9 @@ test('rain respects rotated station roofs, camera mode and clear skies',()=>{
   assert.ok(underRoof(roof,2,14));
   assert.ok(!underRoof(roof,11,5));
   const scene=new T.Scene(),rain=new Rain(scene,[roof]),cam=new T.Camera();
+  assert.equal(rain.exposure(2,14,1),0);
+  assert.equal(rain.exposure(11,5,.6),.6);
+  assert.equal(rain.exposure(11,5,0),0);
   const [drops,visor]=scene.children;
   cam.position.set(2,1,14);
   assert.ok(rain.update(0,1,1,cam,true,'alto',800));

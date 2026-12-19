@@ -104,6 +104,11 @@ export class Rain {
     scene.add(this.drops,this.visor);
   }
 
+  exposure(x:number,z:number,rain:number){
+    if(rain<=.03||this.roofs.some(roof=>underRoof(roof,x,z)))return 0;
+    return rain;
+  }
+
   update(timeMs:number,rain:number,daylight:number,camera:T.Camera,firstPerson:boolean,quality:Quality,height:number){
     this.drops.visible=rain>.001;
     this.visor.visible=false;
