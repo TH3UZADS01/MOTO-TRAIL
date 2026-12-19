@@ -1,6 +1,10 @@
 import {sampleWeather,type WeatherPreview} from './weather';
 import {hourOfDay,startTime,timeOfDay} from './world-clock';
-import type {Site} from './career';
+import {cash,type Career,type Site} from './career';
+import {dateLabel,today} from './finance';
+import {dueDay,price,penalty} from './fines';
+import {getVehicle} from './vehicles';
+import {dayMs} from './world-clock';
 import {showPix} from './phone-pix';
 import {PhotoCamera,photoKeys,type PhotoKey} from './photo-camera';
 import type {PixRequest,PixResult} from './cloud-sync';
@@ -29,10 +33,12 @@ const paths={
  Trabalhos:'M3 7h18v13H3zM8 7V4h8v3M3 12l9 2 9-2M12 13v3',
  Classificados:'M3 3h9l10 10-9 9L3 12ZM8 7a1 1 0 1 0 0 2 1 1 0 1 0 0-2',
  Tempo:'M6 19a4 4 0 0 1 0-8 6 6 0 0 1 11 1 3.5 3.5 0 0 1 0 7ZM12 5a5 5 0 0 1 8 5M17 1v1m5 2-1 1',
+ DETRAN:'M2 12a10 10 0 1 0 20 0 10 10 0 1 0-20 0M6 14a6 6 0 0 1 12 0M12 15l4-6M10 17h4',
  Guincho:'M2 17V7h6v10m-6 0h20M8 9l10-6 3 7m-3-6v7a2 2 0 1 1-4 0M7 19a2 2 0 1 1-4 0 2 2 0 1 1 4 0m13 0a2 2 0 1 1-4 0 2 2 0 1 1 4 0'
 };
 
 export function mountPhone(api:{
+ career:()=>Career;
  pix:(request:PixRequest)=>Promise<PixResult>;
  forecast:()=>ReturnType<typeof forecast>;balance:()=>string;work:()=>[string,Site[]][];
  position:()=>{x:number;z:number};route:(s:Site)=>void;
@@ -48,12 +54,37 @@ export function mountPhone(api:{
  function button(text:string,click:()=>void,parent:HTMLElement=dialog){
   const b=add('button',text,parent);b.onclick=click;return b;
  }
- let page:'home'|'jobs'|'weather'|'monetra'|'camera'='home';
- function monetra(){
+ let page:'home'|'jobs'|'weather'|'monetra'|'camera'|'detran'='home';
+ function detran(){
+  const s=api.career(),day=today(s),tickets=s.finance?.tickets??[];
+  const open=tickets.filter(t=>!t.paid);
+  add('h2','DETRAN');
+  const summary=add('section','');summary.className='detran-summary';
+  add('small',open.length+' EM ABERTO · '+dateLabel(day),summary);
+  add('strong',cash(open.reduce((n,t)=>n+price(t,day),0)/100),summary);
+  if(open.length)button('Pagar no Monetra →',()=>draw('monetra',4),summary);
+  add('p','Tolerância de 5 km/h. Pague antes do vencimento em 14 dias para ganhar 20% de desconto.');
+  add('h3','Histórico de multas');
+  if(!tickets.length)add('p','Nenhuma infração registrada.');
+  for(const t of tickets){
+   const card=add('article','');card.className='detran-ticket';
+   const hour=hourOfDay(t.time),due=dueDay(t);
+   const clock=[Math.floor(hour),Math.floor(hour%1*60)].map(v=>String(v).padStart(2,'0')).join(':');
+   add('small',dateLabel(Math.floor(t.time/dayMs))+' · '+clock+' · Radar '+(t.mobile?'móvel':'fixo'),card);
+   add('b',t.road,card);
+   add('small',getVehicle(t.bike).name,card);
+   add('p',t.speed+' km/h medidos · '+(t.speed-5)+' considerados · Limite de '+t.limit+' km/h',card);
+   const fine=penalty(t)!;
+   add('small',cash(fine.amount/100)+' · '+fine.points+' pontos',card);
+   add('b',t.paid?'Paga · '+cash(t.paid/100):(day>due?'Vencida em ':'Vence em ')+dateLabel(due),card);
+  }
+  if(tickets.length)add('small','O histórico inclui os 20 últimos comprovantes por data da infração.');
+ }
+ function monetra(initialTab:number){
   const brand=add('h2','Monetra');brand.className='monetra-title';
   const tabs=add('nav','');tabs.className='monetra-tabs';
   const content=add('div','');content.className='monetra-content';
-  const sections=[['Conta',0],['Pix',3],['Calendário',1],['Patrimônio',2]] as const;
+  const sections=[['Conta',0],['Pix',3],['Multas',4],['Calendário',1],['Patrimônio',2]] as const;
   const buttons=sections.map(([name,id])=>button(name,()=>select(id),tabs));
   function select(tab:number){
    buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(tab===sections[i][1])));
@@ -62,7 +93,7 @@ export function mountPhone(api:{
    if(tab===3)showPix(panel,api.pix,api.balance);
    else api.bank(panel,tab,select);
   }
-  select(0);
+  select(initialTab);
  }
  let preview:HTMLCanvasElement|undefined;
  const lens=new PhotoCamera();
@@ -130,7 +161,7 @@ export function mountPhone(api:{
   live();
  }
  let updateClock=()=>{};
- function draw(next:typeof page){
+ function draw(next:typeof page,tab=0){
   page=next;
   preview=undefined;frozen=false;lens.reset();
   dialog.classList.toggle('phone-camera',page==='camera');
@@ -153,7 +184,7 @@ export function mountPhone(api:{
    };
    add('small','Previsão local  ›',widget);
    const grid=add('div','');grid.className='phone-grid';
-   const apps={Câmera:()=>draw('camera'),Monetra:()=>draw('monetra'),GPS:api.map,Trabalhos:()=>draw('jobs'),Classificados:api.market,Tempo:()=>draw('weather'),Guincho:api.tow};
+   const apps={Câmera:()=>draw('camera'),Monetra:()=>draw('monetra'),GPS:api.map,Trabalhos:()=>draw('jobs'),Classificados:api.market,Tempo:()=>draw('weather'),Guincho:api.tow,DETRAN:()=>draw('detran')};
    for(const name of Object.keys(paths) as (keyof typeof paths)[]){
     const b=button('',apps[name],grid);
     if(name==='Monetra')b.className='monetra-icon';
@@ -163,7 +194,8 @@ export function mountPhone(api:{
    const balance=button('',apps.Monetra);balance.className='phone-row';
    add('small','Monetra · Conta corrente',balance);add('b',api.balance(),balance);
   }else if(page==='camera')cameraPage();
-  else if(page==='monetra')monetra();
+  else if(page==='monetra')monetra(tab);
+  else if(page==='detran')detran();
   else if(page==='weather'){
    add('h2','Previsão local');
    add('p','Próximas 6 horas no jogo');

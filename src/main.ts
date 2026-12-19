@@ -1,3 +1,6 @@
+import {placeRadars,activeRadar,crosses,isDriver} from './radars';
+import {radarView} from './radar-view';
+import {penalty} from './fines';
 import {eyelids,nearestHome,recoverFromExhaustion,sleepiness} from './fatigue';
 import {advanceNeeds,needs,tired} from './needs';
 import {createRider} from './rider';
@@ -2295,6 +2298,30 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     updateRibbon(gps, settings.groundRoute);
   };
   const properties=world.homes.flatMap(h=>[h.entry,h.garage]);
+  const radars=placeRadars(),updateRadars=radarView(scene,radars);
+  const radarDay=()=>soloMode()?today(career.state):Math.floor((network.clock+startTime)/dayMs);
+  const driving=()=>isDriver(foot.riding,!!network.passengerOf,ride.fallen,settings.vehicle);
+  const lastCapture=new Map<typeof radars[number],number>();
+  function checkSpeed(from:{x:number;z:number},now:number){
+    const speed=Math.round(Math.abs(ride.speed)*3.6);
+    if(!driving()||speed<=45)return;
+    for(const r of radars){
+      if(!crosses(r,from,ride)||!activeRadar(r,radarDay())||now-(lastCapture.get(r)??-Infinity)<5000)continue;
+      const fine=penalty({limit:r.limit,speed});
+      if(!fine)continue;
+      try{
+        career.changeNow(s=>{
+          const f=ledger(s),tickets=f.tickets ??= [];
+          const time=Math.max(f.time+Math.round(needsSeconds*1000),(tickets[0]?.time??-1)+1);
+          tickets.unshift({time,road:r.track.name,bike:settings.vehicle,limit:r.limit,speed,mobile:r.mobile});
+        });
+      }catch{notify('Não foi possível salvar a multa do radar.');return}
+      lastCapture.set(r,now);
+      if(!matchMedia('(prefers-reduced-motion: reduce)').matches)
+        renderer.domElement.animate([{filter:'brightness(2.2)'},{filter:'brightness(1)'}],250);
+      notify('DETRAN · '+speed+' km/h em via de '+r.limit+' · Multa de '+cash(fine.amount/100)+' · Celular → DETRAN');
+    }
+  }
   const workSites=[...world.workplaces,...world.shops,...world.depots];
   const chart = worldMap(
     chartRoutes,
@@ -2302,6 +2329,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       'Todos':[...new Set([...pois,...workSites,...world.dealers,...world.townStops,...world.washBays,...world.convenienceStores,...properties])],
       'Trabalhos':workSites,
       'Postos':stations,
+      'Radares fixos':radars.filter(r=>!r.mobile),
       'Conveniências':world.convenienceStores,
       'Pontos turísticos':pois.filter(p=>['lookout','camp','waterfall'].includes(p.kind)||p.name==='Ferrovia Abandonada'),
       'Casas e garagens':properties,
@@ -2349,6 +2377,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   el("resume").after(mapButton);
   const phoneView=camera.camera.clone(false);
   const phone=mountPhone({
+    career:()=>career.state,
     pix:async request=>{
       if(!career.state.finance)career.changeNow(s=>{ledger(s)});
       const info=await cloudMenu.pix(request);
@@ -2490,6 +2519,12 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       );
     }
     c.setLineDash([]);
+    if(!chart.filtered)for(const r of radars){
+      if(r.mobile||Math.abs(r.x-here.x)>radius||Math.abs(r.z-here.z)>radius)continue;
+      const [x,z]=point(r.x,r.z);
+      c.beginPath();c.arc(x,z,3,0,Math.PI*2);c.fillStyle='#fff';c.fill();
+      c.strokeStyle='#d83224';c.lineWidth=1.5;c.stroke();
+    }
     if(!chart.filtered)for (const spot of caramelosMission.visibleSpots(
       settings.carameloMapMode === "easy",
     )) {
@@ -2888,6 +2923,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
             camera.firstPerson,
           );
         if (foot.riding || ride.fallen) {
+          const from={x:ride.x,z:ride.z};
           ride.step(
             1 / 60,
             stopped ? 0 : throttle,
@@ -2903,6 +2939,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
             settings.combinedBrakes,
             rearBrakeTuckContext,
           );
+          checkSpeed(from,now);
           if (ride.fallen) {
             aeroPosture.cancel();
             rearBrakeTuckContext = false;
@@ -3359,6 +3396,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         ),
         route = nearestTravelRoute(ride.x, ride.z, ride.y),
         progress = ((route.index / (road.length - 1)) * roadLength) / 1000;
+      updateRadars(route,ride,driving(),radarDay());
       el("fuel-level").textContent =
         `${fuel.toFixed(1)} L · ${Math.round(ratio * 100)}%${ratio < 0.2 ? " · RESERVA" : ""}`;
       (el("fuel-meter") as HTMLMeterElement).value = ratio;

@@ -1,3 +1,4 @@
+import {dueDay,price,payFine} from './fines';
 import {cash,type Career} from './career';
 import {getVehicle,type VehicleId} from './vehicles';
 import {graceDays,lateFee,dateLabel,dateOf,financePurchase,initial,insured,insure,lease,evictTenant,freeHomeCount,leaseDue,nextDue,setAutopay,payLoan,premium,quote,rentIncome,terms,today,transfer,week,weeklyInterest} from './finance';
@@ -35,6 +36,20 @@ export function bankPanel(dialog:HTMLElement,s:Career,home:(i:number)=>string,ru
  node(card,'small','CONTA CORRENTE   /   '+dateLabel(day));
  node(card,'strong',money(f.bank));
  node(card,'span','Carteira · '+cash(s.money));
+ const fines=f.tickets?.filter(t=>!t.paid)??[];
+ if(tab===4){
+  node(panel,'h3','Multas do DETRAN');
+  if(!fines.length)node(panel,'p','Nenhuma multa em aberto.');
+  for(const t of fines){
+   const due=dueDay(t),amount=price(t,day),item=node(panel,'div','','bank-event');
+   node(item,'small',(day>due?'VENCIDA':day===due?'VENCE HOJE':'VENCIMENTO')+' · '+dateLabel(due));
+   node(item,'p',t.road+' · '+t.speed+' km/h · '+getVehicle(t.bike).name);
+   if(day<due)node(item,'p','Desconto de 20% aplicado');
+   action(item,'Pagar · '+money(amount),()=>run(x=>payFine(x,t.time,amount),'Multa paga'));
+  }
+  return;
+ }
+ if(tab===0&&fines.length)action(panel,'DETRAN · Multas em aberto ('+fines.length+')',()=>select(4));
  const events:{loan?:string;due:number;label:string;cost:number;pay?:Edit;button?:string}[]=[];
  for(const [key,l] of Object.entries(f.loans)){
   const name=key.startsWith('home')?home(Number(key.slice(4))):getVehicle(key as VehicleId).name;
@@ -78,6 +93,7 @@ export function bankPanel(dialog:HTMLElement,s:Career,home:(i:number)=>string,ru
    const info=node(calendar,'p','Dias sublinhados têm movimentações previstas.');
    for(let d=first;d<end;d++){
     const labels:string[]=[];
+     for(const t of fines)if(dueDay(t)===d)labels.push('Multa · '+t.road+' · '+money(price(t,d)));
     for(const [key,l] of Object.entries(f.loans)){
      const diff=d-l.due;
      if(!key.startsWith('home')&&diff===graceDays+1)labels.push('Recolhimento se houver atraso · '+getVehicle(key as VehicleId).name);

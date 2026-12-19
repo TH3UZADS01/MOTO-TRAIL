@@ -17,6 +17,8 @@ import {buyHome,sleepSixHours} from '../src/real-estate';
 import {chargeTransport,financePurchase,advanceCalendar,transfer,setAutopay,nextAutopay,payLoan,lease,evictTenant,depositRent,insure,today,quote} from '../src/finance';
 import {normalizeNeeds} from '../src/needs';
 import {Fuel} from '../src/fuel';
+import {payFine} from '../src/fines';
+import {operationBetween} from '../src/cloud-operations';
 import {initial} from '../src/finance';
 
 function storage(){
@@ -252,6 +254,36 @@ async function cloudFixture(t:TestContext,seed:ProgressSave){
  await pg.query('select public.moto_link_progress($1,$2,$3)',[owner,deviceA,JSON.stringify(seed)]);
  return {pg,owner,deviceA,a,b,loseNextReply:()=>{loseReply=true}};
 }
+
+test('020: a radar fine survives replay and only clears against the exact Monetra debit',async t=>{
+ const seed=profileStore(storage(),null).read();
+ seed.data.career.money=10000;
+ const {pg,owner,a}=await cloudFixture(t,seed);
+ await pg.exec('reset role');
+ for(const file of ['004_progress_rewards','018_conflict_recovery','019_monetra_pix','020_speeding']){
+  if(file.startsWith('018'))await upgradeEconomy(pg);
+  await pg.exec(await readFile(new URL('../supabase/migrations/'+file+'.sql',import.meta.url),'utf8'));
+ }
+ await pg.exec('set role authenticated');
+ const start=structuredClone(seed);
+ transfer(start.data.career as Career,50000);start.revision++;
+ await a.commit(owner,1,start,false,crypto.randomUUID(),operationBetween(seed,start));
+ const issued=structuredClone(start),f=issued.data.career.finance!;
+ f.tickets=[{time:f.time,road:'Av. São Bento',bike:'pop',mobile:false,speed:62,limit:40}];
+ issued.revision++;
+ await a.commit(owner,2,issued,false,crypto.randomUUID(),operationBetween(start,issued));
+ const erased=structuredClone(start);erased.revision=issued.revision+1;
+ await assert.rejects(a.commit(owner,3,erased,false,crypto.randomUUID(),{kind:'checkpoint'}),RejectedProgress);
+ const paid=structuredClone(issued);paid.revision++;
+ payFine(paid.data.career as Career,f.time,16000);
+ const action=operationBetween(issued,paid);
+ const forged=structuredClone(paid);forged.data.career.finance!.bank++;
+ await assert.rejects(a.commit(owner,3,forged,false,crypto.randomUUID(),action),RejectedProgress);
+ const result=await a.commit(owner,3,paid,false,crypto.randomUUID(),action);
+ assert.equal(result?.document.data.career.finance?.bank,34000);
+ const duplicate=structuredClone(paid);duplicate.revision++;
+ await assert.rejects(a.commit(owner,4,duplicate,false,crypto.randomUUID(),action),RejectedProgress);
+});
 
 test('019: Monetra settles once between separate accounts and preserves offline progress',async t=>{
  const seed=profileStore(storage(),null).read();

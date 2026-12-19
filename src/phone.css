@@ -51,7 +51,16 @@ header:has(#phone-open) { gap: 7px }
 .phone-grid button:nth-child(4) svg {background:#ffce76}
 .phone-grid button:nth-child(5) svg {background:#cbb9ff}
 .phone-grid button:nth-child(6) svg {background:#98ece9}
-.phone-grid button:nth-child(7) svg {background:#ffa88d}
+.phone-grid button:nth-child(7) svg {background:#ffdc5e}
+.phone-grid button:nth-child(8) svg {background:#ffa88d}
+.detran-summary,.detran-ticket {display:grid;gap:5px;padding:15px;border-radius:15px;margin-bottom:10px}
+.detran-summary {background:#ffdc5e;color:#152c32}
+.detran-summary strong {font-size:26px}
+.detran-summary button {background:#183c43;color:white;border-radius:10px;padding:10px;margin-top:6px}
+.detran-ticket {background:#ffffff10}
+.detran-ticket small {color:#c0dedc}
+.detran-ticket p {margin:4px 0}
+.monetra-tabs button:nth-child(3) {grid-column:span 2}
 .trail-phone:has(.monetra-title) {background:linear-gradient(155deg,#39225c,#181128 55%)}
 .monetra-tabs {display:grid;grid-template-columns:1fr 1fr;gap:5px}
 .monetra-tabs button,.monetra-content .bank button {background:#ffffff13;padding:10px;border-radius:10px}

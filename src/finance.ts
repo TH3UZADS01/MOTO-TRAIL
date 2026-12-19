@@ -1,3 +1,4 @@
+import {readTickets,type Ticket} from './fines';
 import {homePrices,ownsHome} from './home-catalog';
 import {lots,type Park} from './parking.mjs';
 import type {Career} from './career';
@@ -15,6 +16,7 @@ type Lease=number|{due:number;amount:number};
 export type Loan={auto?:true;amount:number;left:number;due:number};
 export type Parking={list:Park[];stored:boolean;receipt?:{key:string;amount:number}};
 export type Finance={
+ tickets?:Ticket[];
  parking?:Parking;
  time:number; bank:number; loans:Record<string,Loan>;
  // Legacy save field, retained only to round-trip old cloud documents.
@@ -54,6 +56,8 @@ export function readFinance(value:unknown,s:Account & Pick<Career,'owned'>){
  const out=initial(s);
  if(valid(f.time)&&f.time<dayMs*99000000)out.time=f.time;
  if(valid(f.bank))out.bank=f.bank;
+ const tickets=readTickets(f.tickets);
+ if(tickets)out.tickets=tickets;
  for(const [id,v] of Object.entries(f.leases??{})){
   if(id!=='0'&&!houses.has(id))continue;
   const due=leaseDue(v);

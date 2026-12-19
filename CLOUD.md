@@ -36,6 +36,14 @@ Abra o celular com **N**. Em **Monetra → Conta**, deposite dinheiro na conta c
 
 O saldo inicial importado tem origem não verificada. Cada entrega com recibo em `moto_private.deliveries` libera R$ 175 de limite. O limite aumenta com Pix recebidos, diminui com envios e nunca excede o saldo bancário. O servidor valida sessão, autorização de escrita e revisão antes de movimentar centavos inteiros. Se a conexão cair, confira o extrato antes de iniciar outro envio.
 
+## Radares e multas
+
+Após a 019, aplique [020_speeding.sql](supabase/migrations/020_speeding.sql) antes de publicar a atualização. A migração preserva as contas existentes. Um cliente antigo não consegue salvar por cima de um histórico de multas. Atualize o jogo nos demais dispositivos antes de continuar.
+
+O jogo detecta a passagem pelo radar e registra a infração no progresso. O servidor confere a moto, a sequência do histórico e o débito do Monetra. A simulação da passagem e a velocidade medida ficam no cliente. O histórico conserva todas as pendências e até 20 multas pagas, priorizando as infrações mais recentes.
+
+No celular, consulte o **DETRAN** e pague em **Monetra → Multas**. O valor tem 20% de desconto antes do vencimento e passa a ser integral no 14º dia após a infração. Os pontos são informativos nesta etapa.
+
 ## Escrita e sessões simultâneas
 
 A autenticação continua com o SDK do Supabase. A permissão para **gravar progresso** tem um ciclo próprio. O PostgreSQL associa o titular, o identificador do dispositivo e o `session_id` do JWT a uma autorização de 150 segundos. As operações de escrita também conferem se a sessão ainda existe em `auth.sessions`. O jogo a renova periodicamente enquanto está aberto. Se houver outro escritor, o painel oferece continuar neste dispositivo ou cancelar. A transferência explícita e cada gravação bloqueiam a mesma linha. Uma requisição do escritor anterior é recusada inclusive se já estava em trânsito. A notificação chega na próxima renovação ou tentativa de gravação. Dispositivos desconectados a recebem quando voltam. A saída da conta libera a autorização. O servidor reaproveita ou recolhe autorizações expiradas em lotes pequenos.
