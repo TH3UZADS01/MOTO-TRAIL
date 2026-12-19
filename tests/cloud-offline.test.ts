@@ -20,7 +20,7 @@ import {Fuel} from '../src/fuel';
 
 function storage(){
  const m=new Map<string,string>();
- return {getItem:(k:string)=>m.get(k)??null,setItem:(k:string,v:string)=>{m.set(k,v)},removeItem:(k:string)=>{m.delete(k)}};
+ return {get length(){return m.size},key:(i:number)=>[...m.keys()][i]??null,getItem:(k:string)=>m.get(k)??null,setItem:(k:string,v:string)=>{m.set(k,v)},removeItem:(k:string)=>{m.delete(k)}};
 }
 
 async function upgradeEconomy(pg:PGlite){
@@ -216,6 +216,20 @@ async function cloudFixture(t:TestContext,seed:ProgressSave){
    await login(device);const r=await pg.query<{ok:boolean}>('select public.moto_claim_writer($1,$2) ok',[device,force]);
    if(!r.rows[0].ok)throw new WriterConflict();
   },
+  async resolve(id,rev,steps){
+   await login(device);
+   try{
+    const r=await pg.query<Row>('select * from public.moto_resolve_progress($1,$2,$3,$4)',[id,device,rev,JSON.stringify(steps)]);
+    if(loseReply){loseReply=false;throw Error('Conexão interrompida')}
+    return snapshot(r.rows[0]);
+   }catch(e){
+    const code=(e as {code?:string}).code;
+    if(code==='23514')throw new RejectedProgress('Histórico recusado');
+    if(code==='MT401')throw new WriterConflict();
+    if(code==='40001')return null;
+    throw e;
+   }
+  },
   async commit(id,rev,doc,prefs,op,action){
    await login(device);
    try{
@@ -237,6 +251,101 @@ async function cloudFixture(t:TestContext,seed:ProgressSave){
  await pg.query('select public.moto_link_progress($1,$2,$3)',[owner,deviceA,JSON.stringify(seed)]);
  return {pg,owner,deviceA,a,b,loseNextReply:()=>{loseReply=true}};
 }
+
+test('018: writer handoff, atomic offline replay, backup restore and lost confirmation',async t=>{
+ const seed=profileStore(storage(),null).read();seed.data.career.money=50000;
+ const {pg,owner,a,b,loseNextReply}=await cloudFixture(t,seed);
+ await pg.exec('reset role');
+ await pg.exec(await readFile(new URL('../supabase/migrations/004_progress_rewards.sql',import.meta.url),'utf8'));
+ await upgradeEconomy(pg);
+ await pg.exec(await readFile(new URL('../supabase/migrations/018_conflict_recovery.sql',import.meta.url),'utf8'));
+ await pg.exec('set role authenticated');
+ const disk=storage(),store=profileStore(disk,owner);
+ let online=true;
+ const open=()=>{const s=new ProgressSync(owner,disk,a,()=>online);t.after(()=>s.stop());return s};
+ let sync=open();
+ const edit=(fn:(d:ProgressData)=>void)=>{const old=store.read();sync.record(old,store.update(fn))};
+ await sync.sync({boot:true});
+ const first=sync.remote!;
+ online=false;sync.offline();
+ edit(d=>buyVehicle(d.career as Career,'caloi'));
+ edit(d=>{d.nickname='Piloto A'});
+ const local=store.read(),raw=sync.exportBranch();
+ await assert.rejects(sync.resolve('local',local,first));
+ await b.claim!(true);
+ const other={...seed,revision:seed.revision+1,data:{...seed.data,nickname:'Piloto B'}};
+ const changed=await b.commit(owner,1,other,true,crypto.randomUUID(),{kind:'checkpoint'});
+ online=true;
+ await sync.sync({inspect:true});assert.equal(sync.state,'displaced');
+ await sync.takeover();assert.equal(sync.state,'conflict');
+ assert.ok(await sync.roomAccess());
+ await assert.rejects(sync.resolve('local',local,first),RejectedProgress);
+ assert.equal(await a.resolve!(owner,1,[]),null);
+ await assert.rejects(b.resolve!(owner,2,[]),WriterConflict);
+ const ops=JSON.parse(raw).ops;
+ const forged={...local,revision:local.revision+5,data:{...local.data,career:{...local.data.career,money:900000}}};
+ const firstStep={...ops[0],document:{...ops[0].document,revision:other.revision+1}};
+ await assert.rejects(a.resolve!(owner,2,[firstStep,{id:crypto.randomUUID(),action:{kind:'checkpoint'},document:forged}]),RejectedProgress);
+ const invalidEdits:((data:ProgressData)=>void)[]=[
+  d=>{d.career.owned.push('pop')},
+  d=>{d.career.needs=normalizeNeeds({});d.career.needs.bag.water++},
+  d=>{d.career.completedFreights=1;d.career.money+=500},
+  d=>{d.career.completedTrips=['vila'];d.career.money+=trips[0].pay},
+ ];
+ for(const tamper of invalidEdits){
+  const document=structuredClone(other);document.revision++;tamper(document.data);
+  await assert.rejects(a.resolve!(owner,2,[{id:crypto.randomUUID(),origin:2,action:{kind:'checkpoint'},document}]),RejectedProgress,String(tamper));
+ }
+ assert.deepEqual(await a.read(owner),changed);
+ assert.equal(await sync.resolve('cloud',local,changed!),true);
+ sync.stop();sync=open();await sync.sync({boot:true});
+ assert.equal(sync.state,'clean');assert.deepEqual(store.read(),other);
+ const archived=sync.backups().find(c=>c.document.data.nickname==='Piloto A')!;
+ assert.ok(archived);
+ loseNextReply();
+ await assert.rejects(sync.resolve('backup',store.read(),sync.remote!,archived),/interrompida/);
+ sync.stop();sync=open();await sync.sync({boot:true});
+ assert.equal(sync.state,'clean',sync.message);
+ assert.deepEqual(store.read().data.career.owned,['pop','caloi']);
+ assert.equal(store.read().data.career.money,local.data.career.money);
+ assert.equal(store.read().data.nickname,'Piloto A');
+ const accepted=sync.remote!;
+ await assert.rejects(a.resolve!(owner,accepted.cloudRevision!,[firstStep]),RejectedProgress);
+ assert.deepEqual(await a.read(owner),accepted);
+ edit(d=>{d.clothingDirt=.2});await sync.sync();
+ assert.equal(sync.state,'clean',sync.message);
+ assert.equal((await a.read(owner))!.cloudRevision,accepted.cloudRevision!+1);
+ assert.equal(await sync.roomAccess(),'');
+ const prior=sync.remote!;
+ await b.claim!(true);
+ const next=structuredClone(prior.document);
+ next.revision++;next.data.nickname='Outro dispositivo';
+ const latest=await b.commit(owner,prior.cloudRevision!,next,true,crypto.randomUUID(),{kind:'checkpoint'});
+ edit(d=>{d.nickname='Solo'});
+ const displayed=store.read();
+ await sync.takeover();assert.equal(sync.state,'conflict');
+ edit(d=>{d.clothingDirt=.4});
+ await assert.rejects(sync.resolve('local',displayed,latest!),RejectedProgress);
+ const current=store.read();
+ const write=disk.setItem;
+ disk.setItem=(key,value)=>{
+  if(key.includes('cloud-before-restore:'))throw Error('quota');
+  write(key,value);
+ };
+ await assert.rejects(sync.resolve('local',current,latest!),/quota/);
+ disk.setItem=write;
+ assert.deepEqual(await a.read(owner),latest);
+ assert.deepEqual(store.read(),current);
+ assert.equal(await sync.resolve('local',current,latest!),false);
+ assert.equal(sync.state,'clean');
+ assert.deepEqual((await a.read(owner))!.document,current);
+ await sync.sync({inspect:true});
+ assert.equal(sync.remote!.cloudRevision,latest!.cloudRevision!+1);
+ sync.importBackup(JSON.stringify(other));
+ assert.ok(sync.backups().some(copy=>copy.document.data.nickname==='Piloto B'));
+ assert.throws(()=>sync.importBackup(JSON.stringify({...other,progressId:crypto.randomUUID()})));
+ assert.deepEqual(store.read(),current);
+});
 
 for(const [id,litres] of [['ktm450',8.4],['harley',7.8]] as const)
 test(id+' purchase persists its tank and garage',async t=>{

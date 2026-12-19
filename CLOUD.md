@@ -18,6 +18,16 @@ O visitante conserva as chaves de salvamento da Fase 1. Cada conta tem chaves lo
 
 Ao entrar em uma conta com progresso, o jogo carrega a revisão da nuvem e tenta enviar a fila existente daquela conta. Na primeira vinculação de uma conta vazia, o jogo guarda um backup e envia o progresso inicial. Um visitante já vinculado a outra conta fica separado. Sair da conta volta ao visitante.
 
+## Conflitos e recuperação
+
+Depois da 017, aplique [018_conflict_recovery.sql](supabase/migrations/018_conflict_recovery.sql) antes de publicar o cliente atualizado. A migração adiciona a função `moto_resolve_progress` e mantém os documentos existentes.
+
+1. No dispositivo com a cópia pendente, abra **Moto Trail Cloud** no modo solo, fora de um frete. **Sincronizar agora** consulta a conta e tenta concluir a fila compatível. Se houver conflito, baixe uma cópia pendente e compare as datas, revisões, saldos e progresso. Os horários dos aparelhos servem apenas de referência.
+2. Confirme **Manter progresso deste dispositivo** para validar o histórico local na revisão exibida ou **Carregar progresso da nuvem** para abrir a cópia confirmada ao reiniciar. Uma alteração em qualquer lado exige nova conferência. O jogo guarda a versão substituída no navegador antes da troca.
+3. Em **Restaurar backup de recuperação**, escolha uma cópia local ou importe um JSON do mesmo progresso. Confira os dados e confirme a restauração. Arquivos antigos sem fila só podem ser aceitos quando o servidor consegue validar a transição completa.
+
+O servidor bloqueia a revisão durante a transação e aplica as mesmas regras de `moto_commit` a cada etapa. Não há soma de inventários ou saldos. Uma rejeição desfaz todo o lote. O limite de 90 gravações por minuto permite no máximo 89 etapas além da autorização da recuperação. Em caso de histórico incompatível, preserve o arquivo e os dados do navegador para análise. Se a conexão cair após o envio, reabra o jogo conectado para conferir a confirmação antes de tentar de novo.
+
 ## Escrita e sessões simultâneas
 
 A autenticação continua com o SDK do Supabase. A permissão para **gravar progresso** tem um ciclo próprio. O PostgreSQL associa o titular, o identificador do dispositivo e o `session_id` do JWT a uma autorização de 150 segundos. As operações de escrita também conferem se a sessão ainda existe em `auth.sessions`. O jogo a renova periodicamente enquanto está aberto. Se houver outro escritor, o painel oferece continuar neste dispositivo ou cancelar. A transferência explícita e cada gravação bloqueiam a mesma linha. Uma requisição do escritor anterior é recusada inclusive se já estava em trânsito. A notificação chega na próxima renovação ou tentativa de gravação. Dispositivos desconectados a recebem quando voltam. A saída da conta libera a autorização. O servidor reaproveita ou recolhe autorizações expiradas em lotes pequenos.
@@ -90,7 +100,7 @@ O teste entra com o SDK, insere um documento, grava uma atualização, repete a 
 | Sessão, sincronização, operações e recuperação local | `src/cloud-account.ts`, `src/cloud-progress.ts`, `src/cloud-sync.ts`, `src/cloud-operations.ts`, `src/save-store.ts` |
 | Painel, entrada em sala e anúncios da concessionária | `src/cloud-menu.ts`, `src/main.ts`, `src/career-ui.ts` |
 | Chaves públicas e configuração de build | `src/cloud-key.ts`, `vite.config.ts` |
-| Permissões, autorizações, mercado e recibos | `supabase/migrations/003_writer_and_transactions.sql`, `supabase/migrations/004_progress_rewards.sql` e as migrações 005, 006, 007, 008, 009, 010, 011, 012, 013, 014, 015, 016 e 017 |
+| Permissões, autorizações, mercado, recibos e recuperação | `supabase/migrations/003_writer_and_transactions.sql`, `supabase/migrations/004_progress_rewards.sql` e as migrações 005 a 018 |
 | Testes | `tests/cloud-accounts.test.ts`, `tests/cloud-offline.test.ts`, `tests/cloud-rls.test.ts`, `tests/cloud-save.test.ts`, `tests/cloud-sync.test.ts`, `tests/cloud-staging.test.ts`, `tests/freight-session.test.ts` |
 | Configuração, limitações e operação | `CLOUD.md` |
 

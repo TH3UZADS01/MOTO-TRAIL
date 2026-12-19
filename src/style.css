@@ -1454,6 +1454,9 @@ select {
 .cloud-dialog [role=status]:empty { display: none; }
 .cloud-dialog [role=status] { color: #edce92; }
 .cloud-dialog p { overflow-wrap: anywhere; }
+.cloud-dialog .cloud-save { background:#102d2a; border:1px solid #ffffff30; border-radius:10px; padding:12px; margin:10px 0 }
+.cloud-dialog .cloud-save p { margin:6px 0 0; color:#fff8e6 }
+.cloud-dialog summary { padding:14px 0; cursor:pointer; color:#ffda91 }
 .cloud-dialog[aria-busy=true] { cursor: progress; }
 .career-dialog[aria-labelledby="recovery-title"] progress {
   display: block;

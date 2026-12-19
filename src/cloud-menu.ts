@@ -1,7 +1,7 @@
 import {CloudAccount,cloudClient,validCredentials} from './cloud-account';
 import {bootProfile,WriterConflict,InitialLink,preferredProfile,roomProfile} from './cloud-progress';
 import {currentOwner,setBootOwner,observeLocalCommits,profileKey} from './save-store';
-import {ProgressSync,preferencesOnly,syncText} from './cloud-sync';
+import {ProgressSync,syncText} from './cloud-sync';
 import type {ProgressSave} from './save-schema';
 import type {User} from '@supabase/supabase-js';
 
@@ -77,10 +77,12 @@ export async function prepareCloudProfile(){
 function describe(save:ProgressSave){
  const {money,owned,garage}=save.data.career;
  const km=Object.values(garage).reduce((sum,bike)=>sum+(bike?.km??0),0);
- return [money.toLocaleString('pt-BR',{style:'currency',currency:'BRL'}),owned.length+' moto(s)',
+ const currency=(amount:number)=>amount.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+ return ['Revisão '+save.revision,new Date(save.updatedAt).toLocaleString('pt-BR'),
+  'Carteira '+currency(money),'Banco '+currency((save.data.career.finance?.bank??0)/100),owned.length+' moto(s)',
   km.toLocaleString('pt-BR',{maximumFractionDigits:1})+' km',
   save.data.career.completedFreights===undefined?'Sem histórico de fretes':save.data.career.completedFreights+' fretes registrados',
-  new Date(save.updatedAt).toLocaleString('pt-BR')].join(' · ');
+  (1+(save.data.career.homes?.length??0))+' casa(s)',save.data.caramelos.found.length+' caramelos'].join(' · ');
 }
 
 export function mountCloudMenu(blocked:()=>string,flush:()=>void,onWriterLost?:(text:string)=>void){
@@ -175,32 +177,55 @@ export function mountCloudMenu(blocked:()=>string,flush:()=>void,onWriterLost?:(
     }
     if(active.state==='expired'){button('Entrar novamente',()=>form('login',user.email),details);return}
     const local=active.local,remote=active.remote;
-    if(!remote||!local||!['conflict','incoming'].includes(active.state))return;
-    if(last?.cloudRevision===remote.cloudRevision && local.progressId===remote.document.progressId && local.revision>remote.document.revision){
-     const note=document.createElement('p');
-     note.textContent='Seu progresso está na fila de envio da conta. Tente sincronizar novamente após corrigir a pendência.';
-     details.append(note);
+    if(!remote||!local||!['clean','conflict','incoming','pending'].includes(active.state))return;
+    const card=(name:string,doc:ProgressSave,parent:HTMLElement)=>{
+     const box=document.createElement('section'),title=document.createElement('strong'),summary=document.createElement('p');
+     box.className='cloud-save';title.textContent=name;summary.textContent=describe(doc);
+     box.append(title,summary);parent.append(box);
+    };
+    const compare=(parent:HTMLElement)=>{
+     card('Neste dispositivo',local,parent);
+     card('Na nuvem · versão '+remote.cloudRevision+' · recebida em '+new Date(remote.linkedAt).toLocaleString('pt-BR'),remote.document,parent);
+    };
+    const choose=async(kind:'local'|'cloud'|'backup',copy?:{key:string;document:ProgressSave})=>{
+     const question=kind==='cloud'?'Carregar a versão da nuvem neste dispositivo?':
+      kind==='backup'?'Restaurar o backup de '+new Date(copy!.document.updatedAt).toLocaleString('pt-BR')+' e enviá-lo para validação?':
+      'Enviar o progresso deste dispositivo para substituir a versão da nuvem após validação?';
+     if(!window.confirm(question+' Um backup será guardado antes da troca. Os saldos e itens das versões não serão somados.'))return;
+     await verifyOwner(user.id);flush();
+     if(await active.resolve(kind,local,remote,copy))location.reload();
+     else status.textContent='Progresso confirmado. Salvamento automático ativo.';
+    };
+    if(active.state==='conflict'||active.state==='incoming'){
+     compare(details);
+     button('Manter progresso deste dispositivo',()=>choose('local'),details);
+     button('Carregar progresso da nuvem',()=>choose('cloud'),details);
      button('Baixar cópia do progresso pendente',()=>{
-      const save=active.local;
-      if(!save)return;
-      const url=URL.createObjectURL(new Blob([JSON.stringify(save)],{type:'application/json'}));
-      const link=document.createElement('a');link.href=url;link.download='moto-trail-revisao-'+save.revision+'.json';link.click();
+      const url=URL.createObjectURL(new Blob([active.exportBranch()],{type:'application/json'}));
+      const link=document.createElement('a');link.href=url;link.download='moto-trail-revisao-'+local.revision+'.json';link.click();
       setTimeout(()=>URL.revokeObjectURL(url),1000);
      },details,false);
-     return;
     }
-    for(const [name,doc] of [['Neste dispositivo',local],['Na conta',remote.document]] as const){
-     const info=document.createElement('p');info.textContent=name+' · '+describe(doc);details.append(info);
-    }
-    if(active.canRestore)button('Usar o progresso da nuvem',async()=>{
-     await verifyOwner(user.id);flush();active.requestRestore();location.reload();
-    },details);
-    else {
-     const note=document.createElement('p');note.textContent='O progresso mudou em outro dispositivo. Ao carregar a conta, os dados pendentes ficam guardados em um backup.';details.append(note);
-     button('Guardar backup e carregar a conta',async()=>{await verifyOwner(user.id);flush();active.requestCloudBranch();location.reload()},details);
-    }
-    if(preferencesOnly(local,remote.document))
-     button('Manter minhas preferências locais',async()=>{await verifyOwner(user.id);await active.sync({resolvePreferences:true})},details);
+    const recovery=document.createElement('details'),summary=document.createElement('summary');
+    summary.textContent='Restaurar backup de recuperação';recovery.append(summary);details.append(recovery);
+    recovery.ontoggle=()=>{
+     if(!recovery.open||recovery.childElementCount>1)return;
+     compare(recovery);
+     for(const copy of active.backups()){
+      card('Backup',copy.document,recovery);
+      button('Restaurar este backup',()=>choose('backup',copy),recovery);
+     }
+     const picker=document.createElement('input');
+     picker.type='file';picker.accept='.json,application/json';
+     picker.onchange=()=>void run(async()=>{
+      const file=picker.files?.[0];if(!file)return;
+      if(file.size>4194304)throw Error('Arquivo de recuperação muito grande.');
+      await verifyOwner(user.id);
+      active.importBackup(await file.text());
+      status.textContent='Backup importado. Abra a recuperação e confira os dados antes de restaurar.';
+     });
+     recovery.append('Importar uma cópia JSON desta conta',picker);
+    };
    };
    drawSync();return;
   }
@@ -319,7 +344,7 @@ export function mountCloudMenu(blocked:()=>string,flush:()=>void,onWriterLost?:(
  function pad(next:boolean,prev:boolean,confirm:boolean,back:boolean){
   if(busy)return;
   if(back){close();return}
-  const fields=Array.from(dialog.querySelectorAll<HTMLElement>('button:enabled,input'));
+  const fields=Array.from(dialog.querySelectorAll<HTMLElement>('button:enabled,input,summary')).filter(el=>el.getClientRects().length);
   const index=fields.indexOf(document.activeElement as HTMLElement);
   if(next||prev)fields[(index+fields.length+(next?1:-1))%fields.length]?.focus();
   else if(confirm)fields[index]?.click();

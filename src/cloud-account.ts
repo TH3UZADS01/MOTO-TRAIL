@@ -3,7 +3,7 @@ import {isPublicCloudKey} from './cloud-key';
 import {decodeSave} from './save-store';
 import type {InitialProgressBackend,Snapshot} from './cloud-progress';
 import type {Market} from './adventures';
-import type {CloudAction} from './cloud-operations';
+import type {CloudAction,PendingOperation} from './cloud-operations';
 import {RejectedProgress,WriterConflict,ExpiredAccount} from './cloud-progress';
 
 export function cloudClient(url?:string,key?:string){
@@ -129,6 +129,15 @@ export class CloudAccount implements InitialProgressBackend {
   await this.claim(false,owner);
   const row=checked(await this.client.rpc('moto_link_progress',{p_owner:owner,p_device:this.device,p_document:document}).single()) as {document:unknown;saved_at:string;cloud_revision:number};
   return this.snapshot(row!);
+ }
+ async resolve(owner:string,expected:number,steps:PendingOperation[]){
+  const result=await this.client.rpc('moto_resolve_progress',{
+   p_device:this.device,p_owner:owner,p_expected:expected,p_steps:steps,
+  }).single();
+  if(result.error?.code==='40001')return null;
+  if(result.error?.code==='PGRST202')throw new RejectedProgress('A recuperação precisa da migração 018 no servidor.');
+  if(result.error?.code==='23514')throw new RejectedProgress('O servidor não validou o histórico desta versão. Nenhuma operação foi aplicada. As cópias foram preservadas.');
+  return this.snapshot(checked(result) as {document:unknown;saved_at:string;cloud_revision:number});
  }
  async commit(owner:string,expected:number,document:Snapshot['document'],preferencesOnly:boolean,operation:string,action:CloudAction){
   const result=await this.client.rpc('moto_commit',{

@@ -5,9 +5,12 @@ import type {Snapshot} from './cloud-progress';
 import {operationBetween,sameBalance,type PendingOperation,type CloudAction} from './cloud-operations';
 import {RejectedProgress,WriterConflict,ExpiredAccount} from './cloud-progress';
 
-type Disk=Pick<Storage,'getItem'|'setItem'|'removeItem'>;
+type Disk=Pick<Storage,'getItem'|'setItem'|'removeItem'> & Partial<Pick<Storage,'key'|'length'>>;
+type Branch={local:ProgressSave;ops:PendingOperation[];base?:Snapshot|null;request?:PendingOperation|null;overflow?:boolean;damagedJournal?:string|null};
+type Resolution={local:ProgressSave;target:ProgressSave;revision:number};
 export interface SyncBackend {
  read(owner:string):Promise<Snapshot|null>;
+ resolve?(owner:string,expected:number,steps:PendingOperation[]):Promise<Snapshot|null>;
  claim?(takeover?:boolean,owner?:string):Promise<void>;
  commit(owner:string,expected:number,document:ProgressSave,preferencesOnly:boolean,operation:string,action:CloudAction):Promise<Snapshot|null>;
 }
@@ -92,18 +95,73 @@ export class ProgressSync {
   const key=this.disk.getItem(this.key('cloud-last-archive'));
   return key?.startsWith(this.key('cloud-before-restore:'))?this.disk.getItem(key):null;
  }
+ exportBranch(){
+  const local=this.local;
+  if(!local)throw Error('Progresso local indisponível.');
+  return JSON.stringify(this.branch(local));
+ }
  get hasRecoveryCopy(){return this.disk.getItem(this.key('cloud-last-archive'))!==null}
 
- private archiveBranch(local:ProgressSave){
-  // Keep the exact local branch and its operation journal together before accepting a remote version.
-  const branch=JSON.stringify({local,ops:this.operations(),base:this.confirmed});
+ private branch(local:ProgressSave):Branch{
+  let ops:PendingOperation[];
+  try{ops=this.operations()}catch(error){
+   if(!(error instanceof RejectedProgress))throw error;
+   return {local,ops:[],base:this.confirmed,overflow:true,damagedJournal:this.disk.getItem(this.key('cloud-operations')),
+    request:readJson(this.disk,this.key('cloud-request'))};
+  }
+  return {local,ops,base:this.confirmed,
+   request:readJson(this.disk,this.key('cloud-request')),
+   overflow:this.disk.getItem(this.key('cloud-offline-economy'))==='overflow'};
+ }
+ private archiveBranch(local:ProgressSave,source=this.branch(local),latest=true){
+  const branch=JSON.stringify(source);
+  if(latest&&this.recoveryCopy()===branch)return;
   const key=this.key('cloud-before-restore:'+local.progressId+':'+local.revision);
   const target=this.disk.getItem(key)!==null && this.disk.getItem(key)!==branch?key+':'+crypto.randomUUID():key;
-  this.disk.setItem(target,branch);this.disk.setItem(this.key('cloud-last-archive'),target);
+  this.disk.setItem(target,branch);
+  if(latest)this.disk.setItem(this.key('cloud-last-archive'),target);
+ }
+ private backupKey(key:string){
+  return key.startsWith(this.key('cloud-before-restore:'))||key.startsWith(this.key('moto-trail-cloud-backup:'));
+ }
+ private backup(key:string):Branch{
+  if(!this.backupKey(key))throw Error('Backup de outra conta.');
+  return this.decodeBranch(this.disk.getItem(key));
+ }
+ private decodeBranch(raw:string|null):Branch{
+  const value=raw&&JSON.parse(raw);
+  const local=decodeSave(value?.local?JSON.stringify(value.local):raw);
+  if(!local||local.progressId!==this.remote?.document.progressId)throw Error('Backup incompatível com esta conta.');
+  const valid=(op:PendingOperation)=>typeof op?.id==='string'&&
+   /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(op.id)&&Number.isSafeInteger(op.origin)&&op.origin>=0&&
+   typeof op.action?.kind==='string'&&decodeSave(JSON.stringify(op.document))?.progressId===local.progressId;
+  if((value.request!=null&&!valid(value.request))||
+     (value.ops!==undefined&&(!Array.isArray(value.ops)||value.ops.length>98||!value.ops.every(valid))))
+   throw Error('Registro de recuperação inválido.');
+  return {local,ops:value.ops??[],base:value.base,request:value.request,overflow:value.overflow,damagedJournal:value.damagedJournal};
+ }
+ importBackup(raw:string){
+  if(raw.length>4194304)throw Error('Arquivo de recuperação muito grande.');
+  const branch=this.decodeBranch(raw);
+  this.archiveBranch(branch.local,branch,false);
+  this.changed();
+ }
+ backups(){
+  const keys=new Set<string>();
+  const last=this.disk.getItem(this.key('cloud-last-archive'));
+  if(last)keys.add(last);
+  for(let i=0;i<(this.disk.length??0);i++){
+   const key=this.disk.key?.(i);
+   if(key&&this.backupKey(key))keys.add(key);
+  }
+  return [...keys].flatMap(key=>{
+   try{return [{key,document:this.backup(key).local}]}catch{return []}
+  }).sort((a,b)=>Date.parse(b.document.updatedAt)-Date.parse(a.document.updatedAt));
  }
  requestCloudBranch(){
   if(!this.remote?.cloudRevision||!this.local)throw Error('Atualize a cópia da conta primeiro.');
   this.disk.setItem(this.key('cloud-restore'),JSON.stringify({remote:this.remote.cloudRevision,local:this.local,archive:true}));
+  this.disk.removeItem(this.key('cloud-resolution'));
  }
 
  constructor(readonly owner:string,private disk:Disk,private db:SyncBackend,private online:()=>boolean,
@@ -128,24 +186,34 @@ export class ProgressSync {
   this.remote=row;
   const current=this.local;
   this.pending=!same(current,row.document);
-  if(!this.pending)this.disk.removeItem(this.key('cloud-offline-economy'));
+  if(!this.pending){
+   this.disk.removeItem(this.key('cloud-offline-economy'));
+   this.disk.removeItem(this.key('cloud-request'));
+   this.storeOperations([]);
+   this.retry=0;this.retryAt=0;clearTimeout(this.retryTimer);
+   this.journalUnavailable=false;
+  }
   this.status(this.pending?'pending':'clean');
  }
  private archive(local:ProgressSave){
   // Distinct backups even for forks with the same document id and local revision.
   this.disk.setItem(this.key('cloud-before-restore:'+crypto.randomUUID()),JSON.stringify(local));
  }
+ private preserveCorrupt(raw:string){
+  const key=this.key(progressKey+'-corrupt');
+  const old=this.disk.getItem(key);
+  this.disk.setItem(old!==null&&old!==raw?key+':'+crypto.randomUUID():key,raw);
+ }
  private install(row:Snapshot){
   const local=this.local;
-  if(local && !same(local,this.confirmed?.document))this.archiveBranch(local);
-  else if(local)this.disk.setItem(this.key('cloud-before-restore:last-confirmed'),JSON.stringify(local));
-  else{
+  if(local && !same(local,row.document))this.archiveBranch(local);
+  if(!local){
    const raw=this.disk.getItem(this.key(progressKey));
    if(raw!==null){
     let version:unknown;
     try{version=JSON.parse(raw)?.version}catch{/* Keep the exact unreadable source. */}
     if(typeof version==='number'&&version>row.document.version)throw new RejectedProgress('Atualize o jogo para abrir este save.');
-    this.disk.setItem(this.key(progressKey+'-corrupt'),raw);
+    this.preserveCorrupt(raw);
    }
   }
   this.disk.setItem(this.key(progressKey),JSON.stringify(row.document));
@@ -154,6 +222,7 @@ export class ProgressSync {
   this.storeOperations([]);
   this.disk.removeItem(this.key('cloud-offline-economy'));
   this.disk.removeItem(this.key('cloud-restore'));
+  this.disk.removeItem(this.key('cloud-resolution'));
   this.acknowledge(row);
  }
  // A choice only takes effect on the next solo boot, before any simulation reads or writes.
@@ -171,16 +240,32 @@ export class ProgressSync {
    if(raw!==null && previous!==null && recoverable){
     let version:unknown;try{version=JSON.parse(raw)?.version}catch{/* A previous revision may still be usable. */}
     if(typeof version==='number' && version>row.document.version)throw new RejectedProgress('Atualize o jogo para abrir este save.');
-    this.disk.setItem(this.key(progressKey+'-corrupt'),raw);
+    this.preserveCorrupt(raw);
     this.disk.setItem(key,previous);
    }
   }
   const local=this.local,base=this.confirmed;
+  const intent=readJson<Resolution>(this.disk,this.key('cloud-resolution'));
+  if(intent){
+   if(row.cloudRevision===intent.revision&&same(row.document,intent.target)&&same(local,intent.local)){
+    if(allowInstall){this.install(row);return}
+    if(!same(local,row.document)){
+     this.status('incoming','Envio confirmado. Carregue o progresso da nuvem para finalizar.');return;
+    }
+   }
+   this.disk.removeItem(this.key('cloud-resolution'));
+   if(!same(local,row.document)){
+    this.status('conflict','O envio não pôde ser confirmado para estas versões. Confira as cópias novamente.');return;
+   }
+  }
   const choice=readJson<{remote:number;local:ProgressSave;archive?:boolean}>(this.disk,this.key('cloud-restore'));
   if(allowInstall && (!local || (choice?.remote===row.cloudRevision && same(choice?.local,local) && (this.canRestore||choice?.archive)))){
    this.install(row);return;
   }
-  if(choice)this.disk.removeItem(this.key('cloud-restore'));
+  if(choice){
+   this.disk.removeItem(this.key('cloud-restore'));
+   if(!same(local,row.document)){this.status('conflict','Uma das versões mudou. Confira os dados novamente.');return}
+  }
   if(same(local,row.document)){this.acknowledge(row);return}
   if(!local){this.status('incoming');return}
   const sent=readJson<ProgressSave>(this.disk,this.key('cloud-outbox'));
@@ -249,6 +334,88 @@ export class ProgressSync {
   const local=this.local;
   this.pending ||= !!local && !same(local,this.confirmed?.document);
   this.status('offline',this.pending?'Alterações pendentes neste dispositivo.':'');
+ }
+ // Pin both versions displayed by the UI. A second click, another tab or a stale
+ // comparison must never authorize a different local document or cloud revision.
+ async resolve(choice:'local'|'cloud'|'backup',local:ProgressSave,remote:Snapshot,backup?:{key:string;document:ProgressSave}){
+  if(this.flight||this.otherDevice||this.stopped)throw Error('Aguarde a sincronização ou recupere o acesso a esta conta.');
+  if(!this.online()){this.offline();throw Error(syncText.offline)}
+  const task=this.applyChoice(choice,local,remote,backup);
+  this.flight=task.then(()=>{},()=>{});
+  try{return await task}finally{this.flight=undefined}
+ }
+ private async applyChoice(choice:'local'|'cloud'|'backup',local:ProgressSave,remote:Snapshot,backup?:{key:string;document:ProgressSave}){
+  try{
+   this.status('saving','Conferindo as revisões…');
+   this.nextRenewal=0;
+   await this.writer();
+   const head=await this.db.read(this.owner);
+   this.remote=head;
+   if(!head?.cloudRevision||head.cloudRevision!==remote.cloudRevision||!same(head.document,remote.document)||!same(local,this.local))
+    throw new RejectedProgress('Uma das versões mudou. Compare novamente antes de confirmar.');
+   const branch=this.branch(local);
+   this.archiveBranch(local,branch);
+   if(choice==='cloud'){
+    this.requestCloudBranch();
+    return true;
+   }
+   const source=choice==='backup'&&backup?this.backup(backup.key):branch;
+   if(choice==='backup'&&!same(source.local,backup?.document))throw new RejectedProgress('Confira o backup novamente.');
+   if(source.local.progressId!==head.document.progressId||source.overflow)
+    throw new RejectedProgress('O histórico está incompleto ou pertence a outro progresso. As duas versões foram preservadas.');
+   if(!this.db.resolve)throw new RejectedProgress('O servidor não oferece recuperação validada.');
+   const steps=this.recoverySteps(head,source);
+   // The writer limit counts the resolution itself as well as each moto_commit.
+   if(steps.length>89)throw new RejectedProgress('O histórico excede o limite de recuperação em uma transação. Guarde a cópia pendente para suporte.');
+   const target=steps.at(-1)!.document;
+   const revision=head.cloudRevision+steps.length;
+   // Retain both sides even if the connection drops after PostgreSQL commits.
+   this.archiveBranch(head.document,{local:head.document,ops:[],base:head},false);
+   this.disk.setItem(this.key('cloud-resolution'),JSON.stringify({local,target,revision}));
+   this.disk.removeItem(this.key('cloud-restore'));
+   const saved=await this.db.resolve(this.owner,head.cloudRevision,steps);
+   if(!saved){
+    this.remote=await this.db.read(this.owner);
+    throw new RejectedProgress('A revisão da conta mudou. Compare as cópias novamente.');
+   }
+   if(saved.cloudRevision!==revision||!same(saved.document,target))throw Error('A confirmação do servidor não corresponde ao envio.');
+   this.remote=saved;this.ready=true;
+   if(!same(local,this.local))throw new RejectedProgress('O dispositivo mudou durante a confirmação. As cópias estão preservadas.');
+   if(!same(local,saved.document))return true; // Install only at boot, before any in-memory saves.
+   this.disk.removeItem(this.key('cloud-resolution'));
+   this.acknowledge(saved);
+   return false;
+  }catch(error){
+   this.ready=error instanceof RejectedProgress;
+   if(error instanceof WriterConflict)this.status(this.hadLease?'displaced':'occupied');
+   else if(error instanceof ExpiredAccount)this.status('expired');
+   else if(error instanceof RejectedProgress)this.status('conflict',error.message);
+   else this.status(this.online()?'failed':'offline','Não foi possível confirmar. Confira a conexão e o espaço para backup.');
+   throw error;
+  }
+ }
+ private recoverySteps(head:Snapshot,branch:Branch){
+  const {local,request}=branch;
+  let ops=[...branch.ops];
+  const seen=ops.findIndex(op=>same(op.document,head.document));
+  if(seen>=0)ops=ops.slice(seen+1);
+  if(!same(ops.at(-1)?.document,local)){
+   const from=ops.at(-1)?.document??head.document;
+   ops.push(request&&same(request.document,local)?request:{
+    id:crypto.randomUUID(),origin:head.cloudRevision!,document:local,action:operationBetween(from,local)
+   });
+  }
+  let previous=head.document;
+  return ops.map((op,i)=>{
+   if(op.document.progressId!==previous.progressId||op.origin>head.cloudRevision!||
+      (i>0&&op.document.revision<=ops[i-1].document.revision))
+    throw new RejectedProgress('Sequência de revisões inválida. O backup foi preservado.');
+   const document={...op.document,revision:Math.max(previous.revision+1,op.document.revision)};
+   const action=op.action.kind==='checkpoint'||op.action.kind==='fuel'&&op.action.liters===0
+    ?operationBetween(previous,document):op.action;
+   previous=document;
+   return {...op,document,action};
+  });
  }
  sync(options:{boot?:boolean;inspect?:boolean;resolvePreferences?:boolean}={}):Promise<void>{
   if(this.flight)return this.flight;
