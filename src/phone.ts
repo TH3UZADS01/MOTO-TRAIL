@@ -202,8 +202,8 @@ export function mountPhone(api:{
    }
    preview.getContext('2d')!.drawImage(source,0,0);
    preview.dataset.ready='true';
-  },open(start:'home'|'monetra'='home'){
-   draw(start);dialog.showModal();
+  },open(){
+   draw('home');dialog.showModal();
    const timer=setInterval(()=>updateClock(),1000);
    dialog.addEventListener('close',()=>{clearInterval(timer);lens.reset();preview=undefined;dialog.replaceChildren()},{once:true});
   },refresh(){if(dialog.open)draw(page)},

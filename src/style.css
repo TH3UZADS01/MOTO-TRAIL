@@ -440,9 +440,28 @@ kbd {
   flex-shrink: 0;
 }
 .settings-tabs {
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   border-bottom: 1px solid #fff3;
 }
+.room-invite {
+  padding: 16px;
+  background: #071e2455;
+  border: 1px solid #ffffff26;
+  border-radius: 10px;
+}
+.room-invite strong {
+  display: block;
+  color: #ffe5b1;
+  font-size: 24px;
+  letter-spacing: .12em;
+  user-select: text;
+}
+.sheet .room-invite label { display:block; margin:16px 0 6px }
+.room-invite > div { display:flex; flex-wrap:wrap; gap:8px }
+.sheet #pause-invite-link { flex:1 1 220px; min-width:0; max-width:100%; user-select:text }
+.room-invite .primary { margin:0; padding:12px 18px; flex:1 0 auto }
+#pause-invite-status { margin:8px 0 0; color:#ffe5b1 }
 .settings-tabs button,
 .settings-action,
 .settings-actions button:not(.primary) {
@@ -551,8 +570,10 @@ kbd {
 }
 @media (max-width: 600px) {
   .settings-tabs {
+    grid-auto-flow: row;
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+  #settings-tab-room { grid-column:1 / -1 }
   .settings-actions {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

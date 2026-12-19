@@ -12,7 +12,7 @@ Em **Trabalhos**, escolha uma profissão para traçar a rota até o ponto mais p
 
 ## Banco e calendário
 
-Em **Pausa → Monetra → Conta**, deposite dinheiro da carteira para pagar parcelas e seguros. Use **Sacar** para voltar a ter dinheiro em espécie. As compras e entradas saem da carteira. O saldo anterior continua nela.
+Em **Celular → Monetra → Conta**, deposite dinheiro da carteira para pagar parcelas e seguros. Use **Sacar** para voltar a ter dinheiro em espécie. As compras e entradas saem da carteira. O saldo anterior continua nela.
 
 O calendário começa em 1º de janeiro de 2026. O dia vai das 06h às 18h em 40 minutos reais. A noite vai das 18h às 06h em 20 minutos. O ciclo completo dura uma hora de passeio. A pausa e o jogo fechado não avançam a data. Dormir no solo adianta seis horas. No multiplayer, a data financeira acompanha seu tempo de jogo e o horário do cenário continua compartilhado.
 
@@ -21,7 +21,7 @@ O calendário começa em 1º de janeiro de 2026. O dia vai das 06h às 18h em 40
 - Em **Conta** ou **Calendário**, ative o débito automático separadamente para cada financiamento. O banco paga as parcelas no vencimento e tenta quitar as atrasadas assim que houver saldo suficiente, incluindo multas. A carteira não é usada. Desative a opção para voltar ao pagamento manual.
 - Casas não geram contas de água ou luz. Em **Monetra → Patrimônio**, alugue casas mantendo pelo menos uma livre. A garagem continua disponível. A cada sete dias do jogo, o banco deposita automaticamente 2% do preço da casa ou R$ 200 pela Vila do Ipê. O contrato continua até o despejo. Os depósitos entram antes dos débitos automáticos do dia.
 - O seguro custa R$ 120 por moto por sete dias. A cobertura dá 50% de desconto no guincho e nos reparos de componentes.
-- Em **Pausa → Chamar guincho**, escolha a bomba ou a oficina do posto mais próximo e confirme o preço. O transporte imediato leva você e a moto, com o motor desligado. A carteira paga R$ 80 mais R$ 6 por km em linha reta, com arredondamento para cima após o desconto. Abastecimento e reparos são cobrados à parte. Fique perto da moto, sem garupa, encerre trabalhos ativos e pause a expedição antes de chamar.
+- Em **Celular → Guincho**, escolha a bomba ou a oficina do posto mais próximo e confirme o preço. O transporte imediato leva você e a moto, com o motor desligado. A carteira paga R$ 80 mais R$ 6 por km em linha reta, com arredondamento para cima após o desconto. Abastecimento e reparos são cobrados à parte. Fique perto da moto, sem garupa, encerre trabalhos ativos e pause a expedição antes de chamar.
 
 Cada parcela de financiamento vencida recebe uma multa única de 2% a partir do dia seguinte ao vencimento. O banco mostra o total com multa. O próximo vencimento mantém a data original, então confira se ainda há parcelas atrasadas.
 

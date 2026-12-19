@@ -44,6 +44,7 @@ import { loadColors, applyBikeColor } from "./paint";
 import { makeSky, configureShadows, enableShadows } from "./graphics";
 import "./phone.css";
 import {forecast,mountPhone} from "./phone";
+import {bindRoomInvite} from "./room-invite";
 import * as T from "three";
 import { makeWorldProgressively, obstacles } from "./world";
 import { createBike, disposeBike } from "./vehicle-models";
@@ -427,6 +428,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   }
   let onlinePosition=false;
   let lastOnlinePosition:ReturnType<OnFoot['snapshot']>|undefined;
+  const setRoomInvite=bindRoomInvite(el);
   const network:RideNetwork = new RideNetwork({
     bayBlocked:(x,z)=>{
       if(foot.stored||Math.hypot(ride.x-x,ride.z-z)>10)return;
@@ -558,13 +560,8 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         foot.heading=w.heading;
       }
       if(foot.stored&&foot.riding)foot.disembark(state.x,state.z-1.15,0,obstacles,state.y);
-      const invite = new URL(location.href);
-      invite.search = "";
-      invite.hash = "";
-      invite.searchParams.set("room", code);
-      (el("invite-link") as HTMLInputElement).value = invite.toString();
+      setRoomInvite(code);
       (el("room-code") as HTMLInputElement).value = code;
-      el("invite-area").classList.remove("hidden");
       el("online").classList.add("hidden");
       resume();
       if (performance.now() >= notifyUntil || el("notification").textContent !== freightSessionNotice)
@@ -588,7 +585,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       roadEvents.clear();
       remoteRiders.clear();
       sound.setRemotePlayers([]);
-      el("invite-area").classList.add("hidden");
+      setRoomInvite('');
       el("connection-badge").textContent = "Solo";
     },
   });
@@ -655,21 +652,6 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     network.leave();
     el("online-status").textContent =
       "Você saiu da sala. O passeio solo continua.";
-  };
-  el("copy-invite").onclick = () => {
-    const link = (el("invite-link") as HTMLInputElement).value;
-    void navigator.clipboard
-      ?.writeText(link)
-      .then(
-        () =>
-          (el("online-status").textContent =
-            "Convite copiado. Envie para seus amigos."),
-      )
-      .catch(
-        () =>
-          (el("online-status").textContent =
-            "Selecione o link acima e copie manualmente."),
-      );
   };
   // Local-only, reproducible visual QA viewpoints, eliminated from production builds.
   if (import.meta.env.DEV) {
@@ -1645,7 +1627,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     if(network.passengerOf||network.hasPassenger)return 'Desocupe a garupa antes de chamar o guincho.';
     if(!foot.riding&&Math.hypot(foot.x-ride.x,foot.z-ride.z)>8)return 'Aproxime-se da sua moto.';
   }
-  el("tow").onclick=()=>{
+  function showTow(){
     const id=settings.vehicle;
     openTow(towDialog,career.state,id,ride,towUnavailable(),(where,quote)=>{
       const reason=towUnavailable();
@@ -1674,7 +1656,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       syncGps();
       notify('Guincho · −'+cash(quote.price)+' · '+(where==='pump'?'Desça com V para abastecer':'Abra a oficina com G'));
     });
-  };
+  }
   el("recover").onclick = () => {
     if(foot.stored||garageBusy){notify("Retire uma moto na garagem.");return}
     if (network.passengerOf) {
@@ -2018,7 +2000,6 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       });
   };
   el("backpack").onclick = () => roadLife.backpack();
-  el("finance").onclick = () => openPhone('monetra');
   el("journeys").onclick = () => roadLife.manage();
 
   function saveWear(id: VehicleId, immediate = false) {
@@ -2393,15 +2374,15 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     ],
     route:site=>{gps.mark(site);syncGps();notify('GPS · '+site.name)},
     bank:roadLife.bank,manage:roadLife.manage,market:roadLife.classifieds,
-    map:()=>chart.open(),tow:()=>el('tow').click(),
+    map:()=>chart.open(),tow:showTow,
   });
   let resumeAfterPhone=false;
-  function openPhone(page:'home'|'monetra'='home'){
+  function openPhone(){
     if(!started||network.recovery||explorationPanel.isOpen||document.querySelector('dialog[open]'))return;
     resumeAfterPhone=playing;
     if(playing){pause();sound.update(0,ride.gear,0,true)}
     el('panel').classList.add('hidden');
-    phone.open(page);
+    phone.open();
   }
   phone.dialog.onclose=()=>{
     keys.clear();
@@ -3554,7 +3535,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       const day=today(career.state);
       const lastDay=career.state.owned.find(id=>career.state.finance?.loans[id]?.due===day-graceDays);
       if(lastDay)notify('Último dia para pagar · '+getVehicle(lastDay).name+' será recolhida amanhã');
-          else if(nextDue(career.state)<=day)notify('Parcelas a pagar · Pausa → Monetra → Conta');
+          else if(nextDue(career.state)<=day)notify('Parcelas a pagar · Celular → Monetra → Conta');
       return;
     }
     const job=career.state.job;
