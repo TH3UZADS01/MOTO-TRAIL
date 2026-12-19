@@ -8,7 +8,7 @@ const metal = 0x303d3c;
 const rubber = 0x252727;
 const lamp = 0xffdfae;
 
-function fascia(title:string, subtitle:string, background:string, accent:string, symbol:'tool'|'parcel', width:number) {
+function fascia(title:string, subtitle:string, background:string, accent:string, symbol:'tool'|'parcel'|'coffee', width:number) {
  const canvas=document.createElement('canvas');
  canvas.width=768;
  canvas.height=128;
@@ -26,6 +26,11 @@ function fascia(title:string, subtitle:string, background:string, accent:string,
   ctx.fillRect(73,42,8,20);
   ctx.fillRect(55,56,22,12);
   ctx.fillRect(61,66,10,20);
+ }else if(symbol==='coffee'){
+  ctx.strokeRect(75,55,13,17);
+  ctx.fillRect(44,51,33,29);
+  ctx.fillRect(40,84,43,4);
+  for(const x of [51,60,69])ctx.fillRect(x,35,4,11);
  }else{
   ctx.strokeRect(44,47,44,36);
   ctx.fillRect(44,56,44,4);
@@ -178,7 +183,47 @@ export function serviceBuildings(){
   ...[-3.43,3.43].map(x=>({x,z:2.57,width:.14,depth:.16})),
  ];
 
+ const store=building('Loja de conveniência');
+ const shop=store.box;
+ const terracotta=0xb34227,cream=0xffe3a9,glass=0x193938;
+ // Raised storefront, glazed entrance and striped canopy facing the pumps.
+ shop(0,-.19,.45,7.7,.46,7.1,0x938977);
+ shop(0,1.65,0,7.4,3.3,6,cream);
+ shop(0,.34,0,7.48,.68,6.06,terracotta);
+ shop(0,3.34,0,7.7,.23,6.25,metal);
+ shop(0,3.05,3.08,7.62,1.12,.22,terracotta);
+ const storeSign=fascia('CONVENIÊNCIA','CAFÉ   •   LANCHES   •   BEBIDAS','#902f20','#ffcb6a','coffee',6.45);
+ storeSign.position.set(0,3.05,3.21);
+ store.group.add(storeSign);
+ for(let i=0;i<19;i++){
+  const x=(i-9)*.4,color=i%2?cream:terracotta;
+  shop(x,2.47,3.65,.4,.09,1.4,color);
+  shop(x,2.37,4.32,.4,.19,.08,color);
+ }
+ shop(0,2.4,3.66,2.4,.07,.13,lamp);
+ shop(0,1.21,3.05,1.75,2.38,.1,metal);
+ for(const side of [-1,1]){
+  shop(side*.42,1.22,3.12,.76,2.18,.05,glass);
+  shop(side*.12,1.1,3.18,.045,.46,.06,amber);
+  const x=side*2.23;
+  shop(x,1.46,3.06,2.32,1.67,.12,glass);
+  shop(x,.62,3.16,2.46,.1,.28,terracotta);
+  shop(x,2.23,3.14,2.24,.045,.04,lamp);
+  for(const y of [.81,1.44]){
+   shop(x,y,3.15,2.28,.06,.1,metal);
+   for(let i=0;i<8;i++){
+    const bx=x-.91+i*.26;
+    shop(bx,y+.21,3.15,.16,.36,.07,[amber,0x67b9ad,terracotta,green][(i+(side+1))%4]);
+    shop(bx,y+.42,3.15,.08,.06,.06,cream);
+   }
+  }
+  shop(x,1.46,3.2,.06,1.67,.05,metal);
+ }
+ shop(0,.048,3.58,1.9,.014,.76,green);
+ shop(0,.057,3.94,1.9,.01,.06,amber);
+
  return {
+  convenience:{model:store.finish(),footprints:[{x:0,z:.1,width:7.48,depth:6.2}],fixture:new T.Vector3(0,2.28,3.7)},
   workshop:{model:workshop.finish(),footprints:workshopFootprints,fixture:new T.Vector3(0,2.93,1.55)},
   depot:{model:depot.finish(),footprints:depotFootprints,fixture:new T.Vector3(0,2.51,1.4)},
  };

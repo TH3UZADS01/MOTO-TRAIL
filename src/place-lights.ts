@@ -1,14 +1,18 @@
 import * as T from 'three';
-import {height,nearRoute,deepWater,villages,stations,viewpoints,specials} from './terrain';
+import {height,nearRoute,nearestRoute,deepWater,villages,stations,viewpoints,specials} from './terrain';
 type Site={x:number;z:number};
 type Block=Site & {r:number};
 
 export function makePlaceLights(scene:T.Scene,obstacles:Block[],serviceFixtures:T.Vector3[]=[]){
  const bulbs:T.Vector3[]=[],poles:T.Vector3[]=[];
- function post(site:Site,dx:number,dz:number){
+ function post(site:Site,dx:number,dz:number,driveway?:Site){
   // Try alternate sides when a building, the entrance or a stream occupies the first.
   for(const [ox,oz] of [[dx,dz],[-dx,dz],[dx,-dz],[-dx,-dz],[dz,dx],[-dz,-dx]]){
    const x=site.x+ox,z=site.z+oz;
+   if(driveway){
+    const vx=driveway.x-site.x,vz=driveway.z-site.z;
+    if(ox*vx+oz*vz>0&&Math.abs(ox*vz-oz*vx)<4*Math.hypot(vx,vz))continue;
+   }
    if(nearRoute(x,z,10)||deepWater(x,z)||obstacles.some(b=>Math.hypot(b.x-x,b.z-z)<b.r+1.2))continue;
    const y=height(x,z);poles.push(new T.Vector3(x,y+2.45,z));
    bulbs.push(new T.Vector3(x,y+4.98,z));obstacles.push({x,z,r:.22});break;
@@ -17,7 +21,7 @@ export function makePlaceLights(scene:T.Scene,obstacles:Block[],serviceFixtures:
  for(const v of villages){post(v,10,12);post(v,-10,-12)}
  for(const p of [...viewpoints,...specials])post(p,8,9);
  for(const s of stations){
-  post(s,15,6);
+  post(s,15,6,nearestRoute(s.x,s.z));
   // Illuminate the pumps from below the canopy as well.
   bulbs.push(new T.Vector3(s.x,height(s.x,s.z)+4.21,s.z));
  }

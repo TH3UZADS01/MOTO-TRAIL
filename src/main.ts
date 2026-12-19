@@ -1954,6 +1954,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     npc,
     world.shops,
     world.depots,
+    world.convenienceStores,
     world.dealers,
     () => settings.vehicle,
     () =>
@@ -2302,9 +2303,10 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   const chart = worldMap(
     chartRoutes,
     {
-      'Todos':[...new Set([...pois,...workSites,...world.dealers,...world.townStops,...world.washBays,...properties])],
+      'Todos':[...new Set([...pois,...workSites,...world.dealers,...world.townStops,...world.washBays,...world.convenienceStores,...properties])],
       'Trabalhos':workSites,
       'Postos':stations,
+      'Conveniências':world.convenienceStores,
       'Pontos turísticos':pois.filter(p=>['lookout','camp','waterfall'].includes(p.kind)||p.name==='Ferrovia Abandonada'),
       'Casas e garagens':properties,
       'Cidades e vilas':pois.filter(p=>p.kind==='village'),

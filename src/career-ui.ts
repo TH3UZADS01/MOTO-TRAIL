@@ -17,7 +17,7 @@ import {freightDistance,villages,specials,stations} from './terrain';
 import {getVehicle,type VehicleId} from './vehicles';
 import type {Roadside} from './roadside';
 
-export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:Site[],depots:Site[],dealers:Site[],id:()=>VehicleId,parked:()=>boolean,position:()=>Site,pause:()=>void,resume:()=>void,notify:(s:string)=>void,refresh:()=>void,renderer:import("three").WebGLRenderer,currentColor:()=>string,parking:Garage,deliveryCondition:(id:VehicleId)=>Partial<Record<Condition,number>>|undefined,freightAvailable:()=>boolean,cloudMarket?:()=>Promise<Market|undefined>,housing:()=>HomeAction|undefined=()=>undefined,solo:()=>boolean=()=>false,fatiguePaused:()=>boolean=()=>false,player={walking:()=>false,seatFree:()=>true,shower:()=>{}},workplaces:Workplace[]=[],homeName=(i:number)=>'Casa '+i){
+export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:Site[],depots:Site[],convenienceStores:Site[],dealers:Site[],id:()=>VehicleId,parked:()=>boolean,position:()=>Site,pause:()=>void,resume:()=>void,notify:(s:string)=>void,refresh:()=>void,renderer:import("three").WebGLRenderer,currentColor:()=>string,parking:Garage,deliveryCondition:(id:VehicleId)=>Partial<Record<Condition,number>>|undefined,freightAvailable:()=>boolean,cloudMarket?:()=>Promise<Market|undefined>,housing:()=>HomeAction|undefined=()=>undefined,solo:()=>boolean=()=>false,fatiguePaused:()=>boolean=()=>false,player={walking:()=>false,seatFree:()=>true,shower:()=>{}},workplaces:Workplace[]=[],homeName=(i:number)=>'Casa '+i){
  function bank(parent:HTMLElement,tab:number,select:(tab:number)=>void){
   bankPanel(parent,store.state,homeName,async(edit,msg)=>{
    if(busy)return;
@@ -83,8 +83,12 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
   b.disabled=!canLoad(store.state.job,j,gear())||!!store.state.expedition&&!store.state.expedition.paused;
  }
  const depotOffers:Job[]=[];
+ function canOpen(){
+  if(mode==='Conveniência')return !!site&&distance(site,position())<2.5&&(player.walking()||parked());
+  return parked();
+ }
  function open(){
-  if(!site||!mode||!parked()||dialog.open)return;
+  if(!site||!mode||!canOpen()||dialog.open)return;
   depotOffers.length=0;
   pause();dialog.showModal();render();
  }
@@ -389,12 +393,12 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
    guidance.textContent='Concessionária · pare em frente à vitrine para ver as motos';
   }
   const action=housing();
-  const station=stations.find(o=>distance(o,p)<16);
+  const entrance=convenienceStores.find(o=>distance(o,p)<2.5);
   const repair=inside&&j?.profession==='mechanic';
   const workplace=workplaces.find(w=>distance(w,p)<4.5);
-  mode=repair&&player.walking()?'Reparo':action?.mode??(workplace?jobLocations[workplace.profession]:dealer?'Concessionária':shop?'Oficina':!j&&nearNpc?'Ajudar motociclista':!j&&depot?'Fretes':station?'Conveniência':'');
-  site=repair?target(j!):(action?.mode==='Garagem'?action.home.garage:action?.home.entry)||workplace||dealer||shop||(nearNpc?npc.site:null)||depot||station||null;
-  prompt.hidden=!active||!parked()||!mode||(inside&&mode!=='Reparo');  prompt.textContent=(mode==='Oficina'?'Oficina · Mecânico':action?.mode==='Casa à venda'?'Casa · '+cash(homePrices[action.home.index]):action?.mode==='Descansar'?(solo()?'Dormir 6 h':'Descanso pausado'):mode)+' · G / A';
+  mode=repair&&player.walking()?'Reparo':action?.mode??(entrance?'Conveniência':workplace?jobLocations[workplace.profession]:dealer?'Concessionária':shop?'Oficina':!j&&nearNpc?'Ajudar motociclista':!j&&depot?'Fretes':'');
+  site=repair?target(j!):(action?.mode==='Garagem'?action.home.garage:action?.home.entry)||entrance||workplace||dealer||shop||(nearNpc?npc.site:null)||depot||null;
+  prompt.hidden=!active||!mode||!canOpen()||(inside&&mode!=='Reparo');  prompt.textContent=(mode==='Oficina'?'Oficina · Mecânico':action?.mode==='Casa à venda'?'Casa · '+cash(homePrices[action.home.index]):action?.mode==='Descansar'?(solo()?'Dormir 6 h':'Descanso pausado'):mode)+' · G / A';
   if(active&&parked()&&j&&!repair&&(j.profession!=='guide'||player.walking())&&
      (j.profession!=='taxi'||(!player.walking()&&player.seatFree()))&&id()===j.vehicle&&arriving&&!busy&&freightAvailable()){
    busy=true;

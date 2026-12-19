@@ -193,6 +193,7 @@ export function* makeWorldSteps(scene:T.Scene){
  homes.push(beachHouse);scene.add(beachHouse.group);existing.add(beachHouse.group);
  dealers.push(...interiorProps.dealers);
  const shops:{x:number;z:number;name:string}[]=[],depots:typeof shops=[];
+ const convenienceStores:typeof shops=[];
  const pumps:{x:number;z:number;station:typeof stations[number]}[]=[];
  const washBays:{x:number;z:number;angle:number;name:string}[]=[];
  const services=serviceBuildings(),serviceFixtures:T.Vector3[]=[...interiorProps.lamps,...beachLamps];
@@ -206,12 +207,17 @@ export function* makeWorldSteps(scene:T.Scene){
   yield;for(const [asset,center,yaw] of [
    [services.workshop,at(20.5,2),angle-Math.PI/2],
    [services.depot,at(0,20.7),angle+Math.PI],
+   [services.convenience,at(-11,14.6),angle+Math.PI],
   ] as const){
    const model=asset.model.clone();
    model.position.set(center.x,height(center.x,center.z)+.08,center.z);
    model.rotation.y=yaw;
    scene.add(model);
    serviceFixtures.push(model.localToWorld(asset.fixture.clone()));
+   if(asset===services.convenience){
+    const {x,z}=model.localToWorld(new T.Vector3(0,0,4.3));
+    convenienceStores.push({x,z,name:'Conveniência · '+s.name});
+   }
    for(const footprint of asset.footprints){
     const p=model.localToWorld(new T.Vector3(footprint.x,0,footprint.z));
     wall(p.x,p.z,footprint.width,footprint.depth,yaw);
@@ -402,7 +408,7 @@ export function* makeWorldSteps(scene:T.Scene){
  }
  return {get ready(){return ready},queue,get activeChunks(){return activeChunks},get colliderMs(){return colliderMs},get chunkCount(){return chunks.size},homes,setHomeAccess(allowed:(index:number)=>boolean,visiting?:(index:number)=>boolean){
   for(const home of homes)if(home.setOwned(allowed(home.index),visiting?.(home.index)))physicsCell='';
- },workplaces,dealers,shops,depots,pumps,washBays,townStops:interiorProps.townStops,updatePlaceLights,update(x:number,z:number,time:number,speed=0,heading=0){
+ },workplaces,dealers,shops,depots,convenienceStores,pumps,washBays,townStops:interiorProps.townStops,updatePlaceLights,update(x:number,z:number,time:number,speed=0,heading=0){
   updateHomes(x,z,time);sea.update(time);if(lakeWater.map)lakeWater.map.offset.x=(time*.000018)%1;const gx=Math.round((x+Math.sin(heading)*Math.min(95,speed*2))/256),gz=Math.round((z+Math.cos(heading)*Math.min(95,speed*2))/256),key=gx+','+gz;if(key!==cell){cell=key;
   for(const g of landmarks.values())g.visible=Math.hypot(g.userData.center.x-x,g.userData.center.z-z)<1800;
   ridgeMesh.visible=x<-1800;

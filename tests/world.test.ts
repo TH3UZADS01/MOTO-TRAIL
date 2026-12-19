@@ -87,10 +87,21 @@ test('the new service buildings keep their existing interaction points clear',()
  const scene=new T.Scene(),world=makeWorld(scene);
  for(const [name,sites] of [
   ['Oficina de motos',world.shops],
+  ['Loja de conveniência',world.convenienceStores],
   ['Entreposto de fretes',world.depots.filter(p=>p.name.startsWith('Fretes · '))],
  ] as const){
   const models=scene.getObjectsByProperty('name',name);
   assert.equal(models.length,stations.length);
+  if(sites===world.convenienceStores){
+   assert.equal(sites.length,stations.length);
+   for(const [i,door] of sites.entries()){
+    const station=stations[i];
+    assert.ok(Math.hypot(door.x-station.x,door.z-station.z)<20,station.name);
+    for(const other of [...world.pumps,...world.washBays,...world.depots,...world.shops]){
+     assert.ok(Math.hypot(other.x-door.x,other.z-door.z)>9.5,door.name);
+    }
+   }
+  }
   for(const site of sites){
    world.update(site.x,site.z,0);
    const model=models.find(model=>Math.hypot(model.position.x-site.x,model.position.z-site.z)<5);
