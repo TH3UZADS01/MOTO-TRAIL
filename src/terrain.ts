@@ -1,6 +1,7 @@
 import {inSchool} from './driving-school';
 import {basins,basinNear,tailwater,shoreDistance,interiorHeight,onFord,railCut,onRailBridge} from './interior-terrain';
 import {onCobbles} from './pavement';
+import {floors} from './floors';
 import {junctionTrack,streamedTracks,shoulderWidth} from './road-junctions';
 import {onReservoirBridge,reservoirBridge} from './reservoir-bridge';
 import {coastalHeight,shoreline} from './coast';
@@ -209,6 +210,9 @@ export function contactSurface(x:number,z:number){
 }
 export function cliffAt(x:number,z:number){return highlands(x)>.2&&Math.hypot(height(x+1,z)-height(x-1,z),height(x,z+1)-height(x,z-1))>2.4}
 export function ground(x:number,z:number,referenceY?:number){
+ return floors.at(x,z,terrainGround(x,z,referenceY));
+}
+function terrainGround(x:number,z:number,referenceY?:number){
  if(x<origin.x-800){
   const n=nearestRoute(x,z,12);
   // Blend the two pavement heights across the streaming boundary.

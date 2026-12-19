@@ -1,5 +1,17 @@
 import {clamp} from './body-control';
 import {ground} from './terrain';
+import {floors} from './floors';
+
+// A raised pavement edge moves the contact point up, but its vertical
+// face is not an uphill grade. Preserve velocity on continuous inclines.
+function surfaceRise(x:number,z:number,level:number,last:number,dx:number,dz:number,sample:typeof ground){
+ const rise=level-last;
+ if(rise>.003&&floors.at(x,z,-Infinity)===level){
+  const mid=sample(x-dx*.5,z-dz*.5);
+  if(Math.abs(mid-(level+last)*.5)>rise*.3)return 0;
+ }
+ return rise;
+}
 
 export const VERTICAL_TUNING={
  gravity:9.81,substep:1/120,contactSlop:.012,
@@ -72,8 +84,9 @@ export class VerticalPhysics {
    const front=sampleGround(x+sx*reach,z+sz*reach),rear=sampleGround(x-sx*reach,z-sz*reach);
    // A discontinuity in the sample (spawn, step or sharp turn) is not a
    // launch ramp. Bound its upward impulse by the distance actually travelled.
-   const vf=clamp((front-lastFront)/h,-maxRise,maxRise);
-   const vr=clamp((rear-lastRear)/h,-maxRise,maxRise);
+   const dx=(x1-x0)/steps,dz=(z1-z0)/steps;
+   const vf=clamp(surfaceRise(x+sx*reach,z+sz*reach,front,lastFront,dx,dz,sampleGround)/h,-maxRise,maxRise);
+   const vr=clamp(surfaceRise(x-sx*reach,z-sz*reach,rear,lastRear,dx,dz,sampleGround)/h,-maxRise,maxRise);
    lastFront=front;lastRear=rear;
    // Positive closing speed means the tyre is moving into its own surface.
    // Only a previously supported tyre gets the tolerance for road seams.

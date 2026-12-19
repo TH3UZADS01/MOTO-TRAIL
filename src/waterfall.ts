@@ -1,5 +1,6 @@
 import * as T from 'three';
 import type {Obstacle} from './obstacle';
+import {floors} from './floors';
 
 type Point={x:number;z:number};
 const tau=2*Math.PI;
@@ -98,6 +99,11 @@ export function waterfall(site:Point,level:number,hits:Obstacle[],fixtures:T.Vec
  }
  // Boardwalk, timber rails, benches and lanterns overlooking the water.
  const wood=0x925b38,rail=0x613b26;
+ // Bridge the narrow gaps between planks with one support per section.
+ for(const [start,count,width,top] of [[11.65,32,12,.0975],[19.33,18,7.2,.091]]){
+  const p=world(0,top,start+(count-1)*.12);
+  floors.slab(p.x,p.y,p.z,width,count*.24,yaw);
+ }
  for(let i=0;i<32;i++)part('beam',wood,0,.043,11.65+i*.24,12,.109,.231);
  for(const side of [-1,1]){
   for(let i=0;i<18;i++)part('beam',wood,side*1.8,.036,19.33+i*.24,3.6,.11,.231);

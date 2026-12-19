@@ -1,4 +1,5 @@
 import {coastalCity,inCoastalCity} from './coastal-city';
+import {floors} from './floors';
 import {jobLocations,type Workplace} from './professions';
 import {buildHome,homeLots,homeLighting,type Home} from './homes';
 import {interiorScenery,interiorWaters} from './interior-scenery';
@@ -26,6 +27,10 @@ export type {Obstacle} from './obstacle';
 export const obstacles:Obstacle[]=[];
 const fixed:Obstacle[]=[];
 export function* makeWorldSteps(scene:T.Scene){
+ floors.clear();
+ function addPavement(mesh:ReturnType<typeof ribbon>){
+  floors.mesh(mesh.geometry);scene.add(mesh);
+ }
  obstacles.length=0;fixed.length=0;const sea=makeSea(scene);const existing=new Set(scene.children);
  const materials=new Map<number,T.MeshStandardMaterial>();
  const boxes=new Map<string,T.BoxGeometry>();
@@ -90,7 +95,7 @@ export function* makeWorldSteps(scene:T.Scene){
  for(const [vIndex,v] of villages.entries()){yield;const villageStart=scene.children.length;access(v,60);
   for(const cross of [false,true]){
    const path=Array.from({length:25},(_,i)=>new T.Vector3(v.x+(cross?(i-12)*3.25:10),0,v.z+(cross?0:(i-12)*4)));
-   const street=ribbon(path,cross?6.4:8,0x99938a,cross?.10:.09);street.material.dispose();street.material=cobble;scene.add(street);
+   const street=ribbon(path,cross?6.4:8,0x99938a,cross?.10:.09);street.material.dispose();street.material=cobble;addPavement(street);
   }
   const palette=[[0xe8c7a0,0xbecfc3,0xd7b88f],[0xb5d2dc,0xf1cd90,0xc1aa93],[0xf1dbb1,0xc6bbaa,0xd2c4a8],[0xd8a187,0x97c3bc,0xe4cea0]][vIndex%4];
   const rows=[4,3,5,4][vIndex%4],roofTile=material(0xac6550);
@@ -125,6 +130,7 @@ export function* makeWorldSteps(scene:T.Scene){
     box(x-w*.17,y+.54,front+2.4,w*.18,1.08,.12,0x725e49);wall(x-w*.17,front+2.4,w*.18,.12);
    }
    box(x,y+.045,front+1,w+.6,.09,2.1,0xb9b2a2);
+   floors.slab(x,y+.09,front+1,w+.6,2.1);
   }
   for(const side of [-1,1]){
    const px=v.x+side*17;for(const dz of [-36,0,36]){
@@ -153,6 +159,7 @@ export function* makeWorldSteps(scene:T.Scene){
    workplaces.push({x:x+4.5,z,name:title+' · '+v.name,profession});
    const stand=profession==='taxi';
    box(x,y+.04,z,4.6,.16,6.4,0xc7c2ae);
+   floors.slab(x,y+.12,z,4.6,6.4);
    box(x,y+3.17,z,5,.24,6.6,color);
    if(stand){
     box(x-1.6,y+1.5,z,.22,3,6,0x36505b);wall(x-1.6,z,.22,6);
@@ -220,6 +227,10 @@ export function* makeWorldSteps(scene:T.Scene){
    model.rotation.y=yaw;
    scene.add(model);
    serviceFixtures.push(model.localToWorld(asset.fixture.clone()));
+   for(const slab of asset.slabs){
+    const p=model.localToWorld(new T.Vector3(slab.x,slab.y,slab.z));
+    floors.slab(p.x,p.y,p.z,slab.width,slab.depth,yaw);
+   }
    if(asset===services.convenience){
     const {x,z}=model.localToWorld(new T.Vector3(0,0,4.3));
     convenienceStores.push({x,z,name:'Conveniência · '+s.name});
@@ -231,7 +242,7 @@ export function* makeWorldSteps(scene:T.Scene){
   }
   const bay=at(-16,0);washBays.push({...bay,angle,name:'Lava-jato · '+s.name});
   const along=[-4,-2,0,2,4].map(z=>{const p=at(-16,z);return new T.Vector3(p.x,0,p.z)});
-  scene.add(ribbon(along,6,0x829d99,.115));
+  addPavement(ribbon(along,6,0x829d99,.115));
   const pump=at(-19.6,0),py=height(pump.x,pump.z);
   part(-19.6,py+.85,0,.7,1.7,.65,0x327e86);block(pump.x,pump.z,.5);
   const hose=new T.Mesh(new T.TorusGeometry(.34,.035,6,24),material(0x243839));
@@ -253,7 +264,7 @@ export function* makeWorldSteps(scene:T.Scene){
  for(let i=0;i<20;i++){const p=road[i*250],q=road[i*250+1];if(stations.some(s=>Math.hypot(s.x-p.x,s.z-p.z)<60))continue;const a=Math.atan2(q.x-p.x,q.z-p.z);sign('Estrada do Horizonte · km '+i,p.x+Math.cos(a)*8,p.z-Math.sin(a)*8,a)}
  const shore=lakes[1],overlook=viewpoints[1];
  const trail=Array.from({length:38},(_,i)=>{const t=i/37;return new T.Vector3(overlook.x+10*Math.sin(t*Math.PI*2),0,T.MathUtils.lerp(overlook.z+19,shore.z-lakeRadius(shore.r,-Math.PI/2)-10,t))});
- scene.add(ribbon(trail,3,0xb8aa7d,.075));
+ addPavement(ribbon(trail,3,0xb8aa7d,.075));
  const lakeWater=waters.lake;
  for(const p of lakes){const g=new T.CircleGeometry(p.r+6,96);g.rotateX(-Math.PI/2);g.translate(p.x,12,p.z);worldUV(g,7);const water=new T.Mesh(g,lakeWater);scene.add(water);
   for(let i=0;i<28;i++){const a=i*2.39996,r=lakeRadius(p.r,a)+5+i%9,x=p.x+Math.cos(a)*r,z=p.z+Math.sin(a)*r;if(nearRoute(x,z,15)||deepWater(x,z))continue;
@@ -286,7 +297,7 @@ export function* makeWorldSteps(scene:T.Scene){
   const a=pt[axis.index+dir*19],b=pt[axis.index+dir*19+1],w=b.distanceTo(a);
   const start=a.clone().add(new T.Vector3((b.z-a.z)/w*6.9,0,-(b.x-a.x)/w*6.9)),end=new T.Vector3(posto.x,0,posto.z);
   const path=new T.CatmullRomCurve3([start,pt[axis.index+dir*12].clone().lerp(end,.24),pt[axis.index+dir*6].clone().lerp(end,.60),end]);
-  scene.add(ribbon(path.getPoints(40),5.5,0x555d59,.145));
+  addPavement(ribbon(path.getPoints(40),5.5,0x555d59,.145));
  }
  // Farmsteads have a porch, tiled gable, shelter and either crops or a water tower.
  const grainGeo=new T.ConeGeometry(.42,1.55,4);

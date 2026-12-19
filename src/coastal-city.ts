@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {height} from './terrain';
+import {floors} from './floors';
 import {shoreline} from './coast';
 import {coastTown} from './map-layout';
 import type {Obstacle} from './obstacle';
@@ -107,6 +108,7 @@ export function coastalCity(scene:T.Scene,hits:Obstacle[],workplaces:Workplace[]
    if((x<6195&&Math.abs(z+100)<8)||(x>6195&&Math.abs(z+20)<16))continue;
    const y=height(x,z);
    part(x,y-.08,z,4,.35,4.01,x>6195?0xebd6ac:0xc3bfae);
+   floors.slab(x,y+.095,z,4,4.01);
    if(x>6195)part(x,y+.104,z,.37,.026,4.01,teal);
   }
   if((z===-60||z===12||z===124||z===-216||z===-364)){
@@ -126,6 +128,7 @@ export function coastalCity(scene:T.Scene,hits:Obstacle[],workplaces:Workplace[]
  for(const z of [-314,-228,-125,65,113]){
   const x=6216,y=height(x,z);
   part(x,y+.12,z,9,.44,10,wood);
+  floors.slab(x,y+.34,z,9,10);
   part(x,y+.86,z,4.6,1.44,5.2,teal);solid(x,z,4.6,5.2);
   part(x,y+1.63,z,5.3,.18,5.8,cream);
   for(const dx of [-2,2])for(const dz of [-2,2])part(x+dx,y+2.3,z+dz,.2,2,.2,wood);
@@ -140,6 +143,7 @@ export function coastalCity(scene:T.Scene,hits:Obstacle[],workplaces:Workplace[]
  // Public square with a shallow tiled fountain, palms and a beach sign.
  const y=height(coastTown.x,coastTown.z);
  part(6170,y-.035,-32,22,.22,48,0xdecda9);
+ floors.slab(6170,y+.075,-32,22,48);
  part(6170,y+.28,-46,9,.56,9,cream,round);
  part(6170,y+.57,-46,8.3,.08,8.3,0x3bb7bc,round);
  part(6170,y+1,-46,1.4,1.5,1.4,teal,round);

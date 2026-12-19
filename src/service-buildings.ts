@@ -62,6 +62,11 @@ export function serviceBuildings(){
    parts.set(color,batch);
   };
   const box:AddBox=(x,y,z,w,h,d,color)=>add(new T.BoxGeometry(w,h,d).translate(x,y,z),color);
+  const slabs:{x:number;y:number;z:number;width:number;depth:number}[]=[];
+  const slab:AddBox=(x,y,z,width,h,depth,color)=>{
+   box(x,y,z,width,h,depth,color);
+   slabs.push({x,y:y+h/2,z,width,depth});
+  };
   function finish(){
    for(const [color,batch] of parts){
     let material=materials.get(color);
@@ -79,14 +84,14 @@ export function serviceBuildings(){
    }
    return group;
   }
-  return {group,box,add,finish};
+  return {group,box,slab,slabs,add,finish};
  }
 
  const workshop=building('Oficina de motos');
  const work=workshop.box;
  const plaster=0xd8d3b6, green=0x467065, amber=0xe5ac49;
  // Open workshop with a recessed bench and a clear approach to the lift.
- work(0,-.17,0,7.6,.4,6.7,0x77766d);
+ workshop.slab(0,-.17,0,7.6,.4,6.7,0x77766d);
  work(0,1.59,-2.9,7.4,3.18,.2,plaster);
  work(0,.49,-2.78,7.1,.98,.04,green);
  for(const x of [-3.6,3.6]){
@@ -136,7 +141,7 @@ export function serviceBuildings(){
  const freight=depot.box;
  const teal=0x3e6868, darkTeal=0x29474a, ochre=0xc68843, wood=0x8b5c38;
  // A repurposed cargo container with an open dispatch hatch and pallet staging.
- freight(0,-.17,.13,7.35,.4,6.42,0x79756a);
+ depot.slab(0,-.17,.13,7.35,.4,6.42,0x79756a);
  freight(0,1.44,-2.77,6.9,2.88,.18,darkTeal);
  for(let i=0;i<20;i++)freight(-3.2+i*.337,1.44,-2.875,.08,2.74,.075,teal);
  for(const x of [-3.39,3.39]){
@@ -187,7 +192,7 @@ export function serviceBuildings(){
  const shop=store.box;
  const terracotta=0xb34227,cream=0xffe3a9,glass=0x193938;
  // Raised storefront, glazed entrance and striped canopy facing the pumps.
- shop(0,-.19,.45,7.7,.46,7.1,0x938977);
+ store.slab(0,-.19,.45,7.7,.46,7.1,0x938977);
  shop(0,1.65,0,7.4,3.3,6,cream);
  shop(0,.34,0,7.48,.68,6.06,terracotta);
  shop(0,3.34,0,7.7,.23,6.25,metal);
@@ -219,12 +224,12 @@ export function serviceBuildings(){
   }
   shop(x,1.46,3.2,.06,1.67,.05,metal);
  }
- shop(0,.048,3.58,1.9,.014,.76,green);
+ store.slab(0,.048,3.58,1.9,.014,.76,green);
  shop(0,.057,3.94,1.9,.01,.06,amber);
 
  return {
-  convenience:{model:store.finish(),footprints:[{x:0,z:.1,width:7.48,depth:6.2}],fixture:new T.Vector3(0,2.28,3.7)},
-  workshop:{model:workshop.finish(),footprints:workshopFootprints,fixture:new T.Vector3(0,2.93,1.55)},
-  depot:{model:depot.finish(),footprints:depotFootprints,fixture:new T.Vector3(0,2.51,1.4)},
+  convenience:{model:store.finish(),slabs:store.slabs,footprints:[{x:0,z:.1,width:7.48,depth:6.2}],fixture:new T.Vector3(0,2.28,3.7)},
+  workshop:{model:workshop.finish(),slabs:workshop.slabs,footprints:workshopFootprints,fixture:new T.Vector3(0,2.93,1.55)},
+  depot:{model:depot.finish(),slabs:depot.slabs,footprints:depotFootprints,fixture:new T.Vector3(0,2.51,1.4)},
  };
 }

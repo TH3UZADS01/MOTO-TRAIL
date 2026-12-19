@@ -11,7 +11,7 @@ import {blocked,wallImpact} from '../src/obstacle';
 import {OnFoot} from '../src/on-foot';
 import {underRoof} from '../src/rain';
 import {Ride} from '../src/riding';
-import {routes,road,lakes,nearest,nearestRoute,stations} from '../src/terrain';
+import {routes,road,lakes,nearest,nearestRoute,stations,ground} from '../src/terrain';
 // Canvas drawing is irrelevant to the geometry/collision test; no browser is emulated.
 const context={
  fillStyle:'',strokeStyle:'',lineWidth:0,font:'',textAlign:'',
@@ -92,6 +92,11 @@ test('the new service buildings keep their existing interaction points clear',()
  ] as const){
   const models=scene.getObjectsByProperty('name',name);
   assert.equal(models.length,stations.length);
+  for(const model of models){
+   const local=name==='Loja de conveniência'?new T.Vector3(0,.055,3.58):new T.Vector3(0,.03,2.8);
+   const p=model.localToWorld(local);
+   assert.ok(ground(p.x,p.z)>=p.y-1e-5,name+' floor');
+  }
   if(sites===world.convenienceStores){
    assert.equal(sites.length,stations.length);
    for(const [i,door] of sites.entries()){
@@ -219,8 +224,29 @@ test('seven furnished homes have a walkable front door, inside passage and ridea
    for(const slot of home.bays)assert.ok(free(slot.x+1.3-(home.index===6?19:13)*t,slot.z,.58),entry.name+' driveway');
   }
   const b=new Ride(),f=new OnFoot();
+  home.group.updateMatrixWorld(true);
+  const floorAt=(px:number,pz:number)=>{
+   const ray=new T.Raycaster(new T.Vector3(px,home.y+.15,pz),new T.Vector3(0,-1,0),0,.3);
+   const hit=ray.intersectObject(home.group,true)[0];
+   assert.ok(hit,entry.name+' missing floor mesh');
+   return hit.point.y;
+  };
+  for(const slot of home.bays){
+   Object.assign(b,slot);b.contact();
+   const floor=floorAt(slot.x,slot.z);
+   assert.ok(Math.abs(b.y-floor)<1e-4,entry.name+' tyre contact');
+   assert.ok(Math.abs(ground(slot.x,slot.z)-floor)<1e-4,entry.name+' parked bike');
+   const arrival=new Ride();
+   arrival.x=slot.x-15;arrival.z=slot.z;arrival.heading=Math.PI/2;arrival.contact();
+   for(let i=0;i<180;i++){
+    arrival.speed=5;arrival.step(1/60,0,0,0,[]);
+    assert.ok(!arrival.airborne,entry.name+' driveway launch');
+   }
+   assert.ok(Math.abs(arrival.y-floor)<1e-4,entry.name+' arrival height');
+  }
   b.x=bay.x;b.z=bay.z;b.heading=bay.heading;b.contact();
   f.disembark(bay.x,bay.z-1.08,0,obstacles,b.y);
+  assert.ok(Math.abs(f.y-floorAt(f.x,f.z))<1e-4,entry.name+' foot contact');
   assert.ok(home.inGarage(f)&&f.near(b),entry.name);
   assert.ok(f.mount(b,obstacles));
   for(let i=0;i<120;i++)f.step(1/60,b,0,0,obstacles);

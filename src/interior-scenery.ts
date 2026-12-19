@@ -5,6 +5,7 @@ import {besideTrack,dam,town,inSaoBento,type InteriorSite} from './alem-da-rodov
 import {basins,reservoir,tailwater,shoreDistance,shoreline,ford,railSpan} from './interior-terrain';
 import {flowingDrops} from './waterfall';
 import {height,nearRoute,deepWater,nearest,nearestRoute,roadBed,terrainPatch,pavementLift} from './terrain';
+import {floors} from './floors';
 import {reservoirBridge,onReservoirBridge} from './reservoir-bridge';
 import {surfaceMaterial,worldUV} from './graphics';
 import type {Obstacle} from './obstacle';
@@ -113,11 +114,17 @@ function signpost(b:Batch,p:Geo,yaw:number,text:string,w=5){
  }
 }
 
-function townSquare(b:Batch,plaza:Geo){
+// Plan supports once, even when the visible city blocks stream out and back in.
+function paving(q:Geo,w:number,d:number,top:number,t:number,color:number,yaw=0):Draw{
+ const y=height(q.x,q.z)+top;
+ floors.slab(q.x,y,q.z,w,d,yaw);
+ return b=>b.part('box',q.x,y-t/2,q.z,w,t,d,color,yaw);
+}
+function squarePaving(plaza:Geo):Draw{
  const at=(x:number,z:number)=>local(plaza,0,x,z);
+ const tiles:Draw[]=[];
  const pave=(dx:number,dz:number,w:number,d:number,top:number,color:number)=>{
-  const q=at(dx,dz);
-  b.part('box',q.x,height(q.x,q.z)+top-.14,q.z,w,.28,d,color);
+  tiles.push(paving(at(dx,dz),w,d,top,.28,color));
  };
  // Two open paths connect the corner to the freight marker and church door.
  for(let i=-5;i<3;i++)for(let j=-5;j<5;j++)pave(i*4+2,j*4+2,4.02,4.02,.09,(i+j)%2?0xcdbda6:0xc0ad91);
@@ -130,6 +137,12 @@ function townSquare(b:Batch,plaza:Geo){
    pave(i*4+2,side*2.67,4,.28,.14,0x9f6247);
    pave(side*2.67,i*4+2,.28,4,.14,0x9f6247);
   }
+ }
+ return b=>{for(const tile of tiles)tile(b)};
+}
+function townSquare(b:Batch,plaza:Geo){
+ const at=(x:number,z:number)=>local(plaza,0,x,z);
+ for(const side of [-1,1]){
   for(const x of [-15,3]){
    const p=at(x,side*12),y=height(p.x,p.z);
    tree(b,p,x<0?1.22:1);
@@ -197,10 +210,12 @@ export function interiorScenery(){
  }
  const plaza=interior.sites[0];
  const emptyLot=(p:Geo,r:number)=>!nearRoute(p.x,p.z,r+5)&&clear(p.x,p.z)&&!stations.some(s=>Math.abs(s.x-p.x)<50&&Math.abs(s.z-p.z)<50);
- add(plaza,b=>townSquare(b,plaza),55);
+ const tiles=squarePaving(plaza);
+ add(plaza,b=>{tiles(b);townSquare(b,plaza)},55);
  // Keep the entrance open to Avenida São Bento. Match the terrain's slope
  // with short sections so the training track follows the wheel contacts.
  for(let z=-14;z<=98;z+=28)add(lane(0,z),()=>{},34);
+ let schoolIndexed=false;
  add(lane(0,40),b=>{
   building(b,schoolBuilding,Math.PI,18,5,10,0,'DETRAN');
   b.board('PROVAS E TREINOS',schoolDoor.x,height(schoolDoor.x,schoolDoor.z)+2.55,schoolDoor.z+1.7,4.4,Math.PI,.48);
@@ -226,6 +241,7 @@ export function interiorScenery(){
   const ribbon=new T.BufferGeometry();
   ribbon.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
   ribbon.setIndex(indices);ribbon.computeVertexNormals();worldUV(ribbon,4);
+  if(!schoolIndexed){floors.mesh(pavement);floors.mesh(ribbon);schoolIndexed=true}
   const strip=new T.Mesh(ribbon,surfaceMaterial('asphalt',0x353939));strip.receiveShadow=true;b.group.add(strip);
   for(const {a,b:end} of boundaries){
    const dx=end.x-a.x,dz=end.z-a.z,n=Math.ceil(Math.hypot(dx,dz)/2);
@@ -261,6 +277,7 @@ export function interiorScenery(){
  const avenue=interior.columns[2];
  const curb=nearest(town.x,plaza.z+75,avenue.points);
  const cityHome={x:curb.x+14,z:curb.z,name:plaza.name};
+ floors.slab(cityHome.x-7.3,height(cityHome.x,cityHome.z),cityHome.z,5.6,14);
  add(cityHome,b=>{
   const y=height(cityHome.x,cityHome.z);
   b.part('box',cityHome.x-7.3,y-.07,cityHome.z,5.6,.14,14,0xbfb5a6);
@@ -294,6 +311,7 @@ export function interiorScenery(){
    if(title==='Mercado Público'||title==='Armazém Industrial')markets.push(entrance);
    else if(store)dealers.push(entrance);
    else if(cityLabels.includes(title))townStops.push(entrance);
+   const pavement=paving(local(p,yaw,0,depth/2+2.2),width+3,3.8,.115,.13,0xb9b0a0,yaw);
    add(p,b=>{
     building(b,p,yaw,width,industrial?5:3.6+(k%4===0?3:0)+(title?1.5:0),depth,k,title,industrial);
     const y=height(p.x,p.z);
@@ -307,8 +325,7 @@ export function interiorScenery(){
      const q=local(p,yaw,0,depth/2+.12);
      b.part('box',q.x,y+1.45,q.z,width*.82,2.6,.12,0x6e9a9e,yaw);
     }
-    const curb=local(p,yaw,0,depth/2+2.2);
-    b.part('box',curb.x,height(curb.x,curb.z)+.05,curb.z,width+3,.13,3.8,0xb9b0a0,yaw);
+    pavement(b);
    },Math.hypot(width,depth)/2+1);
    if(k%4===0){
     const lamp=local(p,yaw,width/2+1,depth/2+3);
@@ -324,10 +341,10 @@ export function interiorScenery(){
    const p=besideTrack(route,i,side*14),yaw=p.angle-side*Math.PI/2;
    if(!emptyLot(p,11))continue;
    const k=i+column*7+side*2;
+   const pavement=paving(local(p,yaw,0,7),16,4.6,.12,.16,0xb9b0a0,yaw);
    add(p,b=>{
     building(b,p,yaw,10+k%4,3.6+(k%5===1?2.9:0),9,k);
-    const walk=local(p,yaw,0,7);
-    b.part('box',walk.x,height(walk.x,walk.z)+.04,walk.z,16,.16,4.6,0xb9b0a0,yaw);
+    pavement(b);
     if(k%3===1)tree(b,local(p,yaw,8,3),.76);
    },11);
   }
@@ -342,8 +359,9 @@ export function interiorScenery(){
   for(let i=107;i<t.points.length-50;i+=273){
    const side=i%2?1:-1,p=besideTrack(t,i,side*22),angle=p.angle-side*Math.PI/2;
    if(inSaoBento(p)||!emptyLot(p,9)||deepWater(p.x,p.z)||nearest(p.x,p.z,interior.rail).distance<13)continue;
-   add(p,b=>{building(b,p,angle,8,3.2,7,i);const access=local(p,angle,0,11);
-    b.part('box',access.x,height(access.x,access.z)+.04,access.z,3.4,.09,14,0xb9956d,angle);
+   const access=paving(local(p,angle,0,11),3.4,14,.085,.09,0xb9956d,angle);
+   add(p,b=>{building(b,p,angle,8,3.2,7,i);
+    access(b);
     tree(b,local(p,angle,8,1));
    },18);
   }

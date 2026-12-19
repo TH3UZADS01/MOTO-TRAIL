@@ -1,4 +1,5 @@
 import {lots} from './parking.mjs';
+import {floors} from './floors';
 import * as T from 'three';
 import {homeDesigns,buildFacade} from './home-designs';
 import type {Obstacle} from './obstacle';
@@ -53,19 +54,28 @@ export function buildHome(x:number,y:number,z:number,village:string,index:number
  function furniture(u:number,v:number,w:number,d:number,h:number,color:number){
   box(u,h/2,v,w,h,d,color);block(u,v,w,d);
  }
- box(0,-.1,0,12.15,.2,9.15,0xb19a78);
- box(3.25,.008,0,5.38,.016,9,0x6e787a);
- box(3.25,-.012,8,4.95,.046,7,0x9d9f97);
- box(-1.3,-.01,5.45,2.5,.036,2,0xcebfa4);
+ function support(u:number,top:number,v:number,w:number,d:number){
+  const p=point(u,v);
+  floors.slab(p.x,y+top,p.z,d*sz,w*sx);
+ }
+ function slab(u:number,h:number,v:number,w:number,t:number,d:number,color:number){
+  box(u,h,v,w,t,d,color);support(u,h+t/2,v,w,d);
+ }
+ slab(0,-.1,0,12.15,.2,9.15,0xb19a78);
+ slab(3.25,.008,0,5.38,.016,9,0x6e787a);
+ slab(3.25,-.012,8,4.95,.046,7,0x9d9f97);
+ slab(-1.3,-.01,5.45,2.5,.036,2,0xcebfa4);
+ support(-2.75,.008,0,6.35,9);
  for(let i=0;i<18;i++)box(-2.75,.004,i*.5-4.25,6.35,.008,.488,i%2?design.floor:design.plank);
  wall(0,-4.5,2*halfWidth+.2,.2);
  wall(-halfWidth,0,.2,9);wall(halfWidth,0,.2,9,accent);
  if(villa){
   // Extend the living space and the garage four metres on each side.
-  box(0,-.13,0,20.2,.24,9.15,0xb19a78);
-  box(7.75,.008,0,4.5,.016,9,0x6e787a);
-  box(7.75,-.012,8.7,4.55,.046,8.4,0x9d9f97);
-  box(-1.3,-.018,9.8,2.5,.045,7.6,0xcebfa4);
+  slab(0,-.13,0,20.2,.24,9.15,0xb19a78);
+  slab(7.75,.008,0,4.5,.016,9,0x6e787a);
+  slab(7.75,-.012,8.7,4.55,.046,8.4,0x9d9f97);
+  slab(-1.3,-.018,9.8,2.5,.045,7.6,0xcebfa4);
+  support(-8,.008,0,4,9);
   for(let i=0;i<18;i++)box(-8,.004,i*.5-4.25,4,.008,.488,design.plank);
   wall(-8.1,4.5,4,.2);
   box(-8,1.72,4.62,3,1.75,.07,dark);
@@ -77,8 +87,8 @@ export function buildHome(x:number,y:number,z:number,village:string,index:number
    furniture(u,v,.55,.55,.46,accent);
    box(u+(u<-8?-.24:.24),.74,v,.09,.55,.55,wood);
   }
-  for(const u of [6.45,8.85])box(u,.024,.4,.07,.015,4.6,0xffce57);
-  box(7.65,.024,-1.9,2.47,.015,.07,0xffce57);
+  for(const u of [6.45,8.85])slab(u,.0165,.4,.07,.001,4.6,0xffce57);
+  slab(7.65,.0165,-1.9,2.47,.001,.07,0xffce57);
   furniture(8.5,-4,2.6,.65,2.4,accent);
   for(const u of [7.7,8.5,9.3])box(u,1.25,-3.65,.74,2.15,.065,0x536268);
   for(const u of [-8,7.65])box(u,3.08,0,.36,.1,2.5,0xfff5d6);
@@ -152,7 +162,7 @@ export function buildHome(x:number,y:number,z:number,village:string,index:number
  furniture(-5.23,1.74,1.05,2.75,.43,accent);
  box(-5.7,.78,1.74,.2,.83,2.75,accent);
  for(const v of [.86,1.74,2.62])box(-5.17,.51,v,.88,.21,.84,0xe1caa3);
- box(-3.43,.02,1.71,2.22,.025,3.2,design.rug);
+ slab(-3.43,.02,1.71,2.22,.025,3.2,design.rug);
  for(const v of [.29,3.13])box(-3.43,.035,v,2.2,.008,.065,0xe9bc70);
  furniture(-3.47,1.82,.82,1.38,.38,wood);
  box(-3.47,.4,1.82,.92,.075,1.46,0x553731);
@@ -216,8 +226,8 @@ export function buildHome(x:number,y:number,z:number,village:string,index:number
   }
  }
  // Parking guides and tool wall.
- for(const u of [2.05,4.45])box(u,.023,.4,.072,.012,4.6,0xffce57);
- box(3.25,.023,-1.9,2.47,.012,.07,0xffce57);
+ for(const u of [2.05,4.45])slab(u,.0165,.4,.072,.001,4.6,0xffce57);
+ slab(3.25,.0165,-1.9,2.47,.001,.07,0xffce57);
  furniture(3.3,-3.96,3.6,.82,.94,0x37494d);
  box(3.3,1,-3.96,3.73,.14,.87,wood);
  box(3.3,1.81,-4.33,3.46,1.31,.1,0x253233);
