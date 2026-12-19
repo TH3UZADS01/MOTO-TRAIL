@@ -191,7 +191,8 @@ export function mountCloudMenu(blocked:()=>string,flush:()=>void,onWriterLost?:(
      const question=kind==='cloud'?'Carregar a versão da nuvem neste dispositivo?':
       kind==='backup'?'Restaurar o backup de '+new Date(copy!.document.updatedAt).toLocaleString('pt-BR')+' e enviá-lo para validação?':
       'Enviar o progresso deste dispositivo para substituir a versão da nuvem após validação?';
-     if(!window.confirm(question+' Um backup será guardado antes da troca. Os saldos e itens das versões não serão somados.'))return;
+     const ride=kind==='cloud'?'':' A recuperação preserva a quilometragem, o tempo, o consumo e o desgaste já confirmados.';
+     if(!window.confirm(question+' Um backup será guardado antes da troca. Os saldos e itens das versões não serão somados.'+ride))return;
      await verifyOwner(user.id);flush();
      if(await active.resolve(kind,local,remote,copy))location.reload();
      else status.textContent='Progresso confirmado. Salvamento automático ativo.';
@@ -200,11 +201,13 @@ export function mountCloudMenu(blocked:()=>string,flush:()=>void,onWriterLost?:(
      compare(details);
      button('Manter progresso deste dispositivo',()=>choose('local'),details);
      button('Carregar progresso da nuvem',()=>choose('cloud'),details);
-     button('Baixar cópia do progresso pendente',()=>{
-      const url=URL.createObjectURL(new Blob([active.exportBranch()],{type:'application/json'}));
-      const link=document.createElement('a');link.href=url;link.download='moto-trail-revisao-'+local.revision+'.json';link.click();
+     const download=(name:string,json:string)=>{
+      const url=URL.createObjectURL(new Blob([json],{type:'application/json'}));
+      const link=document.createElement('a');link.href=url;link.download='moto-trail-'+name+'.json';link.click();
       setTimeout(()=>URL.revokeObjectURL(url),1000);
-     },details,false);
+     };
+     button('Baixar cópia do progresso pendente',()=>download('revisao-'+local.revision,active.exportBranch()),details,false);
+     button('Baixar cópia da nuvem',()=>download('nuvem-'+remote.cloudRevision,JSON.stringify(remote.document)),details,false);
     }
     const recovery=document.createElement('details'),summary=document.createElement('summary');
     summary.textContent='Restaurar backup de recuperação';recovery.append(summary);details.append(recovery);

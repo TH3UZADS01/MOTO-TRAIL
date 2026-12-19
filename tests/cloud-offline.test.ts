@@ -307,6 +307,50 @@ test('019: Monetra settles once between separate accounts and preserves offline 
  await assert.rejects(pg.query('select * from moto_private.pix_payments'));
 });
 
+test('018: an older offline ride cannot roll back mileage, time, wear or spent fuel on a different device',async t=>{
+ const seed=profileStore(storage(),null).read();
+ seed.data.career.money=50000;
+ const {pg,owner,a,b}=await cloudFixture(t,seed);
+ await pg.exec('reset role');
+ const migrate=async(name:string)=>pg.exec(await readFile(new URL('../supabase/migrations/'+name+'.sql',import.meta.url),'utf8'));
+ await migrate('004_progress_rewards');
+ await upgradeEconomy(pg);
+ await migrate('018_conflict_recovery');
+ await pg.exec('set role authenticated');
+ const disk=storage(),store=profileStore(disk,owner);
+ const open=()=>{const s=new ProgressSync(owner,disk,a,()=>true);t.after(()=>s.stop());return s};
+ const sync=open();await sync.sync({boot:true});
+ const edit=(fn:(d:ProgressData)=>void)=>{const old=store.read();sync.record(old,store.update(fn))};
+ edit(d=>{
+  d.career.tanks={pop:2};d.career.finance=initial(d.career);
+  Object.assign(d.career.garage.pop!,{km:1,motor:98});
+ });
+ edit(d=>buyVehicle(d.career as Career,'caloi'));
+ edit(d=>{d.nickname='Depois da compra'});
+ const pending=store.read();
+ await b.claim!(true);
+ const remote=structuredClone(seed);remote.revision+=2;
+ remote.data.career.finance=initial(remote.data.career);
+ remote.data.career.finance.time+=10000;
+ remote.data.career.tanks={pop:1.5};
+ Object.assign(remote.data.career.garage.pop!,{km:2,motor:93,forkCondition:96});
+ const latest=await b.commit(owner,1,remote,false,crypto.randomUUID(),{kind:'checkpoint'});
+ await sync.takeover();
+ assert.equal(sync.state,'conflict');
+ assert.equal(await sync.resolve('local',pending,latest!),true);
+ assert.deepEqual(store.read(),pending);
+ sync.stop();
+ const resumed=open();await resumed.sync({boot:true});
+ assert.equal(resumed.state,'clean',resumed.message);
+ const result=store.read().data.career;
+ assert.deepEqual(result.garage.pop,remote.data.career.garage.pop);
+ assert.equal(result.finance!.time,remote.data.career.finance.time);
+ assert.equal(result.tanks!.pop,1.5);
+ assert.deepEqual(result.owned,['pop','caloi']);
+ assert.equal(result.money,pending.data.career.money);
+ assert.ok(resumed.backups().some(copy=>copy.document.data.career.tanks?.pop===2));
+});
+
 test('018: writer handoff, atomic offline replay, backup restore and lost confirmation',async t=>{
  const seed=profileStore(storage(),null).read();seed.data.career.money=50000;
  const {pg,owner,a,b,loseNextReply}=await cloudFixture(t,seed);

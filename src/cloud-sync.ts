@@ -43,6 +43,30 @@ export function preferencesOnly(a:ProgressSave,b:ProgressSave){
  const protectedData=({settings,nickname,...rest}:ProgressSave['data'])=>rest;
  return a.progressId===b.progressId && same(protectedData(a.data),protectedData(b.data));
 }
+// Two devices can ride independently after the last common checkpoint.
+// Never turn an older reading into free repairs, fuel or extra delivery distance.
+function reconcileRide(previous:ProgressSave,local:ProgressSave,action:CloudAction){
+ const data=structuredClone(local.data);
+ const before=previous.data.career,after=data.career;
+ if(before.finance&&after.finance)after.finance.time=Math.max(before.finance.time,after.finance.time);
+ for(const id of before.owned){
+  if(!after.owned.includes(id))continue;
+  const old=before.garage[id],bike=after.garage[id];
+  if(old&&bike){
+   if((old.km??0)>(bike.km??0))bike.km=old.km;
+   for(const field of ['motor','freios','pneus','forkCondition'] as const){
+    if(action.kind==='repair'&&action.bike===id&&action.field===field)continue;
+    const condition=old[field]??100;
+    if(condition<(bike[field]??100))bike[field]=condition;
+   }
+  }
+  const fuel=before.tanks?.[id];
+  if(fuel===undefined||action.kind==='rescue'&&action.bike===id)continue;
+  const bought=action.kind==='fuel'&&action.bike===id?action.liters??0:0;
+  if((after.tanks?.[id]??Infinity)>fuel+bought)(after.tanks??={})[id]=fuel+bought;
+ }
+ return data;
+}
 function readJson<T>(disk:Disk,key:string):T|null{
  const raw=disk.getItem(key);
  if(raw===null)return null;
@@ -431,6 +455,7 @@ export class ProgressSync {
  }
  private recoverySteps(head:Snapshot,branch:Branch){
   const {local,request}=branch;
+  const fork=branch.base?.cloudRevision!==head.cloudRevision&&branch.base?.document?.progressId===head.document.progressId;
   let ops=[...branch.ops];
   const seen=ops.findIndex(op=>same(op.document,head.document));
   if(seen>=0)ops=ops.slice(seen+1);
@@ -446,6 +471,7 @@ export class ProgressSync {
       (i>0&&op.document.revision<=ops[i-1].document.revision))
     throw new RejectedProgress('Sequência de revisões inválida. O backup foi preservado.');
    const document={...op.document,revision:Math.max(previous.revision+1,op.document.revision)};
+   if(fork)document.data=reconcileRide(previous,op.document,op.action);
    const action=op.action.kind==='checkpoint'||op.action.kind==='fuel'&&op.action.liters===0
     ?operationBetween(previous,document):op.action;
    previous=document;
