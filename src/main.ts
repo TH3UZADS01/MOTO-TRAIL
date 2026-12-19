@@ -2018,7 +2018,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       });
   };
   el("backpack").onclick = () => roadLife.backpack();
-  el("finance").onclick = () => roadLife.bank();
+  el("finance").onclick = () => openPhone('monetra');
   el("journeys").onclick = () => roadLife.manage();
 
   function saveWear(id: VehicleId, immediate = false) {
@@ -2396,12 +2396,12 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     map:()=>chart.open(),tow:()=>el('tow').click(),
   });
   let resumeAfterPhone=false;
-  function openPhone(){
+  function openPhone(page:'home'|'monetra'='home'){
     if(!started||network.recovery||explorationPanel.isOpen||document.querySelector('dialog[open]'))return;
     resumeAfterPhone=playing;
     if(playing){pause();sound.update(0,ride.gear,0,true)}
     el('panel').classList.add('hidden');
-    phone.open();
+    phone.open(page);
   }
   phone.dialog.onclose=()=>{
     keys.clear();
@@ -2410,13 +2410,13 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     resumeAfterPhone=false;
   };
   const phoneMenu=document.createElement('button');
-  phoneMenu.textContent='Celular (N)';phoneMenu.onclick=openPhone;
+  phoneMenu.textContent='Celular (N)';phoneMenu.onclick=()=>openPhone();
   mapButton.after(phoneMenu);
   const phoneButton=document.createElement('button');
   phoneButton.id='phone-open';phoneButton.className='icon';phoneButton.title='Celular (N)';
   phoneButton.setAttribute('aria-label','Abrir celular');
   phoneButton.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="M10 18h4M10 5h4"/></svg>';
-  phoneButton.onclick=openPhone;
+  phoneButton.onclick=()=>openPhone();
   el('pause').before(phoneButton);
   window.addEventListener('keydown',e=>{
     if(e.code!=='KeyN'||e.repeat||e.ctrlKey||e.altKey||e.metaKey||
@@ -2706,10 +2706,8 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       else if (pad.start) actions[focus]?.click();
       const lens=phone.lens;
       if(lens){
-        const view=phoneView.copy(camera.camera,false);
-        view.rotateY(lens.yaw);view.rotateX(lens.pitch);
-        view.zoom*=lens.zoom;view.updateProjectionMatrix();
-        renderer.render(scene,view);
+        lens.update(phoneView,camera.camera,dt);
+        renderer.render(scene,phoneView);
         phone.frame(renderer.domElement);
       }else renderer.render(scene, camera.camera);
       return;
@@ -3556,7 +3554,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       const day=today(career.state);
       const lastDay=career.state.owned.find(id=>career.state.finance?.loans[id]?.due===day-graceDays);
       if(lastDay)notify('Último dia para pagar · '+getVehicle(lastDay).name+' será recolhida amanhã');
-      else if(nextDue(career.state)<=day)notify('Parcelas a pagar · Pausa → Banco e calendário');
+          else if(nextDue(career.state)<=day)notify('Parcelas a pagar · Pausa → Monetra → Conta');
       return;
     }
     const job=career.state.job;

@@ -32,7 +32,7 @@ O servidor bloqueia a revisão durante a transação e aplica as mesmas regras d
 
 Após a 018, aplique [019_monetra_pix.sql](supabase/migrations/019_monetra_pix.sql). Cada conta com progresso recebe uma chave de jogo permanente. Somente o apelido do personagem e a chave aparecem na conferência. O Pix usa exclusivamente moeda fictícia.
 
-Abra o celular com **N**. Em **Banco**, deposite dinheiro na conta corrente. Em **Pix**, copie a sua chave ou informe a chave do outro jogador e o valor. Confira o apelido antes de confirmar. A conta de destino pode estar offline. O valor entra quando o destinatário abre ou atualiza o Pix com o progresso sincronizado.
+Abra o celular com **N**. Em **Monetra → Conta**, deposite dinheiro na conta corrente. Em **Monetra → Pix**, copie a sua chave ou informe a chave do outro jogador e o valor. Confira o apelido antes de confirmar. A conta de destino pode estar offline. O valor entra quando o destinatário abre ou atualiza o Pix com o progresso sincronizado.
 
 O saldo inicial importado tem origem não verificada. Cada entrega com recibo em `moto_private.deliveries` libera R$ 175 de limite. O limite aumenta com Pix recebidos, diminui com envios e nunca excede o saldo bancário. O servidor valida sessão, autorização de escrita e revisão antes de movimentar centavos inteiros. Se a conexão cair, confira o extrato antes de iniciar outro envio.
 

@@ -4,6 +4,28 @@ import {forecast,nearestWork} from '../src/phone';
 import {sampleWeather} from '../src/weather';
 import {startTime,timeOfDay} from '../src/world-clock';
 import {pixCents} from '../src/phone-pix';
+import {PerspectiveCamera} from 'three';
+import {PhotoCamera,type PhotoKey} from '../src/photo-camera';
+
+test('photo camera moves in six directions independently of the ride and recenters',()=>{
+ const base=new PerspectiveCamera(),view=new PerspectiveCamera(),lens=new PhotoCamera();
+ base.position.set(10,20,30);
+ const directions:Record<PhotoKey,number[]>={KeyW:[0,0,-.5],KeyS:[0,0,.5],KeyA:[-.5,0,0],KeyD:[.5,0,0],KeyE:[0,.5,0],KeyQ:[0,-.5,0]};
+ for(const [key,delta] of Object.entries(directions)){
+  lens.reset();lens.pitch=.7;
+  lens.press(key,key as PhotoKey);lens.update(view,base,.1);lens.release(key);
+  lens.update(view,base,.1);
+  assert.deepEqual(view.position.clone().sub(base.position).toArray(),delta);
+ }
+ lens.reset();lens.zoom=2;lens.yaw=Math.PI/2;
+ lens.press('touch','KeyW');lens.release('touch');lens.update(view,base,.1);
+ assert.deepEqual(view.position.toArray(),[9.75,20,30]);
+ assert.equal(view.zoom,2);
+ lens.reset();lens.update(view,base,.1);
+ assert.deepEqual(view.position.toArray(),[10,20,30]);
+ assert.equal(view.zoom,1);assert.ok(view.quaternion.equals(base.quaternion));
+ assert.deepEqual(base.position.toArray(),[10,20,30]);
+});
 
 test('Pix parses centavos exactly and rejects ambiguous amounts',()=>{
  assert.equal(pixCents('0,01'),1);

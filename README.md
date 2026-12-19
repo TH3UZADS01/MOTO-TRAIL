@@ -4,22 +4,22 @@
 
 Durante o passeio, pressione **N**, toque no ícone ao lado da pausa ou escolha **Celular** no menu de pausa. Use **Esc** para voltar. O banco, o GPS e o guincho usam os mesmos dados e serviços do passeio.
 
-Em **Câmera**, arraste o visor, selecione 1×, 2× ou 3× e toque em **Tirar foto**. Use **Baixar foto** antes de sair para guardar o JPEG sem o HUD.
+Em **Câmera**, use **W/S** para avançar e recuar, **A/D** para ir aos lados e **E/Q** para subir e descer. Também é possível segurar os botões na tela. Use **Centralizar** para voltar ao ponto inicial. Arraste o visor, selecione 1×, 2× ou 3× e toque em **Tirar foto**. Use **Baixar foto** antes de sair para guardar o JPEG sem o HUD.
 
-Em **Pix**, o Monetra permite enviar dinheiro do jogo entre contas Cloud. Abra o app para receber, copiar a chave ou consultar o extrato. O recurso exige a [migração 019](supabase/migrations/019_monetra_pix.sql) após a 018. Consulte os limites em [CLOUD.md](CLOUD.md).
+Em **Monetra → Pix**, o Monetra permite enviar dinheiro do jogo entre contas Cloud. Abra o app para receber, copiar a chave ou consultar o extrato. O recurso exige a [migração 019](supabase/migrations/019_monetra_pix.sql) após a 018. Consulte os limites em [CLOUD.md](CLOUD.md).
 
 Em **Trabalhos**, escolha uma profissão para traçar a rota até o ponto mais próximo. Aceite o serviço no local. Também dá para gerenciar entregas e expedições pelo celular. **Classificados** permite comprar as mesmas motos usadas da concessionária. **Tempo** mostra as próximas seis horas do jogo na sua localização.
 
 ## Banco e calendário
 
-Em **Pausa → Banco e calendário**, deposite dinheiro da carteira para pagar parcelas e seguros. Use **Sacar** para voltar a ter dinheiro em espécie. As compras e entradas saem da carteira. O saldo anterior continua nela.
+Em **Pausa → Monetra → Conta**, deposite dinheiro da carteira para pagar parcelas e seguros. Use **Sacar** para voltar a ter dinheiro em espécie. As compras e entradas saem da carteira. O saldo anterior continua nela.
 
 O calendário começa em 1º de janeiro de 2026. O dia vai das 06h às 18h em 40 minutos reais. A noite vai das 18h às 06h em 20 minutos. O ciclo completo dura uma hora de passeio. A pausa e o jogo fechado não avançam a data. Dormir no solo adianta seis horas. No multiplayer, a data financeira acompanha seu tempo de jogo e o horário do cenário continua compartilhado.
 
 - Na concessionária de motos novas ou na entrada de uma casa à venda, abra **Financiar**. A entrada é de 20%. Escolha 4, 8 ou 12 parcelas semanais com juros simples de 5% por semana sobre o valor financiado.
 - Em **Calendário**, selecione um dia sublinhado para ver os compromissos. Na agenda abaixo do mês, pague manualmente ou adiante parcelas. Parcelas em atraso impedem novos financiamentos. Quite a moto antes de vendê-la.
 - Em **Conta** ou **Calendário**, ative o débito automático separadamente para cada financiamento. O banco paga as parcelas no vencimento e tenta quitar as atrasadas assim que houver saldo suficiente, incluindo multas. A carteira não é usada. Desative a opção para voltar ao pagamento manual.
-- Casas não geram contas de água ou luz. Em **Banco e calendário → Patrimônio**, alugue casas mantendo pelo menos uma livre. A garagem continua disponível. A cada sete dias do jogo, o banco deposita automaticamente 2% do preço da casa ou R$ 200 pela Vila do Ipê. O contrato continua até o despejo. Os depósitos entram antes dos débitos automáticos do dia.
+- Casas não geram contas de água ou luz. Em **Monetra → Patrimônio**, alugue casas mantendo pelo menos uma livre. A garagem continua disponível. A cada sete dias do jogo, o banco deposita automaticamente 2% do preço da casa ou R$ 200 pela Vila do Ipê. O contrato continua até o despejo. Os depósitos entram antes dos débitos automáticos do dia.
 - O seguro custa R$ 120 por moto por sete dias. A cobertura dá 50% de desconto no guincho e nos reparos de componentes.
 - Em **Pausa → Chamar guincho**, escolha a bomba ou a oficina do posto mais próximo e confirme o preço. O transporte imediato leva você e a moto, com o motor desligado. A carteira paga R$ 80 mais R$ 6 por km em linha reta, com arredondamento para cima após o desconto. Abastecimento e reparos são cobrados à parte. Fique perto da moto, sem garupa, encerre trabalhos ativos e pause a expedição antes de chamar.
 

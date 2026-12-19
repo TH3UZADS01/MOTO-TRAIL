@@ -18,8 +18,18 @@ import {getVehicle,type VehicleId} from './vehicles';
 import type {Roadside} from './roadside';
 
 export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:Site[],depots:Site[],dealers:Site[],id:()=>VehicleId,parked:()=>boolean,position:()=>Site,pause:()=>void,resume:()=>void,notify:(s:string)=>void,refresh:()=>void,renderer:import("three").WebGLRenderer,currentColor:()=>string,parking:Garage,deliveryCondition:(id:VehicleId)=>Partial<Record<Condition,number>>|undefined,freightAvailable:()=>boolean,cloudMarket?:()=>Promise<Market|undefined>,housing:()=>HomeAction|undefined=()=>undefined,solo:()=>boolean=()=>false,fatiguePaused:()=>boolean=()=>false,player={walking:()=>false,seatFree:()=>true,shower:()=>{}},workplaces:Workplace[]=[],homeName=(i:number)=>'Casa '+i){
- let bankTab=0;
- function bank(){mode='Banco e calendário';bankTab=0;site=position();dialog.showModal();render()}
+ function bank(parent:HTMLElement,tab:number,select:(tab:number)=>void){
+  bankPanel(parent,store.state,homeName,async(edit,msg)=>{
+   if(busy)return;
+   parent.inert=true;
+   const error=await transaction(edit,msg,false);
+   parent.inert=false;
+   if(!parent.isConnected)return;
+   if(error)feedback.textContent=error;
+   else select(tab);
+  },tab,select);
+  const feedback=document.createElement('output');parent.append(feedback);
+ }
  const dialog=document.createElement('dialog');dialog.className='career-dialog';document.body.append(dialog);
  const prompt=document.createElement('button');prompt.className='career-action';prompt.hidden=true;document.querySelector('#hud')!.append(prompt);
  const updateNeeds=bindNeedsPanel(document.getElementById('needs-status')!);
@@ -43,7 +53,7 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
    }else await store.change(fn);
    refresh();wallet.textContent='👛 '+cash(store.state.money);notify(msg);if(finish)close();else if(dialog.open)render(mode==='Restaurante'?'restaurant':'');
   }
-  catch(e){notify((e as Error).message);const feedback=dialog.querySelector('output');if(feedback)feedback.textContent=(e as Error).message}
+  catch(e){notify((e as Error).message);const feedback=dialog.querySelector('output');if(feedback)feedback.textContent=(e as Error).message;return (e as Error).message}
   finally{busy=false}
  }
  async function restTransaction(fn:(s:Career)=>void,msg:string){
@@ -133,10 +143,6 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
   if(tab==='used'&&store.state.market)marketTimer=setTimeout(showUsed,Math.max(1,store.state.market.until-Date.now()));
   releasePreview?.();releasePreview=undefined;
   dialog.replaceChildren();dialog.scrollTop=0;line('h2',mode);
-  if(mode==='Banco e calendário'){
-   bankPanel(dialog,store.state,homeName,(edit,msg)=>void transaction(edit,msg,false),bankTab,t=>{bankTab=t;render()});
-   line('output','');button('Fechar',close);return;
-  }
   line('p',site.name+' · '+cash(store.state.money));
   if(mode==='Classificados'&&tab!=='used'){
    if(tab==='loading')line('p','Buscando motos usadas…');

@@ -8,8 +8,7 @@ const money=(n:number)=>(n/100).toLocaleString('pt-BR',{style:'currency',currenc
 
 export function showPix(root:HTMLElement,request:(r:PixRequest)=>Promise<PixResult>,balance:()=>string){
  root.className='phone-pix';
- root.innerHTML=`<small>MONETRA • MOTO TRAIL</small><h2>Pix</h2>
- <p role="status" aria-live="polite"></p><section></section>`;
+ root.innerHTML=`<p role="status" aria-live="polite"></p><section></section>`;
  const status=root.querySelector('p')!,body=root.querySelector('section')!;
  let busy=false;
  function button(text:string,action:()=>void,primary=false){
@@ -41,7 +40,7 @@ export function showPix(root:HTMLElement,request:(r:PixRequest)=>Promise<PixResu
    if(!cents||cents>info.limit){status.textContent='Confira o valor e o limite disponível.';return}
    void run({mode:'lookup',key,cents});
   };
-  line('Deposite no Banco. Cada entrega confirmada libera R$ 175 de limite, além dos Pix recebidos. Apenas dinheiro do jogo.');
+  line('Deposite na aba Conta. Cada entrega confirmada libera R$ 175 de limite, além dos Pix recebidos. Apenas dinheiro do jogo.');
   button('Atualizar e receber Pix',()=>void run({mode:'open'}));
   line('Últimas movimentações');
   if(!info.history.length)line('Nenhum Pix por enquanto.');

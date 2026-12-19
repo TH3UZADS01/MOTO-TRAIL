@@ -35,8 +35,6 @@ export function bankPanel(dialog:HTMLElement,s:Career,home:(i:number)=>string,ru
  node(card,'small','CONTA CORRENTE   /   '+dateLabel(day));
  node(card,'strong',money(f.bank));
  node(card,'span','Carteira · '+cash(s.money));
- const tabs=node(panel,'div','','bank-tabs');
- ['Conta','Calendário','Patrimônio'].forEach((label,i)=>action(tabs,label,()=>select(i),tab===i?'selected':''));
  const events:{loan?:string;due:number;label:string;cost:number;pay?:Edit;button?:string}[]=[];
  for(const [key,l] of Object.entries(f.loans)){
   const name=key.startsWith('home')?home(Number(key.slice(4))):getVehicle(key as VehicleId).name;
