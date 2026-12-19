@@ -60,6 +60,8 @@ header:has(#phone-open) { gap: 7px }
 .monetra-content .bank-event {background:#ffffff0d}
 .monetra-content .bank-event button {margin:3px 0;width:100%}
 .monetra-content .bank-tabs button {flex:1}
+.monetra-content .bike-insurance {display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.monetra-content .bank .bike-insurance button {padding:14px 16px;line-height:1.4;text-wrap:balance}
 .monetra-content .bank-days button {padding:7px 0;border-radius:5px}
 .monetra-content .bank input {background:#181128;color:white;padding:10px;border:1px solid #ffffff50;border-radius:10px;margin-bottom:8px}
 .monetra-content .phone-manage {background:#cbabff;color:#27103d}

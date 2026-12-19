@@ -102,9 +102,10 @@ export function bankPanel(dialog:HTMLElement,s:Career,home:(i:number)=>string,ru
  }else{
   node(panel,'h3','Seguro de motos');
   node(panel,'p','Metade do preço no guincho e nos reparos de componentes durante 7 dias.');
+  const cards=node(panel,'div','','bike-insurance');
   for(const id of s.owned){
    const covered=insured(s,id);
-   action(panel,getVehicle(id).name+(covered?' · até '+dateLabel(f.insurance[id]):' · Segurar por '+money(premium)),
+   action(cards,getVehicle(id).name+(covered?' · até '+dateLabel(f.insurance[id]):' · Segurar por '+money(premium)),
     ()=>run(x=>insure(x,id),'Seguro contratado')).disabled=covered;
   }
   node(panel,'h3','Aluguel de casas');
