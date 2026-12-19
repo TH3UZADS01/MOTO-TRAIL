@@ -1,4 +1,4 @@
-import {school,schoolDoor,schoolBuilding,lane,cones,gates,boundaries,edgeCones,boardStart,boardEnd,boardHalf,finish} from './driving-school';
+import {school,schoolDoor,schoolBuilding,lane,cones,path as course,edge,boundaries,edgeCones,boardStart,boardEnd,boardHalf,finish,straightX,start} from './driving-school';
 import * as T from 'three';
 import {interior,stations} from './map-layout';
 import {besideTrack,dam,town,type InteriorSite} from './alem-da-rodovia';
@@ -212,26 +212,48 @@ export function interiorScenery(){
   const pos=pavement.attributes.position;
   for(let i=0;i<pos.count;i++)pos.setY(i,height(pos.getX(i),pos.getZ(i))+.045);
   pavement.computeVertexNormals();worldUV(pavement,4);
-  const pad=new T.Mesh(pavement,surfaceMaterial('asphalt',0x555d59));pad.receiveShadow=true;b.group.add(pad);
+  const pad=new T.Mesh(pavement,surfaceMaterial('asphalt',0x969d91));pad.receiveShadow=true;b.group.add(pad);
+  const vertices:number[]=[],indices:number[]=[];
+  for(const [i,p] of course.entries()){
+   for(const side of [-1,1]){
+    const q=edge(p,side);
+    vertices.push(q.x,height(q.x,q.z)+.069,q.z);
+   }
+   const k=2*i;
+   if(i)indices.push(k-2,k,k-1,k,k+1,k-1);
+  }
+  const ribbon=new T.BufferGeometry();
+  ribbon.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+  ribbon.setIndex(indices);ribbon.computeVertexNormals();worldUV(ribbon,4);
+  const strip=new T.Mesh(ribbon,surfaceMaterial('asphalt',0x353939));strip.receiveShadow=true;b.group.add(strip);
   for(const {a,b:end} of boundaries){
    const dx=end.x-a.x,dz=end.z-a.z,n=Math.ceil(Math.hypot(dx,dz)/2);
    for(let i=0;i<n;i++)part(a.x-school.x+dx*(i+.5)/n,a.z-school.z+dz*(i+.5)/n,
     .18,Math.hypot(dx,dz)/n+.04,0xffffff,.09,Math.atan2(dx,dz));
   }
-  b.board('AUTOESCOLA',school.x,height(school.x,school.z)+3.6,school.z+5,8,Math.PI);
-  for(const side of [-1,1])b.part('pole',school.x+side*4,height(school.x,school.z)+1.8,school.z+5,.12,3.6,.12,iron);
+  const arch=start.x+4;
+  b.board('AUTOESCOLA',arch,height(arch,start.z)+3.6,start.z,8,-Math.PI/2);
+  for(const side of [-1,1])b.part('pole',arch,height(arch,start.z)+1.8,start.z+side*4,.12,3.6,.12,iron);
   for(const c of [...cones,...edgeCones]){
    const y=height(c.x,c.z);
    for(let i=0;i<5;i++)b.part('box',c.x,y+.15+i*.14,c.z,.52-i*.09,.14,.52-i*.09,i%2?0xfff6de:0xff6b16);
   }
-  for(let i=1;i<gates.length;i++){
-   const a=gates[i-1],q=gates[i],dx=q.x-a.x,dz=q.z-a.z,n=Math.ceil(Math.hypot(dx,dz)/2);
-   for(let j=0;j<n;j++)part(a.x-school.x+dx*j/n,a.z-school.z+dz*j/n,.15,1,0xffda73,.098,Math.atan2(dx,dz));
+  for(let i=4;i<course.length-2;i+=8){
+   const p=course[i],x=p.x-school.x,z=p.z-school.z;
+   if(Math.abs(x-straightX)<1&&z>=boardEnd&&z<=boardStart)continue;
+   part(x,z,.14,1.5,0xfff7d6,.104,p.heading);
+   for(const side of [-1,1]){
+    const yaw=p.heading+side*.68;
+    part(x+.75*Math.sin(p.heading)-.32*Math.sin(yaw),z+.75*Math.cos(p.heading)-.32*Math.cos(yaw),.15,.7,0xfff7d6,.105,yaw);
+   }
   }
-  for(let z=boardStart+1;z<boardEnd;z+=2)part(0,z,boardHalf*2,2,0xe5ad56,.12);
-  part(0,finish,4.2,.5,0xffffff,.105);
-  const stop=lane(-4,finish);
-  b.board('PARE',stop.x,height(stop.x,stop.z)+1.9,stop.z,3,Math.PI,1);
+  for(let z=boardEnd+.5;z<boardStart;z++){
+   part(straightX,z,boardHalf*2,1,0x18191a,.12);
+   for(const side of [-1,1])part(straightX+side*.4,z,.24,1,0xffffff,.14,side*.95);
+  }
+  part(straightX,finish,4.5,.5,0xffffff,.105);
+  const stop=lane(straightX-4,finish);
+  b.board('PARE',stop.x,height(stop.x,stop.z)+1.9,stop.z,3,0,1);
   b.part('pole',stop.x,height(stop.x,stop.z)+.9,stop.z,.1,1.8,.1,iron);
  });
  // Reserve the east side of Avenida do Agreste for the player's west-facing home.

@@ -6,44 +6,88 @@ export const schoolBuilding=lane(-19,3);
 export const schoolDoor={name:school.name,x:schoolBuilding.x,z:schoolBuilding.z-7};
 export const atSchoolDoor=(p:{x:number;z:number})=>Math.hypot(p.x-schoolDoor.x,p.z-schoolDoor.z)<3;
 export const inSchool=(x:number,z:number)=>Math.abs(x-school.x)<24&&z>=school.z-32&&z<=school.z+112;
-export const cones=[15,23,31,39,47].map(z=>lane(0,z));
-export const boardStart=82,boardEnd=94,boardHalf=.88,finish=104;
-const center=65,radius=8.5;
-export const boundaries:{a:ReturnType<typeof lane>;b:ReturnType<typeof lane>}[]=[];
-export const edgeCones:ReturnType<typeof lane>[]=[];
-for(const side of [-1,1]){
- for(const [start,end,width] of [[6,52,4],[78,98,2.1],[98,108,2.1]]){
-  boundaries.push({a:lane(width*side,start),b:lane(width*side,end)});
-  for(let z=start;z<end;z+=5)edgeCones.push(lane(width*side,z));
- }
- for(const r of [radius-2,radius+2]){
-  const at=(i:number)=>lane(side*(radius-r*Math.cos(i*Math.PI/24)),center+r*Math.sin(i*Math.PI/24));
-  for(let i=0;i<48;i++){
-   const a=at(i),b=at(i+1);
-   if(r>radius&&Math.min(Math.abs(a.x-school.x),Math.abs(b.x-school.x))<2.4)continue;
-   boundaries.push({a,b});
-   if(i%4===0)edgeCones.push(a);
+export const start={...lane(-19,-18),heading:Math.PI/2};
+export const straightX=20,boardStart=35,boardEnd=23,boardHalf=.88,finish=-18;
+const halfWidth=2.25;
+type Point=ReturnType<typeof lane>;
+type Gate=Point&{label:string;radius:number;signal?:number};
+export const cones:Point[]=[],edgeCones:Point[]=[];
+export const gates:Gate[]=[];
+export const path:(Point&{heading:number})[]=[start];
+
+// Distances in metres, positive heading changes turn left in the riding model.
+// Sample the same circular arcs for the markings, gate order and lane limits.
+function section(length:number,turn:number,label:string,signal=false,spacing=3.6,radius=1.65){
+ const a=path[path.length-1],angle=turn*Math.PI/180;
+ const count=Math.max(1,Math.round(length/spacing)),steps=Math.ceil(length/count);
+ for(let i=1;i<=count*steps;i++){
+  const t=i/(count*steps),heading=a.heading+angle*t;
+  const x=a.x+(angle?length/angle*(Math.cos(a.heading)-Math.cos(heading)):length*t*Math.sin(heading));
+  const z=a.z+(angle?length/angle*(Math.sin(heading)-Math.sin(a.heading)):length*t*Math.cos(heading));
+  path.push({x,z,heading});
+  if(i%steps===0){
+   const prev=gates[gates.length-1];
+   if(prev&&Math.hypot(prev.x-x,prev.z-z)<2)continue;
+   gates.push({x,z,label,radius,signal:signal&&i===steps?Math.sign(turn):undefined});
   }
+ }
+}
+const line=(length:number,label:string,spacing?:number,radius?:number)=>section(length,0,label,false,spacing,radius);
+const bend=(r:number,degrees:number,label:string,signal=false)=>section(r*Math.abs(degrees)*Math.PI/180,degrees,label,signal);
+const curves='Curvas em S · mantenha baixa velocidade';
+line(10.5,'Largada');
+bend(4.5,-90,curves);
+line(5.5,curves);
+bend(4.5,180,curves);
+line(5.5,curves);
+bend(4.5,-180,curves);
+line(9,curves);
+bend(4.5,-90,curves);
+line(3,curves);
+bend(4.5,90,curves);
+
+// Join the two tangent circles on their outside arcs and exit towards the hairpin.
+line(14-7*Math.sqrt(3),'Entre no oito');
+bend(7,-60,'Entre no oito');
+bend(7,150,'Entre no oito');
+bend(7,-360,'Oito · direita',true);
+bend(7,360,'Oito · esquerda',true);
+bend(7,-150,'Saída do oito');
+bend(7,60,'Saída do oito');
+line(17-7*Math.sqrt(3),'Siga para o retorno');
+bend(10,-30,'Diagonal');
+line(32,'Diagonal');
+bend(7,180,'Retorno · esquerda',true);
+const slalom=gates.length;
+line(32+2*(straightX-2-7*Math.sqrt(3)),'Slalom · alterne os lados',7.3,1.15);
+for(const [i,g] of gates.slice(slalom,-1).entries()){
+ cones.push({x:g.x,z:g.z});
+ const offset=i%2?-1.14:1.14;
+ g.x+=Math.cos(5*Math.PI/6)*offset;g.z-=Math.sin(5*Math.PI/6)*offset;
+}
+bend(10,30,'Alinhe para a reta');
+line(path[path.length-1].z-school.z-boardStart,'Alinhe para a prancha');
+line(boardStart-boardEnd,'Prancha · siga reto sem parar',3,boardHalf);
+line(boardEnd-finish,'Reta final',5);
+gates[gates.length-1].label='PARE · segure o freio por 2 s';
+
+export const boundaries:{a:Point;b:Point}[]=[];
+const distance=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.z-b.z);
+export function edge(p:typeof path[number],side:number){
+ return {x:p.x+side*halfWidth*Math.cos(p.heading),z:p.z-side*halfWidth*Math.sin(p.heading)};
+}
+for(const side of [-1,1]){
+ let previous:Point|undefined;
+ for(const [i,p] of path.entries()){
+  const q=edge(p,side);
+  // Leave the shared entry and exit of the figure eight open.
+  if(path.some(other=>distance(q,other)<halfWidth-.08)){previous=undefined;continue}
+  if(previous)boundaries.push({a:previous,b:q});
+  if(i%6===0&&!edgeCones.some(c=>distance(c,q)<3))edgeCones.push(q);
+  previous=q;
  }
 }
 const allCones=[...cones,...edgeCones];
-type Gate={x:number;z:number;label:string;radius:number;signal?:number};
-function course(){
- const gates:Gate[]=[{...lane(0,8),label:'Largada',radius:2.5}];
- for(const [i,p] of cones.entries())gates.push({...p,x:p.x+(i%2?-2:2),radius:1.35,label:'Slalom · alterne os lados'});
- gates.push({...lane(0,center),radius:1.9,label:'Entre no oito'});
- for(const side of [1,-1]){
-  for(let n=1;n<=12;n++){
-   const a=n*Math.PI/6;
-   gates.push({...lane(side*radius*(1-Math.cos(a)),center+radius*Math.sin(a)),radius:2,
-    signal:n===1?side:undefined,label:side===1?'Oito · esquerda':'Oito · direita'});
-  }
- }
- for(let z=boardStart;z<=boardEnd;z+=3)gates.push({...lane(0,z),radius:boardHalf,label:'Prancha · siga reto sem parar'});
- gates.push({...lane(0,finish),radius:1.6,label:'PARE · segure o freio por 2 s'});
- return gates;
-}
-export const gates=course();
 export class DrivingTest {
  index=0;signal=0;stop=0;
  constructor(readonly exam:Exam){}
@@ -58,13 +102,13 @@ export class DrivingTest {
   if(!inSchool(p.x,p.z))return 'Você saiu da pista.';
   if(Math.abs(p.speed)*3.6>25)return 'Limite de 25 km/h excedido.';
   if(allCones.some(c=>Math.hypot(c.x-p.x,c.z-p.z)<.62))return 'Você atingiu um cone.';
-  const x=Math.abs(p.x-school.x),z=p.z-school.z;
-  if(z>=boardStart&&z<=boardEnd&&(x>boardHalf||p.speed<.15))return 'Você saiu da prancha ou parou.';
-  if(z>finish+1.6||z>=6&&z<=52&&x>4||z>=78&&x>2.1)return 'Você cruzou a linha da pista.';
-  if(this.index>0){
-   const a=gates[this.index-1],dx=g.x-a.x,dz=g.z-a.z;
+  const x=Math.abs(p.x-school.x-straightX),z=p.z-school.z;
+  if(z<=boardStart&&z>=boardEnd&&x<5&&(x>boardHalf||p.speed<.15))return 'Você saiu da prancha ou parou.';
+  if(!path.some(q=>distance(p,q)<=halfWidth+.05))return 'Você cruzou a linha da pista.';
+  {
+   const a=gates[this.index-1]??start,dx=g.x-a.x,dz=g.z-a.z;
    const t=Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.z-a.z)*dz)/(dx*dx+dz*dz)));
-   const margin=g.label.startsWith('Oito')?2:3.5;
+   const margin=halfWidth;
    if(Math.hypot(p.x-a.x-t*dx,p.z-a.z-t*dz)>margin)return 'Você saiu do percurso.';
   }
   if(this.index===gates.length-1){

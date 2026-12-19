@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {DecalGeometry} from 'three/addons/geometries/DecalGeometry.js';
-import {school} from './driving-school';
+import {start} from './driving-school';
 import {Ride} from './riding';
 import {getVehicle} from './vehicles';
 import {ground} from './terrain';
@@ -12,7 +12,7 @@ export const schoolYellow='#ffcc00';
 export function schoolRide(){
  const ride=new Ride();
  ride.spec=getVehicle('cg150');
- ride.x=school.x;ride.z=school.z;ride.y=ground(ride.x,ride.z);ride.heading=0;
+ ride.x=start.x;ride.z=start.z;ride.y=ground(ride.x,ride.z);ride.heading=start.heading;
  ride.engine.reset(ride.spec.idleRpm);
  ride.engine.ignition='running';
  ride.contact();

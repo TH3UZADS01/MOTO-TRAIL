@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {DrivingTest,cones,gates,school,lane,schoolDoor,atSchoolDoor} from '../src/driving-school';
+import {DrivingTest,cones,gates,school,lane,schoolDoor,atSchoolDoor,start,straightX,boardStart,boardEnd,finish,path,edge,schoolBuilding} from '../src/driving-school';
 import {schoolRide,markSchoolBike,schoolYellow} from '../src/school-bike';
 import {createBike,disposeBike} from '../src/vehicle-models';
 import {Mesh} from 'three';
@@ -18,9 +18,9 @@ test('DETRAN lends an independent yellow CG at the start only from the office do
  assert.ok(!atSchoolDoor(gates[0]));
  const ride=schoolRide();
  assert.equal(ride.spec.id,'cg150');
- assert.equal(ride.x,school.x);
- assert.equal(ride.z,school.z);
- assert.equal(ride.heading,0);
+ assert.equal(ride.x,start.x);
+ assert.equal(ride.z,start.z);
+ assert.equal(ride.heading,start.heading);
  assert.ok(ride.engine.running);
  assert.equal(new DrivingTest('Treino').step(ride,1/60,false),undefined);
  ride.equipment.motor=0;
@@ -74,9 +74,9 @@ test('40 points suspend for seven days, recycling ends suspension early',()=>{
  passExam(s,'Reciclagem');assert.equal(license(s).points,0);
  assert.equal(license(s).status,'Válida');
 });
-test('continuous slalom, figure eight, board and full stop on asphalt',()=>{
+test('S curves, figure eight, hairpin, slalom, board and full stop on asphalt',()=>{
  const test=new DrivingTest('Treino');
- let p=school;
+ let p:{x:number;z:number}=start;
  for(const [index,g] of gates.entries()){
   assert.equal(surface(g.x,g.z),'asfalto');assert.equal(contactSurface(g.x,g.z),'asfalto');
   if(g.signal)test.signal=g.signal;
@@ -86,7 +86,7 @@ test('continuous slalom, figure eight, board and full stop on asphalt',()=>{
    assert.equal(test.step({x,z,speed:5},1/60,false),undefined);
   }
   assert.equal(test.index,Math.min(index+1,gates.length-1));
-  p={...school,...g};
+  p=g;
  }
  for(let i=0;i<119;i++)assert.equal(test.step({...p,speed:0},1/60,true),undefined);
  assert.equal(test.step({...p,speed:0},.1,true),'ok');
@@ -98,5 +98,18 @@ test('course rejects speeding, cone hits, wrong signals, missed plank and leavin
  assert.match(move(cones[0])!,/cone/);
  assert.match(move(lane(90,15))!,/pista/);
  t.index=gates.findIndex(g=>g.signal);assert.match(move(t.gate)!,/sinalizar/);
- t.index=gates.length-5;assert.match(move(lane(3,86))!,/prancha/);
+ t.index=gates.findIndex(g=>g.label.startsWith('Prancha'));
+ assert.match(move(lane(straightX+1,boardStart-1))!,/prancha/);
+ assert.match(move(lane(straightX,boardStart-1),0)!,/prancha/);
+ assert.match(move(lane(straightX,boardEnd-4))!,/percurso/);
+});
+test('the painted circuit stays on the pad, clear of the office, and returns along the outside straight',()=>{
+ for(const p of path)for(const side of [-1,1]){
+  const q=edge(p,side);
+  assert.ok(Math.abs(q.x-school.x)<24&&q.z-school.z<112&&q.z-school.z>-32);
+  assert.ok(Math.abs(q.x-schoolBuilding.x)>9||Math.abs(q.z-schoolBuilding.z)>5);
+ }
+ const last=gates[gates.length-1];
+ assert.ok(Math.hypot(last.x-school.x-straightX,last.z-school.z-finish)<.01);
+ assert.deepEqual(gates.filter(g=>g.signal).map(g=>g.signal),[-1,1,1]);
 });
