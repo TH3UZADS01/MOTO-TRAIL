@@ -180,6 +180,27 @@ test('carpool shares one seat, keeps the parked bike and releases the passenger 
   await guest.wait(m=>m.type==='snapshot'&&m.players.some(p=>p.id===d.id&&!p.connected)&&m.players.some(p=>p.id===g.id&&!p.state.passengerOf));
  }finally{for(const ws of sockets)ws.terminate();await game.close();rmSync(dir,{recursive:true,force:true})}
 });
+test('the room starts the wildlife crossing once for both riders',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'mototrail-animals-'));
+ const game=createGameServer({dataDir:dir,origins:[origin],trafficEnabled:false}),sockets=[];
+ try{
+  const {port}=await game.listen(0);
+  const a=await client(port),b=await client(port);
+  sockets.push(a.ws,b.ws);
+  a.send(hello('create','Ana'));
+  const {code}=await a.wait(m=>m.type==='welcome');
+  b.send(hello('join','Bruno',{code}));await b.wait(m=>m.type==='welcome');
+  a.send({type:'roadEvent',event:{kind:'animals',x:-110,z:0,angle:0,width:9.6,crossingAt:1}});
+  const wildlife=m=>m.type==='snapshot'&&m.roadEvents[0]?.kind==='animals';
+  assert.equal((await a.wait(wildlife)).roadEvents[0].crossingAt,undefined);
+  b.send({type:'state',state:state(-210,1)});
+  const moving=m=>wildlife(m)&&m.roadEvents[0].crossingAt>1;
+  const first=await a.wait(moving),second=await b.wait(moving);
+  assert.deepEqual(first.roadEvents,second.roadEvents);
+  const [event]=first.roadEvents;
+  assert.equal(event.until-event.crossingAt,12000);
+ }finally{for(const ws of sockets)ws.terminate();await game.close();rmSync(dir,{recursive:true,force:true})}
+});
 test('a shared road closure brakes the same NPC for both players and expires for both',async()=>{
  const dir=mkdtempSync(join(tmpdir(),'mototrail-closure-'));
  const game=createGameServer({dataDir:dir,origins:[origin],trafficEnabled:true}),sockets=[];

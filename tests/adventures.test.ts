@@ -120,9 +120,11 @@ test('events are bounded and pooled, avoid the rider and objective, collide and 
    count++;assert.ok(clock-lastSpawn>=adventure.events.interval);lastSpawn=clock;assert.ok(e.group.position.distanceTo(p)>=150);
    const n=nearestRoute(e.group.position.x,e.group.position.z);
    assert.equal(n.track.id,'main');assert.ok(n.distance<.01);
-   for(let x=-n.track.width/2;x<=n.track.width/2;x+=.1){
+   if(e.kind==='animals')assert.equal(e.hits.length,3);
+   else if(e.kind==='accident')assert.ok(e.hits.every(h=>(h.x-e.notice.x)*Math.cos(e.notice.angle)-(h.z-e.notice.z)*Math.sin(e.notice.angle)>h.r));
+   else for(let x=-n.track.width/2;x<=n.track.width/2;x+=.1){
     const dx=Math.cos(e.group.rotation.y)*x,dz=-Math.sin(e.group.rotation.y)*x;
-    const row=e.kind==='log'?0:1.8;
+    const row=e.kind==='log'||e.kind==='tree'?0:1.8;
     assert.ok(e.hits.some(h=>Math.hypot(h.x-e.group.position.x-dx-row*Math.sin(e.group.rotation.y),h.z-e.group.position.z-dz-row*Math.cos(e.group.rotation.y))<=h.r));
    }
    if(e.hits.length){
@@ -144,6 +146,46 @@ test('events are bounded and pooled, avoid the rider and objective, collide and 
  }
  events.dispose();
  assert.equal(scene.children.length,0);assert.equal(events.hits.length,0);
+});
+
+test('storm aftermath, emergency scene and solo wildlife crossing',()=>{
+ const random=Math.random;
+ const events=new RoadEvents(new T.Scene());
+ try{
+  for(const [roll,kind] of [[.5,'tree'],[.5,'accident'],[.9,'animals']] as const){
+   Math.random=()=>roll;
+   events.clear();
+   for(let i=10;i<road.length-10&&!events.active.length;i+=40){
+    const p=road[i],q=road[i+1],heading=Math.atan2(q.x-p.x,q.z-p.z);
+    if(kind==='tree')events.update(1,p,heading,[],[],[],undefined,undefined,.9);
+    events.update(301,p,heading,[],[]);
+   }
+   const event=events.active[0];
+   assert.equal(event.kind,kind);
+   if(kind==='accident')assert.equal(event.group.children.filter(c=>c.name==='beacon').length,2);
+   if(kind==='animals'){
+    const start={...events.hits[0]};
+    events.update(.1,event.notice,0,[],[]);
+    events.update(4,event.notice,0,[],[]);
+    assert.ok(Math.hypot(start.x-events.hits[0].x,start.z-events.hits[0].z)>4);
+    events.update(9,event.notice,0,[],[]);
+    assert.equal(events.hits.length,0);
+   }
+  }
+ }finally{events.dispose();Math.random=random}
+});
+
+test('a late arrival sees the same animals and collision positions',()=>{
+ const a=new RoadEvents(new T.Scene()),b=new RoadEvents(new T.Scene()),p=road[0];
+ const n={kind:'animals' as const,x:p.x+40,z:p.z,angle:.35,region:'animals',width:8};
+ a.sync([n],p,undefined,1000);
+ const crossing={...n,crossingAt:2000};
+ a.sync([crossing],p,undefined,2000);
+ a.update(.1,p,0,[],[],[],undefined,undefined,0,6000);
+ b.sync([crossing],p,undefined,6000);
+ assert.deepEqual(a.hits,b.hits);
+ assert.equal(a.active[0].group.children[0].position.x,0);
+ a.dispose();b.dispose();
 });
 
 test('closures cover the old and expanded routes, use each road width and avoid nearby traffic',()=>{

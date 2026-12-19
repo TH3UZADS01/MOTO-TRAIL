@@ -3,14 +3,16 @@
   "minDistance": 155,
   "spawnRange": 430,
   "removeDistance": 750,
-  "interval": 900,
-  "lifetime": 300,
-  "extraLifetime": 300,
+  "interval": 150,
+  "lifetime": 95,
+  "extraLifetime": 60,
+  "crossingRange": 115,
+  "crossingSeconds": 12,
   "clearance": 55,
   "regionSize": 180,
   "regionCooldown": 3600,
   "sightDistance": 240,
   "closureChance": 0.25,
   "closureTrafficClearance": 125,
-  "intervalJitter": 900
+  "intervalJitter": 150
 }

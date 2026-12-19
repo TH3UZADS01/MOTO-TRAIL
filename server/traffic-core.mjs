@@ -166,7 +166,9 @@ function laneCrossings(route,crossing,halfWidth){
       const x=a[0]-crossing.x,z=a[2]-crossing.z;
       const t=-(x*fx+z*fz)/along;
       if(t<0||t>1)continue;
-      const lateral=Math.abs((x+t*dx)*fz-(z+t*dz)*fx);
+      const offset=(x+t*dx)*fz-(z+t*dz)*fx;
+      if(crossing.kind==='accident'&&offset<0)continue;
+      const lateral=Math.abs(offset);
       const direction=along<0?0:1;
       if(lateral<=halfWidth&&lateral<(nearest[direction]?.lateral??Infinity)){
         nearest[direction]={lateral,distance:path.starts[index]+t*lengths[index]};
@@ -368,7 +370,7 @@ export class TrafficSimulation {
   step(players,now,soloHeading,bikes=players,closures=[]){
     const dt=this.last?Math.min(1,Math.max(0,(now-this.last)/1000)):0;
     this.last=now;
-    this.setClosure(closures.find(event=>event.kind==='closure'));
+    this.setClosure(closures.find(event=>['closure','tree','accident','animals'].includes(event.kind)));
     const following=this.following();
     const yields=junctionStops(this,bikes,dt);
     // Sense and reserve before moving anyone. The room is authoritative, and
@@ -444,7 +446,8 @@ export class TrafficSimulation {
       }
       for(const stop of this.closureStops){
         const gap=(stop-position+this.route.path.total)%this.route.path.total;
-        if(gap<180)stopSpace=Math.min(stopSpace,Math.max(0,gap-8-(shape.l-TRAFFIC_CAR.l)));
+        const buffer=this.closure.kind==='accident'?11:8;
+        if(gap<180)stopSpace=Math.min(stopSpace,Math.max(0,gap-buffer-(shape.l-TRAFFIC_CAR.l)));
       }
       if(Number.isFinite(stopSpace)){
         const reaction=c.braking*1.45;

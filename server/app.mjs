@@ -279,6 +279,16 @@ export function createGameServer({
   };
   function roomRoads(room, now) {
     room.roadEvents = (room.roadEvents ?? []).filter((e) => e.until > now);
+    for(const e of room.roadEvents){
+      if(e.kind!=='animals'||e.crossingAt!==undefined)continue;
+      for(const member of room.members.values()){
+        const p=member.state.walker??member.state;
+        if(!member.socket||Math.hypot(p.x-e.x,p.z-e.z)>roadConfig.crossingRange)continue;
+        e.crossingAt=now;
+        e.until=now+roadConfig.crossingSeconds*1000;
+        break;
+      }
+    }
     return room.roadEvents;
   }
   const broadcast = (r) => {
@@ -586,13 +596,14 @@ export function createGameServer({
           c = roadConfig;
         if (
           !e ||
-          !["log", "closure", "rocks", "slide", "sand"].includes(e.kind) ||
+          !["log", "closure", "rocks", "slide", "sand", "animals", "tree", "accident"].includes(e.kind) ||
           !finite(e.x, -39970, 39970) ||
           !finite(e.z, -39970, 39970) ||
           !finite(e.angle, -Math.PI, Math.PI)
         )
           return;
-        if(e.kind==='closure'&&e.width!==undefined&&!finite(e.width,5,12))return;
+        const guarded=['closure','animals','tree','accident'].includes(e.kind);
+        if(guarded&&e.width!==undefined&&!finite(e.width,5,12))return;
         const region =
           Math.floor(e.x / c.regionSize) + "," + Math.floor(e.z / c.regionSize);
         const events = roomRoads(room, now),
@@ -610,13 +621,13 @@ export function createGameServer({
         if (
           [...room.members.values()].some(
             (p) => {
-              const position=e.kind==='closure'?(p.state.walker??p.state):p.state;
+              const position=guarded?(p.state.walker??p.state):p.state;
               return p.socket&&Math.hypot(e.x-position.x,e.z-position.z)<c.minDistance;
             },
           )
         )
           return;
-        if(e.kind==='closure'&&room.traffic?.cars.some(car=>
+        if(guarded&&room.traffic?.cars.some(car=>
           Math.hypot(car.x-e.x,car.z-e.z)<c.closureTrafficClearance))return;
         events.push({
           kind: e.kind,
@@ -624,7 +635,7 @@ export function createGameServer({
           z: e.z,
           angle: e.angle,
           region,
-          ...(e.kind==='closure'&&e.width!==undefined?{width:e.width}:{}),
+          ...(guarded&&e.width!==undefined?{width:e.width}:{}),
           until: now + 1000 * (c.lifetime + Math.random() * c.extraLifetime),
         });
         cooldowns.set(region, now + c.regionCooldown * 1000);

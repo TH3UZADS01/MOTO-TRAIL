@@ -499,7 +499,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
           notify("Você desceu da garupa.");
       }
     },
-    roads: (events) => roadEvents.sync(events, person(), destination(career.state)),
+    roads: (events) => roadEvents.sync(events, person(), destination(career.state),network.clock),
     horn: (id) => {
       if (!document.hidden) sound.remoteHorn(id);
     },
@@ -2705,6 +2705,12 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       c.fillStyle = "#dfb85e";
       c.fillRect(bx - 2, bz - 2, 4, 4);
     }
+    for(const event of roadEvents.notices){
+      const [mx,mz]=point(event.x,event.z);
+      c.fillStyle=event.kind==='accident'?'#ff6056':'#ffcc43';
+      c.beginPath();c.moveTo(mx,mz-8);c.lineTo(mx+8,mz+6);c.lineTo(mx-8,mz+6);c.closePath();c.fill();
+      c.fillStyle='#241805';c.fillRect(mx-1,mz-3,2,5);c.fillRect(mx-1,mz+3,2,2);
+    }
     const x = w / 2, z = h / 2;
     c.fillStyle = "#fffdf0";
     c.strokeStyle = "#103029";
@@ -2994,13 +3000,14 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       if (npc.site) protectedSites.push(npc.site);
       roadEvents.update(
         dt,
-        ride,
+        person(),
         ride.heading,
         obstacles,
         protectedSites,
         remoteRiders.peers.values(),
         network.connected || network.active ? (e) => network.proposeRoad(e) : undefined,
         (x,z,range) => traffic.hasCarNear(x,z,range),
+        weather.rain,network.clock,notify,
       );
       ride.softGround = roadEvents.onSand(ride);
       const stopped = refueling || washing,
