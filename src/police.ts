@@ -9,6 +9,8 @@ type Driver=Point&{speed:number;wheelie:number;heading:number};
 export type Order={id:number;road:string;limit:number;speed:number;bike:VehicleId;reason?:'wheelie';checkpoint?:Radar};
 export const patrolYaw=Math.PI/4;
 export const parkingOffset=3;
+// Just inside the signs placed 13 m from the checkpoint on either approach.
+const checkpointRange=12;
 
 export function checkpointSites(radars:Radar[]){
  // Use alternate shifts at mobile radar sites, away from junctions and bridges.
@@ -25,7 +27,7 @@ export const deployed=(site:Checkpoint,day:number)=>!activeRadar(site.r,day);
 export function witness(ride:Driver,bike:VehicleId,patrols:Patrol[],sites:Checkpoint[],day:number):Order|undefined{
  if(inSchool(ride.x,ride.z)||bike==='caloi')return;
  const distance=(p:Point)=>Math.hypot(p.x-ride.x,p.z-ride.z);
- const site=sites.find(s=>deployed(s,day)&&distance(s.r)<90&&
+ const site=sites.find(s=>deployed(s,day)&&distance(s.r)<checkpointRange&&
    (s.r.x-ride.x)*Math.sin(ride.heading)+(s.r.z-ride.z)*Math.cos(ride.heading)>0);
  const reason=ride.wheelie>.32?'wheelie':undefined;
  if(!site&&!reason)return;

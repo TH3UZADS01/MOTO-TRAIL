@@ -24,8 +24,8 @@ test('shared traffic identifies patrols by vehicle id and clears reused slots',a
  assert.deepEqual(view.patrols,[{id:1,x:9,y:0,z:0}]);
  view.clear();assert.equal(view.patrols.length,0);
 });
-const driver=(r:typeof sites[number]['r'],side:number)=>({
- x:r.x-side*r.dx*10,z:r.z-side*r.dz*10,y:r.y,heading:Math.atan2(side*r.dx,side*r.dz),speed:8,wheelie:0
+const driver=(r:typeof sites[number]['r'],side:number,meters=10)=>({
+ x:r.x-side*r.dx*meters,z:r.z-side*r.dz*meters,y:r.y,heading:Math.atan2(side*r.dx,side*r.dz),speed:8,wheelie:0
 });
 
 test('both approaches see the same daily checkpoints with no active mobile radar there',()=>{
@@ -36,6 +36,8 @@ test('both approaches see the same daily checkpoints with no active mobile radar
    assert.ok(!activeRadar(s.r,day));
    assert.ok(!deployed(s,day+1));
    for(const side of [1,-1]){
+    assert.equal(witness(driver(s.r,side,13),'pop',[],sites,day),undefined);
+    assert.equal(witness(driver(s.r,side,11.9),'pop',[],sites,day)?.id,s.id);
     const ride=driver(s.r,side);
     assert.equal(witness(ride,'pop',[],sites,day)?.id,s.id);
     assert.equal(witness(ride,'pop',[],sites,day+1),undefined);

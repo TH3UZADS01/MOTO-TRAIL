@@ -2371,7 +2371,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   const driving=()=>isDriver(foot.riding,!!network.passengerOf,ride.fallen,settings.vehicle);
   const lastCapture=new Map<typeof radars[number],number>();
   const sites=checkpointSites(radars),police=policeView(scene,sites),stop=new TrafficStop();
-  let scanIn=0,wasSuspended=false,lastSpeedRoad='',lastSpeedAt=-Infinity;
+  let wasSuspended=false,lastSpeedRoad='',lastSpeedAt=-Infinity;
   function issue(details:Omit<Ticket,'time'|'paid'>,now:number){
     try{
       career.changeNow(s=>{
@@ -2410,8 +2410,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       return;
     }
     if(!stop.order){
-      if(training.active||!driving()||--scanIn>0)return;
-      scanIn=6;
+      if(training.active||!driving())return;
       stop.updatePosition(ride);
       const order=witness(ride,settings.vehicle,stop.cooldown>0?[]:traffic.patrols,sites,radarDay());
       if(!order||!stop.start(order))return;
