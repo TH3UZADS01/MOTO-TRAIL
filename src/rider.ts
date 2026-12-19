@@ -76,8 +76,12 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   bodyOffset.copy(spine.position).applyQuaternion(hips.quaternion);
   torso.position.copy(chest.position).applyQuaternion(torso.quaternion).add(bodyOffset).add(hips.position);
  }
- function placeHead(walkSwing=0){
-  head.position.set(0,.35*size,.015*size).applyQuaternion(torso.quaternion).add(torso.position);
+ let tankTuck=0;
+ function placeHead(walkSwing=0,tuck=0){
+  tankTuck=tuck;
+  // Extend the neck toward the rider's back as the shoulders roll forward.
+  skull.position.z=(.015-.047*tuck)*size;
+  head.position.copy(skull.position).add(neckJoint.position).applyQuaternion(torso.quaternion).add(torso.position);
   skull.quaternion.copy(torso.quaternion).invert().multiply(head.quaternion);
   neck.position.set(0,.25*size,0).applyQuaternion(torso.quaternion).add(torso.position);
   neck.quaternion.copy(torso.quaternion);
@@ -105,7 +109,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   const response=1-Math.exp(-10*Math.min(.1,Math.max(0,dt)));
   gazeYaw=T.MathUtils.lerp(gazeYaw,T.MathUtils.clamp(turn*.85,-1.14,1.14)*side,response);
   gazePitch=T.MathUtils.lerp(gazePitch,T.MathUtils.clamp(pitch*.64,-.38,.43),response);
-  const weight=1-reverseBlend;
+  const weight=(1-reverseBlend)*(1-.78*tankTuck);
   gazeAngles.set(gazePitch*weight,gazeYaw*weight,0,'YXZ');
   skull.quaternion.multiply(gazeRotation.setFromEuler(gazeAngles));
  }
@@ -356,12 +360,14 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   head.rotation.z=torso.rotation.z*(pose?.75:1);headRollPivot.rotation.z=headRollCompensation;head.rotation.x=fallen?0:Math.min(wheelie,Math.PI/2)+flex*.5;
   head.rotation.y=Math.PI*.75*reverseBlend;
   head.visible=neck.visible=!firstPerson;
-  updateHood(fallen?0:speed,Math.max(0,dt),lean);
+  const tuck=fallen?0:T.MathUtils.smoothstep(torso.rotation.x,.55,1.18)*grounded;
+  head.rotation.x+=.065*tuck;
+  updateHood(fallen?0:speed,Math.max(0,dt),lean,tuck);
   if(isFemale){
    wind+=(T.MathUtils.smoothstep(speed,0,26)-wind)*(1-Math.exp(-5*Math.max(0,dt)));
    hairPhase=(hairPhase+dt*(6+wind*6))%(Math.PI*20);
   }
-  placeHead();
+  placeHead(0,tuck);
   eye.copy(head.position);eye.x+=wheelieSide*.20;eye.y+=seatLift-rise*.25;eye.z+=.10*size;
   neckPivot.copy(neckTop);neckPivot.y+=(.04+FIRST_PERSON_CAMERA_HEIGHT_OFFSET)*size;neckPivot.z-=.015*size;
   for(const l of limbs){

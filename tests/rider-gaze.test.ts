@@ -3,6 +3,26 @@ import assert from 'node:assert/strict';
 import * as T from 'three';
 import {createBike,disposeBike} from '../src/vehicle-models';
 
+test('GSX tuck keeps the helmet above the tank and limits orbit tracking',()=>{
+ const bike=createBike('gsx750'),rig=bike.riderRig;
+ try{
+  for(const female of [false,true]){
+   rig.setFemale(female);
+   for(let i=0;i<90;i++)rig.update(35,0,1/60,false,1);
+   const offset=rig.head.position.clone().sub(rig.torso.position).applyQuaternion(rig.torso.quaternion.clone().invert());
+   assert.ok(offset.z<-.015);
+   const neutral=rig.anatomy.head.quaternion.clone();
+   for(let i=0;i<90;i++){
+    rig.update(35,0,1/60,false,1);
+    rig.followCamera(1/60,1.8,.6,true);
+   }
+   assert.ok(neutral.angleTo(rig.anatomy.head.quaternion)<.36);
+   for(let i=0;i<90;i++)rig.update(20,0,1/60,false,0);
+   assert.ok(rig.anatomy.head.position.z>0);
+  }
+ }finally{disposeBike(bike)}
+});
+
 test('third-person gaze follows the orbit independently of the camera anchor and grips',()=>{
  const bike=createBike('cg150'),rig=bike.riderRig;
  for(const walking of [false,true]){

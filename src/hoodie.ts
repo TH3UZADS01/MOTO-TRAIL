@@ -1,4 +1,4 @@
-import {Color,ShapeUtils,Vector2} from 'three';
+import {Color,MathUtils,ShapeUtils,Vector2} from 'three';
 import {surface} from './female-rider';
 
 type Point=[number,number,number];
@@ -41,7 +41,7 @@ function chestPrint(g:ReturnType<typeof surface>){
  print([[84,130],[94,137],[104,130],[94,118]],gold,.011);
 }
 
-export function hoodie(piece:'torso'|'upperArm'|'forearm'|'hood',base:number,trim:number,redbull=false){
+export function hoodie(piece:'torso'|'upperArm'|'forearm'|'hood',base:number,trim:number,redbull=false,fitted=false){
  const g=surface(),rib=new Color(base).multiplyScalar(.58).getHex();
  if(piece==='hood'){
   // The lip rolls inward to form a lined hollow. Pivot at the collar.
@@ -67,12 +67,15 @@ export function hoodie(piece:'torso'|'upperArm'|'forearm'|'hood',base:number,tri
     return (upper&&b<2)||(s>=2&&s<=6)?trim:base;
    });
  }else{
-  g.loft([[-.282,.176,-.145,.149],[-.231,.175,-.146,.148],
+  const panels:Parameters<typeof g.loft>[0]=[[-.282,.176,-.145,.149],[-.231,.175,-.146,.148],
    [-.217,.189,-.151,.151],[-.185,.192,-.14,.145],
    [-.053,.185,-.135,.146],[-.034,.186,-.135,.147],[-.023,.187,-.135,.148],
    [-.01,.188,-.135,.149],[.104,.208,-.137,.152],[.159,.214,-.127,.142],
-   [.196,.183,-.109,.116],[.217,.117,-.092,.098],[.24,.093,-.081,.084]],32,
+   [.196,.183,-.109,.116],[.217,.117,-.092,.098],[.24,.093,-.081,.084]];
+  if(fitted)panels.splice(8,0,[.017,.193,-.136,.15],[.05,.199,-.136,.151],[.077,.203,-.137,.151]);
+  g.loft(panels,32,
    (b,s)=>{
+    if(fitted&&b>7)b=Math.max(7,b-3);
     if(redbull)return b===0||b===11?trim:base;
     if(!b)return rib;
     const panel=s>=(b>=9?5:4)&&s<=11;
@@ -86,6 +89,12 @@ export function hoodie(piece:'torso'|'upperArm'|'forearm'|'hood',base:number,tri
   function stripe(points:Point[],width:number,color:number){
    for(let i=1;i<points.length;i++){
     const [x,y,z]=points[i-1],[u,v,w]=points[i];
+    if(fitted&&Math.hypot(u-x,v-y)>.022){
+     // Follow the convex front panel instead of cutting across it.
+     const mid:Point=[(x+u)/2,(y+v)/2,(z+w)/2+.48*(u-x)**2];
+     stripe([points[i-1],mid,points[i]],width,color);
+     continue;
+    }
     const k=width/(2*Math.hypot(u-x,v-y)),dx=(y-v)*k,dy=(u-x)*k;
     const a:Point=[x-dx,y-dy,z],b:Point=[u-dx,v-dy,w],
      c:Point=[u+dx,v+dy,w],d:Point=[x+dx,y+dy,z];
@@ -120,10 +129,22 @@ export function hoodie(piece:'torso'|'upperArm'|'forearm'|'hood',base:number,tri
   const emblem:Point[]=[[-.093,.071,.14],[-.024,.105,.155],[-.014,.137,.151],
    [.008,.113,.154],[.099,.143,.133],[.022,.099,.155],[.03,.073,.155],
    [-.008,.085,.156],[-.061,.062,.15],[-.093,.071,.14]];
-  stripe(emblem,.007,trim);
+  stripe(emblem.map(([x,y,z])=>[x,y,z+(fitted?.004:0)]),.007,trim);
   }
  }
  const result=g.geometry();
+ if(fitted&&piece==='torso'){
+  // Shape the cloth, print, zip and cords together, keeping the fabric loose at the hem.
+  const pos=result.getAttribute('position');
+  for(let i=0;i<pos.count;i++){
+   const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
+   const waist=MathUtils.smoothstep(y,-.27,-.09)*(1-MathUtils.smoothstep(y,-.09,.145));
+   const chest=MathUtils.smoothstep(y,-.055,.05)*(1-MathUtils.smoothstep(y,.05,.159));
+   const front=MathUtils.smoothstep(z,0,.123);
+   pos.setXYZ(i,x*(1-.12*waist),y,z*(1-.05*waist)+front*chest*(.032+.008*Math.sin(Math.abs(x)*22)));
+  }
+  result.computeVertexNormals();
+ }
  result.name=(redbull?'Red Bull ':'Moletom ')+piece;
  return result;
 }

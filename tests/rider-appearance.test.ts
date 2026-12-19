@@ -96,6 +96,28 @@ test('the female rider keeps the same grips, footrests and camera on every vehic
  }
 });
 
+test('both hoodie fronts follow the selected body when changing riders',()=>{
+ const rig=createRider(new Group());
+ for(const top of ['moletom','redbull'] as const){
+  rig.setOutfit({top});
+  function profile(female:boolean){
+   rig.setFemale(female);
+   const mesh=visible(rig.root).find(m=>m.geometry.name.endsWith(' torso'))!;
+   const pos=mesh.geometry.getAttribute('position');
+   let depth=0,width=0;
+   for(let i=0;i<pos.count;i++){
+    const y=pos.getY(i)*mesh.scale.y;
+    if(y>0&&y<.1)depth=Math.max(depth,pos.getZ(i)*mesh.scale.z);
+    if(y>-.13&&y<-.04)width=Math.max(width,Math.abs(pos.getX(i)*mesh.scale.x));
+   }
+   return {depth,width};
+  }
+  const regular=profile(false),fitted=profile(true);
+  assert.ok(fitted.depth>regular.depth+.015&&fitted.width<regular.width);
+  assert.deepEqual(profile(false),regular);
+ }
+});
+
 test('hair covers the nape below the Jet rim with and without a hood',()=>{
  const rig=createRider(new Group());
  rig.setFemale(true);

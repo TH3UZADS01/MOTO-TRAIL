@@ -53,7 +53,7 @@ function garment(mesh:T.Mesh, piece:Piece,side:number){
   }
   if((id==='bobojaco'||id==='moletom'||id==='redbull')&&(piece==='torso'||piece==='upperArm'||piece==='forearm')){
    const p={...outfits[id],...paint};
-   mesh.geometry=id==='bobojaco'?quilted(piece,p.top,p.trim):hoodie(piece,p.top,p.trim,id==='redbull');
+   mesh.geometry=id==='bobojaco'?quilted(piece,p.top,p.trim):hoodie(piece,p.top,p.trim,id==='redbull',mesh.name==='Riding jacket');
    if(piece==='torso')mesh.geometry.scale(scale/mesh.scale.x,scale/mesh.scale.y,scale/mesh.scale.z);
    return;
   }
@@ -155,7 +155,7 @@ function accessory(parent:T.Object3D,material:T.Material,scale:number,mask:numbe
 export function wardrobe(chest:T.Group,material:T.Material,scale:number,reference:T.Mesh){
  const clothes:(()=>void)[]=[];
  let parts:Parts={},hood:T.Mesh|undefined,lift=0,phase=0,tiedHair=false;
- function updateHood(speed:number,dt:number,lean:number){
+ function updateHood(speed:number,dt:number,lean:number,tuck=0){
   if(!hood)return;
   const soft=parts.top==='moletom'||parts.top==='redbull';
   const target=soft?T.MathUtils.smoothstep(speed,6,26):T.MathUtils.smoothstep(speed,9,30);
@@ -167,7 +167,8 @@ export function wardrobe(chest:T.Group,material:T.Material,scale:number,referenc
   hood.position.y=(loaded?.224:tiedHair?.187-.048*lift:soft?.217-.033*lift:.217)*scale;
   hood.scale.y=scale*(loaded?.36:1);
   hood.scale.z=scale*(tiedHair?1-.3*lift:soft?1-.22*lift:1);
-  hood.rotation.set(.07+lift*((tiedHair?1.06:1.23)+flutter),lift*(.07*Math.sin(phase*.6)-.22*lean),lift*.045*Math.cos(phase),'YXZ');
+  // The wind stays horizontal even as the rider folds over the tank.
+  hood.rotation.set(.07+lift*((tiedHair?1.06:1.23)+flutter-.84*tuck),lift*(.07*Math.sin(phase*.6)-.22*lean),lift*.045*Math.cos(phase),'YXZ');
  }
  const extras:T.Mesh[]=[];
  let paint:RiderColors={},tone=1;
