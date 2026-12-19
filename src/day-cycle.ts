@@ -2,9 +2,24 @@ import * as T from 'three';
 import {sampleWeather, type WeatherPreview} from './weather';
 import {weatherSky, updateWeatherMaterials} from './weather-materials';
 import {dayMs,hourOfDay,startHour,startTime} from './world-clock';
-export const DAY_TUNING={cycleSeconds:dayMs/1000,startHour,sunIntensity:2.5,moonIntensity:.35,nightAmbient:.34,dayAmbient:.85};
+export const DAY_TUNING={cycleSeconds:dayMs/1000,startHour,sunIntensity:2.6,moonIntensity:.35,nightAmbient:.34,dayAmbient:.95};
 export function sampleDay(timeMs:number){const hour=hourOfDay(timeMs+startTime),angle=(hour-6)/24*Math.PI*2,elevation=Math.sin(angle),daylight=T.MathUtils.smoothstep(elevation,-.12,.22),night=1-T.MathUtils.smoothstep(elevation,-.08,.12);return {hour,angle,elevation,daylight,night}}
-const colors={dayFog:new T.Color(0xd2ded3),seaFog:new T.Color(0xd4e6e8),nightFog:new T.Color(0x111e32),dusk:new T.Color(0xc5987f),daySky:new T.Color(0x87b3c7),nightSky:new T.Color(0x071327),sun:new T.Color(0xffe0b5),duskSun:new T.Color(0xffa367),moon:new T.Color(0x91b6ed)};
+const colors={
+ dayFog:new T.Color(0xc3daf0),seaFog:new T.Color(0xbce2ed),nightFog:new T.Color(0x111e32),
+ dusk:new T.Color(0xe8a47b),daySky:new T.Color(0x3979be),nightSky:new T.Color(0x071327),
+ sun:new T.Color(0xffebce),duskSun:new T.Color(0xffa367),moon:new T.Color(0x91b6ed),
+ skyLight:new T.Color(0xc6dfff),bounce:new T.Color(0x969080),
+};
+export function skyGradient(g:T.BufferGeometry,horizon=colors.dayFog,zenith=colors.daySky,clearDay=1){
+ const {position,color}=g.attributes,col=new T.Color();
+ for(let i=0;i<position.count;i++){
+  const h=Math.max(0,position.getY(i)/440);
+  const blend=T.MathUtils.lerp(T.MathUtils.smoothstep(h,0,.85),1-(1-h)**4,clearDay);
+  col.copy(horizon).lerp(zenith,blend);
+  color.setXYZ(i,col.r,col.g,col.b);
+ }
+ color.needsUpdate=true;
+}
 export class DayCycle {
  weather=sampleWeather(0,startHour,0);
  private readonly overcast=new T.Color();
@@ -24,7 +39,9 @@ export class DayCycle {
   const sunPower=T.MathUtils.smoothstep(s.elevation,0,.3),moonPower=T.MathUtils.smoothstep(-s.elevation,0,.25);
   this.key.intensity=t.sunIntensity*sunPower+t.moonIntensity*moonPower;
   this.key.color.copy(s.elevation>=0?colors.duskSun:colors.moon);if(s.elevation>=0)this.key.color.lerp(colors.sun,sunPower);
-  this.ambient.intensity=T.MathUtils.lerp(t.nightAmbient,t.dayAmbient,s.daylight);this.ambient.color.setHex(0x9cb8df).lerp(new T.Color(0xd5e7f2),s.daylight);this.ambient.groundColor.setHex(0x233047).lerp(new T.Color(0x73835c),s.daylight);
+  this.ambient.intensity=T.MathUtils.lerp(t.nightAmbient,t.dayAmbient,s.daylight);
+  this.ambient.color.setHex(0x9cb8df).lerp(colors.skyLight,s.daylight);
+  this.ambient.groundColor.setHex(0x233047).lerp(colors.bounce,s.daylight);
   this.horizon.copy(colors.dayFog).lerp(colors.seaFog,coast*.6).lerp(colors.dusk,(1-Math.abs(s.elevation))*s.daylight*.35).lerp(colors.nightFog,1-s.daylight);this.zenith.copy(colors.nightSky).lerp(colors.daySky,s.daylight);
   const w=this.weather=sampleWeather(weatherTime,s.hour,y,preview);
   const flash=reducedMotion?0:w.flash;
@@ -45,9 +62,13 @@ export class DayCycle {
   const clearFar=fogFar*T.MathUtils.lerp(.72,1,s.daylight);
   fog.far=1/T.MathUtils.lerp(1/clearFar,1/115,w.visibility*w.visibility);
   (this.scene.background as T.Color).copy(this.horizon);
-  updateWeatherMaterials(w,weatherTime,this.horizon);
+  const clearDay=sunPower*(1-obscured);
+  updateWeatherMaterials(w,weatherTime,this.horizon,clearDay);
   // Sky has only ~560 vertices; recolor at 5 Hz, not every frame.
-  if(Math.abs(weatherTime-this.lastSky)>200||flash>.015){this.lastSky=weatherTime;const p=this.sky.geometry.attributes.position,c=this.sky.geometry.attributes.color,col=new T.Color();for(let i=0;i<p.count;i++){col.copy(this.horizon).lerp(this.zenith,T.MathUtils.smoothstep(p.getY(i)/440,0,.85));c.setXYZ(i,col.r,col.g,col.b)}c.needsUpdate=true;}
+  if(Math.abs(weatherTime-this.lastSky)>200||flash>.015){
+   this.lastSky=weatherTime;
+   skyGradient(this.sky.geometry,this.horizon,this.zenith,clearDay);
+  }
   this.sky.scale.setScalar(fogFar<=360 ? .82 : 1);
   this.sky.position.set(x,y,z);return s;
  }

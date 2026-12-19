@@ -23,9 +23,11 @@ const noise = {value: makeNoise()};
 const wetness = {value: 0};
 const skyColor = {value: new T.Color()};
 const cloudCover = {value: 0};
+const fairSky = {value: 0};
 const drift = {value: 0};
 
-export function updateWeatherMaterials(w: Weather, timeMs: number, horizon: T.Color) {
+export function updateWeatherMaterials(w: Weather, timeMs: number, horizon: T.Color,clearDay=0) {
+  fairSky.value = clearDay;
   wetness.value = w.wet;
   skyColor.value.copy(horizon);
   cloudCover.value = w.clouds * (1 - w.mist);
@@ -34,24 +36,32 @@ export function updateWeatherMaterials(w: Weather, timeMs: number, horizon: T.Co
 
 export function weatherSky(material: T.MeshBasicMaterial) {
   material.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, {weatherNoise:noise, cloudCover, drift});
+    Object.assign(shader.uniforms, {weatherNoise:noise, cloudCover, drift, fairSky});
     shader.vertexShader = 'varying vec3 skyRay;\n' + shader.vertexShader.replace(
       '#include <begin_vertex>', '#include <begin_vertex>\nskyRay = position;');
     shader.fragmentShader = `
       varying vec3 skyRay;
       uniform sampler2D weatherNoise;
-      uniform float cloudCover, drift;
+      uniform float cloudCover, drift, fairSky;
     ` + shader.fragmentShader.replace('#include <color_fragment>', `
       #include <color_fragment>
       vec3 ray = normalize(skyRay);
-      if (cloudCover > .001 && ray.y > 0.) {
+      if (ray.y > 0.) {
         vec2 uv = ray.xz / (ray.y + .12) * .055 + vec2(drift, 0.);
+        if (fairSky > .001) {
+          vec2 streak = uv * vec2(.65, 1.35);
+          float haze = .68 * texture2D(weatherNoise, streak).r + .32 * texture2D(weatherNoise, streak * 3.).r;
+          float wisps = smoothstep(.56, .85, haze) * smoothstep(.0, .18, ray.y);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.91, .95, 1.), .65 * fairSky * wisps);
+        }
+        if (cloudCover > .001) {
         float n = texture2D(weatherNoise, uv).r * .55
                 + texture2D(weatherNoise, uv * 2.).r * .28
                 + texture2D(weatherNoise, uv * 5.).r * .12
                 + texture2D(weatherNoise, uv * 12.).r * .05;
         float coverage = smoothstep(.23, .81, n);
         diffuseColor.rgb *= mix(1., 1.32 - .85 * coverage, cloudCover * smoothstep(0., .22, ray.y));
+        }
       }
     `);
   };

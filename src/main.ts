@@ -52,7 +52,7 @@ import { applyBikePose } from "./bike-pose";
 import { cameraControlNames, cameraControls, cameraValue } from "./camera-preferences";
 import { coastalBlend } from "./coast";
 import { loadColors, applyBikeColor } from "./paint";
-import { makeSky, configureShadows, enableShadows } from "./graphics";
+import { makeSky, configureShadows, enableShadows, configureWorldColors } from "./graphics";
 import "./phone.css";
 import {forecast,mountPhone} from "./phone";
 import {bindRoomInvite} from "./room-invite";
@@ -175,7 +175,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   const startupPreset=qualityPresets[settings.quality==='personalizado'?'medio':settings.quality];
   renderer.setPixelRatio(pixelRatioFor(innerWidth,innerHeight,devicePixelRatio,startupPreset.pixelRatio*(settings.quality==='personalizado'?settings.customPixelRatio:1)));
   renderer.outputColorSpace = T.SRGBColorSpace;
-  renderer.toneMapping = T.ACESFilmicToneMapping;
+  configureWorldColors(renderer);
   renderer.toneMappingExposure = 0.95;
   el("scene").appendChild(renderer.domElement);
   const ambientLight = new T.HemisphereLight(0xd5e7f2, 0x73835c, 0.85);
