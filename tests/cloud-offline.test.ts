@@ -262,6 +262,53 @@ async function cloudFixture(t:TestContext,seed:ProgressSave,current=false){
  return {pg,owner,deviceA,a,b,loseNextReply:()=>{loseReply=true}};
 }
 
+test('023: complete replacement ignores an incomplete queue, pins the head and survives a lost reply',async t=>{
+ const seed=profileStore(storage(),null).read();
+ seed.data.career.money=1200;
+ const {pg,a,owner,deviceA}=await cloudFixture(t,seed,true);
+ await pg.exec('reset role');
+ await pg.exec(await readFile(new URL('../supabase/migrations/023_replace_progress.sql',import.meta.url),'utf8'));
+ await pg.exec('set role authenticated');
+ let lose=false;
+ a.replace=async(id,expected,doc)=>{
+  const r=await pg.query<{document:ProgressSave;cloud_revision:number;saved_at:Date}>(
+   'select * from public.moto_replace_progress($1,$2,$3,$4)',[id,deviceA,expected,JSON.stringify(doc)]);
+  if(lose)throw Error('Conexão perdida');
+  const row=r.rows[0];
+  return {document:row.document,cloudRevision:Number(row.cloud_revision),linkedAt:row.saved_at.toISOString()};
+ };
+ const disk=storage(),store=profileStore(disk,owner);
+ const open=()=>{const s=new ProgressSync(owner,disk,a,()=>true);t.after(()=>s.stop());return s};
+ const sync=open();await sync.sync({boot:true});
+ const head=(await a.read(owner))!;
+ const local=store.update(d=>{d.career.money=2310;d.nickname='Novo';d.career.completedFreights=3});
+ disk.setItem(profileKey('cloud-offline-economy',owner),'overflow');
+ const code=(code:string)=>(e:unknown)=>(e as {code:string}).code===code;
+ await assert.rejects(a.replace(owner,0,local),code('40001'));
+ await assert.rejects(a.replace(owner,1,{...local,progressId:crypto.randomUUID()}),code('23514'));
+ await assert.rejects(a.replace(owner,1,seed),code('23514'));
+ const invalid=structuredClone(local);invalid.data.career.money=-1;
+ await assert.rejects(a.replace(owner,1,invalid),code('23514'));
+ assert.deepEqual(await a.read(owner),head);
+ lose=true;
+ await assert.rejects(sync.resolve('local',local,head),/Conexão perdida/);
+ assert.ok(sync.recoveryCopy());
+ sync.stop();lose=false;
+ const resumed=open();await resumed.sync({boot:true});
+ assert.equal(resumed.state,'clean',resumed.message);
+ assert.deepEqual(store.read(),local);
+ assert.equal((await a.read(owner))!.cloudRevision,2);
+ assert.equal(disk.getItem(profileKey('cloud-offline-economy',owner)),null);
+ await assert.rejects(a.replace(owner,1,local),code('40001'));
+ const next=store.update(d=>{d.nickname='Depois'});
+ resumed.record(local,next);await resumed.sync();
+ assert.equal(resumed.state,'clean',resumed.message);
+ assert.deepEqual((await a.read(owner))!.document,next);
+ await pg.exec('reset role');
+ assert.equal((await pg.query('select * from moto_private.deliveries')).rows.length,0);
+ assert.deepEqual((await pg.query('select document from public.moto_progress_history where cloud_revision=1')).rows[0],{document:seed});
+});
+
 test('022: replay keeps pre-upgrade radar tickets without reviving an obsolete suspension',async t=>{
  const seed=profileStore(storage(),null).read();
  seed.data.career.finance!.driver={issued:0,points:31,until:0};

@@ -147,6 +147,15 @@ export class CloudAccount implements InitialProgressBackend {
   const row=checked(await this.client.rpc('moto_link_progress',{p_owner:owner,p_device:this.device,p_document:document}).single()) as {document:unknown;saved_at:string;cloud_revision:number};
   return this.snapshot(row!);
  }
+ async replace(owner:string,expected:number,document:Snapshot['document']){
+  const result=await this.client.rpc('moto_replace_progress',{
+   p_device:this.device,p_owner:owner,p_expected:expected,p_document:document,
+  }).single();
+  if(result.error?.code==='40001')return null;
+  if(result.error?.code==='PGRST202')throw new RejectedProgress('Para substituir o progresso, aplique a migração 023 no servidor.');
+  if(result.error?.code==='23514')throw new RejectedProgress('Formato de progresso incompatível. As duas cópias foram preservadas.');
+  return this.snapshot(checked(result) as {document:unknown;saved_at:string;cloud_revision:number});
+ }
  async resolve(owner:string,expected:number,steps:PendingOperation[]){
   const result=await this.client.rpc('moto_resolve_progress',{
    p_device:this.device,p_owner:owner,p_expected:expected,p_steps:steps,

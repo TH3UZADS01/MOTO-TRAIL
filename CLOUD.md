@@ -20,13 +20,13 @@ Ao entrar em uma conta com progresso, o jogo carrega a revisão da nuvem e tenta
 
 ## Conflitos e recuperação
 
-Depois da 017, aplique [018_conflict_recovery.sql](supabase/migrations/018_conflict_recovery.sql) antes de publicar o cliente atualizado. A migração adiciona a função `moto_resolve_progress` e mantém os documentos existentes.
+Mantenha a [018](supabase/migrations/018_conflict_recovery.sql) para clientes anteriores. Após a 022, aplique [023_replace_progress.sql](supabase/migrations/023_replace_progress.sql) antes de publicar o cliente atualizado. A migração adiciona a função `moto_replace_progress` sem modificar os saves existentes.
 
 1. No dispositivo com a cópia pendente, abra **Moto Trail Cloud** no modo solo, fora de um frete. **Sincronizar agora** consulta a conta e tenta concluir a fila compatível. Se houver conflito, baixe uma cópia pendente e compare as datas, revisões, saldos e progresso. Os horários dos aparelhos servem apenas de referência.
-2. Confirme **Manter progresso deste dispositivo** para validar o histórico local na revisão exibida ou **Carregar progresso da nuvem** para abrir a cópia confirmada ao reiniciar. Uma alteração em qualquer lado exige nova conferência. O jogo guarda a versão substituída no navegador antes da troca.
-3. Em **Restaurar backup de recuperação**, escolha uma cópia local ou importe um JSON do mesmo progresso. Confira os dados e confirme a restauração. Arquivos antigos sem fila só podem ser aceitos quando o servidor consegue validar a transição completa.
+2. Confirme **Manter progresso deste dispositivo** para substituir a nuvem pela cópia local inteira ou **Carregar progresso da nuvem** para abrir a cópia confirmada ao reiniciar. Uma alteração em qualquer lado exige nova conferência. O jogo guarda a versão substituída no navegador antes da troca.
+3. Em **Restaurar backup de recuperação**, escolha uma cópia local ou importe um JSON do mesmo progresso. Confira os dados e confirme a restauração. A fila de operações pode estar incompleta ou ausente.
 
-O servidor bloqueia a revisão durante a transação e aplica as mesmas regras de `moto_commit` a cada etapa. Não há soma de inventários ou saldos. Uma rejeição desfaz todo o lote. O limite de 90 gravações por minuto permite no máximo 89 etapas além da autorização da recuperação. Em caso de histórico incompatível, preserve o arquivo e os dados do navegador para análise. Se a conexão cair após o envio, reabra o jogo conectado para conferir a confirmação antes de tentar de novo.
+O servidor verifica a sessão de escrita, a revisão exibida, o identificador do progresso e o formato do save. A substituição explícita é uma importação em uma única revisão. Ela confia nos dados de jogo da cópia escolhida, inclusive dinheiro e inventário, sem revalidar a origem de cada ganho. Saldos e inventários não são somados. O histórico do Pix e os recibos permanecem no servidor. Fretes importados não geram limite de transferência e a distância pendente para validar entregas é zerada. O salvamento normal continua validando cada operação com `moto_commit`. Se a conexão cair após o envio, reabra o jogo conectado para conferir a confirmação antes de tentar de novo.
 
 ## Pix do Monetra no celular
 

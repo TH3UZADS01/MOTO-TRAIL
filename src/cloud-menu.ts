@@ -189,10 +189,9 @@ export function mountCloudMenu(blocked:()=>string,flush:()=>void,onWriterLost?:(
     };
     const choose=async(kind:'local'|'cloud'|'backup',copy?:{key:string;document:ProgressSave})=>{
      const question=kind==='cloud'?'Carregar a versão da nuvem neste dispositivo?':
-      kind==='backup'?'Restaurar o backup de '+new Date(copy!.document.updatedAt).toLocaleString('pt-BR')+' e enviá-lo para validação?':
-      'Enviar o progresso deste dispositivo para substituir a versão da nuvem após validação?';
-     const ride=kind==='cloud'?'':' A recuperação preserva a quilometragem, o tempo, o consumo e o desgaste já confirmados.';
-     if(!window.confirm(question+' Um backup será guardado antes da troca. Os saldos e itens das versões não serão somados.'+ride))return;
+      kind==='backup'?'Substituir o progresso local e da nuvem pelo backup de '+new Date(copy!.document.updatedAt).toLocaleString('pt-BR')+'?':
+      'Substituir todo o progresso da nuvem pelo deste dispositivo?';
+     if(!window.confirm(question+' Só a versão escolhida ficará ativa, incluindo saldos, motos e fretes. Um backup será guardado antes da troca.'))return;
      await verifyOwner(user.id);flush();
      if(await active.resolve(kind,local,remote,copy))location.reload();
      else status.textContent='Progresso confirmado. Salvamento automático ativo.';

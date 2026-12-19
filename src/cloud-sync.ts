@@ -12,6 +12,7 @@ export type PixRequest={mode:'open'}|{mode:'lookup'|'send';key:string;cents:numb
 export type PixResult={key:string;name:string|null;limit:number;delta:number;
  history:{id:string;sent:string;amount:number;handle:string;received:boolean}[]};
 export interface SyncBackend {
+ replace?(owner:string,expected:number,document:ProgressSave):Promise<Snapshot|null>;
  pix?(expected:number,id:string,request:PixRequest):Promise<{row:Snapshot;info:PixResult}>;
  read(owner:string):Promise<Snapshot|null>;
  resolve?(owner:string,expected:number,steps:PendingOperation[]):Promise<Snapshot|null>;
@@ -415,19 +416,27 @@ export class ProgressSync {
    }
    const source=choice==='backup'&&backup?this.backup(backup.key):branch;
    if(choice==='backup'&&!same(source.local,backup?.document))throw new RejectedProgress('Confira o backup novamente.');
-   if(source.local.progressId!==head.document.progressId||source.overflow)
-    throw new RejectedProgress('O histórico está incompleto ou pertence a outro progresso. As duas versões foram preservadas.');
-   if(!this.db.resolve)throw new RejectedProgress('O servidor não oferece recuperação validada.');
-   const steps=this.recoverySteps(head,source);
-   // The writer limit counts the resolution itself as well as each moto_commit.
-   if(steps.length>89)throw new RejectedProgress('O histórico excede o limite de recuperação em uma transação. Guarde a cópia pendente para suporte.');
-   const target=steps.at(-1)!.document;
-   const revision=head.cloudRevision+steps.length;
+   if(source.local.progressId!==head.document.progressId)
+    throw new RejectedProgress('A cópia pertence a outro progresso. As duas versões foram preservadas.');
+   const expected=head.cloudRevision;
+   let target:ProgressSave,revision:number,send:()=>Promise<Snapshot|null>;
+   if(this.db.replace){
+    target={...source.local,revision:Math.max(head.document.revision+1,source.local.revision)};
+    revision=expected+1;
+    send=()=>this.db.replace!(this.owner,expected,target);
+   }else{
+    if(!this.db.resolve||source.overflow)throw new RejectedProgress('O servidor não oferece substituição completa.');
+    const steps=this.recoverySteps(head,source);
+    if(steps.length>89)throw new RejectedProgress('O histórico excede o limite de recuperação em uma transação. Guarde a cópia pendente para suporte.');
+    target=steps.at(-1)!.document;
+    revision=expected+steps.length;
+    send=()=>this.db.resolve!(this.owner,expected,steps);
+   }
    // Retain both sides even if the connection drops after PostgreSQL commits.
    this.archiveBranch(head.document,{local:head.document,ops:[],base:head},false);
    this.disk.setItem(this.key('cloud-resolution'),JSON.stringify({local,target,revision}));
    this.disk.removeItem(this.key('cloud-restore'));
-   const saved=await this.db.resolve(this.owner,head.cloudRevision,steps);
+   const saved=await send();
    if(!saved){
     this.remote=await this.db.read(this.owner);
     throw new RejectedProgress('A revisão da conta mudou. Compare as cópias novamente.');
@@ -435,7 +444,7 @@ export class ProgressSync {
    if(saved.cloudRevision!==revision||!same(saved.document,target))throw Error('A confirmação do servidor não corresponde ao envio.');
    this.remote=saved;this.ready=true;
    if(!same(local,this.local))throw new RejectedProgress('O dispositivo mudou durante a confirmação. As cópias estão preservadas.');
-   if(!same(local,saved.document))return true; // Install only at boot, before any in-memory saves.
+   if(!same(local,saved.document)||branch.damagedJournal!=null)return true; // Install only at boot.
    this.disk.removeItem(this.key('cloud-resolution'));
    this.acknowledge(saved);
    return false;
