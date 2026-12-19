@@ -2,20 +2,21 @@ import * as T from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type {VehicleId} from './vehicles';
 
-// Centre, backward tilt and upper bracket attachment in chassis coordinates.
-const mounts:Record<VehicleId,[number,number,number,number,number]>={
- pop:[.558,-.938,.32,.68,-.79],
- cub:[.477,-1.023,.25,.58,-.90],
- cg150:[.624,-1.01,.38,.75,-.86],
- sahara:[.86,-.996,.44,.94,-.79],
- urban:[.533,-1.014,.34,.67,-.76],
- caloi:[.54,-.973,.33,.67,-.69],
- gsx750:[.804,-.974,.49,.925,-.81],
- twister:[.622,-1.064,.47,.702,-.956],
- r1200gs:[.827,-1.128,.33,.918,-.995],
- africaTwin:[.724,-1.195,.36,.824,-1.062],
- ktm450:[.838,-1.11,.48,.944,-.936],
- harley:[.483,-1.123,.24,.589,-1.017]
+// Centre and tilt on the factory fender. Only bare tails need a bracket anchor.
+type Mount=[y:number,z:number,tilt:number,bracket?:[number,number]];
+const mounts:Record<VehicleId,Mount>={
+ pop:[.538,-.827,.31],
+ cub:[.488,-.961,.33],
+ cg150:[.647,-.891,.24],
+ sahara:[.86,-.996,.44,[.94,-.79]],
+ urban:[.534,-.910,.60],
+ caloi:[.54,-.973,.33,[.67,-.69]],
+ gsx750:[.804,-.974,.49,[.925,-.81]],
+ twister:[.637,-1.012,.566],
+ r1200gs:[.84,-1.048,.34],
+ africaTwin:[.746,-1.136,.39],
+ ktm450:[.882,-1.059,.35],
+ harley:[.489,-1.068,.12]
 };
 
 function artwork(code:string){
@@ -62,27 +63,31 @@ function artwork(code:string){
 }
 
 export function mountPlate(body:T.Group,id:VehicleId,code:string){
- const originals=id==='twister'?['Body_Placa-Mercosul-Moto.003','Body_motor.003','Body_logo']:
-  id==='africaTwin'?['Body_vehicle_licenseplate']:[];
- for(const name of originals){
-  const mesh=body.getObjectByName(name);
-  if(mesh)mesh.visible=false;
- }
- const [y,z,tilt,anchorY,anchorZ]=mounts[id];
+ const [y,z,tilt,bracket]=mounts[id];
  const frame=new T.Group();
  frame.name='Placa Mercosul';frame.position.set(0,y,z);
+ // The factory lettering on the Twister is offset from the chassis centre.
+ if(id==='twister')frame.position.x=.0054;
  frame.rotation.set(-tilt,Math.PI,0,'YXZ');
  const metal=new T.MeshStandardMaterial({color:0x252b30,roughness:.51,metalness:.36});
  frame.add(new T.Mesh(new RoundedBoxGeometry(.211,.175,.014,2,.007),metal));
- const from=new T.Vector3(0,anchorY,anchorZ);
- const to=new T.Vector3(0,.047,-.014).applyQuaternion(frame.quaternion).add(frame.position);
- const support=new T.Mesh(new T.BoxGeometry(.068,.024,from.distanceTo(to)+.035),metal);
- support.position.lerpVectors(from,to,.5);
- support.quaternion.setFromUnitVectors(new T.Vector3(0,0,1),to.sub(from).normalize());
- frame.attach(support);
+ if(bracket){
+  const from=new T.Vector3(0,...bracket);
+  const to=new T.Vector3(0,.047,-.014).applyQuaternion(frame.quaternion).add(frame.position);
+  const support=new T.Mesh(new T.BoxGeometry(.068,.024,from.distanceTo(to)+.035),metal);
+  support.name='Suporte da placa';
+  support.position.lerpVectors(from,to,.5);
+  support.quaternion.setFromUnitVectors(new T.Vector3(0,0,1),to.sub(from).normalize());
+  frame.attach(support);
+ }
  const face=new T.MeshStandardMaterial({roughness:.44,alphaTest:.5});
  const panel=new T.Mesh(new T.PlaneGeometry(.202,.167),face);
- panel.position.z=.0076;frame.add(panel);body.add(frame);
+ panel.position.z=.0076;frame.add(panel);
+ // The urban bike carries its mudguard on the moving swingarm.
+ const parent=id==='urban'?body.getObjectByName('RearSuspension'):body;
+ (parent??body).add(frame);
+ // The Africa Twin comes with a wide rectangular registration panel.
+ if(id==='africaTwin')frame.scale.x=1.4;
  function setPlate(next:string){
   if(next===frame.userData.code)return;
   frame.userData.code=next;
