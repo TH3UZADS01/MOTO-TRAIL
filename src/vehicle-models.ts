@@ -85,7 +85,7 @@ export function createBike(id:VehicleId='pop',registration=plate('Moto Trail',id
  function applyStyle(style:import('./bike-style').BikeStyle={}){
   paintStyle(style);mirrors(style.mirrors==='r1200gs');
  }
- const dirt=bindDirt(bike.body,[bike.rider,passengerPetAnchor,headlight.lens,brakeLight.lens]);
+ const dirt=bindDirt(bike.body,[bike.rider,passengerPetAnchor,headlight.lens,brakeLight.lens],bike.wheels);
  const licensePlate=mountPlate(bike.body,id,registration);
  function roll(distance:number,rearLocked:boolean,rearDistance=distance){
   bike.wheels.forEach((wheel,i)=>{if(i!==0||!rearLocked)wheel.rotation.x+=(i===0?rearDistance:distance)/radii[i]});

@@ -128,7 +128,7 @@ function baseHeight(x:number,z:number){if(x<origin.x-1700)return expandedHeight(
 // Cut service terraces to the elevation of their approach, including fill on the valley side.
 const terraces=pads.map(p=>{
  const n=highlands(p.x)>.1?nearestRoute(p.x,p.z):p;
- return {...p,level:interiorHeight(n.x,n.z,baseHeight(n.x,n.z),()=>nearestRoute(n.x,n.z,24))};
+ return {...p,r:p.kind==='waterfall'?62:p.r,level:interiorHeight(n.x,n.z,baseHeight(n.x,n.z),()=>nearestRoute(n.x,n.z,24))};
 });
 const terraceCells=new Map<string,typeof terraces>();
 for(const p of terraces){const r=p.r+65;

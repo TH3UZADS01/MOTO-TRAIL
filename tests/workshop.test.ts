@@ -13,15 +13,44 @@ test('wet trails soil bike and clothes faster, stopping adds no dirt',()=>{
  assert.ok(mud.bike>mud.clothes&&dry.clothes>roadGrime('asfalto',0,250).clothes);
  assert.deepEqual(roadGrime('lama',1,0),{bike:0,clothes:0});
  assert.equal(dry.bike,250/19500);
- assert.equal(dry.clothes,250/19500*.52);
+ assert.equal(dry.clothes,250/19500*.52/3);
  assert.equal(mud.bike,350/9600);
- assert.equal(mud.clothes,350/9600*.81);
+ assert.equal(mud.clothes,350/9600*.81/3);
+ assert.equal(roadGrime('asfalto',0,4320).clothes,.01*.24/3);
  const wash=new WashPass();
  assert.equal(wash.rinse(1,1),.2);
  assert.equal(wash.progress(.8),20);
  assert.equal(wash.rinse(.8,4),.8);
  wash.reset();
  assert.ok(wash.rinse(.01,1)<.01);
+});
+
+test('each bike gets dirty on both wheels before the lower frame and luggage',()=>{
+ for(const {id} of vehicles){
+  const bike=createBike(id);
+  try{
+   for(const wheel of bike.wheels){
+    let found=false;
+    wheel.traverseVisible(mesh=>{
+     if(!(mesh instanceof Mesh))return;
+     const starts=mesh.geometry.getAttribute('dirtStart');
+     if(!starts)return;
+     found=true;
+     assert.ok(starts.array.every((v:number)=>v===0),id);
+    });
+    assert.ok(found,id);
+   }
+   let low=false;
+   bike.body.traverse(mesh=>{
+    if(!(mesh instanceof Mesh))return;
+    const start=mesh.geometry.getAttribute('dirtStart');
+    if(!start)return;
+    if(start.getX(0)>.13&&start.getX(0)<.35)low=true;
+    if(mesh.parent===bike.cargo)assert.ok(start.getX(0)>.35,id);
+   });
+   assert.ok(low,id);
+  }finally{disposeBike(bike)}
+ }
 });
 
 test('rain rinses exposed bikes gradually and leaves stubborn grime for the wash bay',()=>{

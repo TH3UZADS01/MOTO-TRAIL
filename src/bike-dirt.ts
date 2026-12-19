@@ -13,7 +13,7 @@ export function roadGrime(surface:keyof typeof metresToFull,wet:number,metres:nu
  const rate=metresToFull[muddy?'lama':surface];
  const spray=1+wet*(paved?3:muddy?.5:1);
  const dirt=Math.max(0,metres)*spray/rate;
- return {bike:dirt,clothes:dirt*(muddy?.81:paved?.24:.52)};
+ return {bike:dirt,clothes:dirt*(muddy?.81:paved?.24:.52)/3};
 }
 // Rain removes loose grime. Only the wash bay removes the last 20%.
 export function rainRinse(level:number,exposure:number,seconds:number){
@@ -49,26 +49,45 @@ export function inWashBay(bay:{x:number;z:number;angle:number},x:number,z:number
 }
 
 // Object-space splashes stay on each moving part and blend over its current paint and maps.
-export function bindDirt(body:T.Group,excluded:T.Object3D[]){
+export function bindDirt(body:T.Group,excluded:T.Object3D[],wheels:T.Group[]){
  const materials=new Set<T.MeshStandardMaterial>();
- function visit(object:T.Object3D){
+ body.updateWorldMatrix(true,true);
+ const inverse=body.matrixWorld.clone().invert(),matrix=new T.Matrix4();
+ function visit(object:T.Object3D,onWheel=false){
   if(excluded.includes(object))return;
+  onWheel ||= wheels.some(w=>w===object);
   if(object instanceof T.Mesh && object.material instanceof T.MeshStandardMaterial && !object.material.transparent){
    materials.add(object.material);
+   // Bake the onset into the neutral chassis pose. Shared paint can span
+   // different heights and a spinning wheel must keep its own splashes.
+   if(object.geometry.hasAttribute('dirtStart'))object.geometry=object.geometry.clone();
+   const p=object.geometry.attributes.position,starts=new Uint8Array(p.count);
+   if(!onWheel){
+    const m=matrix.multiplyMatrices(inverse,object.matrixWorld).elements;
+    for(let i=0;i<p.count;i++){
+     const y=m[1]*p.getX(i)+m[5]*p.getY(i)+m[9]*p.getZ(i)+m[13];
+     starts[i]=Math.round(255*(.14+.58*T.MathUtils.smoothstep(y,.18,1.36)));
+    }
+   }
+   object.geometry.setAttribute('dirtStart',new T.BufferAttribute(starts,1,true));
   }
-  object.children.forEach(visit);
+  for(const child of object.children)visit(child,onWheel);
  }
  visit(body);
- return soilMaterials(materials);
+ return soilMaterials(materials,true);
 }
-export function soilMaterials(materials:Iterable<T.MeshStandardMaterial>){
+export function soilMaterials(materials:Iterable<T.MeshStandardMaterial>,staged=false){
  const level={value:0,wet:{value:0}};
  for(const material of materials){
+  material.customProgramCacheKey=()=>staged?'bike-grime-v2':'clothes-grime-v2';
   material.onBeforeCompile=shader=>{
    shader.uniforms.bikeDirt=level;
    shader.uniforms.soilWet=level.wet;
-   shader.vertexShader='varying vec3 dirtPosition;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ndirtPosition=position*vec3(length(modelMatrix[0].xyz),length(modelMatrix[1].xyz),length(modelMatrix[2].xyz));');
+   shader.vertexShader=(staged?'attribute float dirtStart;\n':'')+'varying float soilStart;\nvarying vec3 dirtPosition;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+soilStart=${staged?'dirtStart':'0.0'};
+dirtPosition=position*vec3(length(modelMatrix[0].xyz),length(modelMatrix[1].xyz),length(modelMatrix[2].xyz));`);
    shader.fragmentShader=`uniform float bikeDirt,soilWet;
+varying float soilStart;
 varying vec3 dirtPosition;
 float soilHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float soilNoise(vec2 p){
@@ -76,10 +95,11 @@ float soilNoise(vec2 p){
  return mix(mix(soilHash(i),soilHash(i+vec2(1,0)),f.x),mix(soilHash(i+vec2(0,1)),soilHash(i+1.0),f.x),f.y);
 }
 `+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
-if(bikeDirt>0.0){
+if(bikeDirt>soilStart){
+ float amount=clamp((bikeDirt-soilStart)/${staged?'min(.52,1.0-soilStart)':'1.0'},0.0,1.0);
  vec2 p=dirtPosition.zy+dirtPosition.x*vec2(.72,.43);
  float mud=.65*soilNoise(p*18.0)+.35*soilNoise(p*85.0);
- float cover=sqrt(bikeDirt)*smoothstep(.68-bikeDirt*.34,.84-bikeDirt*.25,mud);
+ float cover=sqrt(amount)*smoothstep(.68-amount*.34,.84-amount*.25,mud);
  vec3 soil=mix(vec3(.33,.209,.11),vec3(.098,.044,.016),soilWet);
  diffuseColor.rgb=mix(diffuseColor.rgb,soil*(.65+.65*mud),cover*.9);
 }`);
