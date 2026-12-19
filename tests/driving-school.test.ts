@@ -9,7 +9,7 @@ import {acceptJob,type Career,type Job} from '../src/career';
 import {vehicles} from '../src/vehicles';
 
 const fresh=()=>new LocalProgressStore({getItem:()=>null,setItem:()=>{}}).read();
-test('new riders pay once after passing, old saves and legacy imports retain a license',()=>{
+test('all riders start unlicensed, only new approvals survive reload',()=>{
  const profile=fresh(),s=profile.data.career as Career;
  assert.equal(license(s).status,'Não habilitado');
  assert.throws(()=>acceptJob(s,{profession:'taxi'} as Job,'solo'),/CNH/);
@@ -19,15 +19,18 @@ test('new riders pay once after passing, old saves and legacy imports retain a l
  assert.equal(s.money,200);assert.throws(()=>passExam(s,'Primeira habilitação'));
  assert.equal(license(decodeSave(JSON.stringify(profile))!.data.career).status,'Válida');
  delete s.finance;
- assert.equal(license(decodeSave(JSON.stringify(profile))!.data.career).status,'Válida');
+ assert.equal(license(decodeSave(JSON.stringify(profile))!.data.career).status,'Não habilitado');
+ s.finance={...initial(s),driver:{issued:1,points:12,until:0}};
+ assert.equal(license(decodeSave(JSON.stringify(profile))!.data.career).status,'Não habilitado');
  const legacy=new LocalProgressStore({getItem:key=>key==='moto-trail-career-v2'?'{"money":123}':null,setItem:()=>{}}).read();
- assert.equal(license(legacy.data.career).status,'Válida');
+ assert.equal(license(legacy.data.career).status,'Não habilitado');
  assert.equal(legacy.data.career.money,123);
  assert.equal(new Set(vehicles.map(v=>plate(profile.progressId,v.id))).size,vehicles.length);
 });
 test('40 points suspend for seven days, recycling ends suspension early',()=>{
  const s=fresh().data.career as Career;
  const f=s.finance=initial(s);
+ s.money=800;passExam(s,'Primeira habilitação');
  function add(speed:number){recordPoints(s,{time:f.time,limit:40,speed,bike:'pop',mobile:false,road:'São Bento'})}
  for(let i=0;i<5;i++)add(80);
  assert.equal(license(s).points,35);
@@ -60,9 +63,9 @@ test('continuous slalom, figure eight, board and full stop on asphalt',()=>{
 test('course rejects speeding, cone hits, wrong signals, missed plank and leaving',()=>{
  const t=new DrivingTest('Treino');
  const move=(p:{x:number;z:number},speed=3)=>t.step({...p,speed},1/60,false);
- assert.match(move(school,10)!,/35/);
+ assert.match(move(school,8)!,/25/);
  assert.match(move(cones[0])!,/cone/);
  assert.match(move(lane(90,15))!,/pista/);
  t.index=gates.findIndex(g=>g.signal);assert.match(move(t.gate)!,/sinalizar/);
- t.index=gates.length-5;assert.match(move(lane(3,130))!,/prancha/);
+ t.index=gates.length-5;assert.match(move(lane(3,86))!,/prancha/);
 });

@@ -123,9 +123,15 @@ test('a car follows at a shorter gap while waiting and can then pass',()=>{
   assert.ok(completed);
 });
 
+// Use surveyed coordinates so new junctions can reorder the traffic itinerary.
+function sampleAt(lane:number[][],x:number,z:number){
+  const index=lane.findIndex(p=>p[0]===x&&p[2]===z);
+  assert.ok(index>=0);
+  return index;
+}
 test('a faster car initially brakes behind a moving car, then overtakes it on the mapped roads',()=>{
   const sim=new RoomTraffic(0),{lane,path,sections,sectionIndex}=sim.route;
-  for(const [road,start] of [['main',210],['rodovia-poente',8962]] as const){
+  for(const [road,start] of [['main',210],['rodovia-poente',sampleAt(lane,-3954.45,1534.86)]] as const){
     assert.equal(sections[sectionIndex[start]].road,road);
     let leadSegment=start+1;
     while(path.starts[leadSegment+1]-path.starts[start]<=36)leadSegment++;
@@ -157,7 +163,7 @@ test('a faster car initially brakes behind a moving car, then overtakes it on th
 
 test('a car leaves five metres before pulling out and accelerating past a truck at 65 km/h',()=>{
   const sim=new RoomTraffic(0),{lane,path,sectionIndex,sections}=sim.route;
-  const start=8962;
+  const start=sampleAt(lane,-3954.45,1534.86);
   assert.equal(sections[sectionIndex[start]].road,'rodovia-poente');
   let truckSegment=start+1;
   while(path.starts[truckSegment+1]-path.starts[start]<=36)truckSegment++;
@@ -316,8 +322,8 @@ test('completes a pass on the original route and on Rodovia do Poente using the 
 test('a real queue near Posto do Ipê and on Rodovia do Poente clears the stopped rider and picks up speed',()=>{
   const sim=new RoomTraffic(0),{lane,path,sections}=sim.route;
   const scenarios=[
-    {road:'main',start:7578,approach:75,speed:22},
-    {road:'rodovia-poente',start:8700,approach:110,speed:25},
+    {road:'main',start:sampleAt(lane,-680.15,-2313.47),approach:75,speed:22},
+    {road:'rodovia-poente',start:sampleAt(lane,-2452.45,1075.44),approach:110,speed:25},
   ];
   function segmentAt(station:number){
     let first=0,last=lane.length;
@@ -372,7 +378,9 @@ test('naturally spawned cars overtake another NPC while the player rides through
     const sim=new RoomTraffic((solo?2:4)*regionLimit,{regionLimit});
     const {lane,lengths,path,sections}=sim.route;
     const section=sections.find(s=>s.road===road&&s.dir===1)!;
-    let segment=section.start+90,offset=0,completed=false;
+    // The first main-road approach now brakes for a camera. Test the
+    // visible solo overtake on the open stretch beyond that camera.
+    let segment=solo?sampleAt(lane,-470.25,-830.98):section.start+90,offset=0,completed=false;
     for(let tick=1;tick<=2200&&!completed;tick++){
       offset+=speed*.1;
       while(offset>=lengths[segment]){

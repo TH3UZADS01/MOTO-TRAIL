@@ -1,4 +1,4 @@
-import {dueDay,price,payFine} from './fines';
+import {dueDay,price,payFine,policeReasons} from './fines';
 import {cash,type Career} from './career';
 import {getVehicle,type VehicleId} from './vehicles';
 import {graceDays,lateFee,dateLabel,dateOf,financePurchase,initial,insured,insure,lease,evictTenant,freeHomeCount,leaseDue,nextDue,setAutopay,payLoan,premium,quote,rentIncome,terms,today,transfer,week,weeklyInterest} from './finance';
@@ -43,7 +43,7 @@ export function bankPanel(dialog:HTMLElement,s:Career,home:(i:number)=>string,ru
   for(const t of fines){
    const due=dueDay(t),amount=price(t,day),item=node(panel,'div','','bank-event');
    node(item,'small',(day>due?'VENCIDA':day===due?'VENCE HOJE':'VENCIMENTO')+' · '+dateLabel(due));
-   node(item,'p',t.road+' · '+t.speed+' km/h · '+getVehicle(t.bike).name);
+   node(item,'p',t.road+' · '+(t.violation?policeReasons[t.violation]:t.speed+' km/h')+' · '+getVehicle(t.bike).name);
    if(day<due)node(item,'p','Desconto de 20% aplicado');
    action(item,'Pagar · '+money(amount),()=>run(x=>payFine(x,t.time,amount),'Multa paga'));
   }

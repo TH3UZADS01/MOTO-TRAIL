@@ -35,20 +35,23 @@ export function placeRadars(){
    if(routes.some(t=>t.id!==track.id&&t.points.some(q=>Math.abs(p.x-q.x)<45&&distance(p,q)<45)))continue;
    const mobile=count++%3===1||urban&&track.id.endsWith('3');
    result.push({x:p.x,y:p.y,z:p.z,dx,dz,track,limit,mobile,index:i,shift:result.length%2,
-    name:'Radar '+limit+' km/h · '+track.name+' · '+count});
+    name:'Radar '+(mobile?'móvel':'fixo')+' · '+limit+' km/h · '+track.name+' · '+count});
    remaining=urban?850:3200;
   }
  }
  return result;
 }
 export const activeRadar=(r:Radar,day:number)=>!r.mobile||day%2===r.shift;
-export function crosses(r:Radar,from:Point,to:Point&{y:number}){
- if(Math.abs(to.x-r.x)>15||Math.abs(to.z-r.z)>15||Math.abs(to.y-r.y)>3)return false;
+export function crossing(r:Radar,from:Point,to:Point&{y:number}){
+ if(Math.abs(to.x-r.x)>26||Math.abs(to.z-r.z)>26||Math.abs(to.y-r.y)>4)return;
  const a=(from.x-r.x)*r.dx+(from.z-r.z)*r.dz,b=(to.x-r.x)*r.dx+(to.z-r.z)*r.dz;
- if((a<0)===(b<0)||distance(from,to)>5)return false;
+ if((a<0)===(b<0)||distance(from,to)>5)return;
  const t=a/(a-b),x=from.x+(to.x-from.x)*t,z=from.z+(to.z-from.z)*t;
- return Math.hypot(x-r.x,z-r.z)<=r.track.width/2&&nearestTravelRoute(x,z,to.y).track.id===r.track.id;
+ const offset=Math.hypot(x-r.x,z-r.z);
+ if(offset>r.track.width/2+16||nearestTravelRoute(x,z,to.y).track.id!==r.track.id)return;
+ return offset>r.track.width/2?'outside':'road';
 }
+export const crosses=(r:Radar,from:Point,to:Point&{y:number})=>crossing(r,from,to)==='road';
 export function approaching(r:Radar,p:Point,heading:number){
  const along=(r.x-p.x)*r.dx+(r.z-p.z)*r.dz;
  return along*(Math.sin(heading)*r.dx+Math.cos(heading)*r.dz)>0&&distance(p,r)<=200;

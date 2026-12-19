@@ -155,7 +155,7 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
    const current=license(store.state);
    const exam=current.status==='Suspensa'?'Reciclagem':current.status==='Válida'?'Treino':'Primeira habilitação';
    line('h3',exam+' · Categoria A');
-   line('p','Alinhe a moto com o portal AUTOESCOLA. Siga os círculos verdes até 35 km/h. Desvie dos cones e faça o oito. Sinalize antes de cada curva com Z e Y ou pelos botões da prova.');
+   line('p','Alinhe a moto com o portal AUTOESCOLA. Siga os círculos verdes até 25 km/h. Fique entre as linhas, desvie dos cones e faça o oito. Sinalize antes de cada curva com Z e Y ou pelos botões da prova.');
    line('p','Atravesse a prancha sem parar e freie por 2 segundos na linha final. Cair, sair da pista ou levar garupa encerra a prova.');
    if(exam==='Primeira habilitação')line('p','Tenha '+cash(tuition)+' na carteira. Só cobramos se você passar.');
    if(player.walking()||id()==='caloi'||!player.seatFree()||store.state.job?.profession==='taxi')

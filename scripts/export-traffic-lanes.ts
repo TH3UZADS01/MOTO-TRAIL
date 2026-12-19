@@ -1,3 +1,4 @@
+import {placeRadars} from '../src/radars';
 import { routes, groundOnRoute, nearest, villages } from '../src/terrain';
 import { Vector3 } from 'three';
 import { writeFileSync } from 'node:fs';
@@ -24,6 +25,10 @@ function register(p:Vector3){
 }
 for(const road of roads){register(road.points[0]);register(road.points.at(-1)!);}
 if(urban)for(const p of interior.junctions)register(p.clone().setY(groundOnRoute(p.x,p.z,'bento')));
+if(urban)for(const road of roads.filter(r=>r.id.startsWith('brisa-acesso-'))){
+ const cross=road.points.find(p=>p.x===6150);
+ if(cross)register(cross);
+}
 const main=roads.find(r=>r.id==='main')!,camp=roads.find(r=>r.id==='camp')!;
 for(const p of camp.points){
  if(main.points.some(q=>Math.abs(q.x-p.x)<2 && q.distanceTo(p)<2)){register(p);break;}
@@ -217,5 +222,6 @@ const humps=speedHumps.map(({x,z,angle,width})=>({x,z,angle,width}));
 const towns=[...villages.map(({x,z})=>({x,z})),{...town,radius:850}];
 const dirtRoads=roads.filter(road=>road.surface==='terra').map(road=>road.id);
 const sparseRoads=roads.filter(road=>road.roadClass==='vicinal').map(road=>road.id);
-writeFileSync(new URL('../server/traffic-lanes.json',import.meta.url),JSON.stringify({lane,sections,humps,towns,dirtRoads,sparseRoads}));
+const radars=placeRadars().map(({x,z,limit,track})=>({x,z,limit,road:track.id}));
+writeFileSync(new URL('../server/traffic-lanes.json',import.meta.url),JSON.stringify({lane,sections,humps,towns,dirtRoads,sparseRoads,radars}));
 console.log(roads.length,'roads,',sections.length,'directed sections,',lane.length,'lane samples');

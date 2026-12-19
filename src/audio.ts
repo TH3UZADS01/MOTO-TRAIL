@@ -263,6 +263,21 @@ export class Sound {
   private effectsOutput?: GainNode;
   private effectVolume = 0.5;
 
+  policeSiren() {
+    const ctx=this.ctx;
+    if(!ctx||!this.effectsOutput||ctx.state!=='running')return;
+    const tone=ctx.createOscillator(),gain=ctx.createGain(),at=ctx.currentTime;
+    tone.type='triangle';
+    tone.frequency.setValueAtTime(590,at);
+    for(let i=1;i<=6;i++)tone.frequency.linearRampToValueAtTime(i%2?1070:590,at+i*.24);
+    gain.gain.setValueAtTime(0,at);
+    gain.gain.linearRampToValueAtTime(.16,at+.04);
+    gain.gain.setTargetAtTime(0,at+1.32,.055);
+    tone.connect(gain);gain.connect(this.effectsOutput);
+    tone.onended=()=>{tone.disconnect();gain.disconnect()};
+    tone.start(at);tone.stop(at+1.65);
+  }
+
   get effects() {
     return this.effectVolume;
   }

@@ -1,3 +1,5 @@
+import {patrolKit} from './police-view';
+import type {Patrol} from './police';
 import * as T from 'three';
 import {loadTrafficCar, type prepareTrafficCar} from './traffic-car';
 import {loadTrafficTruck,truckHeadlamps,type prepareTrafficTruck} from './traffic-truck';
@@ -42,6 +44,9 @@ function headlampGlowTexture(){
 }
 
 export class TrafficView {
+ readonly patrols:Patrol[]=[];
+ responding?:number;
+ private kits=new Map<number,ReturnType<typeof patrolKit>>();
  private pool:T.Group[]=[];
  private frames:Frame[]=[];
  private template?:ReturnType<typeof prepareTrafficCar>;
@@ -165,6 +170,7 @@ export class TrafficView {
   if(this.frames.length>4)this.frames.shift();
  }
  render(clock:number,eye:T.Vector3,night=0){
+  this.patrols.length=0;
   if(!this.frames.length)return;
   const time=clock-120;
   while(this.frames.length>2&&this.frames[1].at<=time)this.frames.shift();
@@ -200,6 +206,15 @@ export class TrafficView {
     group.add(this.models[i].model);
    }
    const carVisual=this.models[i],truckVisual=this.trucks[i];
+   const patrol=inRange&&!truck&&!!carVisual&&car[0]%5===1;
+   let kit=this.kits.get(i);
+   if(patrol){
+    if(!kit){kit=patrolKit();this.kits.set(i,kit);group.add(kit.group)}
+    kit.flash(clock,this.responding===car[0]);
+    const {x,y,z}=group.position;
+    this.patrols.push({id:car[0],x,y,z});
+   }
+   if(kit)kit.group.visible=patrol;
    if(carVisual)carVisual.model.visible=!truck&&inRange;
    if(truckVisual)truckVisual.model.visible=truck&&inRange;
    const visual=truck?truckVisual:carVisual;
@@ -249,7 +264,7 @@ export class TrafficView {
     const steering=b.steers?.[i]??0;
     const oldSteering=a.steers?.[a.cars.indexOf(old)]??steering;
     for(const pivot of carVisual.frontWheels)pivot.rotation.y=T.MathUtils.lerp(oldSteering,steering,t);
-    carVisual.body.material=this.template.paints[car[0]%this.template.paints.length];
+    carVisual.body.material=this.template.paints[patrol?0:car[0]%this.template.paints.length];
     const spin=speed*dt/carVisual.radius;
     if(spin)for(const wheel of carVisual.wheels)wheel.rotateX(spin);
    }
@@ -282,6 +297,7 @@ export class TrafficView {
   });
  }
  clear(){
+  this.patrols.length=0;
   for(const group of this.pool)group.visible=false;
   for(const beam of this.beams)beam.intensity=0;
   for(const glow of this.glows){glow.carId=0;glow.dazzle.material.opacity=0}

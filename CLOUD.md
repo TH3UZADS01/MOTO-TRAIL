@@ -46,11 +46,19 @@ No celular, consulte o **DETRAN** e pague em **Monetra → Multas**. O valor tem
 
 ## CNH e documentos
 
-Após a 020, aplique [021_license.sql](supabase/migrations/021_license.sql) antes de usar a nova versão. Atualize o jogo em todos os dispositivos da conta. Saves anteriores sem o campo de habilitação recebem categoria A e começam com zero pontos. As multas antigas continuam no histórico.
+Após a 020, aplique [021_license.sql](supabase/migrations/021_license.sql) e a migração 022 abaixo. Atualize o jogo em todos os dispositivos da conta. Todos começam sem CNH, inclusive quem já tinha categoria A na versão anterior. A primeira aprovação na nova pista grava a habilitação de forma permanente. As multas antigas continuam no histórico.
 
-Perfis novos podem treinar gratuitamente em São Bento. A aprovação na primeira habilitação custa R$ 800 da carteira. O percurso é simulado no cliente. O servidor valida a transição da CNH, o débito e os pontos das multas novas. Aos 40 pontos, a suspensão dura sete dias do calendário do jogo ou até a aprovação na reciclagem gratuita. A pontuação volta a zero ao fim da suspensão. As dívidas continuam abertas até o pagamento.
+Todos podem treinar gratuitamente em São Bento. A aprovação na primeira habilitação custa R$ 800 da carteira. O percurso é simulado no cliente. O servidor valida a transição da CNH, o débito e os pontos das multas novas. Aos 40 pontos, a suspensão dura sete dias do calendário do jogo ou até a aprovação na reciclagem gratuita. A pontuação volta a zero ao fim da suspensão. As dívidas continuam abertas até o pagamento.
 
 O celular mostra a CNH e os documentos das motos em **DETRAN**. O jogo gera a foto com o modelo atual do piloto e a placa fictícia a partir do perfil e do modelo da moto. Esses dados visuais dispensam upload de imagens e cadastro adicional.
+
+## Abordagens policiais
+
+Após a 021, aplique [022_police.sql](supabase/migrations/022_police.sql) antes de jogar com a nova versão. Atualize todos os dispositivos. A migração mantém as multas de radar e acrescenta os tipos de autuação da polícia. O cliente simula a abordagem. O banco valida valores, pontos, suspensão e pagamentos.
+
+Com o tráfego ativo, as viaturas usam os mesmos identificadores dos veículos da sala. As blitz alternam com os radares móveis conforme o dia do jogo, inclusive sem tráfego. A ordem de parada, a sirene e a conferência de documentos são individuais. O garupa não recebe a multa do condutor.
+
+Cruzar um radar ativo por fora da pista até 16 m da borda gera multa de R$ 120 e 4 pontos para condutores habilitados, mesmo abaixo do limite. A infração substitui a de velocidade nessa passagem. Atualize também o servidor multiplayer com o novo código de tráfego e o arquivo de rotas para os veículos das salas reduzirem antes dos radares.
 
 ## Escrita e sessões simultâneas
 

@@ -209,13 +209,15 @@ export function contactSurface(x:number,z:number){
 }
 export function cliffAt(x:number,z:number){return highlands(x)>.2&&Math.hypot(height(x+1,z)-height(x-1,z),height(x,z+1)-height(x,z-1))>2.4}
 export function ground(x:number,z:number,referenceY?:number){
- if(x<origin.x-900){
+ if(x<origin.x-800){
   const n=nearestRoute(x,z,12);
+  // Blend the two pavement heights across the streaming boundary.
+  const blend=smooth(origin.x-x,800,900);
   if(streamedIds.has(n.track.id)){
    const edge=n.track.width/2+shoulderWidth;
-   return roadBed(x,z)+pavementLift*(1-smooth(n.distance,edge,edge+1.5));
+   return roadBed(x,z)+T.MathUtils.lerp(.06,pavementLift*(1-smooth(n.distance,edge,edge+1.5)),blend);
   }
-  if(n.distance===12&&!onRailBridge(x,z))return height(x,z);
+  if(n.distance===12&&!onRailBridge(x,z))return height(x,z)+.06*(1-blend);
  }
  const base=roadBed(x,z)+.06;
  if(referenceY===undefined)return base;

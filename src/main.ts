@@ -2,9 +2,11 @@ import {portrait} from './license-portrait';
 import {recordPoints,license} from './license';
 import {school} from './driving-school';
 import {schoolView} from './school-view';
-import {placeRadars,activeRadar,crosses,isDriver} from './radars';
+import {placeRadars,activeRadar,crossing,isDriver} from './radars';
 import {radarView} from './radar-view';
-import {penalty} from './fines';
+import {penalty,policeReasons,type Ticket} from './fines';
+import {checkpointSites,TrafficStop,witness,type Order} from './police';
+import {policeView} from './police-view';
 import {eyelids,nearestHome,recoverFromExhaustion,sleepiness} from './fatigue';
 import {advanceNeeds,needs,tired} from './needs';
 import {createRider} from './rider';
@@ -1679,6 +1681,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   };
   el("home").onclick = () => {
     training.cancel();
+    stop.reset();traffic.responding=undefined;police.show('','','');
     flushLocalProgress();
     cloudMenu.saveSoon();
     if(!network.active)clearTraffic();
@@ -2076,7 +2079,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     if (driver) network.carpool(driver);
   }
   function nearbyObstacles() {
-    const hits = obstacles.concat(ride.eventObstacles);
+    const hits = obstacles.concat(ride.eventObstacles,police.hits);
     if (npc.site) hits.push({ ...npc.site, r: 0.65 });
     for (const p of remoteRiders.peers.values()) {
       if(!p.frames.at(-1)?.state.stored)hits.push({
@@ -2310,26 +2313,84 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   const radarDay=()=>soloMode()?today(career.state):Math.floor((network.clock+startTime)/dayMs);
   const driving=()=>isDriver(foot.riding,!!network.passengerOf,ride.fallen,settings.vehicle);
   const lastCapture=new Map<typeof radars[number],number>();
+  const sites=checkpointSites(radars),police=policeView(scene,sites),stop=new TrafficStop();
+  let scanIn=0,wasSuspended=false,lastSpeedRoad='',lastSpeedAt=-Infinity;
+  function issue(details:Omit<Ticket,'time'|'paid'>,now:number){
+    try{
+      career.changeNow(s=>{
+        const f=ledger(s),tickets=f.tickets ??= [];
+        const time=Math.max(f.time+Math.round(needsSeconds*1000),(tickets[0]?.time??-1)+1);
+        tickets.unshift({time,...details});
+        recordPoints(s,tickets[0]);
+      });
+      if(!details.violation||details.violation==='patrol'){
+        lastSpeedRoad=details.road;lastSpeedAt=now;
+      }
+      return true;
+    }catch{notify('Não foi possível salvar a multa.');return false}
+  }
+  function recentSpeed(road:string,now:number){return lastSpeedRoad===road&&now-lastSpeedAt<8000}
+  function cite(order:Order,violation:NonNullable<Ticket['violation']>,now:number){
+    const {road,bike,speed,limit}=order;
+    const details={road,bike,speed,limit,mobile:true,violation};
+    if(!issue(details,now))return false;
+    notify('DETRAN · '+policeReasons[violation]+' · '+cash(penalty(details)!.amount/100));
+    return true;
+  }
+  function inspectTraffic(now:number){
+    const still=Math.abs(ride.speed)<.45;
+    const result=stop.tick(1/60,still);
+    if(result){
+      traffic.responding=undefined;
+      police.show('','','');
+      if(result.escaped){cite(result.order,'escape',now);return}
+      if(wasSuspended&&license(career.state).status==='Suspensa'){cite(result.order,'suspended',now);return}
+      const s=career.state,licenseState=license(s);
+      const pending=s.finance?.tickets?.filter(t=>!t.paid&&t.bike===result.order.bike).length??0;
+      const status=licenseState.status==='Não habilitado'?'Procure a autoescola de São Bento':
+        licenseState.status==='Suspensa'?'CNH suspensa até '+dateLabel(licenseState.until):'CNH válida';
+      notify('Abordagem concluída · '+status+' · '+(pending?pending+' multa(s) da moto no DETRAN':'CRLV sem pendências'));
+      return;
+    }
+    if(!stop.order){
+      if(stop.cooldown>0||training.active||!driving()||--scanIn>0)return;
+      scanIn=6;
+      const order=witness(ride,settings.vehicle,traffic.patrols,sites,radarDay());
+      if(!order)return;
+      if(order.reason==='patrol'&&recentSpeed(order.road,now)){
+        if(order.id>=0)return;
+        order.reason=undefined;
+      }
+      wasSuspended=license(career.state).status==='Suspensa';
+      stop.start(order);
+      traffic.responding=order.id;
+      sound.policeSiren();
+      deactivateCruise();
+      if(order.reason)cite(order,order.reason,now);
+    }
+    const order=stop.order!;
+    police.show(order.id<0?'BLITZ · POLÍCIA':'VIATURA · POLÍCIA',
+      still?'Conferindo CNH e documento da moto. Permaneça parado.':
+        (order.reason?policeReasons[order.reason]+' · ':'')+'Encoste e pare por 3 s. Fugir custa R$ 1.500.',
+      still?Math.ceil(3-stop.stopped)+' s':'Pare em '+Math.ceil(stop.remaining)+' s');
+  }
   function checkSpeed(from:{x:number;z:number},now:number){
     const speed=Math.round(Math.abs(ride.speed)*3.6);
-    if(!driving()||speed<=45)return;
+    if(!driving()||from.x===ride.x&&from.z===ride.z)return;
     for(const r of radars){
-      if(!crosses(r,from,ride)||!activeRadar(r,radarDay())||now-(lastCapture.get(r)??-Infinity)<5000)continue;
-      const fine=penalty({limit:r.limit,speed});
-      if(!fine)continue;
-      try{
-        career.changeNow(s=>{
-          const f=ledger(s),tickets=f.tickets ??= [];
-          const time=Math.max(f.time+Math.round(needsSeconds*1000),(tickets[0]?.time??-1)+1);
-          tickets.unshift({time,road:r.track.name,bike:settings.vehicle,limit:r.limit,speed,mobile:r.mobile});
-          recordPoints(s,tickets[0]);
-        });
-      }catch{notify('Não foi possível salvar a multa do radar.');return}
+      const lane=crossing(r,from,ride);
+      if(!lane||!activeRadar(r,radarDay())||now-(lastCapture.get(r)??-Infinity)<5000)continue;
+      const details:Omit<Ticket,'time'>={road:r.track.name,bike:settings.vehicle,limit:r.limit,speed,mobile:r.mobile};
+      if(lane==='outside')details.violation='outside';
+      const fine=penalty(details);
+      if(!fine||lane==='road'&&recentSpeed(r.track.name,now))continue;
+      if(!issue(details,now))return;
       lastCapture.set(r,now);
       if(!matchMedia('(prefers-reduced-motion: reduce)').matches)
         renderer.domElement.animate([{filter:'brightness(2.2)'},{filter:'brightness(1)'}],250);
       const cnh=license(career.state);
-      notify('DETRAN · '+speed+' km/h em via de '+r.limit+' · Multa de '+cash(fine.amount/100)+(cnh.status==='Suspensa'?' · CNH suspensa até '+dateLabel(cnh.until):' · Celular → DETRAN'));
+      const reason=lane==='outside'?policeReasons.outside:speed+' km/h em via de '+r.limit;
+      notify('DETRAN · '+reason+' · Multa de '+cash(fine.amount/100)+(cnh.status==='Suspensa'?' · CNH suspensa até '+dateLabel(cnh.until):' · Celular → DETRAN'));
     }
   }
   const workSites=[...world.workplaces,...world.shops,...world.depots];
@@ -2339,7 +2400,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       'Todos':[...new Set([...pois,...workSites,...world.dealers,...world.townStops,...world.washBays,...world.convenienceStores,...properties])],
       'Trabalhos':workSites,
       'Postos':stations,
-      'Radares fixos':radars.filter(r=>!r.mobile),
+      get 'Radares'(){return radars.filter(r=>activeRadar(r,radarDay()))},
       'DETRAN e autoescola':[school],
       'Conveniências':world.convenienceStores,
       'Pontos turísticos':pois.filter(p=>['lookout','camp','waterfall'].includes(p.kind)||p.name==='Ferrovia Abandonada'),
@@ -2534,11 +2595,11 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       );
     }
     c.setLineDash([]);
-    if(!chart.filtered)for(const r of radars){
-      if(r.mobile||Math.abs(r.x-here.x)>radius||Math.abs(r.z-here.z)>radius)continue;
+    for(const r of radars){
+      if(!activeRadar(r,radarDay())||Math.abs(r.x-here.x)>radius||Math.abs(r.z-here.z)>radius)continue;
       const [x,z]=point(r.x,r.z);
       c.beginPath();c.arc(x,z,3,0,Math.PI*2);c.fillStyle='#fff';c.fill();
-      c.strokeStyle='#d83224';c.lineWidth=1.5;c.stroke();
+      c.strokeStyle=r.mobile?'#ff941d':'#d83224';c.lineWidth=1.5;c.stroke();
     }
     if(!chart.filtered)for (const spot of caramelosMission.visibleSpots(
       settings.carameloMapMode === "easy",
@@ -2567,6 +2628,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       c.fill();
     }
     for (const s of chart.filtered??stations) {
+      if('limit' in s)continue;
       const [x, z] = point(s.x, s.z);
       c.fillStyle = "#f1cc82";
       c.fillRect(x - 3, z - 3, 6, 6);
@@ -2643,6 +2705,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       ride.heading,
     );
     const calendarTime=(career.state.finance?.time??initial(career.state).time)+needsSeconds*1000;
+    police.update(avatar,radarDay(),now,stop.order?.id);
     const weatherTime=soloMode()||canRestAlone()?calendarTime-startTime+dayMs:network.clock;
     const coast = coastalBlend(avatar.x, avatar.z),
       day = dayCycle.update(
@@ -2922,8 +2985,9 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       } else ride.engine.cancelStarter(held);
       const physicsStart = performancePanel.enabled ? performance.now() : 0;
       if (!world.ready) accumulator = 0;
+      const roadHits=police.hits.length?obstacles.concat(police.hits):obstacles;
       const rideObstacles=ride.fallen && (soloTraffic||network.session?.trafficEnabled)
-        ? obstacles.concat(traffic.crashObstacles()) : obstacles;
+        ? roadHits.concat(traffic.crashObstacles()) : roadHits;
       while (accumulator >= 1 / 60 && world.ready) {
         if (washing) washSeconds += 1 / 60;
         const previousMetres = ride.distance;
@@ -2961,6 +3025,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
           }
         } else ride.parkedIdle(1 / 60);
         if(training.active)training.step(ride,driving()&&!network.hasPassenger,brakeRequest>.2);
+        inspectTraffic(now);
         const metres = ride.distance - previousMetres;
         if (
           metres > 0 ||

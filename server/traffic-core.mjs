@@ -43,7 +43,7 @@ function bendSpeed(route,segment,offset,acceleration){
   return Math.sqrt(Math.min(here**2+2*acceleration*offset,next**2+3.2*(lengths[segment]-offset)));
 }
 
-export function buildTrafficRoute({lane,sections,humps=[],towns=[],dirtRoads=[],sparseRoads=[]}) {
+export function buildTrafficRoute({lane,sections,humps=[],towns=[],dirtRoads=[],sparseRoads=[],radars=[]}) {
   const cells = new Map();
   const key = (x,z) => Math.floor(x/400)+','+Math.floor(z/400);
   const lengths = lane.map(([x,y,z],i) => {
@@ -90,6 +90,30 @@ export function buildTrafficRoute({lane,sections,humps=[],towns=[],dirtRoads=[],
       return Math.max(curvature,
         Math.abs(Math.atan2(Math.sin(corner),Math.cos(corner)))/Math.max(.25,spacing));
     });
+    // Both traffic simulations use the same camera positions. Allow for
+    // full cruising speed and normal braking, including during overtakes.
+    const cameraLimits=new Float32Array(lane.length).fill(Infinity);
+    for(const radar of radars)for(const section of sections){
+      if(section.road!==radar.road)continue;
+      let nearest=-1,gap=12;
+      for(let i=section.start;i<=section.end;i++){
+        const dx=lane[i][0]-radar.x;
+        if(Math.abs(dx)>gap)continue;
+        const d=Math.hypot(dx,lane[i][2]-radar.z);
+        if(d<gap){nearest=i;gap=d}
+      }
+      if(nearest<0)continue;
+      const cruise=radar.limit/3.6;
+      for(const dir of [-1,1]){
+        let i=nearest;
+        for(let d=0;d<(dir<0?465:24);){
+          const cap=Math.sqrt(cruise**2+3.2*Math.max(0,d-22));
+          cameraLimits[i]=Math.min(cameraLimits[i],cap);
+          i=(i+dir+lane.length)%lane.length;
+          d+=lengths[i];
+        }
+      }
+    }
     const localLimits=bends.map((bend,i)=>{
       const roadSpeed=dirtSections.has(sections[sectionIndex[i]]?.road)?overtaking.dirtRoadSpeed:Infinity;
       let gradeSpeed=Infinity;
@@ -110,7 +134,7 @@ export function buildTrafficRoute({lane,sections,humps=[],towns=[],dirtRoads=[],
       }
       return speed;
     });
-    return {starts,total,limits,bends};
+    return {starts,total,limits,bends,cameraLimits};
   })();
   const route={lane,lengths,cells,key,path,sections,roadWidths,sectionIndex,dirtSections,sparseSections:new Set(sparseRoads)};
   // The outside approaches of the Brisa interchange occur on two itineraries.
@@ -353,8 +377,9 @@ export class TrafficSimulation {
     const passing=this.cars.filter(car=>car.pass);
     for(const c of this.cars){
       const speeds=trafficSpeeds(this,c,c.speed*dt);
-      c.desiredSpeed=speeds.desired;
-      c.speedLimit=speeds.limit;
+      const cameraLimit=this.route.path.cameraLimits[c.segment];
+      c.desiredSpeed=Math.min(speeds.desired,cameraLimit);
+      c.speedLimit=Math.min(speeds.limit,cameraLimit);
       const reach=c.speed**2/(2*c.braking)+90;
       const opposing=(c.pass?this.cars:passing).filter(other=>other!==c&&Math.cos(other.heading-c.heading)<-.55&&near(other,c,reach));
       const obstacles=opposing.length?bikes.concat(opposing.map(other=>({
@@ -521,7 +546,7 @@ export class TrafficSimulation {
           acceleration:(1.1+.12*(id%4))*(truck ? .75 : 1),
           braking:(2.3+.15*(id%3))*(truck ? .85 : 1),
           headway:1.3+.1*(id%5)+(truck ? .25 : 0),seen:now,type,state:'CRUISING'};
-        car.speed=Math.min(trafficSpeeds(this,car).desired,this.route.path.limits[best.segment]*(truck ? .78 : 1));
+        car.speed=Math.min(trafficSpeeds(this,car).desired,this.route.path.cameraLimits[best.segment],this.route.path.limits[best.segment]*(truck ? .78 : 1));
         if(truck)car.paint=Math.floor(Math.random()*TRUCK_PAINTS.length);
         alignToLane(car,this.route);
         this.cars.push(car);

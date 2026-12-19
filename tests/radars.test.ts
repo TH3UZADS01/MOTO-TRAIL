@@ -1,11 +1,46 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {placeRadars,activeRadar,crosses,approaching,isDriver,speedLimit} from '../src/radars';
+import {placeRadars,activeRadar,crosses,crossing,approaching,isDriver,speedLimit} from '../src/radars';
 import {penalty,price,payFine,dueDay,type Ticket} from '../src/fines';
 import {validateCareer} from '../src/save-schema';
 import {initial} from '../src/finance';
 import {dayMs} from '../src/world-clock';
-import {routes} from '../src/terrain';
+import {ground,routes} from '../src/terrain';
+import {RoomTraffic} from '../server/traffic.mjs';
+
+test('both Vila do Ipê approaches have continuous tyre contact at the streaming seam',()=>{
+ for(const z of [-367,486])for(const x of [-1110,-1210]){
+  assert.ok(Math.abs(ground(x-.001,z)-ground(x+.001,z))<.001);
+ }
+});
+
+test('every radar covers NPCs in both directions, with braking before the camera',()=>{
+ const sim=new RoomTraffic(0),{lane,sections,path}=sim.route;
+ const cameras=placeRadars();
+ for(const r of cameras){
+  for(const dir of [-1,1]){
+   let gap=12,index=-1;
+   for(const s of sections)if(s.road===r.track.id&&s.dir===dir){
+    for(let i=s.start;i<=s.end;i++){
+     const d=Math.hypot(lane[i][0]-r.x,lane[i][2]-r.z);
+     if(d<gap){index=i;gap=d}
+    }
+   }
+   assert.ok(index>=0,r.name);
+   assert.ok(path.cameraLimits[index]*3.6<=r.limit+.01,r.name);
+   if(r.track.id!=='main')continue;
+   let segment=index;
+   while(segment>0&&path.starts[index]-path.starts[segment]<470)segment--;
+   const [x,y,z]=lane[segment],b=lane[segment+1];
+   const car={id:1,segment,offset:0,x,y,z,heading:Math.atan2(b[0]-x,b[2]-z),speed:36,
+    preference:1,type:0,pitch:0,acceleration:1.22,braking:2.45,headway:1.4,seen:1000,state:'CRUISING'};
+   sim.cars=[car];sim.last=1000;
+   for(let i=0;i<1500&&car.segment<index;i++)sim.step([car],sim.last+100,undefined,[]);
+   assert.ok(car.segment>=index,r.name);
+   assert.ok(car.speed*3.6<=r.limit+.1,r.name);
+  }
+ }
+});
 import type {Career} from '../src/career';
 
 test('radars cover both directions, only on the road, without counting teleports',()=>{
@@ -20,6 +55,11 @@ test('radars cover both directions, only on the road, without counting teleports
    assert.ok(crosses(r,a,b),r.name);
    assert.ok(!crosses(r,b,at(direction*2)));
    assert.ok(!crosses(r,at(-direction,9),at(direction,9)));
+   for(const side of [-1,1]){
+    const outside=side*(r.track.width/2+2);
+    assert.equal(crossing(r,at(-direction,outside),at(direction,outside)),'outside');
+    assert.equal(crossing(r,at(-direction,side*30),at(direction,side*30)),undefined);
+   }
    assert.ok(!crosses(r,at(-direction*15),b));
    const heading=Math.atan2(direction*r.dx,direction*r.dz);
    assert.ok(approaching(r,a,heading)&&!approaching(r,b,heading));

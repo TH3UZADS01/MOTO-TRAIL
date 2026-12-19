@@ -208,7 +208,7 @@ async function cloudFixture(t:TestContext,seed:ProgressSave,current=false){
  }
 
  if(current){
-  for(const name of ['004_progress_rewards','018_conflict_recovery','019_monetra_pix','020_speeding','021_license']){
+  for(const name of ['004_progress_rewards','018_conflict_recovery','019_monetra_pix','020_speeding','021_license','022_police']){
    if(name.startsWith('018'))await upgradeEconomy(pg);
    await pg.exec(await readFile(new URL('../supabase/migrations/'+name+'.sql',import.meta.url),'utf8'));
   }
@@ -261,6 +261,52 @@ async function cloudFixture(t:TestContext,seed:ProgressSave,current=false){
  await pg.query('select public.moto_link_progress($1,$2,$3)',[owner,deviceA,JSON.stringify(seed)]);
  return {pg,owner,deviceA,a,b,loseNextReply:()=>{loseReply=true}};
 }
+
+test('022: existing riders must qualify once and keep fines and money on migration',async t=>{
+ const seed=profileStore(storage(),null).read(),f=seed.data.career.finance!;
+ f.driver={issued:0,points:8,until:0};seed.data.career.money=900;
+ f.tickets=[{time:f.time-1,bike:'pop',road:'Centro',speed:60,limit:40,mobile:true}];
+ const {owner,a}=await cloudFixture(t,seed,true);
+ const next=structuredClone(seed);next.revision++;
+ passExam(next.data.career as Career,'Primeira habilitação');
+ const approved=await a.commit(owner,1,next,false,crypto.randomUUID(),operationBetween(seed,next));
+ assert.equal(approved?.document.data.career.money,100);
+ assert.deepEqual(approved?.document.data.career.finance?.tickets,f.tickets);
+ assert.equal(approved?.document.data.career.finance?.driver?.passed,true);
+ const ticket=structuredClone(next);ticket.revision++;
+ const off={time:f.time,bike:'pop' as const,road:'Centro',speed:15,limit:40,mobile:false,violation:'outside' as const};
+ ticket.data.career.finance!.tickets!.unshift(off);recordPoints(ticket.data.career,off);
+ const saved=await a.commit(owner,2,ticket,false,crypto.randomUUID(),operationBetween(next,ticket));
+ assert.equal(saved?.document.data.career.finance?.driver?.points,4);
+});
+
+test('022: patrol fines, points, suspension checks and exact Monetra payments',async t=>{
+ const seed=profileStore(storage(),null).read();
+ seed.data.career.finance!.driver={issued:0,points:32,until:0,passed:true};
+ seed.data.career.finance!.bank=300000;
+ const {a,owner}=await cloudFixture(t,seed,true);
+ let head=seed,rev=1;
+ async function change(edit:(s:Career)=>void){
+  const next=structuredClone(head);next.revision++;edit(next.data.career as Career);
+  const result=await a.commit(owner,rev,next,false,crypto.randomUUID(),operationBetween(head,next));
+  assert.deepEqual(result?.document.data.career,next.data.career);
+  head=next;rev++;
+ }
+ const fine=(violation:import('../src/fines').Violation)=>(s:Career)=>{
+  const f=s.finance!,ticket={time:f.time+rev,road:'São Bento',limit:40,speed:18,bike:'pop' as const,mobile:true,violation};
+  (f.tickets??=[]).unshift(ticket);recordPoints(s,ticket);
+ };
+ await assert.rejects(change(fine('suspended')),RejectedProgress);
+ await change(fine('wheelie'));
+ assert.equal(head.data.career.finance!.driver!.points,39);
+ await change(fine('escape'));
+ assert.equal(head.data.career.finance!.driver!.points,49);
+ await change(fine('suspended'));
+ const time=head.data.career.finance!.tickets![0].time;
+ await assert.rejects(change(s=>{s.finance!.tickets![0].paid=160000}),RejectedProgress);
+ await change(s=>payFine(s,time,160000));
+ assert.equal(head.data.career.finance!.bank,140000);
+});
 
 test('021: tuition, points and retraining are checked against the previous revision',async t=>{
  const seed=profileStore(storage(),null).read();seed.data.career.money=1000;
