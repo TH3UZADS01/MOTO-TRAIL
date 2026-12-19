@@ -32,7 +32,7 @@ import { worldMap } from "./world-map";
 import { minimapView } from "./minimap";
 import {basins,railSpan,shoreline} from './interior-terrain';
 import {reservoirBridge} from './reservoir-bridge';
-import {besideTrack} from './alem-da-rodovia';
+import {besideTrack,dam} from './alem-da-rodovia';
 import { CrashView } from "./crash-view";
 import { OnFoot } from "./on-foot";
 import { GAS_PRICE, capacities, formatLiters, fuelCents, pumpCents, pumpQuote } from "./fuel";
@@ -693,6 +693,12 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         : start.angle;
       ride.contact();
     }
+    if (inspect === "barragem") {
+      ride.x = dam.x + 208;
+      ride.z = dam.z + 110;
+      ride.heading = Math.atan2(dam.x - ride.x, dam.z + 30 - ride.z);
+      ride.contact();
+    }
     if (inspect === "ponte-barragem") {
       const approach = besideTrack(reservoirBridge.track, reservoirBridge.first - 11, -2.45);
       ride.x = approach.x;
@@ -809,6 +815,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         "centro",
         "camping",
         "cachoeira",
+        "barragem",
       ].includes(inspect || "")
     ) {
       el("intro").classList.add("hidden");

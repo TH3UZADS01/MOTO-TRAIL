@@ -13,6 +13,7 @@ import {serviceBuildings} from './service-buildings';
 import {buildBrisaViaduct} from './brisa-viaduct';
 import {makeSea} from './coast';
 import {waterfall} from './waterfall';
+import {channelGeometry,inlandWater} from './inland-water';
 import {vegetationFactory} from './vegetation';
 import {BIOME_TUNING} from './biomes';
 import {enableShadows,surfaceMaterial,worldUV} from './graphics';
@@ -41,8 +42,9 @@ export function* makeWorldSteps(scene:T.Scene){
  }
  function sign(text:string,x:number,z:number,angle:number,fasciaY?:number){const c=document.createElement('canvas');c.width=768;c.height=192;const ctx=c.getContext('2d')!;ctx.fillStyle='#304d40';ctx.fillRect(0,0,768,192);ctx.strokeStyle='#e5d8b4';ctx.lineWidth=8;ctx.strokeRect(8,8,752,176);ctx.fillStyle='#fff1cc';ctx.font='bold 40px sans-serif';ctx.textAlign='center';ctx.fillText(text,384,113,735);const texture=new T.CanvasTexture(c);texture.colorSpace=T.SRGBColorSpace;const mat=new T.MeshBasicMaterial({map:texture});const y=height(x,z);for(const side of [-1,1]){const m=new T.Mesh(new T.PlaneGeometry(5,1.25),mat);m.rotation.y=angle+(side<0?Math.PI:0);m.position.set(x+Math.sin(angle)*.07*side,fasciaY??y+2.5,z+Math.cos(angle)*.07*side);m.userData.label=text;scene.add(m)}if(fasciaY!==undefined)return;box(x,y+.94,z,.18,1.88,.18,0x655744);block(x,z,.25)}
  // Paved and dirt routes share the exact geometry used by physics.
- const buildRoads=horizonRoads(),interiorProps=interiorScenery();
- interiorWaters(scene);
+ const waters=inlandWater();
+ const buildRoads=horizonRoads(waters.river),interiorProps=interiorScenery();
+ const spillway=interiorWaters(scene,waters.lake);
  const buildSpeedHumps=speedHumpMeshes();
  const streamedIds=new Set([...horizons.roads,horizons.bypass,...interior.roads].map(t=>t.id));
  for(const route of routes.filter(t=>!streamedIds.has(t.id))){const bed=route.id===BRISA_VIADUCT?viaductRoadBed:undefined;
@@ -63,7 +65,10 @@ export function* makeWorldSteps(scene:T.Scene){
   sign(label,p.x-Math.cos(angle)*8,p.z+Math.sin(angle)*8,angle);
  }
  // River geometry follows its water level, never the road/bridge collision surface.
- for(let start=0;start<river.length-1;start+=80){yield;const pts=river.slice(start,start+81),positions:number[]=[],indices:number[]=[];pts.forEach((p,i)=>{positions.push(p.x-riverWidth/2,p.y,p.z,p.x+riverWidth/2,p.y,p.z);if(i)indices.push((i-1)*2,(i-1)*2+1,i*2,i*2,(i-1)*2+1,i*2+1)});const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(positions,3));g.setIndex(indices);g.computeVertexNormals();worldUV(g,7);scene.add(new T.Mesh(g,surfaceMaterial('water',0x73aaa5)))}
+ for(let start=0;start<river.length-1;start+=80){
+  yield;
+  scene.add(new T.Mesh(channelGeometry(river.slice(start,start+81),riverWidth),waters.river));
+ }
  const beam=(a:T.Vector3,b:T.Vector3,w:number,h:number,color:number)=>{const m=box(0,0,0,w,h,a.distanceTo(b),color);m.position.copy(a).add(b).multiplyScalar(.5);m.quaternion.setFromUnitVectors(new T.Vector3(0,0,1),b.clone().sub(a).normalize());return m};
  for(const b of bridges){const pos=(along:number,side:number,dy:number)=>{const x=b.x+b.dx*along+b.dz*side,z=b.z+b.dz*along-b.dx*side;return new T.Vector3(x,waterY(z)+7+dy,z)};
   beam(pos(-b.halfLength,0,-.3),pos(b.halfLength,0,-.3),b.width,.6,0x999787);
@@ -249,7 +254,7 @@ export function* makeWorldSteps(scene:T.Scene){
  const shore=lakes[1],overlook=viewpoints[1];
  const trail=Array.from({length:38},(_,i)=>{const t=i/37;return new T.Vector3(overlook.x+10*Math.sin(t*Math.PI*2),0,T.MathUtils.lerp(overlook.z+19,shore.z-lakeRadius(shore.r,-Math.PI/2)-10,t))});
  scene.add(ribbon(trail,3,0xb8aa7d,.075));
- const lakeWater=surfaceMaterial('water',0x75aaa5);
+ const lakeWater=waters.lake;
  for(const p of lakes){const g=new T.CircleGeometry(p.r+6,96);g.rotateX(-Math.PI/2);g.translate(p.x,12,p.z);worldUV(g,7);const water=new T.Mesh(g,lakeWater);scene.add(water);
   for(let i=0;i<28;i++){const a=i*2.39996,r=lakeRadius(p.r,a)+5+i%9,x=p.x+Math.cos(a)*r,z=p.z+Math.sin(a)*r;if(nearRoute(x,z,15)||deepWater(x,z))continue;
    if(i%3===0){const stone=new T.Mesh(rock,material(0x938c76));stone.position.set(x,height(x,z)+.18,z);stone.scale.set(1.1,.65,.8);scene.add(stone);fixed.push(rockObstacle(stone))}
@@ -414,7 +419,8 @@ export function* makeWorldSteps(scene:T.Scene){
   for(const home of homes)if(home.setOwned(allowed(home.index),visiting?.(home.index)))physicsCell='';
  },workplaces,dealers,shops,depots,convenienceStores,pumps,washBays,townStops:interiorProps.townStops,updatePlaceLights,update(x:number,z:number,time:number,speed=0,heading=0){
   lookout.update(x,z,time);
-  updateHomes(x,z,time);sea.update(time);if(lakeWater.map)lakeWater.map.offset.x=(time*.000018)%1;const gx=Math.round((x+Math.sin(heading)*Math.min(95,speed*2))/256),gz=Math.round((z+Math.cos(heading)*Math.min(95,speed*2))/256),key=gx+','+gz;if(key!==cell){cell=key;
+  spillway(x,z,time);
+  updateHomes(x,z,time);sea.update(time);waters.update(time);const gx=Math.round((x+Math.sin(heading)*Math.min(95,speed*2))/256),gz=Math.round((z+Math.cos(heading)*Math.min(95,speed*2))/256),key=gx+','+gz;if(key!==cell){cell=key;
   for(const g of landmarks.values())g.visible=Math.hypot(g.userData.center.x-x,g.userData.center.z-z)<1800;
   ridgeMesh.visible=x<-1800;
   queue.cancel('ridge');

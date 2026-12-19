@@ -4,6 +4,7 @@ import {streamedTracks,clipRoad,junctions,roadQuad,shoulderWidth} from './road-j
 import {surfaceMaterial,worldUV} from './graphics';
 import {onCreekDeck,trailMaterial,height,roadBed,nearRoute,creekX,pavementLift,STEP} from './terrain';
 import {reservoirBridge} from './reservoir-bridge';
+import {channelGeometry,inlandWater} from './inland-water';
 import type {Obstacle} from './obstacle';
 
 // On steep abutments split every band, including paint, on the very same
@@ -50,7 +51,7 @@ function fitTerrain(polys:Point[][]){
 
 // Store small descriptors permanently. Vertex buffers and roadside instances
 // belong to the active cells and can be rebuilt from their survey indices.
-export function horizonRoads(){
+export function horizonRoads(water=inlandWater().river){
  type Section={track:Track;start:number;end:number};
  const cells=new Map<string,Section[]>();
  for(const track of streamedTracks){
@@ -167,12 +168,18 @@ export function horizonRoads(){
   }
   const creek=horizons.creek;
   if(Math.abs(gx*256-creek.x)<400&&Math.abs(gz*256-creek.z)<670){
+   let stream:T.Vector3[]=[];
+   function flush(){
+    if(!stream.length)return;
+    const mesh=new T.Mesh(channelGeometry(stream,30),water);
+    mesh.receiveShadow=true;mesh.userData.sharedMaterial=true;group.add(mesh);stream=[];
+   }
    for(let z=gz*256-128;z<gz*256+128;z+=8){
     if(Math.abs(z-creek.z)>600||Math.round(creekX(z)/256)!==gx)continue;
-    const n=xyz.length/3;
-    for(const zz of [z,z+8])for(const sign of [-1,1]){xyz.push(creekX(zz)+sign*15,42,zz);rgb.push(.12,.34,.34)}
-    indices.push(n,n+2,n+1,n+1,n+2,n+3);
+    if(stream.at(-1)?.z!==z){flush();stream.push(new T.Vector3(creekX(z),42,z))}
+    stream.push(new T.Vector3(creekX(z+8),42,z+8));
    }
+   flush();
    if(Math.round(creek.x/256)===gx&&Math.round(creek.z/256)===gz){
     for(const sign of [-1,1]){
      const z=creek.z+sign*4.05;

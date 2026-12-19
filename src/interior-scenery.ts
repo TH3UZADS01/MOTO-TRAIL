@@ -2,7 +2,8 @@ import {school,schoolDoor,schoolBuilding,lane,cones,path as course,edge,boundari
 import * as T from 'three';
 import {interior,stations} from './map-layout';
 import {besideTrack,dam,town,inSaoBento,type InteriorSite} from './alem-da-rodovia';
-import {basins,reservoir,shoreDistance,shoreline,ford,railSpan} from './interior-terrain';
+import {basins,reservoir,tailwater,shoreDistance,shoreline,ford,railSpan} from './interior-terrain';
+import {flowingDrops} from './waterfall';
 import {height,nearRoute,deepWater,nearest,nearestRoute,roadBed,terrainPatch,pavementLift} from './terrain';
 import {reservoirBridge,onReservoirBridge} from './reservoir-bridge';
 import {surfaceMaterial,worldUV} from './graphics';
@@ -191,7 +192,7 @@ export function interiorScenery(){
  }
  function clear(x:number,z:number){
   if(onReservoirBridge(x,z))return false;
-  if(Math.abs(x-dam.x)<dam.halfLength+5&&Math.abs(z-dam.z)<26)return false;
+  if(Math.abs(x-dam.x)<dam.halfLength+5&&Math.abs(z-dam.z)<42)return false;
   return !(reserved.get(cell(x,z))??[]).some(p=>(x-p.x)**2+(z-p.z)**2<p.r*p.r);
  }
  const plaza=interior.sites[0];
@@ -366,12 +367,57 @@ export function interiorScenery(){
  for(const side of [-1,1])for(let dx=-dam.halfLength;dx<dam.halfLength;dx+=12){
   const x=dam.x+dx+6,z=dam.z+side*5.75,y=dam.level+5;
   add({x,z},b=>{
-   b.part('box',x,y-2.4,z+side*6.3,12.01,.65,14.3,0xaaa89c,0,false,side*.33);
+   if(side<0)b.part('box',x,y-3.5,z-6.1,12.01,1.2,15,0xb6b5aa,0,false,-.5);
+   else{
+    // Sloped slabs alternate in tone, with their lower ends submerged.
+    const drop=y-tailwater.level+3,run=28,length=Math.hypot(drop,run),tilt=-Math.atan2(run,drop);
+    const tone=[0xbdb9aa,0xccc6b5,0xb7b5a9,0xc4c1b4][(dx+dam.halfLength)/12%4];
+    b.part('box',x,y-drop/2,z+run/2,12.02,length,1.9,tone,0,false,tilt);
+    b.part('box',x-5.8,y-drop/2,z+run/2+1,.48,length,1.1,0x989785,0,false,tilt);
+    if(Math.abs(dx+6)>19&&(dx+dam.halfLength)%36===0)
+     b.part('box',x,y-drop/2-.45,z+run/2+1.8,2.4,length,3.1,0xaaa997,0,false,tilt);
+   }
    b.part('box',x,y-.9,z,12.02,1.8,1.2,0xaaa79a,0,true);
    b.part('box',x,y+.92,z,12,.2,.16,0xf2b944,0,true);
    b.part('pole',x-5.9,y+.48,z,.17,.97,.17,0xc99e48);
-   if(side===1&&(dx+dam.halfLength)%60===0)b.part('box',x,y-4.4,z+1.4,2.7,8.6,3.5,0xa6a293);
+   for(let offset=-3;offset<=3;offset+=3)b.part('pole',x+offset,y+.48,z,.12,.97,.12,iron);
   });
+ }
+ add(dam,b=>{
+  const {x,z,level}=dam;
+  // Three narrow sluices beneath the road and a maintenance gantry.
+  b.part('box',x,level-1,z+9,30,7,4,0x253f42);
+  for(const offset of [-15,-5,5,15]){
+   b.part('box',x+offset,level+.25,z+9,1.5,9,7,0xc9c4ae);
+   b.part('box',x+offset,level+5.2,z+9,1.9,1.1,7.4,0xe1d9be);
+   b.part('box',x+offset,level+6.7,z+9,.42,2.6,.5,iron);
+  }
+  for(const offset of [-10,0,10]){
+   for(let i=0;i<5;i++)b.part('box',x+offset,level+.32+i*.78,z+11.3,8.5,.72,.55,0x42626a);
+   b.part('box',x+offset,level+5.5,z+9,8.6,1.1,2.6,iron);
+  }
+  b.part('box',x,level+8,z+9,32,.65,.8,0xe89c31);
+  for(const side of [-1,1]){
+   // Extend the intake piers into the abutment, then leave the jet free to fall.
+   b.part('box',x+side*16,level-15,z+19,2.3,4,33,0xb7b4a7,0,false,1.01);
+   b.part('box',x+side*17,tailwater.level-1,z+64,2.4,7,31,0x9c9b91);
+  }
+ },18);
+ let seed=9127;
+ const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+ for(let i=0;i<900;i++){
+  const angle=random()*Math.PI*2,rock=i<145;
+  const r=rock?1:1.04+random()*.48;
+  const x=tailwater.x+tailwater.rx*r*Math.cos(angle);
+  const z=tailwater.z+tailwater.rz*r*Math.sin(angle);
+  if(z<dam.z+43||nearRoute(x,z,16))continue;
+  const d=shoreDistance(tailwater,x,z);
+  if(rock?Math.abs(d)>9:d<4)continue;
+  const size=.8+random()*1.8;
+  add({x,z},b=>{
+   if(rock)b.part('stone',x,height(x,z),z,size*4,size*3,size*3,0x82796b,angle,true);
+   else tree(b,{x,z},size);
+  },3);
  }
  const tower={x:dam.x+42,z:dam.z-38};
  add(tower,b=>{b.part('pole',tower.x,dam.level-1,tower.z,6.1,13.8,6.1,0xb4b09e,0,true);
@@ -603,8 +649,7 @@ function siteScene(b:Batch,site:InteriorSite,yaw:number){
  }
 }
 
-export function interiorWaters(scene:T.Scene){
- const mat=surfaceMaterial('water',0x599caa);
+export function interiorWaters(scene:T.Scene,mat:T.Material){
  for(const basin of basins){
   const outline=shoreline(basin),shape=new T.Shape(outline.map(p=>new T.Vector2(p.x,-p.z)));
   const g=new T.ShapeGeometry(shape).rotateX(-Math.PI/2).translate(0,basin.level,0);
@@ -614,4 +659,17 @@ export function interiorWaters(scene:T.Scene){
  const pos=g.attributes.position;
  for(let i=0;i<pos.count;i++)pos.setY(i,height(pos.getX(i),pos.getZ(i))+.14);
  g.computeVertexNormals();worldUV(g,4);scene.add(new T.Mesh(g,mat));
+ const spillway=new T.Group();
+ spillway.name='Vertedouro da Barragem do Horizonte';
+ spillway.position.set(dam.x,tailwater.level,dam.z);
+ const y=dam.level-tailwater.level-.65;
+ const animate=flowingDrops(spillway,[-10,0,10].map(x=>({
+  x,y,z:10.6,w:9.4,drop:y+.2,reach:52-Math.abs(x)*.28
+ })),4);
+ scene.add(spillway);
+ return (x:number,z:number,time:number)=>{
+  const d=Math.hypot(x-dam.x,z-dam.z);
+  spillway.visible=d<920;
+  if(spillway.visible)animate(time*.001);
+ };
 }

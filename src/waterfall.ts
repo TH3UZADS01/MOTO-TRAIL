@@ -169,16 +169,19 @@ export function waterfall(site:Point,level:number,hits:Obstacle[],fixtures:T.Vec
  }};
 }
 
+type Stream={x:number;y:number;z:number;w:number;drop:number;reach:number};
 function cascades(group:T.Group){
  // Each ribbon follows a ballistic arc from its ledge. Time along the arc
  // drives both the streaks of whitewater and the widening at impact.
- const streams=[
+ return flowingDrops(group,[
   {x:-1.5,y:20,z:-10.2,w:4.4,drop:13,reach:6.7},
   {x:1.75,y:19.96,z:-10.1,w:1.65,drop:13,reach:6.2},
   {x:-3.6,y:7.05,z:-4,w:2.15,drop:7.1,reach:5.9},
   {x:.05,y:7.1,z:-4.1,w:4.2,drop:7.2,reach:6.6},
   {x:3.8,y:7.03,z:-4,w:1.9,drop:7.1,reach:5.3}
- ];
+ ]);
+}
+export function flowingDrops(group:T.Group,streams:Stream[],size=1){
  const rows=36,cols=14,vertices=(rows+1)*(cols+1)*streams.length;
  const geo=new T.BufferGeometry(),pos=new T.BufferAttribute(new Float32Array(vertices*3),3);
  const rgb=new T.BufferAttribute(new Float32Array(vertices*3),3),faces:number[]=[];
@@ -191,7 +194,7 @@ function cascades(group:T.Group){
  water.name='Cascatas';group.add(water);
  const count=320,drops=new T.BufferAttribute(new Float32Array(count*3),3);
  const mist=new T.Points(new T.BufferGeometry().setAttribute('position',drops),
-  new T.PointsMaterial({size:.16,color:0xe7ffff,transparent:true,opacity:.63,depthWrite:false}));
+  new T.PointsMaterial({size:.16*size,color:0xe7ffff,transparent:true,opacity:.63,depthWrite:false}));
  mist.name='Respingos';group.add(mist);
  const foam=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),
   new T.MeshBasicMaterial({color:0xc6f3ec}),80);
@@ -204,8 +207,8 @@ function cascades(group:T.Group){
     const v=j/rows,y=f.y-f.drop*v*v,phase=19*v-time*4.8/Math.sqrt(f.drop/10);
     for(let i=0;i<=cols;i++,k++){
      const u=i/cols-.5,wave=Math.sin(phase+i*1.7+s)+.55*Math.sin(phase*2.4+i*.9);
-     const x=f.x+u*f.w*(1+.17*v*v)+.075*wave;
-     pos.setXYZ(k,x,y,f.z+v*f.reach+.09*wave+.23*Math.sin(i*.74+s)*v);
+     const x=f.x+u*f.w*(1+.17*v*v)+.075*wave*size;
+     pos.setXYZ(k,x,y,f.z+v*f.reach+size*(.09*wave+.23*Math.sin(i*.74+s)*v));
      const white=Math.min(1,.33+.18*wave+.16*Math.cos(i*1.87)+.46*v**5+Math.abs(u)**3);
      rgb.setXYZ(k,.11+.84*white,.56+.43*white,.62+.38*white);
     }
@@ -214,10 +217,10 @@ function cascades(group:T.Group){
   for(let i=0;i<count;i++){
    const f=streams[i%streams.length],v=(time*(.9+.2*Math.sin(i))+i*.618)%1;
    const x=f.x+f.w*.58*Math.sin(i*35.57),y=Math.max(.12,f.y-f.drop),z=f.z+f.reach;
-   drops.setXYZ(i,x+Math.cos(i)*v,y+v*(1-v)*(2.3+Math.sin(i*3)*1.9),z+v*(1+Math.sin(i*1.2)));
+   drops.setXYZ(i,x+Math.cos(i)*v*size,y+v*(1-v)*(2.3+Math.sin(i*3)*1.9)*size,z+v*(1+Math.sin(i*1.2))*size);
    if(i<foam.count){
-    const size=.22+.12*Math.sin(time*4+i*13);
-    foam.setMatrixAt(i,matrix.makeScale(size*2.7,size,size*2.3).setPosition(x,y,z+.46*Math.sin(i*2)+.24*v));
+    const r=(.22+.12*Math.sin(time*4+i*13))*size;
+    foam.setMatrixAt(i,matrix.makeScale(r*2.7,r,r*2.3).setPosition(x,y,z+size*(.46*Math.sin(i*2)+.24*v)));
    }
   }
   pos.needsUpdate=rgb.needsUpdate=drops.needsUpdate=foam.instanceMatrix.needsUpdate=true;

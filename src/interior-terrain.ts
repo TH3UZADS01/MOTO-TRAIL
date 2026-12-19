@@ -6,29 +6,35 @@ import {abutmentHeight} from './reservoir-bridge';
 const {smoothstep,lerp}=MathUtils;
 type Basin={x:number;z:number;rx:number;rz:number;level:number;reservoir?:boolean};
 export const reservoir:Basin={x:dam.x,z:-13170,rx:1520,rz:1400,level:dam.level,reservoir:true};
+export const tailwater:Basin={x:dam.x,z:dam.z+208,rx:250,rz:216,level:dam.level-36};
+const radius=(b:Basin,a:number)=>b===tailwater?1+.052*Math.sin(3*a)+.036*Math.cos(6*a):shoreRadius(a);
+const upstreamEdge=dam.z-12,downstreamEdge=dam.z+20;
 const farms=interior.sites.filter(p=>p.feature==='farm');
-export const basins=[reservoir,...farms.map(p=>({x:p.x+132,z:p.z+85,rx:65,rz:39,level:48} as Basin))];
+export const basins=[reservoir,tailwater,...farms.map(p=>({x:p.x+132,z:p.z+85,rx:65,rz:39,level:48} as Basin))];
 export function shoreline(b:Basin){
  const ring=Array.from({length:144},(_,i)=>{
-  const a=i*2*Math.PI/144,r=shoreRadius(a);
+  const a=i*2*Math.PI/144,r=radius(b,a);
   return {x:b.x+b.rx*r*Math.cos(a),z:b.z+b.rz*r*Math.sin(a)};
  });
- if(!b.reservoir)return ring;
- const limit=dam.z-23;
+ if(!b.reservoir&&b!==tailwater)return ring;
+ const limit=b===tailwater?downstreamEdge:upstreamEdge;
+ const inside=(z:number)=>b===tailwater?z>=limit:z<=limit;
  return ring.flatMap((p,i)=>{
-  const q=ring[(i+1)%ring.length],points=p.z<=limit?[p]:[];
-  if((p.z<=limit)!==(q.z<=limit))points.push({x:p.x+(q.x-p.x)*(limit-p.z)/(q.z-p.z),z:limit});
+  const q=ring[(i+1)%ring.length],points=inside(p.z)?[p]:[];
+  if(inside(p.z)!==inside(q.z))points.push({x:p.x+(q.x-p.x)*(limit-p.z)/(q.z-p.z),z:limit});
   return points;
  });
 }
 export function shoreDistance(b:Basin,x:number,z:number){
  const u=(x-b.x)/b.rx,v=(z-b.z)/b.rz;
- const d=(Math.hypot(u,v)-shoreRadius(Math.atan2(v,u)))*Math.min(b.rx,b.rz);
- return b.reservoir?Math.max(d,z-dam.z+23):d;
+ const d=(Math.hypot(u,v)-radius(b,Math.atan2(v,u)))*Math.min(b.rx,b.rz);
+ if(b===tailwater)return Math.max(d,downstreamEdge-z);
+ return b.reservoir?Math.max(d,z-upstreamEdge):d;
 }
-export function basinNear(x:number,z:number,margin=0){
+export function basinNear(x:number,z:number,margin=0,includeTailwater=true){
  if(x>-10000||x<-27000||z>0||z<-16500)return;
- return basins.find(b=>Math.abs(x-b.x)<b.rx*1.19+margin&&Math.abs(z-b.z)<b.rz*1.19+margin);
+ if(includeTailwater&&z>=downstreamEdge&&Math.abs(x-dam.x)<tailwater.rx*1.19+margin&&Math.abs(z-tailwater.z)<tailwater.rz*1.19+margin)return tailwater;
+ return basins.find(b=>b!==tailwater&&Math.abs(x-b.x)<b.rx*1.19+margin&&Math.abs(z-b.z)<b.rz*1.19+margin);
 }
 const wetRoad=interior.roads.find(r=>r.id==='roca')!;
 export const ford=wetRoad.points[Math.floor(wetRoad.points.length*.32)];
@@ -58,7 +64,7 @@ export function interiorHeight(x:number,z:number,h:number,course:()=>{distance:n
  if(cityWeight)h=lerp(h,64+(x-town.x)*.006+(z-town.z)*.004,cityWeight);
  const ridge=Math.hypot((x+23950)/3850,(z+12200)/3270);
  if(ridge<1)h+=(1-smoothstep(ridge,0,1))*(240+39*Math.sin(z/520)+24*Math.cos(x/430+z/580));
- const basin=basinNear(x,z,270);
+ const basin=basinNear(x,z,270,false);
  if(basin){
   const d=shoreDistance(basin,x,z),apron=basin.reservoir?260:135;
   if(d<apron){
@@ -66,8 +72,22 @@ export function interiorHeight(x:number,z:number,h:number,course:()=>{distance:n
    h=lerp(bank,h,smoothstep(d,24,apron));
   }
  }
- const crest=smoothstep(620-Math.abs(x-dam.x),0,170)*(1-smoothstep(Math.abs(z-dam.z),7,50));
+ const dx=Math.abs(x-dam.x),dz=z-dam.z;
+ const crest=smoothstep(620-dx,0,170)*(1-smoothstep(Math.abs(dz),10,50));
  if(crest)h=lerp(h,dam.level+5,crest);
+ // The eight-metre terrain grid keeps the crest flat under the full road.
+ if(dx<420&&dz>-55&&dz<610){
+  if(dz<0)h=lerp(h,dam.level-2,smoothstep(-dz,10,18)*(1-smoothstep(-dz,25,55))*(1-smoothstep(dx,340,420)));
+  if(dz>6){
+   const d=shoreDistance(tailwater,x,z);
+   const bank=tailwater.level+Math.max(-9,d*.36);
+   const valley=lerp(bank,h,smoothstep(d,8,145));
+   h=lerp(h,valley,smoothstep(dz,6,21)*(1-smoothstep(dx,360,420)));
+   const hillside=smoothstep(d,16,100)*(1-smoothstep(d,105,164))*smoothstep(dx,120,240)
+    *(1-smoothstep(dx,330,415))*smoothstep(dz,15,85)*(1-smoothstep(dz,300,490));
+   h+=hillside*(36+9*Math.sin(x/41)+8*Math.cos(z/27));
+  }
+ }
  h=abutmentHeight(x,z,h);
  if(Math.abs(x-ford.x)<65&&Math.abs(z-ford.z)<40)
   h-=1.15*(1-smoothstep(Math.abs(x-ford.x),3,64))*(1-smoothstep(Math.abs(z-ford.z),12,40));

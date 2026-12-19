@@ -1,5 +1,5 @@
 import {inSchool} from './driving-school';
-import {basins,basinNear,shoreDistance,interiorHeight,onFord,railCut,onRailBridge} from './interior-terrain';
+import {basins,basinNear,tailwater,shoreDistance,interiorHeight,onFord,railCut,onRailBridge} from './interior-terrain';
 import {onCobbles} from './pavement';
 import {junctionTrack,streamedTracks,shoulderWidth} from './road-junctions';
 import {onReservoirBridge,reservoirBridge} from './reservoir-bridge';
@@ -118,7 +118,7 @@ function expandedHeight(x:number,z:number){
  const bank=T.MathUtils.lerp(h,44,creekBlend(z)*(1-smooth(Math.abs(x-creekX(z)),38,260)));
  return T.MathUtils.lerp(bank,40,blend*(1-smooth(Math.abs(x-creekX(z)),11,28)));
 }
-for(const b of basins)if(!b.reservoir)b.level=plateau(b.x,b.z)-2.5;
+for(const b of basins)if(!b.reservoir&&b!==tailwater)b.level=plateau(b.x,b.z)-2.5;
 function baseHeight(x:number,z:number){if(x<origin.x-1700)return expandedHeight(x,z);const p=original(x,z),mountain=150*Math.exp(-((p.x-3850)**2/1100000+(p.z+2850)**2/600000));let h=35+15*Math.sin(p.x/600)*Math.cos(p.z/750)+mountain+8*Math.sin(p.z/500);if(z>=riverStart-100&&z<=riverEnd){const d=Math.abs(x-riverX(z));h=T.MathUtils.lerp(waterY(z)+7,h,T.MathUtils.smoothstep(d,85,300))}const ridge=1-T.MathUtils.smoothstep(Math.hypot((x-3650)*.56,z+3080),240,720);
  if(ridge>0){const roadGap=nearestRoute(x,z,140).distance,clear=T.MathUtils.smoothstep(roadGap,23,120);
   if(clear>0){let town=1;for(const v of pads)town=Math.min(town,T.MathUtils.smoothstep(Math.hypot(x-v.x,z-v.z),v.r+30,v.r+100));
