@@ -8,6 +8,12 @@ mountInterface();
 const el=(id:string)=>document.getElementById(id)!;
 const field=(id:string)=>el(id) as HTMLInputElement;
 const screenLoader=document.getElementById('loading')!;
+const loadingPhoto=new Image();
+loadingPhoto.alt='';
+loadingPhoto.fetchPriority='low';
+loadingPhoto.src='/gsx-caramelo.png';
+// Keep the existing artwork visible if the second photo is slow or unavailable.
+void loadingPhoto.decode().then(()=>screenLoader.prepend(loadingPhoto)).catch(()=>{});
 const bar=screenLoader.querySelector('progress')!;
 const app=document.getElementById('app')!;
 function progress(value:number){
@@ -61,6 +67,12 @@ async function enter(mode:'solo'|'restore'|Room){
   starting=true;
   events.abort();
   app.inert=true;
+  // Alternate the opening photo even when the map loads before the first fade.
+  try{
+   const startWithGSX=sessionStorage.getItem('loading-photo')!=='horizonte';
+   screenLoader.classList.toggle('gsx-first',startWithGSX);
+   sessionStorage.setItem('loading-photo',startWithGSX?'horizonte':'gsx');
+  }catch{screenLoader.classList.add('gsx-first')}
   screenLoader.hidden=false;
   const [menu,{boot}]=await Promise.all([profile,import('./main')]);
   progress(15);

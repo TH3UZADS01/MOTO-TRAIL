@@ -2,9 +2,22 @@
   --loaded:4%;
   position:fixed; inset:0; z-index:10000;
   color:#fff9e7; font:italic 900 clamp(18px,2.35vw,50px)/1.1 Arial,sans-serif;
-  background:linear-gradient(transparent 67%,#100e1be0 100%),#171528 url(/horizonte.png) center/cover;
+  background:#171528 url(/horizonte.png) center/cover;
 }
-.load-box { position:absolute; bottom:6.5%; left:50%; transform:translateX(-50%); width:clamp(290px,41vw,860px); text-align:center }
+#loading > img {
+  position:absolute; inset:0; width:100%; height:100%; object-fit:cover;
+  animation:loading-photo 10s ease-in-out infinite;
+}
+#loading.gsx-first > img { animation-delay:-5s }
+@keyframes loading-photo {
+  0%,32%,100% { opacity:0 }
+  50%,82% { opacity:1 }
+}
+#loading::after {
+  content:""; position:absolute; inset:0; pointer-events:none;
+  background:linear-gradient(transparent 67%,#100e1be0 100%);
+}
+.load-box { position:absolute; z-index:1; bottom:6.5%; left:50%; transform:translateX(-50%); width:clamp(290px,41vw,860px); text-align:center }
 .load-box strong {
   display:block; text-transform:uppercase; font-weight:1000; letter-spacing:-.03em;
   text-shadow:0 3px 0 #281514,0 1px 9px #000; -webkit-text-stroke:.035em;
@@ -31,9 +44,10 @@
   .load-box { width:78%; bottom:9%; font-size:clamp(20px,5vw,34px) }
 }
 @media(min-aspect-ratio:19/10) {
-  #loading { background-size:100% 100% }
   .load-box { font-size:4vh; bottom:5% }
 }
 @media(prefers-reduced-motion:reduce) {
+  #loading > img { animation:none; opacity:0 }
+  #loading.gsx-first > img { opacity:1 }
   .load-road svg,.load-road progress::-webkit-progress-value { transition:none }
 }
