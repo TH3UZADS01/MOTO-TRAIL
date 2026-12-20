@@ -117,6 +117,25 @@ test('sunday: both legs traverse scenery with detours, overtakes, stops and reco
  }
 });
 
+test('sunday: final photo accepts close parked bikes with a rider in front',()=>{
+ const scene=new T.Scene(),camera=new T.PerspectiveCamera(48,16/9,.1,60);
+ const local=createBike('pop'),firmino=createBike('pop');
+ scene.add(local.root,firmino.root);
+ local.root.position.set(.72,0,-.2);
+ assignLocalBikeLayer(local.root);
+ enableLocalBikeLayer(camera);
+ camera.position.set(-2.3,1.65,4.4);
+ camera.lookAt(.3,.88,0);camera.rotateZ(-.08);camera.updateMatrixWorld();
+ scene.updateMatrixWorld();
+ local.riderRig.onFoot(-.68,0,.95,0,1,1,0,0,0,()=>0);
+ firmino.riderRig.onFoot(-1.3,0,0,0,1,1,0,0,0,()=>0);
+ scene.updateMatrixWorld();
+ const capture={scene,camera,bike:local.root,speed:0,parked:true,player:{x:-.68,z:.95}};
+ assert.equal(rejectPhoto(capture,firmino.root,true),undefined);
+ local.root.position.set(6.1,0,0);scene.updateMatrixWorld();
+ assert.match(rejectPhoto(capture,firmino.root,true)!,/6 m/);
+});
+
 test('sunday: shutter rejects movement, occlusion and framing on real Pop models',()=>{
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(48,1.6,.1,60);
  const bike=createBike('pop').root,pop=createBike('pop').root;
