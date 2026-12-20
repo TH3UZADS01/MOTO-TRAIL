@@ -3752,7 +3752,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     const heading = foot.riding ? ride.heading : foot.heading;
     if (!Number.isFinite(mapHeading) || Math.abs(heading-mapHeading) > .008) {
       drawMap(heading);
-      bike.touring.gps(routeCanvas);
+      bike.touring.gps(routeCanvas,ride.speed);
     }
     const presentedFrameMs=Number.isFinite(lastPresented)?now-lastPresented:1000/settings.targetFps;
     lastPresented=now;

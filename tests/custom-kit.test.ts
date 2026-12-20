@@ -34,16 +34,21 @@ test('all bikes accept, switch and remove touring equipment without duplicate me
    const plugs=b.steering.getObjectByName('kit-guards')!.children.filter(o=>['endWeight','endPlug'].includes(o.name));
    assert.equal(plugs.length,4);
    assert.ok(plugs.every(o=>!o.visible));
-   const canvas={width:240,height:150} as HTMLCanvasElement;
-   b.touring.gps(canvas);
+   const labels:string[]=[];
+   const screen={getContext:()=>({clearRect(){},drawImage(){},beginPath(){},roundRect(){},fill(){},
+    fillText(text:string){labels.push(text)}})};
+   const canvas={width:240,height:150,ownerDocument:{createElement:()=>screen}} as unknown as HTMLCanvasElement;
+   b.touring.gps(canvas,30);
    const display=b.steering.getObjectByName('kit-gps')!.getObjectsByProperty('isMesh',true)
     .find(o=>o instanceof Mesh&&o.material instanceof MeshBasicMaterial) as Mesh<import('three').BufferGeometry,MeshBasicMaterial>;
    const height=display.parent!.position.y;
    assert.ok(height>=.06&&height<=.10,`${id}: GPS cradle height ${height}`);
    const map=display.material.map!;
-   assert.equal(map.image,canvas);
+   assert.equal(map.image,screen);
+   assert.deepEqual(labels,['108','km/h']);
    const revision=map.version;
-   b.touring.gps(canvas);
+   b.touring.gps(canvas,0);
+   assert.deepEqual(labels.slice(-2),['0','km/h']);
    assert.ok(map.version>revision);
    const zones=new Set<number>();
    b.body.traverse(o=>{

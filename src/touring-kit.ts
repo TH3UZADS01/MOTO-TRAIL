@@ -208,6 +208,7 @@ export function touringKit(id:VehicleId,bike:Bike,fits:readonly RimFit[],cargo:T
  const steeringOrigin=steering.position.clone();
  let stamp='',seatUsed=false,loaded:Kit['baggage'],phone:T.MeshBasicMaterial|undefined;
  let marker:T.Mesh|undefined;
+ let gpsDisplay:CanvasRenderingContext2D|undefined;
  function show(key:string,parent:T.Group,place:XYZ,make:(g:T.Group)=>void){
   let g=groups.get(key);
   if(!g){
@@ -405,17 +406,28 @@ export function touringKit(id:VehicleId,bike:Bike,fits:readonly RimFit[],cargo:T
   if(seatUsed===busy)return;
   seatUsed=busy;
   if(loaded)groups.get('rear-'+loaded)!.visible=!busy;
- },gps(canvas:HTMLCanvasElement){
+ },gps(canvas:HTMLCanvasElement,speed:number){
   if(!phone||!groups.get('gps')?.visible)return;
-  if(!phone.map){
+  if(!gpsDisplay){
+   const screen=canvas.ownerDocument.createElement('canvas');
+   screen.width=384;screen.height=240;
+   gpsDisplay=screen.getContext('2d')!;
    if(marker)marker.visible=false;
-   phone.map=new T.CanvasTexture(canvas);phone.map.colorSpace=T.SRGBColorSpace;
-   // Crop around the rider so thin route lines remain readable on the small display.
-   phone.map.repeat.set(.72,.62);phone.map.offset.set(.14,.19);
+   phone.map=new T.CanvasTexture(screen);phone.map.colorSpace=T.SRGBColorSpace;
    phone.map.generateMipmaps=false;phone.map.minFilter=T.LinearFilter;
    phone.color.setHex(0xffffff);phone.needsUpdate=true;
    phone.transparent=true;
   }
-  phone.map.needsUpdate=true;
+  // Keep the HUD map untouched and draw the speed inside the phone's cropped view.
+  const c=gpsDisplay,w=canvas.width,h=canvas.height;
+  c.clearRect(0,0,384,240);
+  c.drawImage(canvas,w*.14,h*.19,w*.72,h*.62,0,0,384,240);
+  c.fillStyle='#071c22';c.beginPath();c.roundRect(8,166,112,66,12);c.fill();
+  c.textAlign='center';
+  c.fillStyle='#ffffff';c.font='bold 44px Arial';
+  c.fillText(String(Math.round(Math.abs(speed)*3.6)),64,205);
+  c.fillStyle='#69eadb';c.font='bold 20px Arial';
+  c.fillText('km/h',64,226);
+  phone.map!.needsUpdate=true;
  },dispose(){phone?.map?.dispose()}};
 }
