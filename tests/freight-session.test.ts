@@ -35,11 +35,11 @@ function browser(t:TestContext,locks?:unknown){
  const connection={locks,onLine:true};
  set('navigator',connection);set('WebSocket',Socket);set('location',{protocol:'http:'});
  const socket=(network:RideNetwork)=>network.socket as unknown as Socket;
- const welcome=(network:RideNetwork,code:string,place=home)=>{
+ const welcome=(network:RideNetwork,code:string,place=home,appearanceVersion?:number)=>{
   const resuming=!!network.recovery;
   socket(network).onopen?.();
   socket(network).receive({type:'welcome',world:WORLD,code,instance:code+'-instance',reservationMs:300000,id:'rider',token:'session-token',
-   trafficEnabled:true,trafficDensity:'medium',state:{x:place.x,z:place.z}});
+   appearanceVersion,trafficEnabled:true,trafficDensity:'medium',state:{x:place.x,z:place.z}});
   if(resuming)socket(network).receive({type:'resumed'});
  };
  return {socket,welcome,offline:()=>{connection.onLine=false;windowEvents.dispatchEvent(new Event('offline'))},
@@ -90,6 +90,30 @@ const makeNetwork=(store:Store,welcome:()=>void=()=>{},url='ws://trail.test/ws')
  sessionChanged:scope=>{store.switchFreightSession(scope)},recovery:value=>{if(value)store.interruptFreight()},
  welcome,ended:()=>{},players:()=>{},status:()=>{},horn:()=>{},
 },url);
+
+test('appearance compatibility is negotiated on entry and resume without changing local clothing',t=>{
+ const {socket,welcome}=browser(t);
+ const network=makeNetwork(openCareer());
+ t.after(()=>network.leave());
+ network.connect('create','Ana','gsx750');
+ welcome(network,'PORTO010');
+ const state={vehicleId:'gsx750',x:0,y:12,z:0,heading:1,speed:0,pitch:0,lean:0,steer:0,
+  femaleRider:true,jetHelmet:true,parts:{top:'redbull',pants:'baggy',shoes:'jordan',hair:'loose',backpack:'large'},
+  riderColors:{top:123,shoeTrim:456}} as const;
+ const original=structuredClone(state);
+ network.send(state,1000,true);
+ const legacy=socket(network).sent.at(-1)!.state;
+ const {jetHelmet,...base}=original;
+ assert.deepEqual(legacy,{...base,sequence:0,
+  parts:{top:'original',pants:'original',shoes:'casual',backpack:'large'},riderColors:{top:123}});
+ assert.deepEqual(state,original);
+ socket(network).receive({type:'error',fatal:true,message:'Estado inválido.'});
+ assert.equal(network.recovery?.message,'Estado inválido.');
+ network.retry();
+ welcome(network,'PORTO010',home,2);
+ network.send(state,2000,true);
+ assert.deepEqual(socket(network).sent.at(-1)!.state,{...original,sequence:0});
+});
 
 test('room occupancy counts only server-confirmed connected members and resets on recovery or leave',t=>{
  const {socket,welcome}=browser(t),counts:(number|undefined)[]=[];

@@ -11,7 +11,19 @@ export interface RiderState extends BikeStyle {registration?:string;homeKeys?:nu
 export interface RemotePlayer {id:string;name:string;connected:boolean;state:RiderState}
 export type TrafficImpact={id:number;playerId:string;carId:number;kind:'front'|'rear'|'side';fallen:boolean;intensity:number;x:number;z:number;nx:number;nz:number;vx:number;vz:number;speed:number};
 export interface RideCheckpoint {fuel:number;condition:Record<'motor'|'freios'|'pneus'|'forkCondition',number>;job:{id:string;pickup:boolean;kg:number}|null}
-export interface Recovery {cause:'offline'|'timeout'|'interrupted';end?:'closed'|'expired'|'invalid';deadline:number;attemptFailed?:boolean}
+export interface Recovery {cause:'offline'|'timeout'|'interrupted';end?:'closed'|'expired'|'invalid';deadline:number;attemptFailed?:boolean;message?:string}
+
+// Older rooms reject the entire frame for an unknown clothing slot or color.
+// Adapt only the outgoing copy, keeping the player's saved selection intact.
+function legacyAppearance(state:Omit<RiderState,'sequence'>){
+ const {jetHelmet,parts,riderColors,...frame}=state;
+ const {hair,...clothes}=parts??{};
+ if(clothes.top==='moletom'||clothes.top==='redbull')clothes.top='original';
+ if(clothes.pants==='baggy')clothes.pants='original';
+ if(clothes.shoes==='airforce'||clothes.shoes==='jordan')clothes.shoes='casual';
+ const {shoeTrim,...colors}=riderColors??{};
+ return {...frame,parts:parts&&clothes,riderColors:riderColors&&colors};
+}
 interface Session {trafficEnabled:boolean;trafficDensity:TrafficDensity;code:string;instance:string;id:string;token:string;name:string;vehicleId:VehicleId;url:string;deadline?:number;serverDeadline?:number;reservationMs:number}
 interface Events {bayBlocked?:(x:number,z:number)=>void;haul?:(r:{key:string;amount:number})=>boolean;recovery?:(value:Recovery|null)=>void;checkpoint?:()=>RideCheckpoint;sessionChanged?:(scope:string)=>void;roomPlayers?:(connectedCount:number|undefined)=>void;carpool?:(driverId:string|undefined,walker?:WalkerPose)=>void;carpoolNotice?:(message:string)=>void;impact?:(event:TrafficImpact)=>void;traffic?:(packet:{at?:unknown;cars?:unknown})=>void;clearTraffic?:()=>void;roads?:(notices:RoadNotice[])=>void;horn:(id:string)=>void;status:(text:string)=>void;welcome:(state:RiderState,code:string,id:string,checkpoint?:RideCheckpoint,resumed?:boolean)=>void;players:(players:RemotePlayer[])=>void;ended:()=>void}
 export class RideNetwork {
@@ -59,7 +71,7 @@ export class RideNetwork {
   ++this.generation;clearTimeout(this.timer);this.connecting=false;
   const ws=this.socket;this.socket=undefined;ws?.close();
  }
- private interrupt(cause:Recovery['cause']){
+ private interrupt(cause:Recovery['cause'],message?:string){
   if(!this.session)return;
   this.detach();
   if(!this.recovery){
@@ -72,6 +84,7 @@ export class RideNetwork {
    this.events.clearTraffic?.();this.events.roomPlayers?.(undefined);this.events.players([]);
   }
   else this.recovery.attemptFailed=true;
+  this.recovery.message=message;
   this.events.recovery?.(this.recovery);
  }
  private finishRecovery(end:NonNullable<Recovery['end']>){
@@ -118,7 +131,7 @@ export class RideNetwork {
    if(m.type==='error'){
     if(m.fatal&&this.session){
      if(['expired','closed','invalid'].includes(m.reason))this.finishRecovery(m.reason);
-     else this.interrupt('interrupted');
+     else this.interrupt('interrupted',m.message);
     }else if(m.fatal)this.fail(m.message);else this.events.status(m.message);
     return;
    }
@@ -152,6 +165,7 @@ export class RideNetwork {
     if(!this.connecting)return;
     clearTimeout(this.timer);if(m.world!==WORLD||!m.instance||m.reservationMs!==300000){this.fail('Versão diferente do servidor. Recarregue o jogo.');return}
     if(type==='resume'&&(this.session?.instance!==m.instance||this.session?.id!==m.id||this.session?.code!==m.code)){this.finishRecovery('closed');return}
+    this.modernAppearance=m.appearanceVersion>=2;
     const density=m.trafficDensity??'low';
     if(!isTrafficDensity(density)||typeof m.trafficEnabled!=='boolean'||(type==='create'&&(m.trafficEnabled!==trafficEnabled||(trafficEnabled&&density!==trafficDensity)))){
      this.fail('O servidor não confirmou a configuração de tráfego. Confira a versão do servidor.');return;
@@ -195,7 +209,15 @@ export class RideNetwork {
  proposeRoad(e:RoadNotice){if(this.connected)this.socket!.send(JSON.stringify({type:'roadEvent',event:e}))}
  syncCheckpoint(){if(this.connected)this.socket!.send(JSON.stringify({type:'rideCheckpoint',checkpoint:this.events.checkpoint?.()}))}
  horn(active:boolean){if(this.connected)this.socket!.send(JSON.stringify({type:'horn',active}))}
- send(state:Omit<RiderState,'sequence'>,now:number,force=false){if(!this.connected||(!force&&now-this.lastSent<100)||this.socket!.bufferedAmount>16384)return;this.lastSent=now;const {braking,...rest}=state,update:{sequence:number;braking?:boolean}={sequence:this.sequence++};if(braking!==undefined&&braking!==this.lastBraking){update.braking=braking;this.lastBraking=braking}this.socket!.send(JSON.stringify({type:'state',at:this.session?.trafficEnabled?this.clock:undefined,checkpoint:this.events.checkpoint?.(),state:{...rest,...update}}));}
+ private modernAppearance=false;
+ send(state:Omit<RiderState,'sequence'>,now:number,force=false){
+  if(!this.connected||(!force&&now-this.lastSent<100)||this.socket!.bufferedAmount>16384)return;
+  this.lastSent=now;
+  const {braking,...rest}=this.modernAppearance?state:legacyAppearance(state);
+  const update:{sequence:number;braking?:boolean}={sequence:this.sequence++};
+  if(braking!==undefined&&braking!==this.lastBraking){update.braking=braking;this.lastBraking=braking}
+  this.socket!.send(JSON.stringify({type:'state',at:this.session?.trafficEnabled?this.clock:undefined,checkpoint:this.events.checkpoint?.(),state:{...rest,...update}}));
+ }
  leave(){
   const reservation=this.session;
   if(this.connected)this.socket!.send(JSON.stringify({type:'leave'}));

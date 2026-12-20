@@ -52,6 +52,8 @@ test('a DETRAN loan is visible to friends without replacing the saved room bike'
  t.after(async()=>{rider.ws.terminate();friend.ws.terminate();await game.close();rmSync(dir,{recursive:true,force:true})});
  rider.send(hello('create','Ana',{trafficEnabled:false}));
  const w=await rider.wait(m=>m.type==='welcome');
+ assert.equal(w.appearanceVersion,2);
+ assert.ok(validState({...state(0),femaleRider:true,jetHelmet:true,parts:{top:'redbull',pants:'baggy',shoes:'jordan',hair:'loose'},riderColors:{shoeTrim:456}}));
  friend.send(hello('join','Beto',{code:w.code}));await friend.wait(m=>m.type==='welcome');
  const observe=seq=>friend.wait(m=>m.type==='snapshot'&&m.players.some(p=>p.id===w.id&&p.state.sequence===seq));
  const own={...state(-17679),z:-7989,speed:0,registration:'BRA2E19'};

@@ -33,6 +33,7 @@ export function reconnectDialog(network:RideNetwork, hasFreight:()=>boolean, sol
    recovery.end==='closed'?'A sala não está mais disponível.':
    recovery.end==='invalid'?'A reserva deste jogador não está mais disponível.':
    recovery.cause==='offline'&&navigator.onLine===false?'Sem conexão com a internet.':
+   recovery.message?recovery.message:
    recovery.attemptFailed?'A tentativa falhou. Você pode reconectar novamente.':
    recovery.cause==='timeout'?'O servidor não respondeu a tempo.':'';
  }

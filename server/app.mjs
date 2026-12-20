@@ -505,6 +505,7 @@ export function createGameServer({
         }
         send(ws, {
           type: "welcome",
+          appearanceVersion: 2,
           code: room.code,
           instance: room.instance,
           at: now,
