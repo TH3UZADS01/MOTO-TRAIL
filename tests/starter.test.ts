@@ -66,7 +66,7 @@ test('coast with zero fuel consumption, recover after a fall, restore old and ne
 
 test('transmission lockout and held gamepad input including alternate binding',()=>{
  for(const spec of vehicles){
-  const manual=['sahara','cg150','twister','r1200gs','gsx750','africaTwin'].includes(spec.id);
+  const manual=['sahara','cg150','twister','r1200gs','gsx750','africaTwin','ktm450','harley'].includes(spec.id);
   assert.equal(safeToStart(spec.id,1,false,0),!manual);
   assert.ok(safeToStart(spec.id,0,false,0)&&safeToStart(spec.id,1,false,1)&&safeToStart(spec.id,1,true,0));
  }

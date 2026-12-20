@@ -11,16 +11,17 @@ import {Fuel,kmPerLiter} from '../src/fuel';
 function flatStep(r:Ride,body:number,gas=1,brake=0,automatic=true){r.x=-310;r.z=0;r.heading=0;r.contact=()=>{r.pitch=0};r.step(1/60,gas,brake,0,[],false,body,automatic)}
 test('left stick Y controls body independently of steering and resets on disconnect',()=>{const c=new Controller(),buttons=Array.from({length:16},()=>({pressed:false,value:0})),pad={id:'test',connected:true,mapping:'standard',axes:[.5,-1,0,0],buttons} as unknown as Gamepad;let s=c.poll(.14,1,[pad]);assert.equal(s.body,1);assert.ok(s.turn<0);buttons[12].pressed=true;assert.equal(c.poll(.14,1,[pad]).shiftUp,true);assert.equal(c.poll(.14,1,[pad]).shiftUp,false);buttons[12].pressed=false;buttons[13].pressed=true;assert.equal(c.poll(.14,1,[pad]).shiftDown,true);pad.axes[1]=1;assert.equal(c.poll(.14,1,[pad]).body,-1);assert.equal(c.poll(.14,1,[]).body,0)});
 test('aerodynamic tuck reduces drag without changing the last-gear limit',()=>{for(const spec of vehicles){
- const ride=new Ride(()=>0);ride.spec=spec;ride.sampleContact=()=> 'asfalto';
- const limit=ride.engine.speedAtRedline(spec,spec.gears);
- assert.equal(ride.topSpeed,limit);
+ // Each run starts with the same engine braking and clutch state.
  const coast=(lean:number)=>{
+  const ride=new Ride(()=>0);ride.spec=spec;ride.sampleContact=()=> 'asfalto';
+  const limit=ride.engine.speedAtRedline(spec,spec.gears);
+  assert.equal(ride.topSpeed,limit);
   ride.gear=spec.gears;ride.speed=limit*.92;ride.bodyLean=lean;
   for(let i=0;i<60;i++)flatStep(ride,lean,0,0,false);
   assert.equal(ride.topSpeed,limit);
-  return ride.speed;
+  return ride;
  };
- const uprightSpeed=coast(0),tuckedSpeed=coast(1);
+ const uprightSpeed=coast(0).speed,ride=coast(1),tuckedSpeed=ride.speed;
  assert.ok(tuckedSpeed>uprightSpeed+.05,`${spec.id} tuck did not reduce drag`);
  flatStep(ride,0,0,0,false);
  assert.ok(tuckedSpeed-ride.speed<.5&&ride.speed<tuckedSpeed,`${spec.id} posture transition was abrupt or did not slow`);
@@ -69,7 +70,8 @@ test('stopping lowers the left foot and gently leans each bike, then returns whi
 }});
 test('brake lights illuminate smoothly on every bike and fade when braking stops',()=>{for(const spec of vehicles){
  const bike=createBike(spec.id),base=(bike.brakeLight.lens.material as T.MeshStandardMaterial).emissiveIntensity;
- bike.brakeLight.update(1,.2);assert.ok((bike.brakeLight.lens.material as T.MeshStandardMaterial).emissiveIntensity>base+1);assert.ok(bike.brakeLight.glow.intensity>1);
+ bike.brakeLight.update(1,.2);assert.ok((bike.brakeLight.lens.material as T.MeshStandardMaterial).emissiveIntensity>base+1);const scale=spec.id==='gsx750'||spec.id==='r1200gs'?.08:1;
+ assert.ok(Math.abs(bike.brakeLight.glow.intensity-1.6*scale*(1-Math.exp(-18*.2)))<1e-6,spec.id);
  const lit=(bike.brakeLight.lens.material as T.MeshStandardMaterial).emissiveIntensity;bike.brakeLight.update(0,.01);assert.ok((bike.brakeLight.lens.material as T.MeshStandardMaterial).emissiveIntensity<lit);assert.ok(bike.brakeLight.glow.intensity>0);
  for(let i=0;i<60;i++)bike.brakeLight.update(0,1/60);
  assert.ok(Math.abs((bike.brakeLight.lens.material as T.MeshStandardMaterial).emissiveIntensity-base)<.001);assert.ok(bike.brakeLight.glow.intensity<.001);disposeBike(bike);

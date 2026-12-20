@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
+import {surfaces} from '../src/traction';
 import {Ride,BRAKING_TUNING} from '../src/riding';
 import {Powertrain} from '../src/powertrain';
 import {vehicles,getVehicle} from '../src/vehicles';
@@ -16,7 +17,7 @@ test('stalled braking integrates acceleration once',()=>{
  const losses:number[]=[];
  for(const dt of [1/60,1/30]){const r=new Ride(()=>0);r.sampleContact=()=> 'asfalto';r.spec=getVehicle('cg150');r.speed=2;r.gear=5;r.engine.rpm=0;r.engine.stalled=true;for(let i=0;i<Math.round(.3/dt);i++)step(r,1,0,1,dt);r.speed=2;step(r,1,0,1,dt);assert.equal(r.engine.stalled,true);losses.push((2-r.speed)/dt)}
  // Wheel force is cut on stall. Only the service brake and rolling resistance remain.
- const expected=BRAKING_TUNING.deceleration*getVehicle('cg150').braking!;
+ const expected=BRAKING_TUNING.deceleration*getVehicle('cg150').braking!*surfaces.asfalto.brake;
  assert.ok(losses.every(loss=>loss>expected && loss<expected+.4));assert.ok(Math.abs(losses[0]-losses[1])<.1);
 });
 test('packing live particles preserves each simulation position after a dead slot',()=>{

@@ -49,7 +49,7 @@ test('Twister mixer changes idle gain independently from throttle, overrun and p
  const close=(n:number,expected:number)=>assert.ok(Math.abs(n-expected)<1e-6);
  for(const gas of [0,.15,.5,1,0]){
   sample(0,1450,gas);
-  if(!gas){close(layers[0].gain.gain.value,CG_AUDIO_TUNING.idleGain*1.55*.82);close(layers[0].source.playbackRate.value,1.06)}
+  if(!gas){close(layers[0].gain.gain.value,CG_AUDIO_TUNING.idleGain*1.55*.82);close(layers[0].source.playbackRate.value,CG_AUDIO_TUNING.idlePlaybackRate)}
  }
  sample(20,6000,1);close(layers[1].gain.gain.value,CG_AUDIO_TUNING.accelerationGain*1.55*1.12);
  sample(20,6000,0);close(layers[2].gain.gain.value,CG_AUDIO_TUNING.coastGain*1.55*1.12);

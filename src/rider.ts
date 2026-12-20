@@ -382,7 +382,8 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   torso.rotation.x=T.MathUtils.lerp(torso.rotation.x,longReach?RIDER_TUNING.wheelieTorsoLean:.32,longReach?Math.max(wheelieWeight,wheelieSide):wheelieWeight);
   hips.position.y+=rise;hips.position.z+=stand*(.08+seatedForwardLean*.27)+Math.min(0,brace)*.045;
   torso.rotation.x+=stand*.25+brace*.11+flex*(3-2*stand);
-  const sportLean=seatedForwardLean*(1-stand*.5);
+  // Blend out the cruiser recline as the rider reaches forward during a wheelie.
+  const sportLean=seatedForwardLean*(1-stand*.5)*(seatedForwardLean<0?1-wheelieWeight:1);
   torso.rotation.x+=sportLean;
   hips.position.z+=Math.max(0,sportLean)*.28;
   const airReaction=airborne?T.MathUtils.clamp(Math.abs(verticalVelocity)/8,0,1):0;

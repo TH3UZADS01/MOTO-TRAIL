@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as T from 'three';
 import {createCarameloPet} from '../src/caramelos-mission';
 import {acceptJob,arrive,target,type Career} from '../src/career';
+import {ledger} from '../src/finance';
 import {professionOffers} from '../src/professions';
 import {advanceNeeds,needs,supply,tired} from '../src/needs';
 import {sleepSixHours} from '../src/real-estate';
@@ -28,6 +29,10 @@ test('five professions can be accepted and pay exactly once after their final st
  assert.deepEqual(jobs.map(j=>j.profession),['taxi','food','mail','mechanic','guide']);
  for(const job of jobs){
   const s=profile();
+  if(job.profession==='taxi'){
+   assert.throws(()=>acceptJob(s,job,'solo'),/CNH/);
+   ledger(s).driver={issued:0,points:0,until:0,passed:true};
+  }
   acceptJob(s,job,'solo');
   assert.equal(arrive(s,job.id,target(s.job!),'wrong'),'');
   const count=['mail','guide'].includes(job.profession!)?3:1;

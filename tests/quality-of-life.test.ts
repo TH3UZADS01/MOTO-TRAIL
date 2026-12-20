@@ -88,7 +88,7 @@ test('Twister running loops gain 12% while idle, pitch and the CG mix keep their
    source:{playbackRate:param()},filter:{frequency:param()},gain:{gain:param()}}));
   sound.layers=layers as unknown as typeof sound.layers;
   sound.update(0,1,0,false,0,{ratio:0});const [idle,on,off]=layers;
-  assert.equal(idle.gain.gain.value,tuning.idleGain*(bank==='twister'?1.55:1));
+  assert.equal(idle.gain.gain.value,tuning.idleGain*(bank==='twister'?1.55*.82:1));
   const gain=bank==='twister'?1.55*1.12:1;
   sound.update(15,2,1,false,0,{ratio:1});assert.ok(Math.abs(on.gain.gain.value-tuning.accelerationGain*gain)<1e-6);
   sound.update(15,2,0,false,0,{ratio:1});assert.ok(Math.abs(off.gain.gain.value-tuning.coastGain*gain)<1e-6);
