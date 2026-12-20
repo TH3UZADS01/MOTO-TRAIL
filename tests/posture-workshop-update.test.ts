@@ -8,6 +8,22 @@ import {applyBikePose} from '../src/bike-pose';
 import {Ride} from '../src/riding';
 import {Box3} from 'three';
 
+test('seated tuck deepens across the fleet except on the GSX and Harley',()=>{
+ for(const {id} of vehicles){
+  const bike=createBike(id),rig=bike.riderRig;
+  try{
+   const settle=(input:number)=>{
+    for(let i=0;i<180;i++)rig.update(20,0,1/60,false,input);
+    return rig.torso.rotation.x;
+   };
+   const upright=settle(0);
+   const expected=id==='gsx750'||id==='harley'?.5:.79;
+   assert.ok(Math.abs(settle(1)-upright-expected)<.001,id);
+   assert.ok(Math.abs(settle(0)-upright)<.001,id);
+  }finally{disposeBike(bike)}
+ }
+});
+
 test('only a high-speed tank tuck tightens a paved turn and increases bank',()=>{
  for(const spec of vehicles)for(const side of [-1,1]){
   function turn(speed:number,tuck:number){

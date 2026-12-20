@@ -24,6 +24,7 @@ const contactOffsets:Record<VehicleId,[number,number]>={
 };
 export function createBike(id:VehicleId='pop',registration=plate('Moto Trail',id)){
  const bike=id==='gsx750'||id==='twister'||id==='r1200gs'||id==='africaTwin'||id==='ktm450'||id==='harley'?createImportedBike(id):id==='sahara'?createSahara():id==='cub'?createCub():buildBike(id),brakeLight=createBrakeLight(bike.body,bike.wheels[0].position.z-(id==='pop'?.115:id==='cg150'?.135:id==='cub'?.14:id==='sahara'?.16:id==='ktm450'?.18:0),id==='r1200gs'||id==='gsx750'?.08:1);
+ if(id!=='gsx750'&&id!=='harley')bike.riderRig.setExtraTuckPitch(.29);
  // The deployed foot ends on the ground after the chassis rolls onto its stand.
  const spec=getVehicle(id),stand=new T.Group();
  const hinge=new T.Vector3(.095,spec.wheelRadius*.79,-spec.wheelbase*.13);

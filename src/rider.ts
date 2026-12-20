@@ -77,7 +77,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   bodyOffset.copy(spine.position).applyQuaternion(hips.quaternion);
   torso.position.copy(chest.position).applyQuaternion(torso.quaternion).add(bodyOffset).add(hips.position);
  }
- let tankTuck=0;
+ let tankTuck=0,extraTuckPitch=0;
  function placeHead(walkSwing=0,tuck=0){
   tankTuck=tuck;
   skull.position.y=.145*size;
@@ -384,6 +384,8 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   hips.position.x+=insideSide*.105*corner;
   hips.position.y-=.032*corner;
   torso.rotation.x+=corner*(.36-.24*Math.max(0,foreAft));
+  if(!fallen&&!airborne&&!burnout)
+   torso.rotation.x+=extraTuckPitch*T.MathUtils.smoothstep(foreAft,0,1)*(1-stand)*grounded;
   hips.position.y-=wheelieWeight*.018;
   torso.rotation.x=T.MathUtils.lerp(torso.rotation.x,longReach?RIDER_TUNING.wheelieTorsoLean:.32,longReach?Math.max(wheelieWeight,wheelieSide):wheelieWeight);
   hips.position.y+=rise;hips.position.z+=stand*(.08+seatedForwardLean*.27)+Math.min(0,brace)*.045;
@@ -701,6 +703,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
  update(0,0,0);
  return {clothingDirt,anatomy:{pelvis:hips,spine,chest,neck:neckJoint,head:skull},accident,onFoot,onPassenger,followCamera,gaze,applyGaze,
   root,head,headRollPivot,setFullFace,setFemale,setOutfit,neck,neckPivot,hips,torso,limbs,eye,update,alignSupportFoot,clearInsideLeg,
+  setExtraTuckPitch(radians:number){extraTuckPitch=radians},
   get lean(){return lean},get foreAft(){return foreAft},get stopPose(){return stopPose},
   get restPose(){return stopPose*(1-pivotWeight)}
  };
