@@ -1,4 +1,5 @@
 import {decodeSave, profileKey, profileStore, progressKey} from './save-store';
+import {preservesSunday} from './sunday';
 import type {ProgressSave} from './save-schema';
 
 export const preferredProfile='moto-trail-cloud-profile';
@@ -77,6 +78,9 @@ export class InitialLink {
   if(existing===null){
    const same=local.document.progressId===remote.document.progressId;
    const save=!chooseRemote && same && local.document.revision>=remote.document.revision?local.document:remote.document;
+   if(same&&(!preservesSunday(local.document.data.career.sunday,save.data.career.sunday)||
+     !preservesSunday(remote.document.data.career.sunday,save.data.career.sunday)))
+    throw new RejectedProgress('Essa vinculação faria Domingo de Manhã retroceder. As cópias foram preservadas.');
    this.disk.setItem(accountKey,JSON.stringify(save));
   }
   this.disk.setItem(claimKey(remote.document.progressId),owner);

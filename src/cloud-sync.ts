@@ -2,6 +2,7 @@ import {decodeSave,profileKey,progressKey} from './save-store';
 import type {ProgressSave} from './save-schema';
 import type {Job} from './career';
 import type {Snapshot} from './cloud-progress';
+import {preservesSunday} from './sunday';
 import {operationBetween,sameBalance,stable,type PendingOperation,type CloudAction} from './cloud-operations';
 import {RejectedProgress,WriterConflict,ExpiredAccount} from './cloud-progress';
 
@@ -215,6 +216,7 @@ export class ProgressSync {
  }
  requestCloudBranch(){
   if(!this.remote?.cloudRevision||!this.local)throw Error('Atualize a cópia da conta primeiro.');
+  if(!preservesSunday(this.local.data.career.sunday,this.remote.document.data.career.sunday))throw new RejectedProgress('Essa cópia faria Domingo de Manhã retroceder.');
   this.disk.setItem(this.key('cloud-restore'),JSON.stringify({remote:this.remote.cloudRevision,local:this.local,archive:true}));
   this.disk.removeItem(this.key('cloud-resolution'));
  }
@@ -261,6 +263,7 @@ export class ProgressSync {
  }
  private install(row:Snapshot){
   const local=this.local;
+  if(!preservesSunday(local?.data.career.sunday,row.document.data.career.sunday))throw new RejectedProgress('Essa cópia faria Domingo de Manhã retroceder.');
   if(local && !same(local,row.document))this.archiveBranch(local);
   if(!local){
    const raw=this.disk.getItem(this.key(progressKey));
@@ -418,9 +421,11 @@ export class ProgressSync {
    if(choice==='backup'&&!same(source.local,backup?.document))throw new RejectedProgress('Confira o backup novamente.');
    if(source.local.progressId!==head.document.progressId)
     throw new RejectedProgress('A cópia pertence a outro progresso. As duas versões foram preservadas.');
+   if(!preservesSunday(head.document.data.career.sunday,source.local.data.career.sunday)||!preservesSunday(local.data.career.sunday,source.local.data.career.sunday))throw new RejectedProgress('Essa cópia faria Domingo de Manhã retroceder.');
    const expected=head.cloudRevision;
    let target:ProgressSave,revision:number,send:()=>Promise<Snapshot|null>;
-   if(this.db.replace){
+   // New story receipts must go through the validated operation chain, even on recovery.
+   if(this.db.replace&&head.document.data.career.sunday?.step===source.local.data.career.sunday?.step){
     target={...source.local,revision:Math.max(head.document.revision+1,source.local.revision)};
     revision=expected+1;
     send=()=>this.db.replace!(this.owner,expected,target);

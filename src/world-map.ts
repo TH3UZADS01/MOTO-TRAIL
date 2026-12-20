@@ -123,6 +123,10 @@ export function worldMap(roads:Track[],filters:MapFilters,gps:Navigation,player:
   if(preview&&(selected!==gps.goal||preference.value!==gps.preference))stroke(preview.points,'#90e9e3',2.5,0,zoom>6?1:4);
   function dot(p:MapPoint,color:string,r:number){const [x,y]=xy(p);ctx.fillStyle=color;ctx.beginPath();ctx.arc(x,y,r,0,2*Math.PI);ctx.fill()}
   for(const s of sites){dot(s,'profession' in s?'#ffcf65':s.name.startsWith('Casa ·')?'#a4e49a':s.name.startsWith('Garagem ·')?'#f2ac60':s.name.startsWith('Lava-jato')?'#5ce2ef':s.name.startsWith('Oficina')?'#a4c8ed':s.name.startsWith('Posto')?'#f6cd75':'#d9a982',category.value!==all?4:zoom>2?3:2);if(zoom>3&&!regions.some(r=>r.name===s.name)){const [x,y]=xy(s);label(s.name,x+5,y+10,'#fff2d8')}}
+  for(const story of filters['Histórias']??[]){
+   const [x,y]=xy(story);dot(story,'#45285e',8);dot(story,'#ffbd59',5);
+   label(story.name,x+10,y-8,'#ffdc91');
+  }
   for(const radar of filters.Radares??[]){
    dot(radar,'mobile' in radar&&radar.mobile?'#ff941d':'#d83224',zoom>3?6:4);
    dot(radar,'white',zoom>3?3.5:2);

@@ -35,11 +35,14 @@ const paths={
  Trabalhos:'M3 7h18v13H3zM8 7V4h8v3M3 12l9 2 9-2M12 13v3',
  Classificados:'M3 3h9l10 10-9 9L3 12ZM8 7a1 1 0 1 0 0 2 1 1 0 1 0 0-2',
  Tempo:'M6 19a4 4 0 0 1 0-8 6 6 0 0 1 11 1 3.5 3.5 0 0 1 0 7ZM12 5a5 5 0 0 1 8 5M17 1v1m5 2-1 1',
+ Histórias:'M12 6Q7 2 2 5v15q5-3 10 0 5-3 10 0V5q-5-3-10 1v14',
  DETRAN:'M2 12a10 10 0 1 0 20 0 10 10 0 1 0-20 0M6 14a6 6 0 0 1 12 0M12 15l4-6M10 17h4',
  Guincho:'M2 17V7h6v10m-6 0h20M8 9l10-6 3 7m-3-6v7a2 2 0 1 1-4 0M7 19a2 2 0 1 1-4 0 2 2 0 1 1 4 0m13 0a2 2 0 1 1-4 0 2 2 0 1 1 4 0'
 };
 
 export function mountPhone(api:{
+ capture:()=>string|undefined;
+ stories:(parent:HTMLDialogElement)=>void;
  identity:()=>{id:string;name:string;photo:HTMLCanvasElement};
  career:()=>Career;
  pix:(request:PixRequest)=>Promise<PixResult>;
@@ -57,7 +60,7 @@ export function mountPhone(api:{
  function button(text:string,click:()=>void,parent:HTMLElement=dialog){
   const b=add('button',text,parent);b.onclick=click;return b;
  }
- let page:'home'|'jobs'|'weather'|'monetra'|'camera'|'detran'='home';
+ let page:'home'|'jobs'|'weather'|'monetra'|'camera'|'detran'|'stories'='home';
  function detran(){
   const s=api.career(),day=today(s),tickets=s.finance?.tickets??[];
   const open=tickets.filter(t=>!t.paid);
@@ -179,7 +182,7 @@ export function mountPhone(api:{
    button('Tirar foto',()=>{
     if(!canvas.dataset.ready)return;
     frozen=true;lens.stop();pad.hidden=true;
-    controls.replaceChildren();hint.textContent='Baixe para guardar esta foto';
+    controls.replaceChildren();hint.textContent=api.capture()??'Baixe para guardar esta foto';
     button('Outra foto',live,controls);
     const save=button('Baixar foto',()=>{
      canvas.toBlob(blob=>{
@@ -218,7 +221,7 @@ export function mountPhone(api:{
    };
    add('small','Previsão local  ›',widget);
    const grid=add('div','');grid.className='phone-grid';
-   const apps={Câmera:()=>draw('camera'),Monetra:()=>draw('monetra'),GPS:api.map,Trabalhos:()=>draw('jobs'),Classificados:api.market,Tempo:()=>draw('weather'),Guincho:api.tow,DETRAN:()=>draw('detran')};
+   const apps={Câmera:()=>draw('camera'),Monetra:()=>draw('monetra'),GPS:api.map,Trabalhos:()=>draw('jobs'),Classificados:api.market,Tempo:()=>draw('weather'),Guincho:api.tow,DETRAN:()=>draw('detran'),Histórias:()=>draw('stories')};
    for(const name of Object.keys(paths) as (keyof typeof paths)[]){
     const b=button('',apps[name],grid);
     if(name==='Monetra')b.className='monetra-icon';
@@ -229,6 +232,7 @@ export function mountPhone(api:{
    add('small','Monetra · Conta corrente',balance);add('b',api.balance(),balance);
   }else if(page==='camera')cameraPage();
   else if(page==='monetra')monetra(tab);
+  else if(page==='stories')api.stories(dialog);
   else if(page==='detran')detran();
   else if(page==='weather'){
    add('h2','Previsão local');

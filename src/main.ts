@@ -1,5 +1,9 @@
 import {portrait} from './license-portrait';
 import {recordPoints,license} from './license';
+import {blocked as storyBlocked,overlapsHeight as storyHeight} from './obstacle';
+import {createStory} from './sunday-story';
+import {destinations} from './sunday-world';
+import {timeOfDay} from './world-clock';
 import {schoolDoor} from './driving-school';
 import {schoolRide,schoolYellow,markSchoolBike,returnToSchool} from './school-bike';
 import {schoolView} from './school-view';
@@ -2478,10 +2482,43 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
        ride.fallen?'Levante a moto antes de viajar.':
        playing?'Abra o mapa para viajar.':undefined);
   }
+  let storyRoute:import('./career').Site|null=null;
+  let storyBlocks:typeof obstacles=[],lastStoryX=Infinity,lastStoryZ=Infinity;
+  const story=createStory(scene,destinations(sites),{
+    state:()=>career.state,save:fn=>career.changeNow(fn),
+    clear:()=>{keys.clear();clearTouchInputs();ride.engine.cancelStarter();sound.setStarting(false);deactivateCruise();padHorn=false;updateHorn();accumulator=0},
+    engine:()=>{void sound.startFirmino()},
+    canTalk:()=>playing&&!training.active&&!network.recovery&&!network.passengerOf&&!ride.fallen&&
+      !stop.order&&(!foot.riding||Math.abs(ride.speed)<.3)&&!document.querySelector('dialog[open]'),
+    riding:()=>foot.riding&&!network.passengerOf&&!training.active&&!ride.fallen&&!network.recovery,
+    speed:()=>Math.abs(ride.speed),
+    traffic:(x,z)=>traffic.hasCarNear(x,z,2.3),
+    blocked:(x,z)=>{
+      if(Math.hypot(x-lastStoryX,z-lastStoryZ)>24){
+        lastStoryX=x;lastStoryZ=z;
+        storyBlocks=obstacles.filter(o=>Math.abs(o.x-x)<o.r+36&&Math.abs(o.z-z)<o.r+36);
+      }
+      const y=ground(x,z);
+      const hit=(o:typeof obstacles[number])=>storyBlocked(o,x,z,.4)&&storyHeight(o,y,y+1.7);
+      return storyBlocks.some(hit)||ride.eventObstacles.some(hit)||police.hits.some(hit);
+    },
+    solo:soloMode,
+    morning:()=>{
+      if(!soloMode())return;
+      flushNeeds();
+      career.changeNow(s=>advanceCalendar(s,(dayMs-ledger(s).time%dayMs+timeOfDay(7))/1000));
+    },
+    route:site=>{
+      if(site)gps.mark(site);
+      else if(storyRoute&&gps.manual===storyRoute){gps.manual=null;chart.clearDestination(storyRoute)}
+      storyRoute=site;syncGps();
+    },
+  });
   const chart = worldMap(
     chartRoutes,
     {
       'Todos':[...new Set([...pois,...workSites,...world.dealers,...world.townStops,...world.washBays,...world.convenienceStores,...properties])],
+      get 'Histórias'(){const goal=story.marker();return goal?[goal]:[]},
       'Trabalhos':workSites,
       'Postos':stations,
       get 'Radares'(){return radars.filter(r=>activeRadar(r,radarDay()))},
@@ -2546,6 +2583,9 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   el("resume").after(mapButton);
   const phoneView=camera.camera.clone(false);
   const phone=mountPhone({
+    stories:story.page,
+    capture:()=>story.capture({camera:phoneView,scene,player:person(),bike:bike.root,speed:ride.speed,
+      parked:!foot.stored&&!ride.fallen&&!network.passengerOf&&!training.active}),
     identity:()=>{
       const profile=localProgress().read();
       return {id:profile.progressId,name:profile.data.nickname||'Piloto do Horizonte',photo:portrait(renderer,bike.riderRig)};
@@ -2736,6 +2776,12 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         .filter((_, i) => i % 4 === 0);
       line(points, "#55dfff", 2.5);
     }
+    const storyGoal=story.marker();
+    if(storyGoal){
+      const [mx,mz]=point(storyGoal.x,storyGoal.z);
+      c.fillStyle='#ffbd59';c.strokeStyle='#45285e';c.lineWidth=2;
+      c.beginPath();c.arc(mx,mz,5,0,Math.PI*2);c.fill();c.stroke();
+    }
     const dest = gps.goal;
     if (dest) {
       const [mx, mz] = point(dest.x, dest.z);
@@ -2858,6 +2904,15 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       undefined,
       settings.postureButton,
     );
+    story.update(person(),playing?dt:0);
+    if(story.ui.dialog.open||pad.start&&!story.ui.prompt.hidden){
+      if(story.ui.dialog.open)story.ui.pad(pad.next||pad.shiftDown,pad.previous||pad.shiftUp,pad.start,pad.pause);
+      else story.interact();
+      remoteRiders.render(now,dt,day.night,camera.camera.position,network.session?.id,bike,network.passengerOf,weather.wet);
+      sendPlayerState();
+      renderer.render(scene,camera.camera);
+      return;
+    }
     if(cloudMenu.dialog.open){
       cloudMenu.pad(pad.next||pad.shiftDown,pad.previous||pad.shiftUp,pad.start,pad.pause);
       renderer.render(scene,camera.camera);
@@ -3481,7 +3536,9 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     );
     const listener=person();
     sound.updateTraffic(playing&&!document.hidden&&sound.ambience>0?traffic.nearbySounds(listener):[],listener,right);
-    // Skip pose, garage and outfit sampling between network ticks and in solo.
+    sendPlayerState();
+    // Continue broadcasting the stationary player while reading a local conversation.
+    function sendPlayerState(){
     if (network.canSendState(now)) network.send(
       {
         gaze: bike.riderRig.gaze,
@@ -3540,6 +3597,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       },
       now,
     );
+    }
     camera.camera.updateMatrixWorld();
     const sheltered=rain.update(weatherTime,weather.rain,day.daylight,camera.camera,
       camera.firstPerson && !crashView.active,settings.quality,renderer.domElement.height);

@@ -22,6 +22,42 @@ import {payFine} from '../src/fines';
 import {operationBetween} from '../src/cloud-operations';
 import {initial} from '../src/finance';
 
+import {stages,sundayAction} from '../src/sunday';
+
+test('sunday validates receipts across devices and rejects repeated payments',async t=>{
+ const seed=profileStore(storage(),null).read();seed.data.career.money=0;
+ const {pg,a,b,owner,deviceA,loseNextReply}=await cloudFixture(t,seed,true);
+ await pg.exec('reset role');
+ for(const file of ['023_replace_progress','024_workshop_mirrors','025_stored_box','026_sunday'])
+  await pg.exec(await readFile(new URL('../supabase/migrations/'+file+'.sql',import.meta.url),'utf8'));
+ await pg.exec('set role authenticated');
+ const disk=storage(),store=profileStore(disk,owner);
+ const sync=new ProgressSync(owner,disk,a,()=>true);t.after(()=>sync.stop());
+ await sync.sync({boot:true});
+ const jump=structuredClone(seed);jump.revision++;jump.data.career.sunday={step:4,paused:false};jump.data.career.money=150;
+ await assert.rejects(a.commit(owner,1,jump,false,crypto.randomUUID(),{kind:'sunday'}),RejectedProgress);
+ await assert.rejects(pg.query('select * from public.moto_replace_progress($1,$2,1,$3)',[owner,deviceA,JSON.stringify(jump)]),{code:'23514'});
+ for(const action of ['start','meet','offer','part','pause','resume','install','papers','register','officer','paint','optional','invite','ready','checkpoint','pause','resume',...stages.slice(10,-1)] as const){
+  const old=store.read();
+  sync.record(old,store.update(d=>sundayAction(d.career,action,action==='checkpoint'?160:'#123456')));
+  if(action==='install'||action==='register'||action==='thanks'){
+   loseNextReply();await sync.sync({inspect:true});
+  }
+  await sync.sync({inspect:true});assert.equal(sync.state,'clean',action+' '+sync.message);
+ }
+ const snap=(await b.read(owner))!;
+ assert.equal(snap.document.data.career.money,400);
+ assert.equal(snap.document.data.career.sunday?.step,16);
+ assert.equal(snap.document.data.career.sunday?.souvenir,true);
+ await a.read(owner);
+ jump.revision=snap.document.revision+1;
+ await assert.rejects(pg.query('select * from public.moto_replace_progress($1,$2,$3,$4)',[owner,deviceA,snap.cloudRevision,JSON.stringify(jump)]),{code:'23514'});
+ const fake=structuredClone(snap.document);fake.revision++;fake.data.career.money+=250;
+ await assert.rejects(a.commit(owner,snap.cloudRevision,fake,false,crypto.randomUUID(),{kind:'sunday'}),RejectedProgress);
+ await pg.exec('reset role');
+ await assert.rejects(pg.exec("update public.moto_progress set document=document #- '{data,career,sunday}'"));
+});
+
 function storage(){
  const m=new Map<string,string>();
  return {get length(){return m.size},key:(i:number)=>[...m.keys()][i]??null,getItem:(k:string)=>m.get(k)??null,setItem:(k:string,v:string)=>{m.set(k,v)},removeItem:(k:string)=>{m.delete(k)}};

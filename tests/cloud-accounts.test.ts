@@ -6,6 +6,17 @@ import {CloudAccount,cloudClient} from '../src/cloud-account';
 import {accountChangeBlock,bootProfile,InitialLink,preferredProfile,type Snapshot} from '../src/cloud-progress';
 import {profileKey,profileStore,progressKey} from '../src/save-store';
 
+test('sunday: guest retains the spare part when creating a Cloud account',async()=>{
+ const disk=memory(),owner=crypto.randomUUID(),guest=profileStore(disk,null);
+ guest.read();
+ guest.update(d=>{d.career.sunday={step:3,paused:true}});
+ const link=new InitialLink(disk,{read:async()=>null,insert:async(_,document)=>({document,linkedAt:new Date().toISOString(),cloudRevision:1})});
+ const {local}=await link.inspect(owner);
+ const snapshot=await link.upload(owner,local);
+ link.activate(owner,local,snapshot);
+ assert.deepEqual(profileStore(disk,owner).read().data.career.sunday,{step:3,paused:true});
+});
+
 function memory(){
  const values=new Map<string,string>();
  return {values,getItem:(key:string)=>values.get(key)??null,setItem:(key:string,v:string)=>{values.set(key,v)},

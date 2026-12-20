@@ -8,6 +8,7 @@ import {capacities} from './fuel';
 import {normalizeSettings,type Settings} from './settings';
 import {isVehicleId,vehicles,type VehicleId} from './vehicles';
 
+import {readSunday} from './sunday';
 export const SAVE_VERSION=1;
 export type SoloPosition={id:VehicleId;bx:number;by?:number;bz:number;bh:number;x:number;y?:number;z:number;side:1|-1;walking:boolean;engineRunning?:boolean};
 export type PersistentCareer=Omit<Career,'job'|'cooldowns'>;
@@ -112,6 +113,8 @@ export function validateCareer(value:unknown):PersistentCareer {
   money:nonnegative(saved.money)??0,owned,garage,
   pet:saved.pet!==false,cubUnlocked:saved.cubUnlocked===true||owned.includes('cub'),
  };
+ const sunday=readSunday(saved.sunday);
+ if(sunday)career.sunday=sunday;
  if(saved.needs!==undefined)career.needs=normalizeNeeds(saved.needs);
  if(Array.isArray(saved.homes))career.homes=homePrices.map((_,i)=>i).filter(i=>i>0&&list(saved.homes).includes(i));
  if(typeof saved.sleepHours==='number'&&[0,6,12,18].includes(saved.sleepHours))career.sleepHours=saved.sleepHours;

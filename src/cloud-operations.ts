@@ -21,6 +21,7 @@ export function stable(value:unknown):string{
 
 export function operationBetween(before:ProgressSave,after:ProgressSave):CloudAction{
  const a=before.data.career,b=after.data.career;
+ if(stable(a.sunday)!==stable(b.sunday))return {kind:'sunday'};
  if((b.completedFreights??0)!==(a.completedFreights??0))return {kind:'freight'};
  if(b.completedTrips?.length!==a.completedTrips?.length)return {kind:'expedition'};
  if(b.cubUnlocked!==a.cubUnlocked||before.data.caramelos.found.length!==after.data.caramelos.found.length)return {kind:'discovery'};

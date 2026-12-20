@@ -513,6 +513,23 @@ export class Sound {
     began: number;
   };
   private starterTail = 0;
+  async startFirmino() {
+    const c=this.ctx, output=this.engineVolume;
+    if(!c||!output)return;
+    const play=(buffer:AudioBuffer|undefined,duration:number)=>{
+      if(!buffer)return;
+      const source=c.createBufferSource(),gain=c.createGain();
+      source.buffer=buffer;source.loop=true;
+      source.connect(gain);gain.connect(output);
+      gain.gain.value=.42;
+      gain.gain.setTargetAtTime(0,c.currentTime+duration-.15,.04);
+      source.start();source.stop(c.currentTime+duration);
+    };
+    play(this.starterBuffer,.85);
+    this.requestIdleAudio('pop-idle','moped');
+    await Promise.all([this.idleAudioRequests.get('pop-idle'),new Promise(resolve=>setTimeout(resolve,760))]);
+    play(this.layers.find(l=>l.idleSound==='pop-idle')?.source.buffer??undefined,3);
+  }
   setStarting(active: boolean) {
     const c = this.ctx;
     if (!c || !this.starterBuffer || !this.starterLoop || !this.output) return;
