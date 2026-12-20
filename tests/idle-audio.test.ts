@@ -1,0 +1,68 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {Sound} from '../src/audio';
+import {vehicles} from '../src/vehicles';
+
+function setup(){
+ const param=()=>({value:0,setTargetAtTime(v:number){this.value=v}});
+ const node=()=>({gain:param(),pan:param(),frequency:param(),playbackRate:param(),
+  connect(){},disconnect(){},start(){},stop(){}});
+ const sound=new Sound();
+ Object.assign(sound,{ready:true,output:node(),engineVolume:node(),effectsOutput:node(),
+  ctx:{currentTime:0,createGain:node,createBufferSource:node,createBiquadFilter:node,
+   createStereoPanner:node,async decodeAudioData(data:ArrayBuffer){
+    assert.equal(Buffer.from(data).toString('ascii',8,12),'WAVE');
+    return data;
+   }}});
+ return sound;
+}
+
+test('idle recordings after Firmino, bike changes, acceleration, stopping and remote playback',async t=>{
+ const sound=setup();
+ const urls=new Set<string>();
+ t.mock.method(globalThis,'fetch',async(url:string)=>{
+  urls.add(url);return new Response(readFileSync('public'+url));
+ });
+ await sound.startFirmino();
+ assert.equal(sound.layers[0].bank,'engine');
+ for(const spec of vehicles){
+  sound.vehicle=spec.id;
+  const tick=(rpm:number,gas=0,running=true)=>sound.update(0,1,gas,false,0,{rpm,running});
+  tick(spec.idleRpm);
+  await Promise.all(sound['idleAudioRequests'].values());
+  const active=()=>sound.layers.filter(l=>l.idle&&l.gain.gain.value>0);
+  tick(spec.idleRpm);
+  assert.deepEqual(active().map(l=>l.bank),[spec.audio],spec.id);
+  assert.equal(active()[0].source.loop,true);
+  tick(spec.redlineRpm,1);assert.equal(active().length,0);
+  tick(spec.idleRpm);assert.equal(active().length,1);
+  tick(0,0,false);assert.equal(active().length,0);
+ }
+ assert.equal(urls.size,10);
+ assert.equal(sound.layers.length,10);
+ sound.setRemotePlayers([{id:'peer',name:'Piloto',connected:true,state:{vehicleId:'pop',
+  rpm:1400,x:0,y:0,z:1,speed:0,gear:1,heading:0,lean:0,pitch:0,steer:0,sequence:1}}]);
+ sound.updateRemotes({x:0,y:0,z:0},[1,0,0],true,new Map());
+ const motor=sound['voices'].get('peer')!.motor!;
+ assert.ok(motor.layers.some(l=>l.idleSound==='pop-idle'&&l.gain.gain.value>0));
+});
+
+test('idle retries a failed download without duplicate loops or a request per frame',async t=>{
+ const sound=setup();
+ let now=0,calls=0;
+ t.mock.method(performance,'now',()=>now);
+ t.mock.method(console,'warn',()=>{});
+ t.mock.method(globalThis,'fetch',async(url:string,options?:RequestInit)=>{
+  if(++calls===1)return new Response(null,{status:503});
+  assert.equal(options?.cache,'reload');
+  return new Response(readFileSync('public'+url));
+ });
+ const tick=()=>sound.update(0,1,0,false,0,{running:true,rpm:1400});
+ tick();await Promise.all(sound['idleAudioRequests'].values());
+ for(let i=0;i<60;i++)tick();
+ assert.equal(calls,1);
+ now=5001;tick();tick();await Promise.all(sound['idleAudioRequests'].values());
+ tick();assert.equal(calls,2);assert.equal(sound.layers.length,1);
+ assert.ok(sound.layers[0].gain.gain.value>0);
+});

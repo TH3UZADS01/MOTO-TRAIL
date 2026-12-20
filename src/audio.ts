@@ -204,17 +204,6 @@ const IDLE_SOUND_BY_BANK: Partial<Record<AudioBank, IdleSoundName>> = {
   africaTwin: "africa-idle",
 };
 
-function idleSoundForVehicle(
-  vehicleId: VehicleId,
-  bank: AudioBank,
-): IdleSoundName | undefined {
-  // Garante Pop + Cub com um unico audio, independentemente do identificador de banco.
-  const id = String(vehicleId);
-  if (id === "pop" || id === "cub") return "pop-idle";
-  if (id === "caloi") return "caloi-idle";
-  return IDLE_SOUND_BY_BANK[bank];
-}
-
 type Position = { x: number; y: number; z: number };
 
 type RemoteVoice = {
@@ -319,6 +308,7 @@ export class Sound {
   private revMatchSequences = new Map<string, number>();
   // Uma carga por arquivo de audio, mesmo que duas motos usem o mesmo WAV.
   private idleAudioRequests = new Map<IdleSoundName, Promise<void>>();
+  private idleRetryAt = new Map<IdleSoundName, number>();
 
   setRemotePlayers(players: RemotePlayer[]) {
     this.players = players;
@@ -526,8 +516,7 @@ export class Sound {
       source.start();source.stop(c.currentTime+duration);
     };
     play(this.starterBuffer,.85);
-    this.requestIdleAudio('pop-idle','moped');
-    await Promise.all([this.idleAudioRequests.get('pop-idle'),new Promise(resolve=>setTimeout(resolve,760))]);
+    await Promise.all([this.requestIdleAudio(getVehicle('pop').audio),new Promise(resolve=>setTimeout(resolve,760))]);
     play(this.layers.find(l=>l.idleSound==='pop-idle')?.source.buffer??undefined,3);
   }
   setStarting(active: boolean) {
@@ -690,6 +679,7 @@ export class Sound {
     this.starterBuffer = buffers[AUDIO_ASSETS.length + 1];
     this.starterLoop = prepareStarter(this.starterBuffer!);
     this.ready = true;
+    void this.requestIdleAudio(getVehicle(this.vehicle).audio);
     this.setHorn(this.hornHeld);
     this.setRemotePlayers(this.players);
 
@@ -706,25 +696,19 @@ export class Sound {
 
   // Carrega cada WAV de marcha lenta sob demanda, sem duplicar Pop/Cub.
   // Se o WAV ainda nao existe, mantem os loops originais sem impedir o inicio do jogo.
-  private requestIdleAudio(soundName: IdleSoundName, bank: AudioBank) {
-    if (this.idleAudioRequests.has(soundName) || !this.ctx || !this.output)
-      return;
+  private requestIdleAudio(bank: AudioBank) {
+    const soundName = IDLE_SOUND_BY_BANK[bank];
+    if (!soundName || !this.ctx || !this.output) return;
+    const existing = this.idleAudioRequests.get(soundName);
+    if (existing) return existing;
+    const retryAt = this.idleRetryAt.get(soundName);
+    if (retryAt !== undefined && performance.now() < retryAt) return;
     const ctx = this.ctx,
       output = this.output;
     const url = `/audio/${soundName}.wav`;
     const request = (async () => {
-      const response = await fetch(url);
-      if (!response.ok) {
-        if (response.status === 404)
-          console.info(
-            `[Moto Trail] WAV opcional ainda ausente: public/audio/${soundName}.wav`,
-          );
-        else
-          console.warn(
-            `[Moto Trail] Falha no audio opcional ${url}: ${response.status}`,
-          );
-        return;
-      }
+      const response = await fetch(url, retryAt === undefined ? undefined : {cache:"reload"});
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const buffer = await ctx.decodeAudioData(await response.arrayBuffer());
       const source = ctx.createBufferSource(),
         gain = ctx.createGain(),
@@ -756,13 +740,18 @@ export class Sound {
         idle: true,
         idleSound: soundName,
       });
+      this.idleRetryAt.delete(soundName);
     })().catch((error) => {
+      // Volta a tentar apenas se a moto continuar em uso. O loop base cobre a espera.
+      this.idleAudioRequests.delete(soundName);
+      this.idleRetryAt.set(soundName, performance.now() + 5000);
       console.warn(
         `[Moto Trail] Nao foi possivel carregar o audio opcional ${url}:`,
         error,
       );
     });
     this.idleAudioRequests.set(soundName, request);
+    return request;
   }
 
   playDiscovery() {
@@ -940,11 +929,8 @@ export class Sound {
         : 0);
 
     // Pop/Cub usam a mesma gravacao. A marcha lenta e identificada pelo WAV compartilhado.
-    const idleSound = idleSoundForVehicle(
-      mix.vehicle,
-      spec.audio as AudioBank,
-    );
-    if (idleSound) this.requestIdleAudio(idleSound, spec.audio as AudioBank);
+    const idleSound = IDLE_SOUND_BY_BANK[spec.audio];
+    void this.requestIdleAudio(spec.audio);
     const idleLayer = mix.layers.find(
       (layer) => layer.idle && layer.idleSound === idleSound,
     );
