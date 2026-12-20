@@ -3035,7 +3035,8 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       refueling = fuelDialog.open;
       washing = service && !!washInReach() && bike.dirt.value>0;
       if(!washing)washPass.reset();
-      const footHits = foot.riding ? [] : nearbyObstacles();
+      // Mount paths are checked once on input. Only walking and pushing consume hits.
+      let footHits:typeof obstacles|undefined;
       const walkingPace=foot.mode==='WALKING'&&tired(career.state.needs,fatiguePaused)?.7:1;
       const walkingForward =
         Math.max(throttle, Math.max(0, pad.body)) -
@@ -3104,7 +3105,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
             ride,
             stopped ? 0 : walkingForward*walkingPace,
             stopped ? 0 : turn*walkingPace,
-            footHits,
+            foot.mode==='WALKING'||foot.mode==='PUSHING' ? (footHits??=nearbyObstacles()) : [],
             camera.orbit,
             camera.firstPerson,
           );
@@ -3422,6 +3423,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         ride.heading,
         dt,
         bike.riderRig.head,
+        foot.blend,
       );
     }
 

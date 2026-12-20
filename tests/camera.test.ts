@@ -7,6 +7,24 @@ import {Group,Vector3} from 'three';
 import {cameraControlNames,cameraControls,type CameraPreferences} from '../src/camera-preferences';
 import {load,save} from '../src/persistence';
 
+test('mount and dismount meet the riding camera at the saddle without a jump',()=>{
+ const view=new FollowCamera(),ride=new Ride(),head=new Group();
+ view.orbit=.55;view.pitch=.24;
+ view.update(ride,1/60);
+ for(const direction of [1,-1]){
+  for(let i=0;i<=81;i++){
+   const progress=direction===1?i/81:1-i/81;
+   const blend=progress*progress*(3-2*progress);
+   const previous=view.camera.position.clone();
+   view.followWalker(ride.x+.72*blend,ride.y,ride.z,ride.heading,1/60,head,blend);
+   assert.ok(previous.distanceTo(view.camera.position)<.12);
+  }
+ }
+ const end=view.camera.position.clone();
+ view.update(ride,1/60);
+ assert.ok(end.distanceTo(view.camera.position)<1e-6);
+});
+
 test('vertical input follows screen direction on foot and on the bike in both views',()=>{
  for(const firstPerson of [false,true])for(const walking of [false,true]){
   const gazeY=(deltaY:number)=>{

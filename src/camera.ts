@@ -80,7 +80,7 @@ export class FollowCamera {
  }
  // Saved vertical FOV; speed adds the existing 25-degree range, capped for comfort.
  setFov(first:number,third:number){this.firstFov=cameraValue('firstPersonFov',first);this.thirdFov=cameraValue('thirdPersonFov',third);if(!this.firstPerson&&this.camera.fov!==this.thirdFov){this.camera.fov=this.thirdFov;this.camera.updateProjectionMatrix()}}
- followWalker(x:number,y:number,z:number,heading:number,dt:number,head:T.Object3D){
+ followWalker(x:number,y:number,z:number,heading:number,dt:number,head:T.Object3D,blend=1){
   const a=heading+this.orbit;
   if(this.firstPerson){
    // Keep the walking camera in front of the helmet at its closest setting.
@@ -92,11 +92,15 @@ export class FollowCamera {
    if(this.camera.fov!==this.firstFov){this.camera.fov=this.firstFov;this.camera.updateProjectionMatrix()}
    this.initialized=true;return;
   }
-  this.target.set(x-Math.sin(a)*4.2,y+2.25+this.pitch*2,z-Math.cos(a)*4.2);
-  this.target.y=Math.max(this.target.y,height(this.target.x,this.target.z)+.65);
-  this.chaseOffset(a,.65);
+  // Match the riding orbit at the saddle, including its ground clearance.
+  const distance=T.MathUtils.lerp(6,4.2,blend),clearance=T.MathUtils.lerp(1,.65,blend);
+  this.chaseHeight=y;this.chaseHeading=heading;
+  this.target.set(x-Math.sin(a)*distance,y+T.MathUtils.lerp(3.1,2.25,blend)+this.pitch*(3-blend),z-Math.cos(a)*distance);
+  this.target.y=Math.max(this.target.y,height(this.target.x,this.target.z)+clearance);
+  this.chaseOffset(a,clearance);
   if(!this.initialized)this.camera.position.copy(this.target);
-  this.initialized=true;this.camera.position.lerp(this.target,1-Math.exp(-5*dt));this.look.set(x,y+1,z);this.lookAtChaseTarget();
+  this.initialized=true;this.camera.position.lerp(this.target,1-blend*Math.exp(-5*dt));
+  this.look.set(x,y+T.MathUtils.lerp(1.1,1,blend),z);this.lookAtChaseTarget();
  }
  toggle(){this.firstPerson=!this.firstPerson;this.initialized=false;this.orbit=0;this.pitch=0;this.recenterElapsed=0;this.camera.fov=this.firstPerson?this.firstFov:this.thirdFov;this.camera.updateProjectionMatrix()}
  update(r:Ride,dt:number,eyeHeight=1.48,body?:T.Object3D,eye?:T.Vector3){dt=Math.max(0,Math.min(dt,.1));this.time+=dt;const c=CAMERA_TUNING,a=r.heading+this.orbit,impact=r.takeImpact();if(impact>c.impactMinimum){this.shake=Math.min(1,impact/c.impactReference);this.shakeLeft=c.shakeDuration}

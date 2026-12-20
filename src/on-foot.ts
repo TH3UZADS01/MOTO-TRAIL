@@ -26,19 +26,29 @@ export class OnFoot {
   for(let i=1;i<=6;i++){const t=i/6;if(!this.clear(approach(b.x,end.x,t),approach(b.z,end.z,t),.23,obs,b.y))return false}return true;
  }
  mount(b:Ride,obs:readonly Obstacle[]){
+  // All sampled points lie between the bike, the walker and the saddle approach.
+  // Keep large rotated walls by including their bounding radius in this pass.
+  const nearby=()=>{
+   const reach=Math.max(1.55,Math.hypot(.72,b.spec.wheelbase*.09))+.23;
+   return obs.filter(o=>Math.abs(o.x-b.x)<=o.r+reach&&Math.abs(o.z-b.z)<=o.r+reach);
+  };
   if(this.riding){
    if(Math.abs(b.speed)>.12||b.fallen||b.burnoutSpeed>.2)return false;
+   obs=nearby();
    for(const side of [1,-1]){
     const p=this.beside(b,side);if(!this.passage(b,p,obs)||Math.abs(ground(p.x,p.z,b.y)-b.y)>.5)continue;
     this.side=side;this.anchor=p;this.mode='DISMOUNTING';this.clock=0;this.x=b.x;this.z=b.z;this.y=b.y;this.heading=b.heading;
     b.speed=0;b.lean=0;b.brakeInput=0;b.resetBody();return true;
    }
-  }else if(this.mode==='WALKING'&&this.near(b)&&this.passage(b,this,obs)){
+  }else if(this.mode==='WALKING'&&this.near(b)){
+   obs=nearby();
+   if(!this.passage(b,this,obs))return false;
    this.side=(this.x-b.x)*Math.cos(b.heading)-(this.z-b.z)*Math.sin(b.heading)>=0?1:-1;
    // Approach the side of the saddle before lifting a leg, even when the
    // player pressed mount beside the rear wheel or after pushing the bike.
    const start=this.beside(b);
-   const clearPath=this.passage(b,start,obs)&&Math.abs(ground(start.x,start.z,b.y)-b.y)<.5&&
+   const clearPath=Math.hypot(start.x-this.x,start.z-this.z)<.001||
+    this.passage(b,start,obs)&&Math.abs(ground(start.x,start.z,b.y)-b.y)<.5&&
     [1,2,3,4,5].every(i=>this.clear(approach(this.x,start.x,i/6),approach(this.z,start.z,i/6),.23,obs));
    this.anchor=clearPath?start:{x:this.x,z:this.z};
    this.mode='MOUNTING';this.clock=1;this.stride=this.hold=0;return true;

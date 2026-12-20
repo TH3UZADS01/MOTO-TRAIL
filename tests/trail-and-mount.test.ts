@@ -58,6 +58,18 @@ test('trails turn in faster, change direction sooner and ease off at speed',()=>
  }
 });
 
+test('mount path retains long walls, checks both sides and respects floor height',()=>{
+ const r=new Ride(),f=new OnFoot();r.heading=0;r.contact();
+ const wall={x:r.x+.62,z:r.z+6,r:8,halfX:.1,halfZ:7};
+ const other={...wall,x:r.x-.62};
+ assert.equal(f.mount(r,[wall,other]),false);
+ assert.ok(f.mount(r,[wall,{...other,floor:r.y+3}]));
+ assert.equal(f.side,-1);
+ for(let i=0;i<90;i++)f.step(1/60,r,0,0,[]);
+ assert.equal(f.mount(r,[other]),false);
+ assert.ok(f.mount(r,[]));
+});
+
 test('mounting from near the rear wheel steps up to the seat before raising a leg',()=>{
  const r=new Ride();r.heading=0;r.spec=getVehicle('africaTwin');
  const f=new OnFoot();f.disembark(r.x+.55,r.z-1.1,0,[],r.y);
