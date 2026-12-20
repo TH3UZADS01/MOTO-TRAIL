@@ -4,7 +4,7 @@ import {helmets} from './outfits';
 
 // Normalized head space. Angle zero is the chin, ±pi is the nape.
 export function stormHelmet(){
- const body=surface(),glass=surface(),lens=surface();
+ const body=surface(),glass=surface(),lens=surface(),nose=surface();
  const {shell:white,decal:red}=helmets.storm;
  const black=0x121318,graphite=0x292b32,blue=0x184bae,trim=0x555763;
  const {sin,cos,PI}=Math, mix=T.MathUtils.lerp;
@@ -12,9 +12,9 @@ export function stormHelmet(){
   const front=Math.max(0,cos(a)), chin=Math.max(0,-h);
   const radius=h>0?Math.sqrt(Math.max(0,1-(h/1.075)**2)):1-.19*h*h;
   return new T.Vector3(
-   (1.072*radius+offset)*sin(a),
-   h+chin*(.36-.48*front**3),
-   (1.153*radius+offset)*cos(a)-.035+.68*chin*front**4
+   (1.072*radius+offset+.16*chin*front**3)*sin(a),
+   h+chin*(.34-.31*front**2),
+   (1.153*radius+offset)*cos(a)-.035+(.29*chin-.104*T.MathUtils.smoothstep(chin,.56,.85))*front**2
   );
  }
  // A strip follows two polylines over the shell instead of floating above it.
@@ -24,13 +24,23 @@ export function stormHelmet(){
    body.patch(6,4,color,(u,v)=>point(side*mix(mix(l,r,u),mix(l2,r2,u),v),mix(y,y2,v),lift));
   }
  }
- body.patch(64,14,white,(u,v)=>point((2*u-1)*PI,mix(-.78,.3,v)));
+ const sill=(a:number)=>-.33+.14*Math.min(1,a*a);
+ const rim=(v:number)=>1.12-.19*v;
+ const opening=(a:number,v:number,depth:number)=>point(a,mix(.3,sill(a),v),depth);
+ // Leave an actual aperture between the brow and the chin bar.
+ body.patch(64,9,white,(u,v)=>{
+  const a=(2*u-1)*PI;
+  return point(a,mix(-.78,sill(a),v));
+ });
+ for(const side of [-1,1])body.patch(28,8,white,(u,v)=>
+  opening(side*mix(rim(v),PI,u),v,0));
  body.patch(64,14,white,(u,v)=>point((2*u-1)*PI,1.075*sin(mix(Math.asin(.3/1.075),PI/2,v))));
  body.patch(64,2,black,(u,v)=>point((2*u-1)*PI,-.78-.06*v,.014-.06*v*v));
  body.patch(64,2,black,(u,v)=>point((2*u-1)*PI,-.84,-.046-.34*v));
  for(const side of [-1,1]){
   stripe(side,black,.012,[[1.064,.32,1.8],[.88,.25,1.34],[.43,.39,1.57],
-   [.24,.48,1.64],[-.19,.69,1.49],[-.74,.17,.78]]);
+   [.3,.48,1.64]]);
+  stripe(side,black,.014,[[.31,1.105,1.64],[-.19,.92,1.49],[-.34,.57,1.3],[-.74,.17,.78]]);
   stripe(side,black,.016,[[.59,2.84,2.85],[.42,2.2,2.91],[-.08,2.08,2.87],
    [-.48,1.6,2.77],[-.77,.85,2.63]]);
   stripe(side,red,.022,[[.65,1.77,1.78],[.5,1.61,1.82],[.04,1.61,1.76],[-.16,1.52,1.61]]);
@@ -67,6 +77,12 @@ export function stormHelmet(){
    });
   }
  }
+ for(const side of [-1,1])for(const [x,y,r,t] of strokes){
+  body.patch(2,2,white,(u,v)=>{
+   const row=mix(y,t,v),along=(mix(x,r,u)-7+.26*(row-2.5))*.032;
+   return point(side*.878+along,-.468+side*along*.47+row*.022,.027);
+  });
+ }
  // Chin intake, bevel, divider and slats.
  for(const [width,h,color,lift] of [[.35,-.79,black,.019],[.31,-.75,red,.03],
   [.27,-.69,white,.04],[.21,-.63,black,.055]]){
@@ -74,15 +90,38 @@ export function stormHelmet(){
  }
  for(const h of [-.42,-.51])body.patch(12,1,trim,(u,v)=>point((u-.5)*.31,h+.022*v,.063));
  body.patch(2,5,white,(u,v)=>point((u-.5)*.04,-.35-.32*v,.07));
- // Stepped eye port, separate smoke sun lens, then clear outer shield.
- const visor=(u:number,v:number,depth:number)=>{
-  const a=(2*u-1)*(1.31-.29*v);
-  return point(a,.314-.65*v+.065*a*a*v,depth+.055*sin(PI*v));
+ // Dark liner, rubber gasket and deep returns inside the opening.
+ body.patch(36,8,black,(u,v)=>opening((2*u-1)*rim(v),v,-.39));
+ for(const edge of [0,1]){
+  body.patch(36,2,graphite,(u,v)=>opening((2*u-1)*rim(edge),edge,.026-.43*v));
+  body.patch(36,1,black,(u,v)=>opening((2*u-1)*rim(edge),edge+(edge?1:-1)*.065*v,.025));
+ }
+ for(const side of [-1,1]){
+  body.patch(3,10,graphite,(u,v)=>opening(side*rim(v),v,.025-.43*u));
+ }
+ // The sun lens descends from behind the brow and wraps around the temples.
+ lens.patch(40,9,0xffffff,(u,v)=>{
+  const x=2*u-1,a=x*(1.16-.16*v);
+  const bottom=-.155+.16*x*x+.15*Math.exp(-32*x*x);
+  return new T.Vector3(.93*sin(a),mix(.345,bottom,v),.965*cos(a)+.035*sin(PI*v));
+ });
+ // Raised breath guard with a central ridge, seated on the inner chin lip.
+ const bridge=(u:number,v:number,back:number)=>{
+  const x=2*u-1;
+  const ridge=(1-Math.abs(x))**1.4;
+  return new T.Vector3(.56*x,mix(-.38+.07*x*x,-.253+.219*ridge,v),
+   1.145-.18*x*x-.103*v+.035*ridge-back);
  };
- body.patch(40,9,black,(u,v)=>visor(u,v,.036));
- for(const h of [0,.975])body.patch(40,1,trim,(u,v)=>visor(u,h+.025*v,.11));
- lens.patch(36,8,0xffffff,(u,v)=>visor(.082+.836*u,v*(.83-.17*Math.exp(-180*(u-.5)**2)),.065));
- glass.patch(42,12,0xffffff,(u,v)=>visor(u,v,.105));
+ for(const depth of [0,.052])nose.patch(24,4,graphite,(u,v)=>bridge(u,v,depth));
+ nose.patch(24,2,trim,(u,v)=>bridge(u,1,.052*v));
+ for(const side of [0,1])nose.patch(2,4,black,(u,v)=>bridge(side,v,.052*u));
+ // Clear outer shield follows the shell, independently of the sun lens.
+ const visor=(u:number,v:number)=>{
+  const a=(2*u-1)*(1.31-.26*v);
+  return opening(a,v*1.08-.035,.074+.061*sin(PI*v));
+ };
+ for(const h of [0,.976])body.patch(42,1,trim,(u,v)=>visor(u,h+.024*v));
+ glass.patch(42,12,0xffffff,visor);
  for(const side of [-1,1]){
   for(const [radius,color,z] of [[.18,graphite,.12],[.13,black,.13],[.062,trim,.14],[.038,black,.15]]){
    body.patch(16,1,color,(u,v)=>point(side*(1.27+radius*v*cos(2*PI*u)),.13+radius*v*sin(2*PI*u),z));
@@ -94,14 +133,18 @@ export function stormHelmet(){
  helmet.name='LS2 Storm III';
  helmet.castShadow=helmet.receiveShadow=true;
  const glasses=new T.Mesh(lens.geometry(),new T.MeshStandardMaterial({
-  color:0x514768,roughness:.13,metalness:.38,side:T.DoubleSide
+  color:0x625779,roughness:.13,metalness:.27,side:T.DoubleSide
  }));
  glasses.name='Óculos solares Storm III';
  const shield=new T.Mesh(glass.geometry(),new T.MeshStandardMaterial({
-  color:0xd2e5ff,transparent:true,opacity:.17,depthWrite:false,roughness:.09,side:T.DoubleSide
+  color:0xd2e5ff,transparent:true,opacity:.105,depthWrite:false,roughness:.09,side:T.DoubleSide
  }));
  shield.material.forceSinglePass=true;
  shield.name='Viseira Storm III';
- helmet.add(glasses,shield);
+ const guard=new T.Mesh(nose.geometry(),new T.MeshStandardMaterial({
+  vertexColors:true,roughness:.79,side:T.DoubleSide
+ }));
+ guard.name='Narigueira Storm III';
+ helmet.add(glasses,guard,shield);
  return helmet;
 }

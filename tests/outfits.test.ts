@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {Color,Group,Mesh,Object3D} from 'three';
+import {Color,Group,Mesh,Object3D,Raycaster,Vector3} from 'three';
+import {stormHelmet} from '../src/storm-helmet';
 import {assignLocalBikeLayer,LOCAL_BIKE_LAYER} from '../src/rear-view-mirror';
 import {createRider} from '../src/rider';
 import {backpacks,type Backpack,skinTones,outfits,type Outfit,clothingSettings,choices} from '../src/outfits';
@@ -43,6 +44,24 @@ test('legacy saves migrate to individual pieces, preserve the skeleton and resto
  }
 });
 
+test('Storm III has recessed sun glasses, a separate nose guard and a compact chin',()=>{
+ const helmet=stormHelmet();
+ const ray=new Raycaster();
+ function depth(name:string,x:number,y:number){
+  ray.set(new Vector3(x,y,3),new Vector3(0,0,-1));
+  const hit=ray.intersectObject(helmet.getObjectByName(name)!,false)[0];
+  assert.ok(hit,name);
+  return hit.point.z;
+ }
+ for(const x of [-.45,0,.45]){
+  const lens=depth('Óculos solares Storm III',x,.1);
+  assert.ok(depth('Viseira Storm III',x,.1)-lens>.15);
+  const guard=depth('Narigueira Storm III',x,-.255);
+  assert.ok(guard>lens&&guard<depth('Viseira Storm III',x,-.255));
+ }
+ assert.ok(depth('LS2 Storm III',0,-.7)<1.28);
+});
+
 test('Storm III preserves its paint, glasses and shield across rider changes',()=>{
  const prefs=validateProgress({settings:{}}).settings!;
  selectHelmet(prefs,'storm');
@@ -63,7 +82,7 @@ test('Storm III preserves its paint, glasses and shield across rider changes',()
  for(const female of [true,false]){
   rig.setFemale(female);
   assert.ok(head().every(m=>m.layers.isEnabled(LOCAL_BIKE_LAYER)));
-  assert.equal(head().filter(m=>m.name.endsWith('Storm III')).length,3);
+  assert.equal(head().filter(m=>m.name.endsWith('Storm III')).length,4);
   rig.update(0,0,1/60,true);
   assert.equal(head().length,0);
   rig.update(0,0,1/60);
