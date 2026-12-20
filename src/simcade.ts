@@ -6,7 +6,8 @@ export const simcadeTuning={
  highSpeedReduction:.20,      // Fraction of low-speed response lost at cruising speed.
  speedScale:15,               // m/s at the midpoint of the speed-dependent reduction.
  leanResponse:5.5,            // Natural frequency of the critically damped roll spring, per second.
- maxLean:.48,                 // Soft limit in radians, approached progressively.
+ lowSpeedLean:.48,
+ maxLean:.80,                 // Radians, also the limit accepted by the online room.
  balanceSpeed:3,              // m/s at half strength of the low-speed balance assist.
  selfStabilization:.35,       // Extra spring response near center and at walking pace.
  massResponseFactor:.45,      // Sensitivity to total mass relative to a light commuter.
@@ -34,7 +35,12 @@ export class SimcadeHandling {
   this.assist=low+(1-low)*(1-Math.abs(steer));
   const equilibrium=-Math.atan(lateralAcceleration/9.81)*(1-low);
   const adjusted=equilibrium+Math.sign(bodyRelief)*Math.min(Math.abs(bodyRelief),Math.abs(equilibrium)*.2);
-  this.target=c.maxLean*Math.tanh(adjusted/c.maxLean);
+  // Open the roll envelope as speed builds. Lateral acceleration still sets
+  // the direction and load, so a straight or a gentle bend stays upright.
+  const fast=Math.max(0,Math.min(1,(Math.abs(speed)-11)/21));
+  const blend=fast*fast*(3-2*fast);
+  const limit=c.lowSpeedLean+(c.maxLean-c.lowSpeedLean)*blend;
+  this.target=limit*Math.tanh(adjusted*(1+.24*blend)/limit);
   const frequency=c.leanResponse*response*(1+c.selfStabilization*this.assist)/(this.inertia*Math.sqrt(spec.centerOfMassHeight/.6));
   // Exact critically damped spring step for a fixed target over this tick.
   const error=angle-this.target,impulse=this.rate+frequency*error,decay=Math.exp(-frequency*dt);

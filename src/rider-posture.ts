@@ -25,7 +25,10 @@ function slowCounterweight(steer:number,bank:number,direction:number){
 export function pivotCounterweight(steer:number){
  return slowCounterweight(steer,-BODY_TUNING.burnoutLean*steer,Math.sign(steer));
 }
-export function seatedCornerLean(speed:number,steer:number,bank:number,tuck=0,stand=0,sportLean=.16){
+export function cornerWeight(speed:number,bank:number){
+ return smooth((Math.abs(speed)-10)/12)*smooth((Math.abs(bank)-.22)/.46);
+}
+export function seatedCornerLean(speed:number,steer:number,bank:number,tuck=0,stand=0,sportLean=.16,loose=false){
  const v=Math.abs(speed),moving=smooth((v-.35)/1.05),road=smooth((v-25/3.6)/(5/3.6));
  const direction=Math.abs(steer)>.001?Math.sign(steer):-Math.sign(bank);
  const load=clamp(Math.abs(steer)*.65+Math.abs(bank)/.48*.35,0,1);
@@ -34,7 +37,11 @@ export function seatedCornerLean(speed:number,steer:number,bank:number,tuck=0,st
  const sport=-direction*Math.min(CORNER_POSTURE.sportMax,sportLean)*load;
  const seated=slow+(normal-slow)*road;
  const tucked=clamp(tuck,0,1)*(1-clamp(stand,0,1));
- return (seated+(sport-seated)*tucked)*(1-.5*stand)*moving;
+ const base=seated+(sport-seated)*tucked;
+ // Follow the actual bank through a change of direction, not the next steering input.
+ const weight=loose?0:cornerWeight(speed,bank)*(1-stand);
+ const inward=Math.sign(bank)*CORNER_POSTURE.sportMax;
+ return (base+(inward-base)*weight)*(1-.5*stand)*moving;
 }
 // Deslocamento lateral do tronco e quadril em metros, ponderado pela massa do piloto.
 // Diminui o ângulo necessário da moto, sem alterar raio, direção ou atrito dos pneus.
@@ -107,7 +114,7 @@ export class RiderPosture implements RiderPose {
     this.stepAbsorption(dt,speed,front,rear,frontContact,rearContact);
     this.rise = (profile.rise-this.absorption)*this.stand;
 
-    const seated=seatedCornerLean(speed,steer,bank,tuck,0,profile.lean);
+    const seated=seatedCornerLean(speed,steer,bank,tuck,0,profile.lean,loose);
     const standing=clamp(-bank*(loose?.83:.3)+slip*.04,-.3,.3)*clamp((Math.abs(speed)-.35)/3,0,1);
     const targetLean=seated*(1-this.stand)+standing*this.stand;
     this.sideLean += (targetLean - this.sideLean) * blend;

@@ -5,17 +5,46 @@ import {SimcadeHandling} from '../src/simcade';
 import {vehicles} from '../src/vehicles';
 import {createBike,disposeBike} from '../src/vehicle-models';
 
-test('normal counterweight is outboard, subtle at road speed, and sport movement requires tuck',()=>{
+test('slow counterweight gives way to automatic inward lean in fast bends',()=>{
  for(const side of [-1,1]){
   const slow=seatedCornerLean(2.5,side,-side*.15);
-  const normal=seatedCornerLean(14,side,-side*.48);
+  const normal=seatedCornerLean(10,side,-side*.48);
   assert.ok(slow*side>0&&normal*side>0);
   assert.ok(Math.abs(normal/slow-.5)<1e-9);
-  assert.ok(Math.abs(seatedCornerLean(45,side,-side*.48))<Math.abs(normal));
+  assert.ok(seatedCornerLean(45,side,-side*.48)*side<0);
+  assert.ok(seatedCornerLean(45,side,-side*.65,0,0,.16,true)*side>0);
   assert.ok(seatedCornerLean(0,side,-side*.48)===0);
   assert.ok(seatedCornerLean(20,0,0)===0);
   assert.ok(seatedCornerLean(20,side,-side*.4,1)*side<0);
   assert.ok(seatedCornerLean(20,side,-side*.4,1,1)*side>=0);
+ }
+});
+test('fast turns progressively bank the bike and shift the inside hip and knee while keeping the pegs and grips',()=>{
+ for(const spec of vehicles){
+  const bike=createBike(spec.id),rig=bike.riderRig;
+  for(const side of [-1,1]){
+   const handling=new SimcadeHandling(),pose=new RiderPosture();
+   let bank=0;
+   for(let i=0;i<120;i++)rig.update(12,0,1/60);
+   const anchors=rig.limbs.map(l=>[l.hand.position.clone(),l.foot.position.clone()]);
+   for(const speed of [10,18,25,32]){
+    const previous=bank;
+    for(let i=0;i<150;i++){
+     bank=handling.bank(1/60,bank,side*13,speed,side,spec);
+     pose.step(1/60,spec.id,speed,bank,side*13,0,false,0,0,0,0,side);
+     rig.update(speed,side,1/60,false,0,0,false,0,bank,false,pose);
+    }
+    assert.ok(-bank*side>Math.abs(previous)&&Math.abs(bank)<=.8,spec.id);
+   }
+   assert.ok(rig.hips.position.x*side>.08&&rig.torso.rotation.z*side<-.2,spec.id);
+   const inner=rig.limbs.find(l=>l.side===side)!,outer=rig.limbs.find(l=>l.side!==side)!;
+   assert.ok(inner.knee.y<outer.knee.y-.07&&Math.abs(inner.knee.x)>Math.abs(outer.knee.x)+.15,spec.id);
+   rig.limbs.forEach((l,i)=>{
+    assert.ok(l.hand.position.distanceTo(anchors[i][0])<1e-6,spec.id);
+    assert.ok(l.foot.position.distanceTo(anchors[i][1])<1e-6,spec.id);
+   });
+  }
+  disposeBike(bike);
  }
 });
 test('all rigs transition between normal, tucked and standing with anchored hands and feet',()=>{

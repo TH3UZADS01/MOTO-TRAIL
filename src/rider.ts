@@ -5,7 +5,7 @@ import {jetHelmet} from './jet-helmet';
 import {stormHelmet} from './storm-helmet';
 import {wardrobe} from './rider-outfit';
 import {joint,rigidChain} from './rider-anatomy';
-import {pivotCounterweight,seatedCornerLean} from './rider-posture';
+import {cornerWeight,pivotCounterweight,seatedCornerLean} from './rider-posture';
 import {BODY_TUNING} from './body-control';
 import * as T from 'three';
 import {roadHelmetGeometry} from './road-helmet';
@@ -375,9 +375,15 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   const stand=fallen?0:pose?.stand??0,brace=fallen?0:pose?.brace??0;
   const flex=fallen||airborne?0:(pose?.absorption??0)*grounded;
   const rise=fallen?0:(pose?.rise??0)-flex*(1-stand)*.35;
-  // Countersteer with the upper body and arms while the seated pelvis stays on the saddle.
+  // Shift onto the inner thigh only as the torso follows the bank.
+  const corner=fallen||burnout||airborne?0:cornerWeight(speed,chassisLean)*grounded*(1-stand)*
+   T.MathUtils.smoothstep(lean*Math.sign(chassisLean),0,.20);
+  const insideSide=-Math.sign(chassisLean);
   hips.position.y=.86;hips.position.z=-.21-RIDER_TUNING.seatSetback-foreAft*.035;hips.position.x=-lean*RIDER_TUNING.hipShift*stand+wheelieSide*.06;hips.rotation.set(0,0,lean*.4*stand);torso.rotation.z=lean-wheelieSide*RIDER_TUNING.wheelieSideLean;torso.rotation.x=(longReach?.20:.11)+foreAft*.5;
   hips.position.z-=wheelieWeight*RIDER_TUNING.wheelieHipShift;
+  hips.position.x+=insideSide*.105*corner;
+  hips.position.y-=.032*corner;
+  torso.rotation.x+=.36*corner*(1-Math.max(0,foreAft));
   hips.position.y-=wheelieWeight*.018;
   torso.rotation.x=T.MathUtils.lerp(torso.rotation.x,longReach?RIDER_TUNING.wheelieTorsoLean:.32,longReach?Math.max(wheelieWeight,wheelieSide):wheelieWeight);
   hips.position.y+=rise;hips.position.z+=stand*(.08+seatedForwardLean*.27)+Math.min(0,brace)*.045;
@@ -419,7 +425,8 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   neckPivot.copy(neckTop);neckPivot.y+=(.04+FIRST_PERSON_CAMERA_HEIGHT_OFFSET)*size;neckPivot.z-=.015*size;
   for(const l of limbs){
    const side=l.side,inside=side*steer>0&&lean*steer<0?Math.abs(lean)/RIDER_TUNING.maxLean:0;
-   hip.set(side*.12+hips.position.x,.84+rise,hips.position.z+.01);
+   const kneeOut=side===insideSide?corner:0;
+   hip.set(side*.12+hips.position.x,.84+rise-.032*corner,hips.position.z+.01);
    const leftStop=(1-stand)*stopPose*(side===1?leftSupport:1-leftSupport);
    // Invert the chassis roll at the same pivot used by Ride. On a high
    // saddle, keep the boot closer until the lean brings the ground in reach.
@@ -432,6 +439,11 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
     T.MathUtils.lerp(pegZ,BODY_TUNING.pivotForward-reach*1.95,leftStop)
    );
    l.knee.set(side*(kneeWidth+inside*RIDER_TUNING.kneeOpening+leftStop*.20)+hips.position.x*.4,.60+rise*.48-leftStop*.15,.16*size+stand*.12+(pose?.absorption??0)*.8-RIDER_TUNING.seatSetback*.45+leftStop*.05);if(leftStop>0){straightKnee.copy(hip).lerp(ankle,.5);straightKnee.z+=.1;l.knee.lerp(straightKnee,leftStop*.75)}
+   if(kneeOut>0){
+    l.knee.x+=side*.105*kneeOut;
+    l.knee.y-=.105*kneeOut;
+    l.knee.z-=.075*kneeOut;
+   }
    if(wheelieWeight>0){
     straightKnee.copy(hip).lerp(ankle,.58);
     straightKnee.x+=side*.025;

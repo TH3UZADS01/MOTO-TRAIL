@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {CrashState,type CrashKind} from './crash';
-import {SimcadeHandling} from './simcade';
+import {SimcadeHandling,simcadeTuning} from './simcade';
 import {SteeringInstability} from './steering-instability';
 import {RiderPosture,ergonomics,sportBankRelief,pivotCounterweight} from './rider-posture';
 import {WheelContact,surfaces,touringAssist,rainGrip} from './traction';
@@ -161,7 +161,7 @@ export class Ride {
   private readonly vertical=new VerticalPhysics();
   private flightHeading=0;
   terrainBank=0;
-  get visualLean(){return this.lean+this.terrainBank}
+  get visualLean(){return clamp(this.lean+this.terrainBank,-simcadeTuning.maxLean,simcadeTuning.maxLean)}
   // applyBikePose subtracts the stroke from the wheel contact plane. Include
   // the small tyre displacements here without feeding them to jump physics.
   get visualY(){return this.y+(this.suspension.front.relief+this.suspension.rear.relief)*.5}
