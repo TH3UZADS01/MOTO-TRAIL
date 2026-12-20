@@ -43,7 +43,7 @@ test('rider selection supports older clients and only accepts booleans',()=>{
  for(const outfit of ['toString','unknown',1,null])assert.equal(validState({...state(0),outfit}),false);
 });
 test('network accepts each engine at its own cutoff',()=>{
- for(const [vehicleId,rpm] of Object.entries({xj6:11500,harley:6200,sahara:8500,cg150:9500,pop:8500,cub:8500,urban:9000,caloi:6500})){
+ for(const [vehicleId,rpm] of Object.entries({r15:11000,xj6:11500,harley:6200,sahara:8500,cg150:9500,pop:8500,cub:8500,urban:9000,caloi:6500})){
   assert.ok(validState({...state(0),vehicleId,rpm}));
   assert.equal(validState({...state(0),vehicleId,rpm:rpm+1}),false);
  }

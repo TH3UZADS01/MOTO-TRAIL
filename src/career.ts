@@ -18,7 +18,7 @@ export const freightSessionNotice='Frete cancelado devido à mudança de sessão
 export type RegionCooldown={x:number;z:number;until:number};
 export type Career={sunday?:import('./sunday').Sunday;finance?:import('./finance').Finance;needs?:import("./needs").Needs;homes?:number[];sleepHours?:number;completedFreights?:number;market?:Market;expedition?:TripProgress;completedTrips?:string[];tanks?:Partial<Record<VehicleId,number>>;cubUnlocked?:boolean;money:number;owned:VehicleId[];garage:Partial<Record<VehicleId,Equipment>>;pet:boolean;job:Job|null;cooldowns:RegionCooldown[]};
 export const payment=(base:number)=>base*1365/100;
-export const baseBikePrices:Record<Exclude<VehicleId,'cub'>,number>={gsx750:42000,twister:18000,africaTwin:63000,r1200gs:65000,pop:0,caloi:100*21,urban:350*21,cg150:650*21,xj6:38000/1.18,harley:42000/1.18,ktm450:30000/1.18,sahara:1250*21};
+export const baseBikePrices:Record<Exclude<VehicleId,'cub'>,number>={gsx750:42000,twister:18000,africaTwin:63000,r1200gs:65000,pop:0,caloi:100*21,urban:350*21,cg150:650*21,r15:19500/1.18,xj6:38000/1.18,harley:42000/1.18,ktm450:30000/1.18,sahara:1250*21};
 export const cubBikePrice=12000;
 export const bikePrices={...Object.fromEntries(Object.entries(baseBikePrices).map(([id,base])=>[id,retailPrice(base)])),cub:cubBikePrice} as Record<VehicleId,number>;
 export function buyVehicle(state:Career,id:VehicleId){
@@ -44,6 +44,7 @@ export const repairMultipliers:Record<VehicleId,Record<RepairComponent,number>>=
  urban:{motor:1.15,freios:1.1,pneus:1.1,forkCondition:1.15},
  cg150:{motor:1.25,freios:1.15,pneus:1.15,forkCondition:1.2},
  twister:{motor:2.1,freios:1.7,pneus:1.65,forkCondition:1.8},
+ r15:{motor:1.8,freios:1.5,pneus:1.5,forkCondition:1.6},
  xj6:{motor:5,freios:3,pneus:3,forkCondition:4},
  harley:{motor:5,freios:3,pneus:3,forkCondition:4},
  ktm450:{motor:3,freios:2,pneus:2,forkCondition:2.5},

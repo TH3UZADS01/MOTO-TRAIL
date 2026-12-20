@@ -8,6 +8,7 @@ export type VehicleId =
   | "urban"
   | "caloi"
   | "cg150"
+  | "r15"
   | "xj6"
   | "harley"
   | "ktm450"
@@ -54,6 +55,7 @@ export interface VehicleSpec {
     | "engine"
     | "moped"
     | "cg150"
+    | "r15"
     | "xj6"
     | "harley"
     | "ktm450"
@@ -476,6 +478,22 @@ vehicles.push({
   ],
   centerOfMassHeight:.57,centerOfMassRearDistance:.72,wheelieAssist:.45,
   audio:"xj6",pitch:1
+});
+vehicles.push({
+  ...vehicles.find(v=>v.id==="sahara")!,
+  id:"r15",name:"Yamaha YZF-R15",note:"155 cc · monocilíndrica · esportiva · 6 marchas",
+  mass:141,wheelbase:1.325,wheelRadius:.2955,eyeHeight:1.39,maxSpeed:150/3.6,
+  power:1.85,accelerationScale:1,braking:1.04,stability:1.03,
+  gearRatios:[2.833,1.875,1.364,1.143,.957,.84],finalDrive:9.72,
+  gearMinSpeedKmh:[0,16,27,38,49,59],
+  idleRpm:1500,peakPowerRpm:10000,redlineRpm:11000,
+  torqueCurve:[
+    {rpm:1500,torqueNm:5},{rpm:4000,torqueNm:9.5},{rpm:6500,torqueNm:12.3},
+    {rpm:8500,torqueNm:14.7},{rpm:10000,torqueNm:13.9},{rpm:11000,torqueNm:11.8}
+  ],
+  engineBrake:{peakNm:6,exponent:1.15,response:5},
+  centerOfMassHeight:.54,centerOfMassRearDistance:.67,wheelieAssist:.26,
+  audio:"r15",pitch:1
 });
 export const getVehicle = (id: string) =>
   vehicles.find((v) => v.id === id) || vehicles.find((v) => v.id === "pop")!;

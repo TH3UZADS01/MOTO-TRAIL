@@ -13,6 +13,7 @@ const mounts:Record<Exclude<VehicleId,'r1200gs'>,[Mount,Mount]>={
  africaTwin:[[-287,1194,251],[219,1183,256]],
  twister:[[-202,987,332],[201,987,332]],
  ktm450:[[-230,1203,295],[231,1214,296]],
+ r15:[[-112,960,467],[114,960,467]],
  xj6:[[-197,1049,364],[197,1049,364]],
  harley:[[-220,1107,214],[221,1107,214]],
  gsx750:[[-137,981,597],[137,981,597]],
@@ -68,9 +69,40 @@ function splitStock(parent:T.Group,id:VehicleId){
  };
 }
 
+// The R15 fairing has no stock mirrors in the source mesh.
+function r15Mirrors(parent:T.Group,anchors:T.Vector3[]){
+ const black=new T.MeshStandardMaterial({color:0x191b22,roughness:.45});
+ const silver=new T.MeshStandardMaterial({color:0x94b3c8,metalness:.35,roughness:.22});
+ const up=new T.Vector3(0,1,0);
+ for(const [i,point] of anchors.entries()){
+  const side=i?1:-1;
+  const mount=new T.Group();
+  mount.name='FactoryMirror';
+  mount.position.copy(point);
+  const end=new T.Vector3(side*.197,.113,-.038);
+  const stalk=new T.Mesh(new T.CylinderGeometry(.009,.015,end.length(),8),black);
+  stalk.position.copy(end).multiplyScalar(.5);
+  stalk.quaternion.setFromUnitVectors(up,end.clone().normalize());
+  const base=new T.Mesh(new T.SphereGeometry(.024,10,6),black);
+  base.scale.set(.8,1,1.55);
+  const shell=new T.Group();
+  shell.position.copy(end);
+  shell.rotation.set(.09,-side*.25,side*.21);
+  const housing=new T.Mesh(new T.SphereGeometry(1,16,10),black);
+  housing.scale.set(.088,.044,.038);
+  const glass=new T.Mesh(housing.geometry,silver);
+  glass.scale.set(.078,.035,.011);
+  glass.position.z=-.029;
+  shell.add(housing,glass);
+  mount.add(base,stalk,shell);
+  parent.add(mount);
+ }
+}
+
 export function bindMirrors(id:VehicleId,bike:{body:T.Group;steering:T.Group}){
- const parent=id==='gsx750'?bike.body:bike.steering;
+ const parent=id==='r15'||id==='gsx750'?bike.body:bike.steering;
  const anchors=id==='r1200gs'?[]:mounts[id].map(p=>parent.worldToLocal(new T.Vector3(...p).multiplyScalar(.001)));
+ if(id==='r15')r15Mirrors(parent,anchors);
  let pair:T.Group|undefined,toggle:ReturnType<typeof splitStock>|undefined,protectedBar=false;
  return (enabled:boolean,protect=false)=>{
   enabled=enabled&&id!=='r1200gs';

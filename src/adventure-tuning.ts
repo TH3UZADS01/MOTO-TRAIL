@@ -29,7 +29,7 @@ export type Part=keyof typeof parts;
 export type Slot=typeof parts[Part]['slot'];
 export type Prep={damper?:'original'|'sport'|'reinforced';engine?:'original'|'cam';gearing:'original'|'short'|'long';suspension:'original'|'trail'|'road';brakes:'original'|'improved';bought:Part[]};
 export const originalPrep=():Prep=>({engine:'original',gearing:'original',suspension:'original',brakes:'original',bought:[]});
-const priceFactor:Record<VehicleId,number>={gsx750:2.4,twister:1.6,africaTwin:2.9,r1200gs:3,pop:1,cub:1,urban:.85,caloi:.65,cg150:1.25,xj6:2.5,harley:2.5,ktm450:2,sahara:1.6};
+const priceFactor:Record<VehicleId,number>={gsx750:2.4,twister:1.6,africaTwin:2.9,r1200gs:3,pop:1,cub:1,urban:.85,caloi:.65,cg150:1.25,r15:1.5,xj6:2.5,harley:2.5,ktm450:2,sahara:1.6};
 export const retailPrice=(base:number)=>Math.round(base*118)/100;
 export const workshopMultiplier=3.5;
 export const prices={box:retailPrice(180*workshopMultiplier),paint:retailPrice(45),tyre:retailPrice(90*workshopMultiplier)};

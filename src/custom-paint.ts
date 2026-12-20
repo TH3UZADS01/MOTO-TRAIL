@@ -7,12 +7,12 @@ import type {Kit} from './custom-kit.mjs';
 // Record neutral coordinates before steering, suspension and wheel roll are applied.
 const saddle:Record<VehicleId,string>={
  pop:'Seat',cub:'Atlas',cg150:'Material0',sahara:'Material3',gsx750:'Material.001',twister:'COURINO',
- xj6:'Seat',harley:'seat',africaTwin:'leather5',r1200gs:'object_2',ktm450:'Black_Seat',urban:'Seat',caloi:'Seat'
+ r15:'Seat',xj6:'Seat',harley:'seat',africaTwin:'leather5',r1200gs:'object_2',ktm450:'Black_Seat',urban:'Seat',caloi:'Seat'
 };
 const frame:Record<VehicleId,string[]>={
  pop:['BlackPlastic','DarkMetal'],cub:['Atlas'],cg150:['Material11','Material0'],sahara:['Material1'],
  gsx750:['renan__spec'],twister:['plastico_fosco.002','Matte__FF5B5B5B__spec_.003'],
- xj6:['Frame'],harley:['black_chrome'],africaTwin:['plastics_d'],r1200gs:['object_0','object_15'],
+ r15:['Frame'],xj6:['Frame'],harley:['black_chrome'],africaTwin:['plastics_d'],r1200gs:['object_0','object_15'],
  ktm450:['Orange_Metal'],urban:['Frame'],caloi:['Frame']
 };
 export function customPaint(id:VehicleId,body:T.Group,wheels:T.Group[],fits:readonly RimFit[],paint:T.MeshStandardMaterial[],seatY:number,skip:T.Object3D[]){

@@ -33,8 +33,18 @@ export const XJ6_AUDIO_TUNING = {
   filter: 15000,
 };
 
+export const R15_AUDIO_TUNING = {
+  ...GENERIC_IDLE_AUDIO_TUNING,
+  accelerationGain: 0.78,
+  coastGain: 0.5,
+  coastIdleGain: 0,
+  minRate: 0.42,
+  maxRate: 1.48,
+  filter: 14500,
+};
+
 function sampleUrl(name: string) {
-  return `/audio/${name}.${name.startsWith("xj6-") ? "mp3" : "wav"}`;
+  return `/audio/${name}.${name.startsWith("r15-") ? "m4a" : name.startsWith("xj6-") ? "mp3" : "wav"}`;
 }
 
 export const CG_AUDIO_TUNING = {
@@ -162,6 +172,8 @@ export const AUDIO_ASSETS = [
   { name: "twister-off", bank: "twister", load: false },
   { name: "gs-on", bank: "r1200gs", load: true },
   { name: "gs-off", bank: "r1200gs", load: false },
+  { name: "r15-on", bank: "r15", load: true, optional: true },
+  { name: "r15-off", bank: "r15", load: false, optional: true },
   { name: "xj6-on", bank: "xj6", load: true },
   { name: "xj6-off", bank: "xj6", load: false },
   { name: "harley-on-high", bank: "harley", load: true },
@@ -180,6 +192,7 @@ type AudioBank =
   | "twister"
   | "r1200gs"
   | "gsx750"
+  | "r15"
   | "xj6"
   | "harley"
   | "africaTwin";
@@ -192,6 +205,7 @@ type IdleSoundName =
   | "twister-idle"
   | "gs-idle"
   | "gsx-idle"
+  | "r15-idle"
   | "xj6-idle"
   | "harley-idle"
   | "africa-idle";
@@ -218,6 +232,7 @@ const IDLE_SOUND_BY_BANK: Partial<Record<AudioBank, IdleSoundName>> = {
   twister: "twister-idle",
   r1200gs: "gs-idle",
   gsx750: "gsx-idle",
+  r15: "r15-idle",
   xj6: "xj6-idle",
   harley: "harley-idle",
   africaTwin: "africa-idle",
@@ -649,6 +664,7 @@ export class Sound {
       gain.gain.value = 0;
       filter.type = "lowpass";
       filter.frequency.value =
+        asset.bank === "r15" ? R15_AUDIO_TUNING.filter :
         asset.bank === "xj6" ? XJ6_AUDIO_TUNING.filter :
         asset.bank === "harley" || asset.bank === "africaTwin"
           ? AFRICA_AUDIO_TUNING.filter
@@ -738,6 +754,7 @@ export class Sound {
       gain.gain.value = 0;
       filter.type = "lowpass";
       filter.frequency.value =
+        bank === "r15" ? R15_AUDIO_TUNING.filter :
         bank === "xj6" ? XJ6_AUDIO_TUNING.filter :
         bank === "harley" || bank === "africaTwin"
           ? AFRICA_AUDIO_TUNING.filter
@@ -956,6 +973,7 @@ export class Sound {
       (layer) => layer.idle && layer.idleSound === idleSound,
     );
     const vehicleTuning =
+      spec.audio === "r15" ? R15_AUDIO_TUNING :
       spec.audio === "xj6" ? XJ6_AUDIO_TUNING :
       spec.audio === "harley" || spec.audio === "africaTwin"
         ? AFRICA_AUDIO_TUNING

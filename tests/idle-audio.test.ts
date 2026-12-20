@@ -13,7 +13,9 @@ function setup(){
   ctx:{currentTime:0,createGain:node,createBufferSource:node,createBiquadFilter:node,
    createStereoPanner:node,async decodeAudioData(data:ArrayBuffer){
     const bytes=Buffer.from(data);
-    if(bytes.toString('ascii',0,3)==='ID3'){
+    if(bytes.toString('ascii',4,8)==='ftyp'){
+     assert.ok(bytes.equals(readFileSync('public/audio/r15-idle.m4a')));
+    }else if(bytes.toString('ascii',0,3)==='ID3'){
      assert.ok(bytes.equals(readFileSync('public/audio/xj6-idle.mp3')));
     }else assert.equal(bytes.toString('ascii',8,12),'WAVE');
     return data;
@@ -43,8 +45,9 @@ test('idle recordings after Firmino, bike changes, acceleration, stopping and re
   tick(0,0,false);assert.equal(active().length,0);
  }
  assert.ok(urls.has('/audio/xj6-idle.mp3'));
- assert.equal(urls.size,11);
- assert.equal(sound.layers.length,11);
+ assert.ok(urls.has('/audio/r15-idle.m4a'));
+ assert.equal(urls.size,12);
+ assert.equal(sound.layers.length,12);
  sound.setRemotePlayers([{id:'peer',name:'Piloto',connected:true,state:{vehicleId:'pop',
   rpm:1400,x:0,y:0,z:1,speed:0,gear:1,heading:0,lean:0,pitch:0,steer:0,sequence:1}}]);
  sound.updateRemotes({x:0,y:0,z:0},[1,0,0],true,new Map());

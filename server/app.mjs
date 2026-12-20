@@ -26,6 +26,7 @@ const validVehicle = (id) =>
     "urban",
     "caloi",
     "cg150",
+    "r15",
     "xj6",
     "harley",
     "ktm450",
@@ -41,6 +42,7 @@ const rpmLimit = {
   twister: 9000,
   africaTwin: 8500,
   r1200gs: 8500,
+  r15: 11000,
   xj6: 11500,
   harley: 6200,
   ktm450: 9500,
@@ -169,7 +171,7 @@ export function validState(s) {
           ? 75
           : s.vehicleId === "twister" || s.vehicleId === "harley"
             ? 57
-            : s.vehicleId === "sahara" || s.vehicleId === "ktm450"
+            : s.vehicleId === "r15" || s.vehicleId === "sahara" || s.vehicleId === "ktm450"
               ? 51
               : s.vehicleId === "cg150"
                 ? 40
