@@ -43,7 +43,7 @@ export class Outing {
   const a=pts[lo],b=pts[hi],d=b.at-a.at,u=clamp((m-a.at)/d);
   const dx=b.x-a.x,dz=b.z-a.z;
   const shift=(a.side*(1-u)+b.side*u+extra*clamp(Math.min(m,this.length-m)/12))/d;
-  return {x:a.x+dx*u+shift*dz,z:a.z+dz*u-shift*dx,yaw:Math.atan2(dx,dz)};
+  return {x:a.x+dx*u-shift*dz,z:a.z+dz*u+shift*dx,yaw:Math.atan2(dx,dz)};
  }
  private ahead(player:MapPoint){
   for(let i=this.points.length-1;i>0;i--){

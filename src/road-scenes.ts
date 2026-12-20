@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {coneEnd,coneSpacing,corridor} from './work-zone.mjs';
 
 type Piece=(shape:string,color:number,x:number,y:number,z:number,w:number,h:number,d:number)=>T.Mesh;
 const white=0xf3f3e6,black=0x202328,orange=0xf97814,red=0xd52625;
@@ -9,12 +10,10 @@ function cone(piece:Piece,x:number,z:number){
 }
 
 export function works(piece:Piece,width:number){
- const edge=width/2;
  for(const sign of [-1,1]){
-  // Leave a four metre corridor between the rows, mirrored at both approaches.
-  for(let i=0;i<=5;i++){
-   const z=sign*(3+i*3),x=edge+3-Math.max(0,i-1)*1.25;
-   cone(piece,x-2,z);cone(piece,x+2,z);
+  for(let i=3;i<=coneEnd;i+=2){
+   const z=sign*i,x=corridor(width,z);
+   cone(piece,x-coneSpacing,z);cone(piece,x+coneSpacing,z);
   }
   const z=sign*3;
   piece('box',black,0,1,z,2,.94,.14);

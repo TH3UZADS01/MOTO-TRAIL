@@ -149,6 +149,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   if(useStorm&&!storm){
    storm=stormHelmet();
    storm.scale.copy(openHelmet.scale);
+   storm.scale.y*=1.10;
    storm.traverse(o=>o.layers.mask=openHelmet.layers.mask);
    headModel.add(storm);
    bindHelmet(storm,helmets.storm.shell,helmets.storm.decal);

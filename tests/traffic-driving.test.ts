@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Group, Scene, SpotLight, Sprite, Vector3 } from 'three';
+import { Group, Mesh, Scene, SpotLight, Sprite, Vector3 } from 'three';
 import { routes, groundOnRoute, nearest, nearestRoute } from '../src/terrain';
 import { BRISA_VIADUCT } from '../src/map-layout';
 import { TrafficView, trafficGlareTarget } from '../src/traffic-view';
 import { RoomTraffic } from '../server/traffic.mjs';
 import {HUMP_HEIGHT} from '../src/speed-hump-profile.mjs';
-import {isPatrol,TRUCK_TYPE} from '../server/traffic-vehicles.mjs';
+import {isPatrol,TRUCK_TYPE,trafficShape} from '../server/traffic-vehicles.mjs';
+import {works} from '../src/road-scenes';
 
 test('patrol density drops 40 percent over the full truck and patrol cycle',()=>{
  let previous=0,current=0;
@@ -472,7 +473,46 @@ test('braking effort grows with proximity and closing speed, up to finite emerge
  assert.ok(met);
 });
 
-test('a closure stops queues in both directions and traffic resumes after it expires',async()=>{
+test('cars and trucks take turns through the actual work cones and return to their lanes',async()=>{
+ const {buildTrafficRoute,TrafficSimulation}=await import('../server/traffic-core.mjs');
+ const seed=spawn(0).cars[0];
+ for(const width of [5,9.6,12]){
+  const cones:{x:number,z:number}[]=[];
+  works((shape,color,x,y,z)=>{
+   if(shape==='cone')cones.push({x,z:z+150});
+   return new Mesh();
+  },width);
+  assert.ok(cones.length>0);
+  const lane=[[-2,0,-300],[-2,0,600],[2,0,600],[2,0,-300]];
+  const room=new TrafficSimulation(buildTrafficRoute({lane,sections:[]}),2);
+  room.cars=[0,1].map(i=>({...seed,id:i+1,type:i?TRUCK_TYPE:0,segment:2*i,offset:365,
+    x:i?2:-2,y:0,z:i?235:65,heading:i*Math.PI,speed:16}));
+  const zone={kind:'closure',x:0,z:150,angle:0,width};
+  const passed=new Set();
+  room.last=1000;
+  for(let tick=1;tick<=650;tick++){
+   room.step([{x:30,y:0,z:150}],1000+tick*100,undefined,[],[zone]);
+   const [a,b]=room.cars;
+   assert.ok(Math.abs(a.z-150)>43||Math.abs(b.z-150)>43);
+   for(const car of room.cars){
+    const {w,l}=trafficShape(car.type),s=Math.sin(car.heading),c=Math.cos(car.heading);
+    for(const cone of cones){
+     const x=cone.x-car.x,z=cone.z-car.z;
+     assert.ok(Math.abs(x*c-z*s)>w+.29||Math.abs(x*s+z*c)>l+.29,
+      JSON.stringify({width,cone,x:car.x,z:car.z}));
+    }
+    if(Math.abs(car.z-150)<1&&car.x>width/2+2)passed.add(car.id);
+   }
+   if(a.z>195&&b.z<105){
+    assert.equal(a.x,-2);assert.equal(b.x,2);break;
+   }
+   assert.ok(tick<650,'traffic failed to clear the work zone');
+  }
+  assert.equal(passed.size,2);
+ }
+});
+
+test('a fallen tree stops queues in both directions and traffic resumes after it expires',async()=>{
  const {buildTrafficRoute,TrafficSimulation}=await import('../server/traffic-core.mjs');
  const route=buildTrafficRoute({lane:[[-2,0,0],[-2,0,300],[2,0,300],[2,0,0]],sections:[]});
  const room=new TrafficSimulation(route,4);
@@ -483,7 +523,7 @@ test('a closure stops queues in both directions and traffic resumes after it exp
   {...seed,id:3,segment:2,offset:65,x:2,y:0,z:235,heading:Math.PI,speed:16},
   {...seed,id:4,segment:2,offset:42,x:2,y:0,z:258,heading:Math.PI,speed:16},
  ];
- const players=[{x:30,y:0,z:150}],closure={kind:'closure',x:0,z:150,angle:0,width:9.6};
+ const players=[{x:30,y:0,z:150}],closure={kind:'tree',x:0,z:150,angle:0,width:9.6};
  room.last=1000;
  let braking=false;
  for(let tick=1;tick<=350;tick++){

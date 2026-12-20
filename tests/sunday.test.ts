@@ -33,7 +33,7 @@ import {Outing} from '../src/sunday-ride';
 import {rejectPhoto} from '../src/sunday-photo';
 import {makeWorld,obstacles} from '../src/world';
 import {blocked,overlapsHeight} from '../src/obstacle';
-import {ground} from '../src/terrain';
+import {ground,nearestRoute} from '../src/terrain';
 import {createBike} from '../src/vehicle-models';
 
 test('sunday: both legs traverse scenery with detours, overtakes, stops and reconnects',()=>{
@@ -48,6 +48,9 @@ test('sunday: both legs traverse scenery with detours, overtakes, stops and reco
   assert.equal(ride.metres,0);
   for(let i=0;i<200;i++)ride.tick(.1,to,free,free);
   assert.ok(ride.metres>50);
+  const {x,z}=ride.position,centre=nearestRoute(x,z);
+  assert.ok((z-centre.z)*Math.sin(ride.yaw)-(x-centre.x)*Math.cos(ride.yaw)>.5,
+   'Firmino keeps right on leg '+step);
   ride=new Outing(step,from,to,Math.floor(ride.metres));
   let near:typeof obstacles=[],cx=Infinity,cz=Infinity;
   const hit=(x:number,z:number)=>{

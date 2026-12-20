@@ -5,6 +5,7 @@ import {horizons,tracks} from './map-layout';
 import type {Obstacle} from './world';
 import type {Site} from './career';
 import {accident,capybaras,fallenTree,works} from './road-scenes';
+import {coneEnd,corridor,coneSpacing} from './work-zone.mjs';
 
 const config=adventure.events;
 type Point=Pick<Site,'x'|'z'>;
@@ -23,11 +24,12 @@ function local(p:RoadNotice,x:number,z:number){
 }
 function clearShoulder(p:RoadNotice,fixed:Obstacle[]){
  const side=p.kind==='tree'?-1:1,edge=(p.width??circuit.width)/2;
- for(let z=-18;z<=18;z+=2){
-  const x=edge+3-Math.max(0,Math.abs(z)-6)*1.25/3;
+ const end=p.kind==='closure'?coneEnd:18;
+ for(let z=-end;z<=end;z+=2){
+  const x=p.kind==='closure'?corridor(edge*2,z):edge+3-Math.max(0,Math.abs(z)-6)*1.25/3;
   const q=local(p,side*x,z);
   if(deepWater(q.x,q.z)||bridgeAt(q.x,q.z)||onCreekDeck(q.x,q.z)||
-    Math.abs(ground(q.x,q.z)-ground(p.x,p.z))>1.2||fixed.some(o=>dist(o,q)<o.r+2.3))return false;
+    Math.abs(ground(q.x,q.z)-ground(p.x,p.z))>1.2||fixed.some(o=>dist(o,q)<o.r+(p.kind==='closure'?coneSpacing+.25:2.3)))return false;
  }
  return true;
 }

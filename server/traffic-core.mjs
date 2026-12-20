@@ -1,4 +1,5 @@
 import roadConfig from "../src/road-event-config.json" with { type: "json" };
+import {corridor,mergeEnd} from '../src/work-zone.mjs';
 
 import {HUMP_HALF_LENGTH,HUMP_PASS_SPEED,humpProfile} from "../src/speed-hump-profile.mjs";
 import {TRAFFIC_CAR,TRUCK_TYPE,TRUCK_PAINTS,trafficShape,isPatrol} from "./traffic-vehicles.mjs";
@@ -200,6 +201,22 @@ function driverTemperament(id){
   const score=(Math.imul(id,73)>>>0)%100;
   return score<55?'polite':score<84?'indifferent':'inconsiderate';
 }
+function steerThroughWorks(car,zone){
+  const s=Math.sin(zone.angle),c=Math.cos(zone.angle);
+  const dx=car.x-zone.x,dz=car.z-zone.z;
+  const z=dx*s+dz*c;
+  if(Math.abs(z)>=mergeEnd)return false;
+  const x=dx*c-dz*s,width=zone.width??9.6;
+  const delta=corridor(width,z,x)-x;
+  const relative=car.heading-zone.angle;
+  const slope=Math.tan(relative);
+  const derivative=corridor(width,z+.5,x+.5*slope)-corridor(width,z-.5,x-.5*slope);
+  car.x+=delta*c;
+  car.z-=delta*s;
+  car.heading+=Math.atan(derivative)-Math.atan(slope);
+  return true;
+}
+
 export class TrafficSimulation {
   cars=[];
   nextId=1;
@@ -363,14 +380,35 @@ export class TrafficSimulation {
   setClosure(closure){
     if(this.closure===closure)return;
     this.closure=closure;
+    this.crossingCar=undefined;
     this.closureStops=[];
     if(!closure)return;
     this.closureStops=laneCrossings(this.route,closure,((closure.width??9.6)+1)/2);
+  }
+  reserveCorridor(){
+    const gaps=new Map();
+    const {starts,total}=this.route.path;
+    for(const car of this.cars){
+      const position=starts[car.segment]+car.offset;
+      for(const stop of this.closureStops){
+        const gap=(stop-position+total+total/2)%total-total/2;
+        if(Math.abs(gap)<Math.abs(gaps.get(car)??Infinity))gaps.set(car,gap);
+      }
+    }
+    // Keep the single lane reserved until the rear clears the opposite merge.
+    if(gaps.get(this.crossingCar)>=-mergeEnd-5)return gaps;
+    this.crossingCar=undefined;
+    let nearest=65;
+    for(const [car,gap] of gaps){
+      if(gap>=0&&gap<nearest){nearest=gap;this.crossingCar=car}
+    }
+    return gaps;
   }
   step(players,now,soloHeading,bikes=players,closures=[]){
     const dt=this.last?Math.min(1,Math.max(0,(now-this.last)/1000)):0;
     this.last=now;
     this.setClosure(closures.find(event=>['closure','tree','accident','animals'].includes(event.kind)));
+    const works=this.closure?.kind==='closure'?this.reserveCorridor():undefined;
     const following=this.following();
     const yields=junctionStops(this,bikes,dt);
     // Sense and reserve before moving anyone. The room is authoritative, and
@@ -444,7 +482,13 @@ export class TrafficSimulation {
         const approach=Math.max(0,humpGap-clearHump-1);
         target=Math.min(target,Math.sqrt(HUMP_PASS_SPEED**2+2*1.65*approach));
       }
-      for(const stop of this.closureStops){
+      if(works){
+        const gap=works.get(c)??Infinity;
+        if(gap>=0&&gap<180&&c!==this.crossingCar)
+          stopSpace=Math.min(stopSpace,Math.max(0,gap-mergeEnd-shape.l-2));
+        if(c===this.crossingCar||gap>=0)
+          target=Math.min(target,Math.sqrt(6**2+2*c.braking*Math.max(0,gap-mergeEnd)));
+      }else for(const stop of this.closureStops){
         const gap=(stop-position+this.route.path.total)%this.route.path.total;
         const buffer=this.closure.kind==='accident'?11:8;
         if(gap<180)stopSpace=Math.min(stopSpace,Math.max(0,gap-buffer-(shape.l-TRAFFIC_CAR.l)));
@@ -498,7 +542,10 @@ export class TrafficSimulation {
         c.y=passingHeight(this.route,c,c.y);
         c.heading+=Math.atan(c.pass?.slope??0);
       }
-      if(travel>.001&&(!truck||wasPassing)){
+      // Finish the curve even if the cones despawn mid-crossing.
+      const zone=c===this.crossingCar?this.closure:c.finishingZone;
+      if(zone)c.finishingZone=steerThroughWorks(c,zone)?zone:undefined;
+      if(travel>.001&&(!truck||wasPassing||zone)){
         const turn=c.heading-previousHeading;
         c.steer=Math.max(-.55,Math.min(.55,Math.atan((shape.frontAxle+shape.rearAxle)*Math.atan2(Math.sin(turn),Math.cos(turn))/travel)));
       }
