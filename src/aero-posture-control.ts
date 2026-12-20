@@ -1,5 +1,9 @@
 export type AeroPostureMode='hold'|'toggle';
 
+export function manualPosture(mode:AeroPostureMode,input:number){
+  return mode==='toggle'&&input>=0&&input<1?0:input;
+}
+
 export class AeroPostureControl {
   private toggled=false;
   private toggleOverride=false;
@@ -8,7 +12,10 @@ export class AeroPostureControl {
   private releasedAfterLockout=false;
 
   update(mode:AeroPostureMode,commandInput:number,requestedInput:number,cancelAtLowSpeed:boolean,available=true){
-    const held=commandInput>0,pressed=held&&!this.commandHeld;
+    // In toggle mode a full push counts once, even if the stick jitters
+    // near the stop. Rearm only when it returns to neutral or behind it.
+    const held=commandInput>0&&(this.commandHeld||manualPosture(mode,commandInput)>0);
+    const pressed=held&&!this.commandHeld;
     if(this.brakeLockout){
       if(!held)this.releasedAfterLockout=true;
       else if(pressed&&this.releasedAfterLockout){

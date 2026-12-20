@@ -5,7 +5,7 @@ import {Drift} from '../src/drift';
 import {Ride} from '../src/riding';
 import {TireParticles} from '../src/tire-particles';
 import {Controller} from '../src/input';
-import {AeroPostureControl} from '../src/aero-posture-control';
+import {AeroPostureControl,manualPosture} from '../src/aero-posture-control';
 import {surfaces,type ContactSurface} from '../src/traction';
 import {getVehicle,vehicles} from '../src/vehicles';
 
@@ -173,6 +173,22 @@ test('CBS and the dedicated rear command do not double-count braking or cancel i
  assert.equal(tucked.drift.active,false);
  assert.ok(Math.abs(tucked.brakeInput-.8)<1e-8);
 });
+test('toggle requires full forward stick travel and a release between pushes',()=>{
+ const axes=[0,0,0,0];
+ const pad={id:'test',mapping:'standard',connected:true,axes,buttons:[]} as unknown as Gamepad;
+ const controller=new Controller(),control=new AeroPostureControl();
+ function frame(forward:number){
+  axes[1]=-forward;
+  const {body}=controller.poll(.12,1.8,[pad]);
+  return control.update('toggle',body,manualPosture('toggle',body),false).bodyInput;
+ }
+ for(const value of [.2,.8,.999,0,.999])assert.equal(frame(value),0);
+ for(const value of [1,.999,1,.6,.1,.9,.999])assert.equal(frame(value),1);
+ for(const value of [1,.97,1,.5,0,.99])assert.equal(frame(value),0);
+ assert.equal(frame(1),1);
+ assert.equal(new AeroPostureControl().update('hold',.45,.45,false).bodyInput,.45);
+});
+
 test('aerodynamic posture hold and toggle modes use press edges and low-speed lockout',()=>{
  const hold=new AeroPostureControl();
  assert.equal(hold.update('hold',1,1,false).bodyInput,1);

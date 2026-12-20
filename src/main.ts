@@ -62,7 +62,7 @@ import { createBike, disposeBike } from "./vehicle-models";
 import { vehicles, getVehicle, type VehicleId } from "./vehicles";
 import { safeToStart } from "./starter";
 import { Controller, touchSteering } from "./input";
-import { AeroPostureControl } from "./aero-posture-control";
+import { AeroPostureControl, manualPosture } from "./aero-posture-control";
 import { Ride, CruiseControl, automaticTuckInput } from "./riding";
 import { BODY_TUNING } from "./body-control";
 import { FollowCamera } from "./camera";
@@ -2972,9 +2972,11 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         manualBodyInput =
           (keys.has("KeyI") || touchInputs.forward ? 1 : 0) -
             (keys.has("KeyK") || touchInputs.back ? 1 : 0) || pad.body,
+        // Partial forward travel must not tuck the rider before the first toggle.
+        postureInput = manualPosture(settings.aeroPostureMode,manualBodyInput),
         requestedBodyInput = settings.autoTuck
-          ? automaticTuckInput(manualBodyInput, ride.speed, ride.topSpeed)
-          : manualBodyInput;
+          ? automaticTuckInput(postureInput, ride.speed, ride.topSpeed)
+          : postureInput;
       const postureControl = aeroPosture.update(
         settings.aeroPostureMode,
         manualBodyInput,
