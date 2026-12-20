@@ -87,6 +87,8 @@ export function validState(s) {
     (s.homeKeys===undefined||Number.isInteger(s.homeKeys)&&s.homeKeys>=1&&s.homeKeys<=127) &&
     (s.openHome===undefined||Number.isInteger(s.openHome)&&s.openHome>=0&&s.openHome<7) &&
     validCrash(s.crash) &&
+    (s.gaze === undefined || (s.gaze != null &&
+      finite(s.gaze.yaw,-1.15,1.15) && finite(s.gaze.pitch,-.39,.44))) &&
     (s.pose === undefined ||
       (s.pose &&
         finite(s.pose.stand, 0, 1) &&
@@ -725,6 +727,7 @@ export function createGameServer({
       member.patrolAt=Date.now();
       member.state = {
         crash: state.crash,
+        gaze: state.gaze && {yaw:state.gaze.yaw,pitch:state.gaze.pitch},
         pose: state.pose && {
           stand: state.pose.stand,
           rise: state.pose.rise,

@@ -96,11 +96,21 @@ export class RemoteRiders {
   }
   for(const p of this.peers.values()){
    const driver=p.frames.at(-1)?.state.passengerOf;
-   if(!driver)continue;
-   const host=driver===localId?localBike:this.peers.get(driver)?.bike;
-   if(!host)continue;
-   p.bike.riderRig.onPassenger(host.passengerSeat);
-   p.bike.riderRig.head.getWorldPosition(p.label.position);p.label.position.y+=.35;
+   const rig=p.bike.riderRig;
+   if(driver){
+    const host=driver===localId?localBike:this.peers.get(driver)?.bike;
+    if(!host)continue;
+    rig.onPassenger(host.passengerSeat);
+    rig.head.getWorldPosition(p.label.position);p.label.position.y+=.35;
+   }
+   // Apply after onFoot/onPassenger, which both reset the head pose.
+   const [a,b=a]=p.frames;
+   if(!p.connected||!a||b.state.crash||b.state.fallen)continue;
+   const from=a.state.gaze,to=b.state.gaze;
+   if(!from&&!to)continue;
+   const blend=T.MathUtils.clamp((target-a.time)/Math.max(1,b.time-a.time),0,1);
+   rig.applyGaze(T.MathUtils.lerp(from?.yaw??0,to?.yaw??0,blend),
+    T.MathUtils.lerp(from?.pitch??0,to?.pitch??0,blend));
   }
  }
 }

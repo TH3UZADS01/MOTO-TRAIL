@@ -106,10 +106,12 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
  // Compose the player's gaze after the pose. Leave the camera anchor and
  // steering targets alone, especially when switching to first person.
  let gazeYaw=0,gazePitch=0;
+ const gaze={yaw:0,pitch:0};
  const gazeAngles=new T.Euler(0,0,0,'YXZ'),gazeRotation=new T.Quaternion();
  function followCamera(dt:number,yaw:number,pitch:number,enabled:boolean){
   if(!enabled||!head.visible){
    gazeYaw=gazePitch=0;
+   gaze.yaw=gaze.pitch=0;
    return;
   }
   const turn=Math.atan2(Math.sin(yaw),Math.cos(yaw));
@@ -119,12 +121,18 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   gazeYaw=T.MathUtils.lerp(gazeYaw,T.MathUtils.clamp(turn*.85,-1.14,1.14)*side,response);
   gazePitch=T.MathUtils.lerp(gazePitch,T.MathUtils.clamp(pitch*.64,-.38,.43),response);
   const weight=(1-reverseBlend)*(1-.78*tankTuck);
-  const down=Math.max(0,gazePitch*weight);
+  gaze.yaw=gazeYaw*weight;
+  gaze.pitch=gazePitch*weight;
+  applyGaze(gaze.yaw,gaze.pitch);
+ }
+ // Remote angles already include the rider's smoothing and tank tuck.
+ function applyGaze(yaw:number,pitch:number){
+  const down=Math.max(0,pitch);
   // Pivot near the ears and lift the jaw clear of the collar on downward looks.
   const nod=down/.43;
   skull.position.y+=.044*size*nod;
-  skull.position.z+=.022*size*nod*Math.cos(gazeYaw*weight);
-  gazeAngles.set(gazePitch*weight-.068*nod,gazeYaw*weight,0,'YXZ');
+  skull.position.z+=.022*size*nod*Math.cos(yaw);
+  gazeAngles.set(pitch-.068*nod,yaw,0,'YXZ');
   skull.quaternion.multiply(gazeRotation.setFromEuler(gazeAngles));
  }
  const openHelmet=ell(headModel,clean,0,0,0,.133,.156,.133,"helmet");
@@ -646,7 +654,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   }
  }
  update(0,0,0);
- return {clothingDirt,anatomy:{pelvis:hips,spine,chest,neck:neckJoint,head:skull},accident,onFoot,onPassenger,followCamera,
+ return {clothingDirt,anatomy:{pelvis:hips,spine,chest,neck:neckJoint,head:skull},accident,onFoot,onPassenger,followCamera,gaze,applyGaze,
   root,head,headRollPivot,setFullFace,setFemale,setOutfit,neck,neckPivot,hips,torso,limbs,eye,update,alignSupportFoot,
   get lean(){return lean},get foreAft(){return foreAft},get stopPose(){return stopPose},
   get restPose(){return stopPose*(1-pivotWeight)}

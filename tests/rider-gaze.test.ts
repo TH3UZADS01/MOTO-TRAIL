@@ -4,6 +4,24 @@ import * as T from 'three';
 import {createBike,disposeBike} from '../src/vehicle-models';
 import {createRider} from '../src/rider';
 
+test('remote gaze reproduces the local head transform on foot, riding and as passenger',()=>{
+ const local=createRider(new T.Group()),remote=createRider(new T.Group()),seat=new T.Group();
+ for(const mode of ['riding','walking','passenger']){
+  for(const yaw of [1,-1,0]){
+   for(const rig of [local,remote]){
+    rig.update(0,0,1/60);
+    if(mode==='walking')rig.onFoot(3,0,0,0,1,1,0,0,0,()=>0);
+    if(mode==='passenger')rig.onPassenger(seat);
+   }
+   local.followCamera(.1,yaw,.6,yaw!==0);
+   remote.applyGaze(local.gaze.yaw,local.gaze.pitch);
+   assert.ok(remote.anatomy.head.quaternion.equals(local.anatomy.head.quaternion));
+   assert.ok(remote.anatomy.head.position.equals(local.anatomy.head.position));
+   if(!yaw)assert.deepEqual(local.gaze,{yaw:0,pitch:0});
+  }
+ }
+});
+
 test('looking down clears the collar without moving the first-person anchor',()=>{
  const rig=createRider(new T.Group());
  rig.setFemale(true);

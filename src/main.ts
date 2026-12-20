@@ -3481,6 +3481,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     // Skip pose, garage and outfit sampling between network ticks and in solo.
     if (network.canSendState(now)) network.send(
       {
+        gaze: bike.riderRig.gaze,
         crash: crashPose(),
         ...homePresence(),
         walker: walkerPose(),
