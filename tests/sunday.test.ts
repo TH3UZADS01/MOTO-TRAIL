@@ -31,6 +31,7 @@ test('sunday: both finishes survive reload, one local Pop per player, real map a
 
 import {Outing} from '../src/sunday-ride';
 import {rejectPhoto} from '../src/sunday-photo';
+import {assignLocalBikeLayer,enableLocalBikeLayer} from '../src/rear-view-mirror';
 import {makeWorld,obstacles} from '../src/world';
 import {blocked,overlapsHeight} from '../src/obstacle';
 import {ground,nearestRoute} from '../src/terrain';
@@ -61,7 +62,7 @@ test('sunday: Firmino cruises at the posted limit and takes the work lane even o
     const cross=dx*Math.cos(angle)-dz*Math.sin(angle),along=dx*Math.sin(angle)+dz*Math.cos(angle);
     if(ride.metres<at-100){
      const limit=speedLimit(nearestRoute(ride.position.x,ride.position.z).track);
-     if(limit&&Math.abs(ride.speed*3.6-limit)<.1)cruise=true;
+     if(limit&&Math.abs(ride.speed*3.6-Math.min(70,limit))<.1)cruise=true;
     }
     if(Math.abs(along)<1){
      assert.ok(cross>track.width/2+2&&ride.speed<=6.01);
@@ -102,7 +103,16 @@ test('sunday: both legs traverse scenery with detours, overtakes, stops and reco
    return near.some(o=>blocked(o,x,z,.4)&&overlapsHeight(o,y,y+1.7));
   };
   let done=false;
-  for(let i=0;i<16000&&!done;i++)done=ride.tick(.08,{x:ride.position.x+6,z:ride.position.z},free,hit);
+  let leaned=false,slowed=false,peak=0;
+  for(let i=0;i<16000&&!done;i++){
+   done=ride.tick(.08,{x:ride.position.x+6,z:ride.position.z},free,hit);
+   peak=Math.max(peak,ride.speed*3.6);
+   if(Math.abs(ride.lean)>.12){
+    leaned=true;
+    if(ride.speed<Math.min(70/3.6,ride.limit)-1)slowed=true;
+   }
+  }
+  assert.ok(peak<=70.001&&leaned&&slowed,JSON.stringify({step,peak,leaned,slowed}));
   assert.ok(done,JSON.stringify([step,ride.metres,ride.position,near.filter(o=>blocked(o,ride.position.x,ride.position.z,3))]).slice(0,500));
  }
 });
@@ -113,6 +123,11 @@ test('sunday: shutter rejects movement, occlusion and framing on real Pop models
  scene.add(bike,pop);bike.position.x=-1;pop.position.x=1;
  camera.position.set(0,2,5);camera.lookAt(0,.6,0);camera.updateMatrixWorld();scene.updateMatrixWorld();
  const c={scene,camera,bike,speed:0,parked:true,player:bike.position};
+ assert.equal(rejectPhoto(c,pop,true),undefined);
+ assignLocalBikeLayer(bike);
+ assert.ok(rejectPhoto(c,pop,true));
+ enableLocalBikeLayer(camera);
+ camera.rotateZ(.16);camera.updateMatrixWorld();
  assert.equal(rejectPhoto(c,pop,true),undefined);
  assert.ok(rejectPhoto({...c,speed:2},pop,true));
  camera.lookAt(0,2,10);camera.updateMatrixWorld();assert.ok(rejectPhoto(c,pop,true));

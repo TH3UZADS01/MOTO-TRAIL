@@ -8,6 +8,9 @@ import {distance,type Site} from './career';
 type Point={x:number;z:number;at:number;side:number;limit:number};
 type Blocked=(x:number,z:number)=>boolean;
 const clamp=(x:number)=>Math.min(1,Math.max(0,x));
+const cruise=70/3.6;
+// Signed change of heading per metre, including turns through north.
+const curvature=(a:number,b:number,span:number)=>Math.atan2(Math.sin(b-a),Math.cos(b-a))/span;
 
 // Sample the GPS polyline by travelled metres. Keep the station approach off the pumps.
 export class Outing {
@@ -15,6 +18,7 @@ export class Outing {
  length=0;
  metres:number;
  speed=0;
+ lean=0;
  limit=0;
  yaw=0;
  position:Site={x:0,z:0,name:'Seu Firmino'};
@@ -103,14 +107,16 @@ export class Outing {
    this.enabled=gap<55||aheadOfMe;
    const p=this.sample(this.metres);
    this.limit=p.limit;
-   this.target=p.limit;
+   this.target=Math.min(cruise,p.limit);
    // Brake before lower limits, the shared work lane and the final approach.
    const approach=(speed:number,remaining:number)=>Math.sqrt(speed**2+12*Math.max(0,remaining-7));
-   let previous=p;
-   for(let d=8;d<=80;d+=8){
-    const ahead=this.sample(this.metres+d);
-    const bend=Math.cos(ahead.yaw-previous.yaw)<.94;
-    this.target=Math.min(this.target,approach(bend?Math.min(8,ahead.limit):ahead.limit,d-8));
+   // Limit lateral acceleration to 3 m/s² and brake before entering the bend.
+   let previous=this.sample(Math.max(0,this.metres-8));
+   for(let d=0;d<=56;d+=8){
+    const ahead=d===0?p:this.sample(this.metres+d);
+    const bend=Math.abs(curvature(previous.yaw,ahead.yaw,8));
+    const cornerSpeed=Math.sqrt(3/Math.max(.001,bend));
+    this.target=Math.min(this.target,approach(Math.min(cornerSpeed,ahead.limit),d-8));
     previous=ahead;
    }
    if(this.detour&&this.metres<this.detour.at+mergeEnd)
@@ -118,7 +124,7 @@ export class Outing {
    this.target=Math.min(this.target,approach(4,this.length-this.metres-15));
    if(this.metres<24)this.target=Math.min(this.target,4);
    if(!this.enabled)this.target=0;
-   else if(gap>40&&!aheadOfMe)this.target=Math.min(this.target,this.limit*(55-gap)/15);
+   else if(gap>40&&!aheadOfMe)this.target=Math.min(this.target,Math.min(cruise,this.limit)*(55-gap)/15);
    const probe=(offset:number)=>{
     for(let d=1;d<=Math.max(3,this.speed*.75);d+=1){
      const q=this.sample(this.metres+d,offset);
@@ -139,6 +145,9 @@ export class Outing {
   this.speed=Math.max(this.speed-dt*9,Math.min(this.target,this.speed+dt*3));
   const next=Math.min(this.length,this.metres+dt*this.speed);
   const q=this.sample(next,this.side);
+  const turn=curvature(this.sample(Math.max(0,next-6),this.side).yaw,this.sample(next+6,this.side).yaw,12);
+  const bank=-Math.atan(this.speed**2*turn/9.81);
+  this.lean+=(Math.max(-.52,Math.min(.52,bank))-this.lean)*(1-Math.exp(-7*dt));
   if(blocked(q.x,q.z)||distance(q,player)<1.65&&distance(q,player)<gap){
    this.speed=0;
    return false;

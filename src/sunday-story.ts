@@ -41,7 +41,7 @@ export function createStory(scene:T.Scene,places:Places,api:Api){
      new Outing(12,places.coffee,places.lookout,s.metres);
    said=stopSoon=false;retryAt=0;
   }
-  if(!dt||!api.riding()){outing.speed=0;return}
+  if(!dt||!api.riding()){outing.speed=0;outing.lean=0;return}
   const now=performance.now();
   if(outing.tick(dt,player,api.traffic,api.blocked,api.closures)){
    if(now>=retryAt){
@@ -164,7 +164,7 @@ export function createStory(scene:T.Scene,places:Places,api:Api){
   ride(player,dt);
   const s=current(),step=s?.step??0;
   const target=goal();
-  world.draw(s,player,target,outing?.yaw??0,outing?.speed??0,dt);
+  world.draw(s,player,target,outing?.yaw??0,outing?.speed??0,dt,outing?.lean??0);
   const show=!s?.paused&&![10,12,14].includes(step)&&distance(player,target)<5&&api.canTalk()&&!ui.dialog.open;
   ui.prompt.hidden=!show;
   if(show){

@@ -44,7 +44,7 @@ export class SundayWorld{
  constructor(private scene:T.Scene,readonly places:Places){
   this.marker.visible=false;scene.add(this.marker);
  }
- draw(s:Sunday|undefined,player:{x:number;z:number},goal:Site,heading:number,speed:number,dt:number){
+ draw(s:Sunday|undefined,player:{x:number;z:number},goal:Site,heading:number,speed:number,dt:number,lean=0){
   const step=s?.step??0,away=step>=10&&step<16;
   const where=away?goal:this.places.workshop;
   const visible=!(away&&s?.paused)&&distance(where,player)<155;
@@ -79,7 +79,8 @@ export class SundayWorld{
   }
   const yaw=away?heading:this.places.workshop.angle;
   b.root.position.set(where.x,ground(where.x,where.z),where.z);
-  b.root.rotation.y=yaw;b.riderRig.update(speed,0,changing?1:dt);
+  b.root.rotation.set(0,yaw,lean,'YXZ');
+  b.riderRig.update(speed,0,changing?1:dt,false,0,0,false,0,lean);
   if(step>=9&&step<=12)b.roll(speed*dt,false,speed*dt);
   else{
    const x=where.x-.98*Math.cos(yaw),z=where.z+.98*Math.sin(yaw);

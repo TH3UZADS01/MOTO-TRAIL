@@ -24,6 +24,8 @@ function framed(root:T.Object3D,c:Capture){
   if(sphere&&sphere.clone().applyMatrix4(o.matrixWorld).distanceToPoint(camera.position)<30)meshes.push(o);
  });
  const ray=new T.Raycaster();
+ // The player's bike is on a separate layer so it can be hidden in mirrors.
+ ray.layers.mask=camera.layers.mask;
  let hits=0;
  for(const [y,z] of [[.32,-.58],[.32,.58],[.46,0],[.72,-.25],[.63,.38]]){
   const sample=new T.Vector3(0,y,z).applyMatrix4(root.matrixWorld);
