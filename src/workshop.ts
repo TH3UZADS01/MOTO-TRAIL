@@ -3,6 +3,8 @@ import {createBike,disposeBike} from './vehicle-models';
 import {DEFAULT_COLORS,PALETTE,applyBikeColor} from './paint';
 import {cash,prices,type Equipment} from './career';
 import type {VehicleId} from './vehicles';
+import {stable} from './cloud-operations';
+import type {Kit} from './custom-kit.mjs';
 import type {BikeStyle} from './bike-style';
 import {plate} from './license';
 import {localProgress} from './save-store';
@@ -12,7 +14,7 @@ type Design=BikeStyle & {color:string};
 // A separate clean bike lets the player try changes without mutating the
 // parked bike, its dirt, or the saved equipment before payment.
 export function workshop(dialog:HTMLElement,renderer:T.WebGLRenderer,id:VehicleId,gear:Equipment,color:string,money:number,buy:(v:Design)=>void){
- const initial:Design={color,finish:gear.finish,rimColor:gear.rimColor,boxColor:gear.boxColor,mirrors:gear.mirrors};
+ const initial:Design={color,finish:gear.finish,rimColor:gear.rimColor,boxColor:gear.boxColor,mirrors:gear.mirrors,kit:gear.kit};
  let draft={...initial},angle=1.18,closeUp=false;
  const panel=document.createElement('div');
  panel.className='workshop';
@@ -20,11 +22,12 @@ export function workshop(dialog:HTMLElement,renderer:T.WebGLRenderer,id:VehicleI
  <canvas width="680" height="340" aria-label="Prévia da moto"></canvas>
  <div class="turn-bike"><button type="button">↶ Girar</button><button type="button" class="detail">Ver guidão</button><button type="button">Girar ↷</button></div>
  <label>Carroceria<input type="color"></label><div class="paint-palette"></div>
- <label>Acabamento<select><option value="">Original</option><option value="fosco">Fosco</option><option value="brilho">Brilhante</option><option value="metalico">Metálico</option></select></label>
+ <label>Acabamento<select><option value="">Original</option><option value="fosco">Fosco</option><option value="brilho">Brilhante</option><option value="metalico">Metálico</option><option value="perolizado">Perolizado</option><option value="cromado">Cromado</option></select></label>
  <label><span><input type="checkbox"> Frisos nas rodas</span><input type="color" aria-label="Cor dos frisos"></label>
  <label>Retrovisores<select class="mirrors"><option value="">${id==='r1200gs'?'R 1200 GS · de fábrica':'Originais'}</option>${id==='r1200gs'?'':'<option value="r1200gs">BMW R 1200 GS</option>'}</select></label>
  <label>Baú<input type="color"></label>
- <small></small><button class="factory">Cores de fábrica</button><button class="buy"></button>`;
+ <div class="kits"></div>
+ <small></small><button class="factory">Restaurar visual original</button><button class="buy"></button>`;
  dialog.append(panel);
  const canvas=panel.querySelector('canvas')!,ctx=canvas.getContext('2d')!;
  const [body,toggle,rims,box]=Array.from(panel.querySelectorAll('input'));
@@ -43,14 +46,14 @@ export function workshop(dialog:HTMLElement,renderer:T.WebGLRenderer,id:VehicleI
  const target=new T.WebGLRenderTarget(width,height,{colorSpace:T.SRGBColorSpace,samples:2});
  const pixels=new Uint8Array(width*height*4),frame=ctx.createImageData(width,height);
  function draw(){
-  applyBikeColor(preview,draft.color);preview.applyStyle(draft);
-  camera.zoom=closeUp?2.4:.9;
+  applyBikeColor(preview,draft.color);preview.applyStyle(draft);preview.headlight.update(draft.kit?.lamp?1:0);
+  camera.zoom=closeUp?2.4:.85;
   camera.updateProjectionMatrix();
   if(closeUp){
    const y=({sahara:1.32,ktm450:1.29,africaTwin:1.26,r1200gs:1.28,gsx750:1.06,twister:1.07} as Partial<Record<VehicleId,number>>)[id]??1.16;
    camera.position.set(0,y+.78,-3);camera.lookAt(0,y,.27);
   }else{
-   camera.position.set(4*Math.sin(angle),1.42,4*Math.cos(angle));camera.lookAt(0,.72,0);
+   camera.position.set(4*Math.sin(angle),1.42,4*Math.cos(angle));camera.lookAt(0,.78,0);
   }
   const old=renderer.getRenderTarget(),background=renderer.getClearColor(new T.Color()),alpha=renderer.getClearAlpha();
   try{
@@ -61,9 +64,68 @@ export function workshop(dialog:HTMLElement,renderer:T.WebGLRenderer,id:VehicleI
   const row=width*4;
   for(let y=0;y<height;y++)frame.data.set(pixels.subarray(y*row,(y+1)*row),(height-y-1)*row);
   ctx.putImageData(frame,0,0);
-  buyButton.disabled=money<prices.paint||Object.keys(initial).every(k=>draft[k as keyof Design]===initial[k as keyof Design]);
+  buyButton.disabled=money<prices.paint||stable(draft)===stable(initial);
  }
+ const refresh:(()=>void)[]=[];
+ function setPart(key:keyof Kit,value:string){
+  const kit={...draft.kit};
+  if(value)Object.assign(kit,{[key]:value});else delete kit[key];
+  draft.kit=Object.keys(kit).length?kit:undefined;
+  sync();
+ }
+ function section(title:string){
+  const group=document.createElement('details'),summary=document.createElement('summary');
+  summary.textContent=title;group.append(summary);panel.querySelector('.kits')!.append(group);
+  return group;
+ }
+ function choice(group:HTMLElement,key:keyof Kit,title:string,options:Record<string,string>={on:'Instalado'}){
+  const row=document.createElement('label'),select=document.createElement('select');
+  row.append(title,select);group.append(row);
+  select.add(new Option('Original',''));
+  for(const [value,text] of Object.entries(options))select.add(new Option(text,value));
+  select.onchange=()=>setPart(key,select.value);
+  refresh.push(()=>select.value=draft.kit?.[key]??'');
+ }
+ function tint(group:HTMLElement,key:keyof Kit,title:string,base:string){
+  const row=document.createElement('label'),span=document.createElement('span');
+  const enabled=document.createElement('input'),input=document.createElement('input');
+  enabled.type='checkbox';input.type='color';input.setAttribute('aria-label',title);
+  span.append(enabled,' '+title);row.append(span,input);group.append(row);
+  enabled.onchange=()=>setPart(key,enabled.checked?input.value:'');
+  input.oninput=()=>setPart(key,input.value);
+  refresh.push(()=>{
+   enabled.checked=!!draft.kit?.[key];input.disabled=!enabled.checked;
+   const selected=draft.kit?.[key]??base;
+   if(input.value!==selected)input.value=selected;
+  });
+ }
+ const panels=section('Pintura por peça e grafismos');
+ tint(panels,'tank','Tanque','#e74a35');tint(panels,'fairing','Carenagens','#244599');
+ tint(panels,'frame','Quadro','#d23829');
+ choice(panels,'carbon','Fibra de carbono',{tank:'Tanque',fairing:'Carenagens',both:'Conjunto'});
+ choice(panels,'graphics','Adesivos e kits',{race:'Faixas esportivas',rally:'Rali',number:'Número 7',bolt:'Raio'});
+ tint(panels,'ink','Cor dos adesivos','#ffffff');
+ const controls=section('Guidão, bolha e iluminação');
+ choice(controls,'screen','Bolha',{clear:'Transparente',smoke:'Fumê',high:'Alta',sport:'Esportiva'});
+ choice(controls,'barEnds','Pesos de guidão',{pcx:'PCX cromados'});
+ choice(controls,'guards','Protetores de mão');choice(controls,'gps','Celular com GPS');
+ choice(controls,'lamp','Farol',{white:'Branco',yellow:'Amarelo',ice:'Azulado'});
+ const running=section('Rodas e banco');
+ choice(running,'wheels','Rodas',{spokes:'Raiadas',alloy:'Liga leve'});
+ tint(running,'wheel','Cor das rodas','#e7b04d');
+ tint(running,'seat','Banco','#653c29');tint(running,'thread','Costuras','#f9de98');
+ const bags=section('Bagagem e viagem');
+ if(gear.box)choice(bags,'topCase','Baú',{plastic:'Plástico',aluminium:'Alumínio'});
+ if(id==='africaTwin')bags.append('Malas laterais de fábrica');
+ else choice(bags,'saddles','Alforjes laterais');
+ choice(bags,'tankBag','Bolsa de tanque');
+ choice(bags,'baggage','Garupa',{pack:'Mochila',roll:'Bagagem amarrada'});
+ choice(bags,'can','Galão de reserva');
+ const note=document.createElement('small');
+ note.textContent='Acessórios visuais. A bagagem na garupa é ocultada ao levar um passageiro ou o Caramelo.';
+ bags.append(note);
  function sync(){
+  for(const update of refresh)update();
   mirrors.value=draft.mirrors??'';
   body.value=draft.color;finish.value=draft.finish??'';
   toggle.checked=!!draft.rimColor;rims.value=draft.rimColor??draft.color;
@@ -71,7 +133,7 @@ export function workshop(dialog:HTMLElement,renderer:T.WebGLRenderer,id:VehicleI
   draw();
  }
  box.parentElement!.hidden=!gear.box;
- panel.querySelector('small')!.textContent=money<prices.paint?'Saldo insuficiente':gear.box?'A pintura inclui o baú.':'Instale um baú em Serviços para pintar a tampa e a caixa.';
+ panel.querySelector('small')!.textContent=money<prices.paint?'Saldo insuficiente':gear.box?'A pintura inclui o baú.':'Instale um baú em Serviços para escolher o modelo e a cor.';
  const detail=panel.querySelector<HTMLButtonElement>('.detail')!;
  detail.onclick=()=>{closeUp=!closeUp;detail.textContent=closeUp?'Ver moto':'Ver guidão';draw()};
  const turns=panel.querySelectorAll<HTMLButtonElement>('.turn-bike button:not(.detail)');
@@ -85,7 +147,7 @@ export function workshop(dialog:HTMLElement,renderer:T.WebGLRenderer,id:VehicleI
  rims.oninput=()=>{draft.rimColor=rims.value;draw()};
  box.oninput=()=>{draft.boxColor=box.value;draw()};
  finish.onchange=()=>{draft.finish=(finish.value||undefined) as BikeStyle['finish'];draw()};
- panel.querySelector<HTMLButtonElement>('.factory')!.onclick=()=>{draft={color:DEFAULT_COLORS[id],rimColor:undefined,finish:undefined,boxColor:undefined,mirrors:draft.mirrors};sync()};
+ panel.querySelector<HTMLButtonElement>('.factory')!.onclick=()=>{draft={color:DEFAULT_COLORS[id],rimColor:undefined,finish:undefined,boxColor:undefined,mirrors:undefined,kit:undefined};sync()};
  buyButton.textContent='Aplicar visual · '+cash(prices.paint);
  buyButton.onclick=()=>buy({...draft});
  // TextureLoader finishes after the first render on uncached models.

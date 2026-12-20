@@ -13,6 +13,9 @@ test('rider selection supports older clients and only accepts booleans',()=>{
  assert.equal(validState({...state(0),jetHelmet:true,stormHelmet:true}),false);
  assert.equal(validState({...state(0),fullFace:true,stormHelmet:'true'}),false);
  assert.ok(validState({...state(0),registration:'BRA2E19'}));
+ assert.ok(validState({...state(0),finish:'cromado',kit:{gps:'on',wheel:'#137ab2',lamp:'white'}}));
+ assert.equal(validState({...state(0),kit:{wheels:'unknown'}}),false);
+ assert.equal(validState({...state(0),kit:{motor:100}}),false);
  assert.ok(validState({...state(0),barAngle:-.32}));
  assert.equal(validState({...state(0),barAngle:1.2}),false);
  for(const registration of ['ABC1234','invalid',{},'BRA2E19!'])assert.equal(validState({...state(0),registration}),false);

@@ -38,7 +38,7 @@ test('existing saves retain wallet, vehicles, equipment and wear across repeated
 });
 test('upgrade and accessory prices retain the pre-update table for every vehicle',()=>{
  assert.deepEqual(prices,{box:743.4,paint:53.1,tyre:371.7});
- const factors={gsx750:2.4,twister:1.6,r1200gs:3,pop:1,cub:1,urban:.85,caloi:.65,cg150:1.25,sahara:1.6};
+ const factors:Record<typeof vehicles[number]['id'],number>={africaTwin:2.9,ktm450:2,harley:2.5,gsx750:2.4,twister:1.6,r1200gs:3,pop:1,cub:1,urban:.85,caloi:.65,cg150:1.25,sahara:1.6};
  const bases={sport:80,reinforced:110,short:80,long:80,trail:110,road:110,cam:140,improved:95};
  for(const v of vehicles)for(const part of Object.keys(parts) as (keyof typeof parts)[])
   assert.equal(partPrice(v.id,part),Math.round(Math.round(bases[part]*factors[v.id])*3.5*118)/100);

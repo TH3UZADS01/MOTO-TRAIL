@@ -1,5 +1,6 @@
 import {BODY_TUNING} from './body-control';
-import {bindBikeStyle} from './bike-style';
+import {touringKit} from './touring-kit';
+import {bindBikeStyle,rimFits} from './bike-style';
 import {mountPlate} from './bike-plate';
 import {plate} from './license';
 import {bindMirrors} from './bike-mirrors';
@@ -43,12 +44,15 @@ export function createBike(id:VehicleId='pop',registration=plate('Moto Trail',id
   urban:[.836,-.63,.845,-.985], caloi:[.81,-.65,.824,-1.01],
   gsx750:[.9,-.65,.93,-.95],twister:[.905,-.68,.916,-1.055], africaTwin:[1.00,-.54,1.025,-.88],r1200gs:[1.077,-.70,1.107,-1.09]
  };
- const [passengerY,passengerZ,rackY,rackZ]=mounts[id];
+ const [passengerY,passengerZ,rackY,tailZ]=mounts[id];
+ // Keep the forward edge of the widest lid clear of the pet on short tails.
+ const petZ=passengerZ-(id==='africaTwin'?.102:id==='ktm450'?.078:id==='harley'?.032:0);
+ const rackZ=Math.min(tailZ,petZ-.368);
  const passengerSeat=new T.Object3D();
  passengerSeat.name='passenger-seat';
  passengerSeat.position.set(0,passengerY,passengerZ-(id==='africaTwin'?.13:.025));
  bike.body.add(passengerSeat);
- passengerPetAnchor.position.set(0,passengerY,passengerZ);
+ passengerPetAnchor.position.set(0,passengerY,petZ);
  passengerPetAnchor.rotation.set(CARAMELO_PET_TUNING.rotation.x,CARAMELO_PET_TUNING.rotation.y,CARAMELO_PET_TUNING.rotation.z);
  passengerPetAnchor.scale.setScalar(CARAMELO_PET_TUNING.scale);bike.body.add(passengerPetAnchor);
  const pet=createCarameloPet(passengerPetAnchor);
@@ -73,19 +77,22 @@ export function createBike(id:VehicleId='pop',registration=plate('Moto Trail',id
   brace.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),direction.normalize());cargo.add(brace);
  }
  for(const [w,h,d,y] of [[.22,.055,.33,0],[.36,.24,.32,.146],[.38,.045,.34,.285]]){
-  const piece=new T.Mesh(new T.BoxGeometry(w,h,d),shell);piece.position.y=y;piece.castShadow=true;cargo.add(piece);
+  const piece=new T.Mesh(new T.BoxGeometry(w,h,d),shell);piece.position.y=y;piece.castShadow=true;
+  piece.name='factory-case';
+  cargo.add(piece);
  }
  bike.body.add(cargo);
 
  // Measure each rolling radius from the neutral contact plane, including
  // the front fork's parent transform. Leave the calibrated gearing alone.
  const radii=bike.wheels.map((wheel,i)=>wheel.position.y+(i===1?bike.steering.position.y:0));
- const paintStyle=bindBikeStyle(bike.wheels,radii,bike.paintMaterials,shell);
+ const paintStyle=bindBikeStyle(bike.wheels,rimFits[id],bike.paintMaterials,shell);
  const mirrors=bindMirrors(id,bike);
  function applyStyle(style:import('./bike-style').BikeStyle={}){
-  paintStyle(style);mirrors(style.mirrors==='r1200gs');
+  paintStyle(style);touring.apply(style);mirrors(style.mirrors==='r1200gs',!!style.kit?.guards);
  }
  const dirt=bindDirt(bike.body,[bike.rider,passengerPetAnchor,headlight.lens,brakeLight.lens],bike.wheels);
+ const touring=touringKit(id,bike,rimFits[id],cargo,passengerPetAnchor,passengerY,passengerZ,headlight,brakeLight.lens,shell);
  const licensePlate=mountPlate(bike.body,id,registration);
  function roll(distance:number,rearLocked:boolean,rearDistance=distance){
   bike.wheels.forEach((wheel,i)=>{if(i!==0||!rearLocked)wheel.rotation.x+=(i===0?rearDistance:distance)/radii[i]});
@@ -109,7 +116,7 @@ export function createBike(id:VehicleId='pop',registration=plate('Moto Trail',id
    rearAssembly.position.copy(pivot).applyAxisAngle(axis,angle).negate().add(pivot);
   }
  }
- return {...bike,licensePlate,stand,contactOffsets:contactOffsets[id],applyStyle,setSuspension,headlight,brakeLight,passengerSeat,passengerPetAnchor,pet,cargo,dirt,roll,setSteering:bindSteering(bike.steering,id)};
+ return {...bike,touring,licensePlate,stand,contactOffsets:contactOffsets[id],applyStyle,setSuspension,headlight,brakeLight,passengerSeat,passengerPetAnchor,pet,cargo,dirt,roll,setSteering:bindSteering(bike.steering,id)};
 }
 function createBrakeLight(body:T.Group,rearZ:number,glowScale=1){
  const imported=body.getObjectByName('Body_TailLens') as T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>|undefined;
@@ -130,6 +137,7 @@ function buildBike(id:VehicleId){
  root.add(body);body.add(steering);steering.position.z=spec.wheelbase/2;
  const mat=(color:number)=>new T.MeshStandardMaterial({color,roughness:.55});
  const paint=mat(cub?0xeebf29:0xbb2634),white=mat(0xf0e9d4),black=mat(0x20272b),silver=mat(0xb6c2c3),seat=mat(cub?0x76503a:0x263038),lamp=mat(0xffe4aa),amber=mat(0xe9a126);
+ seat.name='Seat';white.name='Frame';
  function mesh(parent:T.Object3D,g:T.BufferGeometry,m:T.Material,x:number,y:number,z:number){const o=new T.Mesh(g,m);o.position.set(x,y,z);o.castShadow=true;parent.add(o);return o}
  function ell(parent:T.Object3D,m:T.Material,x:number,y:number,z:number,a:number,b:number,c:number){const o=mesh(parent,new T.SphereGeometry(1,16,10),m,x,y,z);o.scale.set(a,b,c);return o}
  function box(parent:T.Object3D,m:T.Material,x:number,y:number,z:number,a:number,b:number,c:number){return mesh(parent,new T.BoxGeometry(a,b,c),m,x,y,z)}
@@ -199,4 +207,4 @@ function buildBike(id:VehicleId){
  return {root,body,steering,wheels,rider,riderRig,paintMaterials:[paint]};
 }
 
-export function disposeBike(bike:ReturnType<typeof createBike>){const geometries=new Set<T.BufferGeometry>(),materials=new Set<T.Material>(),textures=new Set<T.Texture>();bike.root.traverse(o=>{if(o instanceof T.Mesh){geometries.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material])materials.add(m)}});geometries.forEach(g=>g.dispose());materials.forEach(m=>{if(m instanceof T.MeshStandardMaterial){if(m.map)textures.add(m.map);if(m.roughnessMap)textures.add(m.roughnessMap)}m.dispose()});textures.forEach(t=>{if(!t.userData.sharedAsset)t.dispose()});}
+export function disposeBike(bike:ReturnType<typeof createBike>){bike.touring.dispose();const geometries=new Set<T.BufferGeometry>(),materials=new Set<T.Material>(),textures=new Set<T.Texture>();bike.root.traverse(o=>{if(o instanceof T.Mesh){geometries.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material])materials.add(m)}});geometries.forEach(g=>g.dispose());materials.forEach(m=>{if(m instanceof T.MeshStandardMaterial){if(m.map)textures.add(m.map);if(m.roughnessMap)textures.add(m.roughnessMap)}m.dispose()});textures.forEach(t=>{if(!t.userData.sharedAsset)t.dispose()});}

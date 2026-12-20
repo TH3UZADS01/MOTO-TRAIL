@@ -1,3 +1,4 @@
+import {finishes,validKit} from './custom-kit.mjs';
 import {readFinance} from './finance';
 import {normalizeNeeds} from './needs';
 import {homePrices} from './real-estate';
@@ -64,7 +65,9 @@ function validateEquipment(value:unknown):Equipment|undefined {
  if(validColor(saved.rimColor))gear.rimColor=saved.rimColor;
  if(validColor(saved.boxColor))gear.boxColor=saved.boxColor;
  if(saved.mirrors==='r1200gs')gear.mirrors=saved.mirrors;
- if(saved.finish==='brilho'||saved.finish==='fosco'||saved.finish==='metalico')gear.finish=saved.finish;
+ const finish=finishes.find(f=>f===saved.finish);
+ if(finish)gear.finish=finish;
+ if(validKit(saved.kit)&&Object.keys(saved.kit).length)gear.kit={...saved.kit};
  if(finite(saved.km))gear.km=nonnegative(saved.km);
  if(finite(saved.forkCondition))gear.forkCondition=condition(saved.forkCondition);
  if(prep&&typeof prep==='object'&&!Array.isArray(prep)){

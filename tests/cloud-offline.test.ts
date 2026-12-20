@@ -325,6 +325,37 @@ test('025: only an already purchased box can be stored and restored for free',as
  }
 });
 
+test('027: custom kit pays one paint fee and validates each part',async t=>{
+ const seed=profileStore(storage(),null).read();
+ seed.data.career.money=1000;
+ seed.data.career.garage.pop!.color='#ffffff';
+ const {pg,a,owner}=await cloudFixture(t,seed,true);
+ await pg.exec('reset role');
+ for(const file of ['023_replace_progress','024_workshop_mirrors','025_stored_box','026_sunday','027_workshop_kit'])
+  await pg.exec(await readFile(new URL('../supabase/migrations/'+file+'.sql',import.meta.url),'utf8'));
+ await pg.exec('set role authenticated');
+ const next=structuredClone(seed);next.revision++;
+ const gear=next.data.career.garage.pop!;
+ gear.kit={gps:'on',barEnds:'pcx',seat:'#aa1122',screen:'smoke',wheels:'spokes',lamp:'ice'};
+ const action=operationBetween(seed,next);
+ assert.equal(action.kind,'paint');
+ await assert.rejects(a.commit(owner,1,next,false,crypto.randomUUID(),action),RejectedProgress);
+ next.data.career.money-=prices.paint;
+ gear.finish='perolizado';
+ const saved=await a.commit(owner,1,next,false,crypto.randomUUID(),action);
+ assert.deepEqual(saved?.document.data.career.garage.pop?.kit,gear.kit);
+ const reordered=structuredClone(next);
+ reordered.data.career.garage.pop!.kit=Object.fromEntries(Object.entries(gear.kit).reverse());
+ assert.notEqual(operationBetween(next,reordered).kind,'paint');
+ const original=structuredClone(next);original.revision++;
+ original.data.career.money-=prices.paint;
+ delete original.data.career.garage.pop!.kit;
+ original.data.career.garage.pop!.finish='cromado';
+ const restored=await a.commit(owner,2,original,false,crypto.randomUUID(),operationBetween(next,original));
+ assert.equal(restored?.cloudRevision,3);
+ assert.equal(restored?.document.data.career.garage.pop?.kit,undefined);
+});
+
 test('024: the workshop charges one visual service for a GS mirror swap or removal',async t=>{
  const seed=profileStore(storage(),null).read();
  seed.data.career.money=1000;

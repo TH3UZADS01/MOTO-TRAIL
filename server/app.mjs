@@ -1,3 +1,4 @@
+import {finishes,validKit} from '../src/custom-kit.mjs';
 import {blockedBay,fleets,parkingCommand,restoreParking,releaseGuestBikes,validRegistration} from './parking.mjs';
 import {RoomTraffic} from './traffic.mjs';
 import {reservationMs, trackReturnPoint, parkedState, checkpoint} from './ride-reservation.mjs';
@@ -108,8 +109,9 @@ export function validState(s) {
     (s.landingImpact === undefined || finite(s.landingImpact, 0, 100)) &&
     (s.cargo === undefined || typeof s.cargo === "boolean") &&
     (s.clothingDirt === undefined || finite(s.clothingDirt,0,1)) &&
-    (s.finish === undefined || ['fosco','brilho','metalico'].includes(s.finish)) &&
+    (s.finish === undefined || finishes.includes(s.finish)) &&
     [s.rimColor,s.boxColor].every(c=>c===undefined||typeof c==='string'&&/^#[0-9a-f]{6}$/i.test(c)) &&
+    (s.kit===undefined||validKit(s.kit)) &&
     (s.mirrors===undefined||s.mirrors==='r1200gs') &&
     (s.registration===undefined||validRegistration(s.registration)) &&
     (s.dirt === undefined || finite(s.dirt, 0, 1)) &&
@@ -748,7 +750,7 @@ export function createGameServer({
         cargo: state.cargo === true,
         clothingDirt: state.clothingDirt ?? 0,
         finish: state.finish, rimColor: state.rimColor, boxColor: state.boxColor,
-        mirrors:state.mirrors,
+        mirrors:state.mirrors,kit:state.kit,
         registration:state.registration,
         dirt: state.dirt ?? 0,
         fullFace: state.trailHelmet || state.jetHelmet ? false : state.fullFace ?? member.state.fullFace ?? false,

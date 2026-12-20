@@ -84,6 +84,7 @@ export class RemoteRiders {
     }
    }
    const petActive=!!e.petUnlocked&&!e.fallen&&!frames.at(-1)?.state.passengerOf&&!this.occupiedSeats.has(id);
+   p.bike.touring.occupy(petActive||this.occupiedSeats.has(id));
    p.bike.pet.setUnlocked(petActive);
    if(petActive)p.bike.pet.update(T.MathUtils.lerp(s.bodyLean??0,e.bodyLean??0,u), Number(e.braking??false), dt);
    if(!e.fallen)p.bike.roll((p.connected?(e.frontWheelSpeed??e.speed):0)*dt,false,(p.connected?(burnout||(e.rearWheelSpeed??e.speed)):0)*dt);

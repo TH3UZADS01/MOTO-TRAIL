@@ -18,6 +18,8 @@ export function createSahara(){
  for(const part of model.parts){
   const group=parts.get(part.name)!;(part.parent?parts.get(part.parent)!:root).add(group);
   for(const mesh of part.meshes){
+   // This submesh contains only the two factory bar ends. Keep the rubber grips.
+   if(part.name==='Steering'&&mesh.material==='Steering_Material5')continue;
    const geometry=new T.BufferGeometry();
    geometry.setAttribute('position',new T.Float32BufferAttribute(mesh.positions,3));
    geometry.setAttribute('normal',new T.Float32BufferAttribute(mesh.normals,3));

@@ -32,39 +32,53 @@ const stock:Partial<Record<VehicleId,Record<string,number[]>>>={
  harley:{Steering_Mirror:[0,228],Steering_chrome:[1230,4158,22746,23538,24768,26904]},
 };
 
+// Handguards and mirrors share the same index buffer on the Africa Twin.
+// Always rebuild from the original indices when either selection changes.
+const guards:typeof stock={
+ r1200gs:{Steering_object_0:[1299,2043,2154,2898]},
+ africaTwin:{Steering_plastics_d:[13971,21066]},
+ ktm450:{Steering_Orange_Plastics:[0,1848,7719,9444],Steering_Dark_Plastics:[2166,2844,9666,10164,13578,13758]}
+};
 function splitStock(parent:T.Group,id:VehicleId){
  const original=parent.children.filter(o=>o.name==='FactoryMirror');
- const changes=Object.entries(stock[id]??{}).map(([name,ranges])=>{
+ const names=new Set([...Object.keys(stock[id]??{}),...Object.keys(guards[id]??{})]);
+ const changes=Array.from(names,name=>{
   const mesh=parent.getObjectByName(name) as T.Mesh;
   const geometry=mesh.geometry,index=geometry.index!;
   const before=index.array.slice();
-  return (replace:boolean)=>{
+  return (replace:boolean,protect:boolean)=>{
+   // On the shared mesh the mirror spans precede the handguard spans.
+   const ranges=[...(replace?stock[id]?.[name]??[]:[]),...(protect?guards[id]?.[name]??[]:[])];
    let start=0,count=0;
-   if(replace)for(let i=0;i<ranges.length;i+=2){
+   for(let i=0;i<ranges.length;i+=2){
     index.array.set(before.subarray(start,ranges[i]),count);
     count+=ranges[i]-start;
     start=ranges[i+1];
    }
    index.array.set(before.subarray(start),count);
    index.needsUpdate=true;
-   geometry.setDrawRange(0,replace?count+before.length-start:Infinity);
+   geometry.setDrawRange(0,ranges.length?count+before.length-start:Infinity);
   };
  });
- return (replace:boolean)=>{
+ return (replace:boolean,protect:boolean)=>{
   for(const mesh of original)mesh.visible=!replace;
-  for(const change of changes)change(replace);
+  for(const change of changes)change(replace,protect);
  };
 }
 
 export function bindMirrors(id:VehicleId,bike:{body:T.Group;steering:T.Group}){
- if(id==='r1200gs')return (_enabled:boolean)=>{};
  const parent=id==='gsx750'?bike.body:bike.steering;
- const anchors=mounts[id].map(p=>parent.worldToLocal(new T.Vector3(...p).multiplyScalar(.001)));
- let pair:T.Group|undefined,toggle:ReturnType<typeof splitStock>|undefined;
- return (enabled:boolean)=>{
-  if(enabled===!!pair?.visible)return;
+ const anchors=id==='r1200gs'?[]:mounts[id].map(p=>parent.worldToLocal(new T.Vector3(...p).multiplyScalar(.001)));
+ let pair:T.Group|undefined,toggle:ReturnType<typeof splitStock>|undefined,protectedBar=false;
+ return (enabled:boolean,protect=false)=>{
+  enabled=enabled&&id!=='r1200gs';
+  protect=protect&&!!guards[id];
+  if(enabled===!!pair?.visible&&protectedBar===protect)return;
+  protectedBar=protect;
+  toggle??=splitStock(parent,id);
+  toggle(enabled,protect);
+  if(!enabled){if(pair)pair.visible=false;return}
   if(!pair){
-   toggle=splitStock(parent,id);
    pair=new T.Group();pair.name='R1200GS_Mirrors';
    const stem=gsMirrorPart(false),glass=gsMirrorPart(true);
    stem.position.y=glass.position.y=.021;
@@ -80,7 +94,7 @@ export function bindMirrors(id:VehicleId,bike:{body:T.Group;steering:T.Group}){
    }
    parent.add(pair);
   }
-  toggle!(enabled);
+
   pair.visible=enabled;
  };
 }

@@ -1,0 +1,12 @@
+export const finishes=['fosco','brilho','metalico','perolizado','cromado'];
+export const colors=['wheel','tank','fairing','frame','seat','thread','spring','ink'];
+export const choices={
+ screen:['clear','smoke','high','sport'], guards:['on'], barEnds:['pcx'], gps:['on'],
+ graphics:['race','rally','number','bolt'],carbon:['tank','fairing','both'],
+ lamp:['white','yellow','ice'],wheels:['spokes','alloy'],saddles:['on'],
+ tankBag:['on'],topCase:['plastic','aluminium'], baggage:['pack','roll'],can:['on']
+};
+export function validKit(v){
+ return v!==null&&typeof v==='object'&&!Array.isArray(v)&&Object.entries(v).every(([k,x])=>
+  typeof x==='string'&&(colors.includes(k)?/^#[0-9a-f]{6}$/i.test(x):Object.hasOwn(choices,k)&&choices[k].includes(x)));
+}

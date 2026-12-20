@@ -1561,6 +1561,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         rimColor: ride.equipment.rimColor,
         boxColor: ride.equipment.boxColor,
         mirrors: ride.equipment.mirrors,
+        kit: ride.equipment.kit,
         registration: bike.licensePlate.code,
         femaleRider: settings.femaleRider,
         skinTone: settings.skinTone,
@@ -1888,7 +1889,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   function appearance(id:VehicleId){
     const g=career.state.garage[id];
     return {color:g?.color??bikeColors[id],cargo:g?.box,dirt:dirtLevels[id],
-      finish:g?.finish,rimColor:g?.rimColor,boxColor:g?.boxColor,mirrors:g?.mirrors};
+      finish:g?.finish,rimColor:g?.rimColor,boxColor:g?.boxColor,mirrors:g?.mirrors,kit:g?.kit};
   }
   function fleetPlayers():Fleet[]{
     if(network.active)return network.parking;
@@ -3351,6 +3352,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     }
     const petOnBike=!personal&&!taxi&&career.state.pet && caramelosMission.petUnlocked && !ride.fallen &&
       !network.hasPassenger && !network.passengerOf;
+    bike.touring.occupy(petOnBike||taxi||network.hasPassenger);
     bike.pet.setUnlocked(petOnBike);
     if (petOnBike)
       bike.pet.update(ride.bodyLean, ride.brakeInput, dt);
@@ -3563,6 +3565,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         rimColor: ride.equipment.rimColor,
         boxColor: ride.equipment.boxColor,
         mirrors: ride.equipment.mirrors,
+        kit: ride.equipment.kit,
         registration: bike.licensePlate.code,
         femaleRider: settings.femaleRider,
         skinTone: settings.skinTone,
@@ -3747,8 +3750,10 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     if(!el("intro").classList.contains("hidden"))return;
     if(now-lastPresented<1000/settings.targetFps-1)return;
     const heading = foot.riding ? ride.heading : foot.heading;
-    if (!Number.isFinite(mapHeading) || Math.abs(heading-mapHeading) > .008)
+    if (!Number.isFinite(mapHeading) || Math.abs(heading-mapHeading) > .008) {
       drawMap(heading);
+      bike.touring.gps(routeCanvas);
+    }
     const presentedFrameMs=Number.isFinite(lastPresented)?now-lastPresented:1000/settings.targetFps;
     lastPresented=now;
     const renderStart = performancePanel.enabled ? performance.now() : 0;
