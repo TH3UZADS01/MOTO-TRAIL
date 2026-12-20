@@ -272,16 +272,18 @@ export function touringKit(id:VehicleId,bike:Bike,fits:readonly RimFit[],cargo:T
   }
   if(k.gps)show('gps',steering,[0,gripY,gripZ],g=>{
    rod(g,dark,[-.15,0,0],[.15,0,0],.012);
-   const x=id==='gsx750'?.166:.136,y=id==='gsx750'?.206:.152;
-   rod(g,steel,[.093,0,0],[x,y,-.043],.014);
+   const x=id==='gsx750'?.166:.136,y=id==='gsx750'?.098:.071;
    const frame=new T.Group();frame.position.set(x,y,-.057);frame.rotation.set(.68,Math.PI,0);g.add(frame);
+   // Attach the short arm to the pivot on the back of the tilted cradle.
+   const pivot=new T.Vector3(0,0,-.027).applyQuaternion(frame.quaternion).add(frame.position);
+   rod(g,steel,[.093,0,0],[pivot.x,pivot.y,pivot.z],.014);
+   rod(frame,dark,[0,0,-.038],[0,0,-.008],.026);
    box(frame,strap,.17,.104,.019,0,0,0,.009);
    box(frame,dark,.166,.101,.015,0,0,.004,.007);
    for(const s of [-1,1]){
     box(frame,dark,.014,.042,.029,s*.086,0,0,.006);
     box(frame,strap,.028,.009,.025,0,s*.052,0,.004);
    }
-   rod(g,dark,[x,y,-.02],[x,y,-.052],.026);
    phone=new T.MeshBasicMaterial({color:0x11483e,toneMapped:false});
    part(frame,new T.PlaneGeometry(.149,.094),phone,0,0,.012);
    box(frame,material(0x103932),.149,.094,.002,0,0,.0105);

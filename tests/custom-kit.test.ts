@@ -38,6 +38,8 @@ test('all bikes accept, switch and remove touring equipment without duplicate me
    b.touring.gps(canvas);
    const display=b.steering.getObjectByName('kit-gps')!.getObjectsByProperty('isMesh',true)
     .find(o=>o instanceof Mesh&&o.material instanceof MeshBasicMaterial) as Mesh<import('three').BufferGeometry,MeshBasicMaterial>;
+   const height=display.parent!.position.y;
+   assert.ok(height>=.06&&height<=.10,`${id}: GPS cradle height ${height}`);
    const map=display.material.map!;
    assert.equal(map.image,canvas);
    const revision=map.version;
