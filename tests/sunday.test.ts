@@ -35,6 +35,47 @@ import {makeWorld,obstacles} from '../src/world';
 import {blocked,overlapsHeight} from '../src/obstacle';
 import {ground,nearestRoute} from '../src/terrain';
 import {createBike} from '../src/vehicle-models';
+import {RoadEvents} from '../src/road-events';
+import {speedLimit} from '../src/radars';
+
+test('sunday: Firmino cruises at the posted limit and takes the work lane even on a barrier checkpoint',()=>{
+ const p=destinations(checkpointSites(enforcementSites()));
+ const free=()=>false;
+ for(const [step,from,to] of [[10,p.workshop,p.coffee],[12,p.coffee,p.lookout]] as const){
+  const at=900;
+  const start=new Outing(step,from,to,at);
+  const {x,z,track,index}=nearestRoute(start.position.x,start.position.z);
+  const a=track.points[index],b=track.points[index+1],angle=Math.atan2(b.x-a.x,b.z-a.z);
+  const events=new RoadEvents(new T.Scene());
+  events.sync([{kind:'closure',x,z,width:track.width,angle,region:'test'}],{x:x+100,z});
+  const hit=(x:number,z:number)=>events.hits.some(o=>blocked(o,x,z,.4));
+  const cones=events.active[0].group.children.filter(o=>o instanceof T.Mesh&&o.geometry instanceof T.ConeGeometry);
+  assert.ok(cones.length);
+  for(const resume of [at-300,at-2]){
+   const ride=new Outing(step,from,to,resume);
+   if(resume===at-2)assert.ok(hit(ride.position.x,ride.position.z));
+   let cruise=false,passed=false;
+   for(let i=0;i<1500&&ride.metres<at+100;i++){
+    ride.tick(.05,{x:ride.position.x+6,z:ride.position.z},free,hit,events.closures);
+    const dx=ride.position.x-x,dz=ride.position.z-z;
+    const cross=dx*Math.cos(angle)-dz*Math.sin(angle),along=dx*Math.sin(angle)+dz*Math.cos(angle);
+    if(ride.metres<at-100){
+     const limit=speedLimit(nearestRoute(ride.position.x,ride.position.z).track);
+     if(limit&&Math.abs(ride.speed*3.6-limit)<.1)cruise=true;
+    }
+    if(Math.abs(along)<1){
+     assert.ok(cross>track.width/2+2&&ride.speed<=6.01);
+     passed=true;
+    }
+    assert.ok(!hit(ride.position.x,ride.position.z));
+    assert.ok(cones.every(o=>Math.hypot(o.position.x-cross,o.position.z-along)>.7));
+   }
+   if(resume===at-300)assert.ok(cruise);
+   assert.ok(passed&&ride.metres>=at+100);
+  }
+  events.dispose();
+ }
+});
 
 test('sunday: both legs traverse scenery with detours, overtakes, stops and reconnects',()=>{
  const p=destinations(checkpointSites(enforcementSites()));

@@ -1,5 +1,6 @@
 import {rejectPhoto,type Capture} from './sunday-photo';
 import {Outing} from './sunday-ride';
+import type {RoadNotice} from './road-events';
 import type * as T from 'three';
 import {distance,type Career,type Site} from './career';
 import {PALETTE} from './paint';
@@ -9,6 +10,7 @@ import {Conversation,storyPage,type Choice} from './sunday-ui';
 import {SundayWorld,destination,type Places} from './sunday-world';
 
 type Api={
+ closures:readonly RoadNotice[];
  state:()=>Career;save:(fn:(s:Career)=>void)=>void;
  traffic:(x:number,z:number)=>boolean;blocked:(x:number,z:number)=>boolean;
  riding:()=>boolean;speed:()=>number;
@@ -41,7 +43,7 @@ export function createStory(scene:T.Scene,places:Places,api:Api){
   }
   if(!dt||!api.riding()){outing.speed=0;return}
   const now=performance.now();
-  if(outing.tick(dt,player,api.traffic,api.blocked)){
+  if(outing.tick(dt,player,api.traffic,api.blocked,api.closures)){
    if(now>=retryAt){
     retryAt=now+5000;
     const nextGoal=goals[s.step+1];
@@ -56,7 +58,7 @@ export function createStory(scene:T.Scene,places:Places,api:Api){
   let line;
   if(outing.step===10&&outing.length-outing.metres<135&&!stopSoon){
    stopSoon=true;line=script.break;
-  }else if(api.speed()>19&&distance(player,outing.position)<20)line=script.slow;
+  }else if(api.speed()>outing.limit+1&&distance(player,outing.position)<20)line=script.slow;
   else if(!said&&outing.metres>outing.length*.33){
    said=true;line=outing.step===10?script.vale:script.happy;
   }

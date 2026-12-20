@@ -2492,6 +2492,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       !stop.order&&(!foot.riding||Math.abs(ride.speed)<.3)&&!document.querySelector('dialog[open]'),
     riding:()=>foot.riding&&!network.passengerOf&&!training.active&&!ride.fallen&&!network.recovery,
     speed:()=>Math.abs(ride.speed),
+    closures:roadEvents.closures,
     traffic:(x,z)=>traffic.hasCarNear(x,z,2.3),
     blocked:(x,z)=>{
       if(Math.hypot(x-lastStoryX,z-lastStoryZ)>24){
