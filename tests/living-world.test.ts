@@ -15,7 +15,7 @@ import {scars,pavementRelief,onCobbles} from '../src/pavement';
 import {villages} from '../src/map-layout';
 
 test('new jobs and bikes get one multiplier, accepted jobs retain their agreed payment',()=>{
- assert.deepEqual(bikePrices,{pop:0,caloi:2478,urban:8673,cg150:16107,harley:42000,ktm450:30000,sahara:30975,twister:21240,gsx750:49560,r1200gs:76700,africaTwin:74340,cub:12000});
+ assert.deepEqual(bikePrices,{pop:0,caloi:2478,urban:8673,cg150:16107,xj6:38000,harley:42000,ktm450:30000,sahara:30975,twister:21240,gsx750:49560,r1200gs:76700,africaTwin:74340,cub:12000});
  const from=villages[0],to=villages[1],job=offer('Carta',from,to,1,'pop');
  assert.equal(eligibleFreight(from,{...from,x:from.x+600}),false);assert.equal(eligibleFreight(from,{...from,x:from.x+600.01}),true);
  const km=job.referenceKm!;assert.ok(km>3);

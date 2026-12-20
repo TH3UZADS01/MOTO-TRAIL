@@ -14,8 +14,8 @@ export function pumpQuote(space:number,wallet:number,cents:number){
  const valid=Number.isSafeInteger(cents)&&cents>0&&cents<=limit;
  return {limit,fullCents,valid,liters:valid?Math.min(space,cents/(GAS_PRICE*100)):0};
 }
-export const capacities:Record<VehicleId,number>={gsx750:17,twister:14.1,africaTwin:18.8,r1200gs:20,pop:4.2,cub:3.7,urban:3,caloi:2.7,cg150:14,harley:7.9,ktm450:8.5,sahara:13.8};
-export const kmPerLiter:Record<VehicleId,number>={gsx750:18,twister:30,africaTwin:20.4,r1200gs:20,pop:62.4,cub:100/1.5,urban:45,caloi:35,cg150:38,harley:18,ktm450:20,sahara:29};
+export const capacities:Record<VehicleId,number>={gsx750:17,twister:14.1,africaTwin:18.8,r1200gs:20,pop:4.2,cub:3.7,urban:3,caloi:2.7,cg150:14,xj6:17.3,harley:7.9,ktm450:8.5,sahara:13.8};
+export const kmPerLiter:Record<VehicleId,number>={gsx750:18,twister:30,africaTwin:20.4,r1200gs:20,pop:62.4,cub:100/1.5,urban:45,caloi:35,cg150:38,xj6:18,harley:18,ktm450:20,sahara:29};
 export const CONSUMPTION_MULTIPLIER=3;
 const bounded=(value:number,id:VehicleId)=>Math.max(0,Math.min(capacities[id],value));
 
@@ -45,9 +45,12 @@ export class Fuel {
  rescue(id:VehicleId){if(this.get(id)>.01)return false;this.delta[id]=(this.delta[id]??0)+.7-this.get(id);return true}
 
  // Merge only locally ridden litres into the latest career. Money and tanks share one storage write.
- private checkpoint(s:Career){
+ private checkpoint(s:Career,refueling?:VehicleId){
   s.tanks??={};
-  for(const {id} of vehicles)s.tanks[id]=this.level(id,s);
+  // Avoid adding new catalog keys to old saves before a bike is acquired.
+  for(const {id} of vehicles){
+   if(id===refueling||this.delta[id]!==undefined||s.owned.includes(id))s.tanks[id]=this.level(id,s);
+  }
  }
  saveNow(){
   if(this.store&&Object.keys(this.delta).length)this.store.changeNow(s=>this.checkpoint(s),()=>{this.delta={}});
@@ -59,7 +62,7 @@ export class Fuel {
   if(!this.store||!Number.isFinite(requested)||requested<=0)return 0;
   let liters=0;
   await this.store.change(s=>{
-   this.checkpoint(s);
+   this.checkpoint(s,id);
    const available=Math.max(0,Math.round(s.money*100)),current=s.tanks![id]!;
    liters=Math.min(requested,capacities[id]-current,available/(GAS_PRICE*100));
    if(liters<=0)return;

@@ -16,7 +16,8 @@ const mounts:Record<VehicleId,Mount>={
  r1200gs:[.84,-1.048,.34],
  africaTwin:[.746,-1.136,.39],
  ktm450:[.882,-1.059,.35],
- harley:[.489,-1.068,.12]
+ xj6:[.625,-1.103,.35],
+  harley:[.489,-1.068,.12]
 };
 
 function artwork(code:string){

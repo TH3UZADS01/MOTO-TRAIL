@@ -3,6 +3,7 @@ import {createRider} from './rider';
 import twister from './assets/twister-model.json';
 import gsx from './assets/gsx750-model.json';
 import africa from './assets/africaTwin-model.json';
+import xj6 from './assets/xj6-model.json';
 import harley from './assets/harley-model.json';
 import ktm from './assets/ktm450-model.json';
 import gs from './assets/r1200gs-model.json';
@@ -50,8 +51,8 @@ export function gsMirrorPart(glass:boolean){
  const props=gs.materials[name];
  return new T.Mesh(geometry,new T.MeshStandardMaterial({...props,color:new T.Color().fromArray(props.color),side:T.DoubleSide}));
 }
-export function createImportedBike(id:'gsx750'|'twister'|'r1200gs'|'africaTwin'|'ktm450'|'harley'){
- const model=id==='harley'?harley:id==='ktm450'?ktm:id==='africaTwin'?africa:id==='gsx750'?gsx:id==='twister'?twister:gs,root=new T.Group();
+export function createImportedBike(id:'gsx750'|'twister'|'r1200gs'|'africaTwin'|'ktm450'|'xj6'|'harley'){
+ const model=id==='xj6'?xj6:id==='harley'?harley:id==='ktm450'?ktm:id==='africaTwin'?africa:id==='gsx750'?gsx:id==='twister'?twister:gs,root=new T.Group();
  root.name=id+'-Blender';
  const textures=importedTextures;
  const materials=new Map(Object.entries(model.materials).map(([name,p])=>{
@@ -167,12 +168,13 @@ export function createImportedBike(id:'gsx750'|'twister'|'r1200gs'|'africaTwin'|
   Object.assign(cover.material,{transparent:true,opacity:.16,metalness:0,depthWrite:false});
  }
  // GSX clip-ons: centre and outward slope of the rubber grips in Steering space.
- const riderRig=id==='gsx750'?createRider(steering,1.38,-.007,0x526b72,.25,0,-.132,.28,.43,-.05,{drop:.45,sweep:.60}):
+ const riderRig=id==='xj6'?createRider(steering,1.50,.13,0x526b72,.25,.045,-.145,.35):
+ id==='gsx750'?createRider(steering,1.38,-.007,0x526b72,.25,0,-.132,.28,.43,-.05,{drop:.45,sweep:.60}):
  id==='harley'?createRider(steering,1.41,.191,0x526b72,.25,-.065,-.276,.30,-.085,.19):id==='ktm450'?createRider(steering,1.6,.12,0x526b72,.26,.11,-.11,.36):createRider(steering,id==='twister'?1.48:1.6,id==='twister'?-.085:id==='africaTwin'?.162:.14,0x526b72,.25,id==='africaTwin'?0:id==='twister'?twisterSeatLift:.14,id==='twister'?-.15:id==='africaTwin'?-.24:-.10,id==='twister'?.36:.365,0);
  const rider=riderRig.root;body.add(rider);
  const lamp=body.getObjectByName('Steering_Headlamp');
  if(lamp&&lamp.parent!==steering){root.updateMatrixWorld(true);steering.attach(lamp)}
- const paint=materials.get(id==='harley'?'body_color':id==='ktm450'?'Orange_Metal':id==='africaTwin'?'vehicle_generic_smallspecmap_PRIMARY':id==='gsx750'?'Car_Paint_-_Red.001':id==='twister'?'cor_moto.002_Vermelha':'object_8');
+ const paint=materials.get(id==='xj6'?'Paint':id==='harley'?'body_color':id==='ktm450'?'Orange_Metal':id==='africaTwin'?'vehicle_generic_smallspecmap_PRIMARY':id==='gsx750'?'Car_Paint_-_Red.001':id==='twister'?'cor_moto.002_Vermelha':'object_8');
  return {root,body,steering,wheels,rider,riderRig,paintMaterials:paint?[paint]:[]};
 }
 

@@ -762,14 +762,39 @@ test('018: writer handoff, atomic offline replay, backup restore and lost confir
  assert.deepEqual(store.read(),current);
 });
 
-for(const [id,litres] of [['ktm450',8.4],['harley',7.8]] as const)
+async function upgradeWorkshopAndXj6(pg:PGlite){
+ for(const file of ['023_replace_progress','024_workshop_mirrors','025_stored_box','026_sunday','027_workshop_kit','028_xj6'])
+  await pg.exec(await readFile(new URL('../supabase/migrations/'+file+'.sql',import.meta.url),'utf8'));
+}
+
+test('028: all bike prices, maintenance, resale and freight match the current client',async t=>{
+ const {pg}=await cloudFixture(t,profileStore(storage(),null).read(),true);
+ await pg.exec('reset role');
+ await upgradeWorkshopAndXj6(pg);
+ // Compare the server catalog with actual in-game invoices, including model-specific workshop pricing.
+ for(const bike of Object.keys(bikePrices) as VehicleId[]){
+  const g={...factory(),km:825,motor:64.5,pneus:85,forkCondition:76};
+  const expected=resaleAssessment({garage:{[bike]:g}} as Career,bike);
+  const {rows}=await pg.query<{price:string;services:number[];resale:string}>(
+   'select moto_private.price($1) price,moto_private.service_prices($1) services,moto_private.resale($1,$2) resale',[bike,JSON.stringify(g)]);
+  assert.equal(Number(rows[0].price),bikePrices[bike],bike);
+  assert.equal(Number(rows[0].resale),expected.value,bike);
+  assert.deepEqual(rows[0].services,(['motor','freios','pneus','forkCondition'] as const).map(part=>repairPrice(0,bike,part)),bike);
+ }
+ for(const bike of Object.keys(bikePrices) as VehicleId[])for(const load of [0,1,2,8]){
+  const km=71.45;
+  const fare=await pg.query<{pay:string}>('select moto_private.delivery_pay($1,$2,$3) pay',[bike,load,km]);
+  assert.equal(Number(fare.rows[0].pay),freightPay(km,load,bike),bike);
+ }
+});
+
+for(const [id,litres] of [['ktm450',8.4],['harley',7.8],['xj6',17.2]] as const)
 test(id+' purchase persists its tank and garage',async t=>{
  const seed=profileStore(storage(),null).read();
  seed.data.career.money=bikePrices[id]+123;
- const {pg,owner,a}=await cloudFixture(t,seed);
+ const {pg,owner,a}=await cloudFixture(t,seed,true);
  await pg.exec('reset role');
- await pg.exec(await readFile(new URL('../supabase/migrations/004_progress_rewards.sql',import.meta.url),'utf8'));
- await upgradeEconomy(pg);
+ await upgradeWorkshopAndXj6(pg);
  await pg.exec('set role authenticated');
  const disk=storage(),store=profileStore(disk,owner);
  const sync=new ProgressSync(owner,disk,a,()=>true);t.after(()=>sync.stop());
@@ -911,21 +936,6 @@ test('offline journal, price checks, receipt replay, device handoff and isolated
  await pg.exec('reset role');
  await pg.exec(await readFile(new URL('../supabase/migrations/004_progress_rewards.sql',import.meta.url),'utf8'));
  await upgradeEconomy(pg);
- // Compare the server catalog with actual in-game invoices, including model-specific workshop pricing.
- for(const bike of Object.keys(bikePrices) as VehicleId[]){
-  const g={...factory(),km:825,motor:64.5,pneus:85,forkCondition:76};
-  const expected=resaleAssessment({garage:{[bike]:g}} as Career,bike);
-  const {rows}=await pg.query<{price:string;services:number[];resale:string}>(
-   'select moto_private.price($1) price,moto_private.service_prices($1) services,moto_private.resale($1,$2) resale',[bike,JSON.stringify(g)]);
-  assert.equal(Number(rows[0].price),bikePrices[bike],bike);
-  assert.equal(Number(rows[0].resale),expected.value,bike);
-  assert.deepEqual(rows[0].services,(['motor','freios','pneus','forkCondition'] as const).map(part=>repairPrice(0,bike,part)),bike);
- }
- for(const bike of Object.keys(bikePrices) as VehicleId[])for(const load of [0,1,2,8]){
-  const km=71.45;
-  const fare=await pg.query<{pay:string}>('select moto_private.delivery_pay($1,$2,$3) pay',[bike,load,km]);
-  assert.equal(Number(fare.rows[0].pay),freightPay(km,load,bike),bike);
- }
  await pg.exec('set role authenticated');
  sync.stop();sync=make(a);
  loseNextReply();

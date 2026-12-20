@@ -50,7 +50,7 @@ export function workshop(dialog:HTMLElement,renderer:T.WebGLRenderer,id:VehicleI
   camera.zoom=closeUp?2.4:.85;
   camera.updateProjectionMatrix();
   if(closeUp){
-   const y=({sahara:1.32,ktm450:1.29,africaTwin:1.26,r1200gs:1.28,gsx750:1.06,twister:1.07} as Partial<Record<VehicleId,number>>)[id]??1.16;
+   const y=({sahara:1.32,ktm450:1.29,africaTwin:1.26,r1200gs:1.28,gsx750:1.06,xj6:1.08,twister:1.07} as Partial<Record<VehicleId,number>>)[id]??1.16;
    camera.position.set(0,y+.78,-3);camera.lookAt(0,y,.27);
   }else{
    camera.position.set(4*Math.sin(angle),1.42,4*Math.cos(angle));camera.lookAt(0,.78,0);

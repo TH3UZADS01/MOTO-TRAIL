@@ -23,6 +23,20 @@ export const GENERIC_IDLE_AUDIO_TUNING = {
   idleFadeEnd: 0.18,
 };
 
+export const XJ6_AUDIO_TUNING = {
+  ...GENERIC_IDLE_AUDIO_TUNING,
+  accelerationGain: 0.60,
+  coastGain: 0.38,
+  coastIdleGain: 0,
+  minRate: 0.28,
+  maxRate: 1.35,
+  filter: 15000,
+};
+
+function sampleUrl(name: string) {
+  return `/audio/${name}.${name.startsWith("xj6-") ? "mp3" : "wav"}`;
+}
+
 export const CG_AUDIO_TUNING = {
   accelerationGain: 0.45,
   coastGain: 0.4,
@@ -148,6 +162,8 @@ export const AUDIO_ASSETS = [
   { name: "twister-off", bank: "twister", load: false },
   { name: "gs-on", bank: "r1200gs", load: true },
   { name: "gs-off", bank: "r1200gs", load: false },
+  { name: "xj6-on", bank: "xj6", load: true },
+  { name: "xj6-off", bank: "xj6", load: false },
   { name: "harley-on-high", bank: "harley", load: true },
   { name: "harley-off-high", bank: "harley", load: false },
   { name: "africa-on-high", bank: "africaTwin", load: true },
@@ -164,6 +180,7 @@ type AudioBank =
   | "twister"
   | "r1200gs"
   | "gsx750"
+  | "xj6"
   | "harley"
   | "africaTwin";
 type IdleSoundName =
@@ -175,6 +192,7 @@ type IdleSoundName =
   | "twister-idle"
   | "gs-idle"
   | "gsx-idle"
+  | "xj6-idle"
   | "harley-idle"
   | "africa-idle";
 type Layer = {
@@ -200,6 +218,7 @@ const IDLE_SOUND_BY_BANK: Partial<Record<AudioBank, IdleSoundName>> = {
   twister: "twister-idle",
   r1200gs: "gs-idle",
   gsx750: "gsx-idle",
+  xj6: "xj6-idle",
   harley: "harley-idle",
   africaTwin: "africa-idle",
 };
@@ -591,7 +610,7 @@ export class Sound {
         const optional=asset && "optional" in asset && asset.optional;
         try {
         const response = await fetch(
-          name === "starter" ? STARTER.audio : `/audio/${name}.wav`,
+          name === "starter" ? STARTER.audio : sampleUrl(name),
           name.startsWith("sahara-") ? { cache: "reload" } : undefined,
         );
         if (!response.ok) throw new Error(`Não foi possível carregar ${name}`);
@@ -630,6 +649,7 @@ export class Sound {
       gain.gain.value = 0;
       filter.type = "lowpass";
       filter.frequency.value =
+        asset.bank === "xj6" ? XJ6_AUDIO_TUNING.filter :
         asset.bank === "harley" || asset.bank === "africaTwin"
           ? AFRICA_AUDIO_TUNING.filter
           : asset.bank === "wind"
@@ -705,7 +725,7 @@ export class Sound {
     if (retryAt !== undefined && performance.now() < retryAt) return;
     const ctx = this.ctx,
       output = this.output;
-    const url = `/audio/${soundName}.wav`;
+    const url = sampleUrl(soundName);
     const request = (async () => {
       const response = await fetch(url, retryAt === undefined ? undefined : {cache:"reload"});
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -718,6 +738,7 @@ export class Sound {
       gain.gain.value = 0;
       filter.type = "lowpass";
       filter.frequency.value =
+        bank === "xj6" ? XJ6_AUDIO_TUNING.filter :
         bank === "harley" || bank === "africaTwin"
           ? AFRICA_AUDIO_TUNING.filter
           : bank === "gsx750"
@@ -935,6 +956,7 @@ export class Sound {
       (layer) => layer.idle && layer.idleSound === idleSound,
     );
     const vehicleTuning =
+      spec.audio === "xj6" ? XJ6_AUDIO_TUNING :
       spec.audio === "harley" || spec.audio === "africaTwin"
         ? AFRICA_AUDIO_TUNING
         : spec.audio === "gsx750"

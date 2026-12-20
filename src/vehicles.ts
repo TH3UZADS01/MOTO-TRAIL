@@ -8,6 +8,7 @@ export type VehicleId =
   | "urban"
   | "caloi"
   | "cg150"
+  | "xj6"
   | "harley"
   | "ktm450"
   | "sahara";
@@ -53,6 +54,7 @@ export interface VehicleSpec {
     | "engine"
     | "moped"
     | "cg150"
+    | "xj6"
     | "harley"
     | "ktm450"
     | "sahara"
@@ -460,6 +462,20 @@ vehicles.push({
   torqueCurve:[{rpm:1000,torqueNm:43},{rpm:2200,torqueNm:81},{rpm:3500,torqueNm:96},
     {rpm:4500,torqueNm:92},{rpm:5500,torqueNm:80},{rpm:6200,torqueNm:61}],
   centerOfMassHeight:.55,centerOfMassRearDistance:.69,audio:"harley",pitch:2**(-4/12)
+});
+vehicles.push({
+  ...vehicles.find(v=>v.id==="sahara")!,
+  id:"xj6",name:"Yamaha XJ6",note:"600 cc · 4 cilindros · naked · 6 marchas",
+  mass:205,wheelbase:1.458,wheelRadius:.303,eyeHeight:1.50,maxSpeed:210/3.6,
+  power:3.2,accelerationScale:.64,braking:1.08,stability:1.08,
+  gearRatios:[2.846,1.947,1.556,1.333,1.19,1.083],finalDrive:5.7,
+  idleRpm:1300,peakPowerRpm:10000,redlineRpm:11500,
+  torqueCurve:[
+    {rpm:1300,torqueNm:13},{rpm:4000,torqueNm:39},{rpm:6500,torqueNm:51},
+    {rpm:8500,torqueNm:59},{rpm:10000,torqueNm:56},{rpm:11500,torqueNm:42}
+  ],
+  centerOfMassHeight:.57,centerOfMassRearDistance:.72,wheelieAssist:.45,
+  audio:"xj6",pitch:1
 });
 export const getVehicle = (id: string) =>
   vehicles.find((v) => v.id === id) || vehicles.find((v) => v.id === "pop")!;

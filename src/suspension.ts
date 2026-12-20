@@ -13,7 +13,7 @@ export function trailRelief(surface:ContactSurface,x:number,z:number){
 }
 
 // Available compression from normal ride height, in metres.
-const travel:Record<VehicleId,number>={gsx750:.065,twister:.075,africaTwin:.135,r1200gs:.12,harley:.06,ktm450:.15,sahara:.135,cg150:.083,pop:.063,cub:.06,urban:.052,caloi:.047};
+const travel:Record<VehicleId,number>={gsx750:.065,twister:.075,africaTwin:.135,r1200gs:.12,xj6:.073,harley:.06,ktm450:.15,sahara:.135,cg150:.083,pop:.063,cub:.06,urban:.052,caloi:.047};
 // Dynamic travel per unit of weight moved between axles (fraction of total weight).
 export const loadTuning={gravity:9.81,response:9,frontTravel:1.35,rearTravel:1.05,steeringFeedback:.14};
 class Axle {
@@ -88,6 +88,8 @@ export class Suspension {
    this.rear.normalLoad=rearContact?weight:0;
   }
   this.loadShift=frontBias-this.front.normalLoad/weight;
+  // The static load multiplied and divided by weight can drift by one ULP.
+  if(Math.abs(this.loadShift)<Number.EPSILON)this.loadShift=0;
   const massFrequency=frequency*Math.sqrt(175/mass);
   this.front.step(dt,frontHeight,-limit*loadTuning.frontTravel*this.loadShift,limit,massFrequency,climb,frontContact,frontRelief);
   this.rear.step(dt,rearHeight,limit*(loadTuning.rearTravel*this.loadShift+.012*cargo),limit,massFrequency*.93,climb,rearContact,rearRelief);
