@@ -8,12 +8,15 @@ mountInterface();
 const el=(id:string)=>document.getElementById(id)!;
 const field=(id:string)=>el(id) as HTMLInputElement;
 const screenLoader=document.getElementById('loading')!;
-const loadingPhoto=new Image();
-loadingPhoto.alt='';
-loadingPhoto.fetchPriority='low';
-loadingPhoto.src='/gsx-caramelo.png';
-// Keep the existing artwork visible if the second photo is slow or unavailable.
-void loadingPhoto.decode().then(()=>screenLoader.prepend(loadingPhoto)).catch(()=>{});
+for(const name of ['gsx-caramelo','passeio-dupla']){
+ const photo=new Image();
+ photo.alt='';
+ photo.className=name;
+ photo.fetchPriority='low';
+ photo.src='/'+name+'.png';
+ screenLoader.prepend(photo);
+ void photo.decode().then(()=>photo.classList.add('ready')).catch(()=>photo.remove());
+}
 const bar=screenLoader.querySelector('progress')!;
 const app=document.getElementById('app')!;
 function progress(value:number){
@@ -67,12 +70,13 @@ async function enter(mode:'solo'|'restore'|Room){
   starting=true;
   events.abort();
   app.inert=true;
-  // Alternate the opening photo even when the map loads before the first fade.
+  // Rotate the first frame even on fast loads.
   try{
-   const startWithGSX=sessionStorage.getItem('loading-photo')!=='horizonte';
-   screenLoader.classList.toggle('gsx-first',startWithGSX);
-   sessionStorage.setItem('loading-photo',startWithGSX?'horizonte':'gsx');
-  }catch{screenLoader.classList.add('gsx-first')}
+   const photos=['gsx','dupla','horizonte'];
+   const index=Math.max(0,photos.indexOf(sessionStorage.getItem('loading-photo')??''));
+   screenLoader.style.setProperty('--photo-delay',[-5,-10,0][index]+'s');
+   sessionStorage.setItem('loading-photo',photos[(index+1)%photos.length]);
+  }catch{}
   screenLoader.hidden=false;
   const [menu,{boot}]=await Promise.all([profile,import('./main')]);
   progress(15);

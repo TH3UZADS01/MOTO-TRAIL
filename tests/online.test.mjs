@@ -44,6 +44,25 @@ test('network accepts each engine at its own cutoff',()=>{
 });
 async function client(port, autoConfirm=true){const ws=new WebSocket(`ws://127.0.0.1:${port}/ws`,{origin});const messages=[];let resuming=false;ws.on('message',data=>{const m=JSON.parse(data.toString());if(autoConfirm&&m.type==='reservation'){resuming=true;ws.send(JSON.stringify({type:'resumeConfirm'}))}if(autoConfirm&&resuming&&m.type==='welcome')ws.send(JSON.stringify({type:'resumeReady'}));messages.push(m)});await new Promise((resolve,reject)=>{ws.once('open',resolve);ws.once('error',reject)});return {ws,messages,send:m=>ws.send(JSON.stringify(m)),wait:async predicate=>{const deadline=Date.now()+5000;while(Date.now()<deadline){const index=messages.findIndex(predicate);if(index>=0)return messages.splice(index,1)[0];await new Promise(r=>setTimeout(r,10))}throw new Error('Timed out waiting for server message')}}}
 const hello=(type,name,extra={})=>({type,name,world:WORLD,vehicleId:'pop',...extra});
+test('two riders receive each other’s motor RPM, including redline and ignition off',async t=>{
+ const dir=mkdtempSync(join(tmpdir(),'mototrail-rpm-'));
+ const game=createGameServer({dataDir:dir,origins:[origin]});
+ const {port}=await game.listen(0);
+ const a=await client(port),b=await client(port);
+ t.after(async()=>{a.ws.terminate();b.ws.terminate();await game.close();rmSync(dir,{recursive:true,force:true})});
+ a.send(hello('create','Ana',{trafficEnabled:false,vehicleId:'gsx750'}));
+ const host=await a.wait(m=>m.type==='welcome');
+ b.send(hello('join','Beto',{code:host.code,vehicleId:'cg150'}));
+ const guest=await b.wait(m=>m.type==='welcome');
+ for(const sequence of [0,1]){
+  const rpmA=sequence?0:14500,rpmB=sequence?1600:9500;
+  a.send({type:'state',state:{...state(0,sequence),vehicleId:'gsx750',rpm:rpmA}});
+  b.send({type:'state',state:{...state(4,sequence),vehicleId:'cg150',rpm:rpmB}});
+  const hears=(id,rpm)=>m=>m.type==='snapshot'&&m.players.some(p=>p.id===id&&p.connected&&p.state.sequence===sequence&&p.state.rpm===rpm);
+  await Promise.all([a.wait(hears(guest.id,rpmB)),b.wait(hears(host.id,rpmA))]);
+ }
+});
+
 test('a DETRAN loan is visible to friends without replacing the saved room bike',async t=>{
  const dir=mkdtempSync(join(tmpdir(),'mototrail-school-'));
  const game=createGameServer({dataDir:dir,origins:[origin]});

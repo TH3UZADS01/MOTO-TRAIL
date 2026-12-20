@@ -217,6 +217,7 @@ function idleSoundForVehicle(
 type Position = { x: number; y: number; z: number };
 
 type RemoteVoice = {
+  motor?: { vehicle: VehicleId; layers: Layer[]; gain: GainNode; pan: StereoPannerNode };
   gain: GainNode;
   pan: StereoPannerNode;
   horns: Set<AudioBufferSourceNode>;
@@ -324,6 +325,7 @@ export class Sound {
 
     for (const [id, v] of this.voices)
       if (!live.has(id)) {
+        this.stopRemoteMotor(v);
         v.stopHorn?.();
         for (const h of v.horns) h.stop();
         v.gain.disconnect();
@@ -347,7 +349,7 @@ export class Sound {
 
       const sequence = player.state.revMatchSequence ?? 0,
         previous = this.revMatchSequences.get(player.id);
-      if (previous !== undefined && sequence > previous)
+      if (player.connected && previous !== undefined && sequence > previous)
         this.remoteRevMatch(player.id);
       this.revMatchSequences.set(player.id, sequence);
     }
@@ -366,6 +368,50 @@ export class Sound {
 
     this.voices.set(id, v);
     return v;
+  }
+
+  private stopRemoteMotor(v: RemoteVoice) {
+    if (!v.motor) return;
+    for (const layer of v.motor.layers) {
+      layer.source.stop();
+      layer.source.disconnect();
+      layer.filter.disconnect();
+      layer.gain.disconnect();
+    }
+    v.motor.gain.disconnect();
+    v.motor.pan.disconnect();
+    v.motor = undefined;
+  }
+
+  private remoteMotor(v: RemoteVoice, vehicle: VehicleId) {
+    const ctx = this.ctx!;
+    if (v.motor?.vehicle !== vehicle) {
+      this.stopRemoteMotor(v);
+      const gain = ctx.createGain(), pan = ctx.createStereoPanner();
+      gain.gain.value = 0;
+      gain.connect(pan);
+      pan.connect(this.output!);
+      v.motor = { vehicle, layers: [], gain, pan };
+    }
+    const motor = v.motor;
+    const bank = getVehicle(vehicle).audio;
+    // Share decoded recordings, but give each bike independent playback and gain.
+    // Idle recordings can finish loading after the rider has entered range.
+    for (const layer of this.layers) {
+      if (layer.bank !== bank || !layer.source.buffer ||
+          motor.layers.some(l => l.source.buffer === layer.source.buffer)) continue;
+      const source = ctx.createBufferSource(), gain = ctx.createGain(), filter = ctx.createBiquadFilter();
+      source.buffer = layer.source.buffer;
+      source.loop = true;
+      gain.gain.value = 0;
+      filter.frequency.value = layer.filter.frequency.value;
+      if (bank === 'engine') source.connect(gain);
+      else { source.connect(filter); filter.connect(gain) }
+      gain.connect(motor.gain);
+      motor.layers.push({ ...layer, source, gain, filter });
+      source.start();
+    }
+    return motor;
   }
 
   updateRemotes(
@@ -389,17 +435,20 @@ export class Sound {
 
       const attenuation = d >= 90 ? 0 : Math.pow(1 - d / 90, 2) / (1 + d / 12);
       v.gain.gain.setTargetAtTime(audible ? attenuation : 0, t, 0.12);
-      v.pan.pan.setTargetAtTime(
-        Math.max(
-          -1,
-          Math.min(
-            1,
-            (dx * matrix[0] + dy * matrix[1] + dz * matrix[2]) / Math.max(d, 1),
-          ),
-        ),
-        t,
-        0.12,
-      );
+      const pan = Math.max(-1, Math.min(1,
+        (dx * matrix[0] + dy * matrix[1] + dz * matrix[2]) / Math.max(d, 1)));
+      v.pan.pan.setTargetAtTime(pan, t, 0.12);
+      if (!audible || !s.rpm || s.stored || d >= 90 || !this.output) {
+        this.stopRemoteMotor(v);
+        continue;
+      }
+      const motor = this.remoteMotor(v, s.vehicleId);
+      motor.pan.pan.setTargetAtTime(pan, t, 0.1);
+      motor.gain.gain.setTargetAtTime(attenuation * 0.95, t, 0.1);
+      const spec = getVehicle(s.vehicleId);
+      const load = Math.max(0, Math.min(1, (s.rpm - spec.idleRpm) / (spec.redlineRpm - spec.idleRpm) * 1.6));
+      this.update(s.speed, s.gear ?? 1, load, false, s.braking ? 1 : 0,
+        { rpm: s.rpm }, 0, undefined, undefined, 'riding', motor);
     }
   }
 
@@ -840,12 +889,13 @@ export class Sound {
     frontContact?: import("./traction").WheelContact,
     rearContact?: import("./traction").WheelContact,
     listener: 'walking'|'riding'|'muted' = paused?'muted':'riding',
+    mix: {vehicle: VehicleId; layers: Layer[]} = this,
   ) {
     if (!this.ready || !this.ctx) return;
     if(listener==='muted')for(const voice of this.trafficVoices)voice(0);
     const c = this.ctx,
       t = c.currentTime,
-      spec = getVehicle(this.vehicle),
+      spec = getVehicle(mix.vehicle),
       v = Math.max(0, speed),
       ratio = v / spec.maxSpeed;
     const rpm = engine?.indicatedRpm ?? engine?.rpm;
@@ -873,11 +923,11 @@ export class Sound {
 
     // Pop/Cub usam a mesma gravacao. A marcha lenta e identificada pelo WAV compartilhado.
     const idleSound = idleSoundForVehicle(
-      this.vehicle,
+      mix.vehicle,
       spec.audio as AudioBank,
     );
     if (idleSound) this.requestIdleAudio(idleSound, spec.audio as AudioBank);
-    const idleLayer = this.layers.find(
+    const idleLayer = mix.layers.find(
       (layer) => layer.idle && layer.idleSound === idleSound,
     );
     const vehicleTuning =
@@ -918,12 +968,12 @@ export class Sound {
     const idleFactor = Math.sin((idleMix * Math.PI) / 2);
     const runningFactor = Math.cos((idleMix * Math.PI) / 2);
 
-    const gsxAvailable=(load:boolean)=>this.layers
+    const gsxAvailable=(load:boolean)=>mix.layers
       .filter(layer=>layer.bank==="gsx750"&&!layer.idle&&layer.load===load)
       .map(layer=>layer.band??"mid");
     const gsxOn=spec.audio==="gsx750"?gsxAvailable(true):[];
     const gsxOff=spec.audio==="gsx750"?gsxAvailable(false):[];
-    for (const layer of this.layers) {
+    for (const layer of mix.layers) {
       let gain = 0,
         rate = 1;
       if (layer.bank === "wind") {

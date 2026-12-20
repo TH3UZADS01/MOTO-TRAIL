@@ -6,12 +6,20 @@
 }
 #loading > img {
   position:absolute; inset:0; width:100%; height:100%; object-fit:cover;
-  animation:loading-photo 10s ease-in-out infinite;
+  opacity:0;
+  animation:loading-photo 15s ease-in-out var(--photo-delay,-5s) infinite;
 }
-#loading.gsx-first > img { animation-delay:-5s }
+#loading > img:not(.ready) { visibility:hidden }
+#loading > img.passeio-dupla { animation-name:loading-dupla; z-index:1 }
+#loading::after { z-index:1 }
+#loading .load-box { z-index:2 }
 @keyframes loading-photo {
-  0%,32%,100% { opacity:0 }
-  50%,82% { opacity:1 }
+  0%,21%,80%,100% { opacity:0 }
+  33%,67% { opacity:1 }
+}
+@keyframes loading-dupla {
+  0%,54%,100% { opacity:0 }
+  66%,88% { opacity:1 }
 }
 #loading::after {
   content:""; position:absolute; inset:0; pointer-events:none;
@@ -47,7 +55,6 @@
   .load-box { font-size:4vh; bottom:5% }
 }
 @media(prefers-reduced-motion:reduce) {
-  #loading > img { animation:none; opacity:0 }
-  #loading.gsx-first > img { opacity:1 }
+  #loading > img { animation-play-state:paused }
   .load-road svg,.load-road progress::-webkit-progress-value { transition:none }
 }

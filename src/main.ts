@@ -1576,6 +1576,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         cargo: bike.cargo.visible,
         petUnlocked: career.state.job?.profession!=='taxi' && career.state.pet && caramelosMission.petUnlocked,
         revMatchSequence: ride.engine.revMatchSequence,
+        rpm: onlineRpm(),
         x: ride.x,
         y: ride.visualY,
         z: ride.z,
@@ -2204,6 +2205,11 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     });
     return { bike: transform(bike.body), rider: transform(bike.rider) };
   }
+  function onlineRpm() {
+    if (!ride.engine.running || foot.stored || ride.fuel.get(ride.spec.id) <= 0) return 0;
+    return Math.min(ride.spec.redlineRpm, Math.max(0, ride.engine.rpm));
+  }
+
   function networkPose() {
     if (!network.connected || !foot.riding)
       return;
@@ -3515,7 +3521,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         petUnlocked: career.state.job?.profession!=='taxi' && career.state.pet && caramelosMission.petUnlocked,
         revMatchSequence: ride.engine.revMatchSequence,
         gear: ride.gear,
-        rpm: ride.engine.rpm,
+        rpm: onlineRpm(),
         x: ride.x,
         y: ride.visualY,
         z: ride.z,
