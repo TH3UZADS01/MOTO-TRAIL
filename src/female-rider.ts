@@ -176,6 +176,48 @@ export function ponytail(){
  return hair.geometry();
 }
 
+// Locks share a pivot at the base of the neck. Keep the lengths on the
+// shoulders when the rider turns her head, with the roots under the helmet.
+export function looseHair(overShoulders:boolean){
+ const hair=surface();
+ if(overShoulders){
+  for(const side of [-1,1])for(let i=0;i<3;i++){
+   const offset=(i-1)*.032;
+   // Centres run from the tips up the chest, then over the shoulder to the nape.
+   const path=[
+    [.104,-.319+.041*Math.abs(i-1)+.012*side,.276,.002,0],
+    [.095,-.257+.023*Math.abs(i-1),.288,.014,0],
+    [.104,-.216,.293,.021,0],[.108,-.17,.278,.024,0],
+    [.116,-.088,.239,.029,.42],[.113,-.031,.198,.03,.91],
+    [.107,-.008,.124,.031,1.34],[.09,-.01,.058,.029,1.7],
+    [.067,-.015,.006,.026,2],[.038,-.027,-.025,.013,2.1]
+   ];
+   hair.loft(path.map(([x,y,z,r])=>[y,r,z-r*.69,z+r*.69,side*(x+offset)]),10,
+    (_,s)=>chestnut[(i*2+(s===1?1:0))%chestnut.length],(p,row)=>{
+     const z=p[2]-path[row][2],a=path[row][4];
+     p[1]+=z*Math.sin(a);
+     p[2]=path[row][2]+z*Math.cos(a)-offset*.44;
+    });
+  }
+ }else{
+  for(let i=-4;i<=4;i++){
+   const edge=Math.abs(i)/4,x=i*.029;
+   const wave=Math.sin(i*2);
+   hair.loft([
+    [-.416+.11*edge+.023*wave,.003,-.112,-.104,x+.019*wave],
+    [-.352+.082*edge,.017,-.123,-.091,x+.01*wave],
+    [-.271+.045*edge,.025,-.124,-.069,x-.012*wave],
+    [-.19,.027,-.109,-.055,x*1.08],
+    [-.114,.029,-.095,-.036,x],
+    [-.05,.027,-.075,-.009,x*.83],
+    [.008,.019,-.044,.014,x*.59]
+   ],10,(_,s)=>chestnut[(i+7+(s===4?1:0))%chestnut.length],
+    (p,row)=>{p[2]+=.045*edge*edge+.006*Math.sin(row+i)});
+  }
+ }
+ return hair.geometry();
+}
+
 // Gather the hair at the nape, with a narrow elastic around the folded lock.
 export function tiedBun(){
  const hair=surface();

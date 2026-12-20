@@ -122,6 +122,7 @@ export function validState(s) {
         Number.isInteger(v) && v>=0 && v<=0xffffff))) &&
     (s.parts === undefined || (!!s.parts && typeof s.parts==='object' && !Array.isArray(s.parts) &&
       Object.entries(s.parts).every(([k,id])=>
+        (k==='hair'&&id==='loose')||
         (k==='backpack'&&['none','small','medium','large','motoboy','viajeiro'].includes(id))||
         (k==='top'&&['moletom','redbull'].includes(id))||(k==='shoes'&&['airforce','jordan'].includes(id))||(k==='pants'&&id==='baggy')||(k==='pants'&&id==='curto'&&s.femaleRider===true)||(['top','pants','shoes','gloves'].includes(k)&&outfits.includes(id))))) &&
     (s.outfit === undefined || outfits.includes(s.outfit)) &&

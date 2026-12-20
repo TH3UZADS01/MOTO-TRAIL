@@ -118,6 +118,34 @@ test('both hoodie fronts follow the selected body when changing riders',()=>{
  }
 });
 
+test('loose hair persists, moves in wind and clears backpacks and hoods',()=>{
+ const settings=validateProgress({settings:{femaleRider:true,parts:{hair:'loose'}}}).settings!;
+ assert.equal(settings.parts.hair,'loose');
+ const rig=createRider(new Group());
+ rig.setOutfit(settings.parts);
+ rig.setFemale(true);
+ rig.setFullFace(false,false,true);
+ const hair=()=>visible(rig.root).filter(m=>m.userData.hair).map(m=>m.name);
+ const back=rig.root.getObjectByName('Cabelo solto')!;
+ assert.ok(back.visible&&!hair().includes('Ponytail'));
+ for(let i=0;i<90;i++)rig.update(32,0,1/60);
+ assert.ok(back.rotation.x>.5);
+ for(let i=0;i<120;i++)rig.update(0,0,1/60);
+ assert.ok(back.rotation.x<.01);
+ for(const parts of [{top:'moletom'},{backpack:'large'},{top:'bobojaco',backpack:'motoboy'}] as const){
+  rig.setOutfit({...parts,hair:'loose'});
+  assert.ok(!back.visible&&hair().includes('Cabelo sobre os ombros')&&!hair().includes('Coque'));
+  rig.update(12,0,1/60,true);
+  assert.deepEqual(hair(),[]);
+  rig.update(12,0,1/60);
+ }
+ rig.setFemale(false);
+ assert.deepEqual(hair(),[]);
+ rig.setFemale(true);
+ rig.setOutfit({top:'moletom'});
+ assert.deepEqual(hair(),['Coque']);
+});
+
 test('hair covers the nape below the Jet rim with and without a hood',()=>{
  const rig=createRider(new Group());
  rig.setFemale(true);

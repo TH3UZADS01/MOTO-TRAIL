@@ -41,6 +41,19 @@ export function mountOutfitMenu(renderer:T.WebGLRenderer, settings:Settings, cha
   tones.append(label);
  });
  mix.before(tones);
+ const hairLabel=document.createElement('label'),hair=document.createElement('select');
+ hairLabel.className='bike-choice';
+ hair.id='wear-hair';
+ hair.add(new Option('Preso (automático)','tied'));
+ hair.add(new Option('Solto','loose'));
+ hairLabel.append('Cabelo',hair);
+ mix.append(hairLabel);
+ hair.onchange=()=>{
+  if(hair.value==='loose')settings.parts.hair='loose';
+  else delete settings.parts.hair;
+  angle=previewAngle();
+  changed();draw();
+ };
  const names={top:'Parte de cima',pants:'Parte de baixo',shoes:'Calçados',gloves:'Luvas'};
  const selectors=partKeys.map(slot=>{
   const label=document.createElement('label'),input=document.createElement('select');
@@ -61,15 +74,22 @@ export function mountOutfitMenu(renderer:T.WebGLRenderer, settings:Settings, cha
  for(const [id,title] of Object.entries(backpacks))pack.add(new Option(title,id));
  pack.onchange=()=>{
   settings.parts.backpack=pack.value as Backpack;
-  angle=Math.PI-.49;
+  angle=settings.femaleRider&&settings.parts.hair==='loose'?previewAngle():Math.PI-.49;
   changed();draw();
  };
  packLabel.append('Mochila',pack);
  mix.append(packLabel);
- function previewAngle(){return backpackFor(settings.parts)!=='none'||settings.parts.top==='bobojaco'?Math.PI-.49:-.49}
+ function previewAngle(){
+  const packed=backpackFor(settings.parts)!=='none';
+  if(settings.femaleRider&&settings.parts.hair==='loose')
+   return packed||['moletom','redbull','bobojaco'].includes(settings.parts.top??'')?-.49:Math.PI-.49;
+  return packed||settings.parts.top==='bobojaco'?Math.PI-.49:-.49;
+ }
  angle=previewAngle();
  let shown='';
  function controls(){
+  hairLabel.style.display=settings.femaleRider?'':'none';
+  hair.value=settings.parts.hair??'tied';
   pack.value=backpackFor(settings.parts);
   const [id,pants,shoes,gloves]=partKeys.map(k=>sourceFor(settings,k));
   const helmet=helmetId(settings),signature=[settings.femaleRider,id,pants,shoes,gloves,helmet].join('/');

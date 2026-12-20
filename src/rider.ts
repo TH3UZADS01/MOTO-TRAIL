@@ -8,7 +8,7 @@ import {pivotCounterweight,seatedCornerLean} from './rider-posture';
 import {BODY_TUNING} from './body-control';
 import * as T from 'three';
 import {roadHelmetGeometry} from './road-helmet';
-import {fittedJacket,jeansLeg,napeHair,tiedBun,openFace,ponytail,ridingJeans} from './female-rider';
+import {fittedJacket,jeansLeg,napeHair,tiedBun,openFace,ponytail,ridingJeans,looseHair} from './female-rider';
 import traveller from './assets/traveller.json';
 
 export const FIRST_PERSON_CAMERA_HEIGHT_OFFSET=.15;
@@ -88,6 +88,14 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   neck.quaternion.copy(torso.quaternion);
   neckTop.set(0,-.12*size,0).applyQuaternion(head.quaternion).add(head.position);
   skull.visible=head.visible;collar.visible=neck.visible;
+  if(female&&isFemale&&loose){
+   syncHair();
+   const sway=.065*walkSwing+wind*(.075*Math.sin(hairPhase)-lean*.35);
+   const lift=Math.max(.08,1.04-.85*Math.max(0,torso.rotation.x));
+   female.back.position.set(0,(.235-.05*tuck)*size,(-.104+.022*tuck)*size);
+   female.back.rotation.set(wind*(lift+.045*Math.sin(hairPhase*1.5)),0,sway,'ZXY');
+   female.front.rotation.set(-wind*.065,0,sway*.3);
+  }
   if(female?.tail.visible){
    // Stay outside the jacket even when the rider tucks with the head upright.
    const back=T.MathUtils.clamp(torso.rotation.x-head.rotation.x,0,1.25);
@@ -171,18 +179,30 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   const hair=part(headModel,'Nape',napeHair());
   const tail=part(headModel,'Ponytail',ponytail());
   const bun=part(headModel,'Coque',tiedBun());
+  const back=part(chest,'Cabelo solto',looseHair(false));
+  const front=part(chest,'Cabelo sobre os ombros',looseHair(true));
+  for(const locks of [back,front]){
+   locks.position.set(0,.235*size,-.104*size);
+   locks.material=clean;
+   locks.userData.hair=true;
+  }
   bun.userData.hair=hair.userData.hair=tail.userData.hair=true;
   tail.position.set(0,-.113*size,-.145*size);
-  return {top,jeans,legs,helmet,hair,tail,bun};
+  return {top,jeans,legs,helmet,hair,tail,bun,back,front};
  }
- let female:ReturnType<typeof femaleModel>|undefined,isFemale=false,wind=0,hairPhase=0;
+ let female:ReturnType<typeof femaleModel>|undefined,isFemale=false,loose=false,wind=0,hairPhase=0;
  function syncHair(){
   if(!female)return;
-  female.bun.visible=isFemale&&needsBun();
+  const covered=needsBun();
+  female.bun.visible=isFemale&&!loose&&covered;
   setTiedHair(female.bun.visible);
-  female.hair.visible=female.tail.visible=isFemale&&!needsBun();
+  female.hair.visible=isFemale&&!female.bun.visible;
+  female.tail.visible=isFemale&&!loose&&!covered;
+  female.front.visible=isFemale&&loose&&head.visible&&covered;
+  female.back.visible=isFemale&&loose&&head.visible&&!covered;
  }
  function setOutfit(...args:Parameters<typeof dress>){
+  loose=args[0]?.hair==='loose';
   skin.color.setHex(skinTones[skinToneIndex(args[2])].color);
   dress(...args);
   syncHair();

@@ -18,6 +18,8 @@ test('rider selection supports older clients and only accepts booleans',()=>{
  assert.equal(validState({...state(0),trailHelmet:'yes'}),false);
  assert.equal(validState({...state(0),trailHelmet:true,fullFace:true}),false);
  assert.ok(validState({...state(0),jetHelmet:true}));
+ assert.ok(validState({...state(0),femaleRider:true,parts:{hair:'loose'}}));
+ assert.ok(!validState({...state(0),parts:{hair:'unknown'}}));
  assert.ok(validState({...state(0),parts:{shoes:'airforce'},riderColors:{shoes:0xffffff,shoeTrim:0}}));
  assert.ok(!validState({...state(0),parts:{top:'airforce'}}));
  assert.ok(validState({...state(0),parts:{top:'moletom'}}));
