@@ -166,7 +166,7 @@ export function mountOutfitMenu(renderer:T.WebGLRenderer, settings:Settings, cha
    scene.add(rider.root);
   }
   rider.setFemale(settings.femaleRider);
-  rider.setFullFace(settings.fullFace,settings.trailHelmet,settings.jetHelmet);
+  rider.setFullFace(settings.fullFace,settings.trailHelmet,settings.jetHelmet,settings.stormHelmet);
   rider.setOutfit(settings.parts,activeColors(settings),settings.skinTone);
   rider.onFoot(0,0,0,angle,1,1,0,0,0);
   const oldTarget=renderer.getRenderTarget(),color=renderer.getClearColor(new T.Color()),alpha=renderer.getClearAlpha();

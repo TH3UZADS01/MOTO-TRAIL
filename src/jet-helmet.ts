@@ -4,7 +4,7 @@ import {helmets} from './outfits';
 // Coordinates use the same head radii as the other helmets. Longitude zero
 // faces forward. Build the graphics on the curved shell, mirrored at the ears.
 type Point=(u:number,v:number)=>T.Vector3;
-function surface(){
+export function surface(){
  const positions:number[]=[],colors:number[]=[],indices:number[]=[];
  function patch(cols:number,rows:number,color:number,point:Point){
   const tint=new T.Color(color);

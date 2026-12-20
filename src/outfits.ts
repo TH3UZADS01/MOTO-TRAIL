@@ -18,6 +18,7 @@ export function outfitId(value:unknown):Outfit {
 }
 
 export const helmets={
+ storm:{shell:0xf4f4f6,decal:0xf32e25},
  jet:{shell:0xf5f5f4,decal:0xdf172a},
  open:{shell:0xebddbc,decal:0xb6633e},
  full:{shell:0x25272c,decal:0xd71c2e},
@@ -30,10 +31,10 @@ export const clothingKeys=['top','trim','pants','shoes','shoeTrim','gloves'] as 
 export const helmetKeys=['shell','decal'] as const;
 export type RiderColors=Partial<Record<typeof clothingKeys[number]|typeof helmetKeys[number],number>>;
 export type ColorBook=Partial<Record<PieceId|keyof typeof helmets,RiderColors>>;
-type Selection={parts:Parts;fullFace:boolean;trailHelmet:boolean;jetHelmet?:boolean;riderColors:ColorBook};
-export function helmetId(s:Selection){return s.jetHelmet?'jet':s.trailHelmet?'trail':s.fullFace?'full':'open'}
+type Selection={parts:Parts;fullFace:boolean;trailHelmet:boolean;jetHelmet?:boolean;stormHelmet?:boolean;riderColors:ColorBook};
+export function helmetId(s:Selection){return s.jetHelmet?'jet':s.trailHelmet?'trail':s.stormHelmet?'storm':s.fullFace?'full':'open'}
 export function selectHelmet(s:Selection,id:string){
- s.jetHelmet=id==='jet';s.trailHelmet=id==='trail';s.fullFace=id==='full';
+ s.jetHelmet=id==='jet';s.trailHelmet=id==='trail';s.stormHelmet=id==='storm';s.fullFace=id==='full'||s.stormHelmet;
 }
 export function activeColors(s:Selection):RiderColors{
  const result={...s.riderColors[helmetId(s)]};

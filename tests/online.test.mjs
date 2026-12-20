@@ -9,6 +9,9 @@ import {buildTrafficRoute,TrafficSimulation} from '../server/traffic-core.mjs';
 const origin='http://127.0.0.1:5173';
 const state=(x,sequence=0)=>({vehicleId:'cub',x,y:12,z:0,heading:1,speed:9,pitch:.05,lean:.1,steer:.2,sequence});
 test('rider selection supports older clients and only accepts booleans',()=>{
+ assert.ok(validState({...state(0),fullFace:true,stormHelmet:true}));
+ assert.equal(validState({...state(0),jetHelmet:true,stormHelmet:true}),false);
+ assert.equal(validState({...state(0),fullFace:true,stormHelmet:'true'}),false);
  assert.ok(validState({...state(0),registration:'BRA2E19'}));
  assert.ok(validState({...state(0),barAngle:-.32}));
  assert.equal(validState({...state(0),barAngle:1.2}),false);

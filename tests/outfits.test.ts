@@ -43,6 +43,39 @@ test('legacy saves migrate to individual pieces, preserve the skeleton and resto
  }
 });
 
+test('Storm III preserves its paint, glasses and shield across rider changes',()=>{
+ const prefs=validateProgress({settings:{}}).settings!;
+ selectHelmet(prefs,'storm');
+ prefs.riderColors.storm={shell:0x778899,decal:0x1155ee};
+ const settings=validateProgress({settings:prefs}).settings!;
+ assert.equal(helmetId(settings),'storm');
+ assert.equal(settings.fullFace,true);
+ const rig=createRider(new Group());
+ assignLocalBikeLayer(rig.root);
+ const head=()=>visible(rig.anatomy.head);
+ const apply=()=>rig.setFullFace(settings.fullFace,settings.trailHelmet,settings.jetHelmet,settings.stormHelmet);
+ apply();
+ rig.setOutfit(settings.parts,activeColors(settings));
+ const shell=head().find(m=>m.name==='LS2 Storm III')!;
+ const colors=shell.geometry.attributes.color;
+ const palette=new Set(Array.from({length:colors.count},(_,i)=>new Color().fromBufferAttribute(colors,i).getHex()));
+ assert.ok(palette.has(0x778899)&&palette.has(0x1155ee));
+ for(const female of [true,false]){
+  rig.setFemale(female);
+  assert.ok(head().every(m=>m.layers.isEnabled(LOCAL_BIKE_LAYER)));
+  assert.equal(head().filter(m=>m.name.endsWith('Storm III')).length,3);
+  rig.update(0,0,1/60,true);
+  assert.equal(head().length,0);
+  rig.update(0,0,1/60);
+ }
+ for(const id of ['full','jet','trail','open']){
+  selectHelmet(settings,id);
+  apply();
+  assert.equal(shell.visible,false);
+  assert.equal(helmetId(settings),id);
+ }
+});
+
 test('Jet Sport retains paint, swaps cleanly and hides its visor in first person',()=>{
  const settings=validateProgress({settings:{jetHelmet:true,riderColors:{jet:{shell:0x777777,decal:0x1188ee}}}}).settings!;
  assert.equal(helmetId(settings),'jet');

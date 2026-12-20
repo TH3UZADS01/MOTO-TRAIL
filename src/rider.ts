@@ -2,6 +2,7 @@ import {soilMaterials} from './bike-dirt';
 import {helmets,skinTones,skinToneIndex} from './outfits';
 import {trailHelmetGeometry} from './trail-helmet';
 import {jetHelmet} from './jet-helmet';
+import {stormHelmet} from './storm-helmet';
 import {wardrobe} from './rider-outfit';
 import {joint,rigidChain} from './rider-anatomy';
 import {pivotCounterweight,seatedCornerLean} from './rider-posture';
@@ -142,7 +143,17 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
  bindHelmet(integral,helmets.full.shell,helmets.full.decal,0x373940);
  let trail:T.Mesh|undefined;
  let jet:ReturnType<typeof jetHelmet>|undefined;
- function setFullFace(enabled:boolean,offRoad=false,openSport=false){
+ let storm:ReturnType<typeof stormHelmet>|undefined;
+ function setFullFace(enabled:boolean,offRoad=false,openSport=false,stormSport=false){
+  const useStorm=enabled&&!offRoad&&!openSport&&stormSport;
+  if(useStorm&&!storm){
+   storm=stormHelmet();
+   storm.scale.copy(openHelmet.scale);
+   storm.traverse(o=>o.layers.mask=openHelmet.layers.mask);
+   headModel.add(storm);
+   bindHelmet(storm,helmets.storm.shell,helmets.storm.decal);
+  }
+  if(storm)storm.visible=useStorm;
   if(openSport&&!jet){
    jet=jetHelmet();
    jet.scale.copy(openHelmet.scale);
@@ -160,7 +171,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
    trail.scale.copy(openHelmet.scale);trail.layers.mask=openHelmet.layers.mask;
   }
   if(trail)trail.visible=offRoad&&!openSport;
-  integral.visible=enabled&&!offRoad&&!openSport;
+  integral.visible=enabled&&!offRoad&&!openSport&&!useStorm;
   openHelmet.visible=!enabled&&!offRoad&&!openSport&&!isFemale;
   if(female)female.helmet.visible=!enabled&&!offRoad&&!openSport&&isFemale;
  }
@@ -228,7 +239,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
    // Let the glove cuff overlap the sleeve when the relaxed wrist turns in.
    limb.glove.scale.z=limb.gloveDepth*(enabled?1.16:1);
   }
-  setFullFace(integral.visible,trail?.visible,jet?.visible);
+  setFullFace(integral.visible||!!storm?.visible,trail?.visible,jet?.visible,storm?.visible);
   wind=hairPhase=0;
   placeHead();
  }

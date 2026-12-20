@@ -114,6 +114,7 @@ export function validState(s) {
     (s.registration===undefined||validRegistration(s.registration)) &&
     (s.dirt === undefined || finite(s.dirt, 0, 1)) &&
     (s.trailHelmet === undefined || typeof s.trailHelmet === "boolean") &&
+    (s.stormHelmet === undefined || s.stormHelmet === false || (s.stormHelmet === true && s.fullFace === true)) &&
     (s.jetHelmet === undefined || typeof s.jetHelmet === "boolean") &&
     [s.trailHelmet,s.fullFace,s.jetHelmet].filter(Boolean).length<=1 &&
     (s.fullFace === undefined || typeof s.fullFace === "boolean") &&
@@ -752,6 +753,7 @@ export function createGameServer({
         dirt: state.dirt ?? 0,
         fullFace: state.trailHelmet || state.jetHelmet ? false : state.fullFace ?? member.state.fullFace ?? false,
         trailHelmet: state.fullFace || state.jetHelmet ? false : state.trailHelmet ?? member.state.trailHelmet ?? false,
+        stormHelmet: state.stormHelmet === true,
         jetHelmet: state.fullFace || state.trailHelmet ? false : state.jetHelmet ?? member.state.jetHelmet ?? false,
         riderColors: state.riderColors ?? member.state.riderColors ?? {},
         parts: state.parts ?? member.state.parts ?? {},

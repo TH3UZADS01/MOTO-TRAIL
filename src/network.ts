@@ -8,6 +8,7 @@ export const multiplayerUrl=import.meta.env?.VITE_MULTIPLAYER_URL||(import.meta.
 export type WalkerPose={x:number;y:number;z:number;heading:number;blend:number;side:number;phase:number;stride:number;hold:number};
 export type CrashPose={bike:{p:number[];q:number[]};rider:{p:number[];q:number[]}};
 export interface RiderState extends BikeStyle {
+ stormHelmet?: boolean;
  gaze?: {yaw:number;pitch:number};
  registration?:string;homeKeys?:number;openHome?:number;stored?:boolean;clothingDirt?:number;passengerOf?:string;crash?:CrashPose;pose?:import("./rider-posture").RiderPose;walker?:WalkerPose;frontCompression?:number;rearCompression?:number;frontWheelSpeed?:number;rearWheelSpeed?:number;airborne?:boolean;verticalVelocity?:number;landingImpact?:number;hornHeld?:boolean;cargo?:boolean;dirt?:number;fullFace?:boolean;trailHelmet?:boolean;jetHelmet?:boolean;femaleRider?:boolean;skinTone?:number;outfit?:import('./outfits').Outfit;parts?:import("./outfits").Parts;riderColors?:import('./outfits').RiderColors;vehicleId:VehicleId;color?:string;bodyLean?:number;wheelie?:number;fallen?:boolean;headlightOn?:boolean;highBeam?:boolean;patrolId?:number;schoolBike?:boolean;braking?:boolean;drifting?:boolean;burnoutSpeed?:number;petUnlocked?:boolean;revMatchSequence?:number;gear?:number;rpm?:number;x:number;y:number;z:number;heading:number;speed:number;pitch:number;lean:number;steer:number;barAngle?:number;sequence:number}
 export interface RemotePlayer {id:string;name:string;connected:boolean;state:RiderState}

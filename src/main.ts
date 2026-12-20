@@ -268,7 +268,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   bike.dirt.value = dirtLevels[settings.vehicle];
   bike.riderRig.clothingDirt.value=localProgress().read().data.clothingDirt??0;
   bike.riderRig.setFemale(settings.femaleRider);
-  bike.riderRig.setFullFace(settings.fullFace,settings.trailHelmet,settings.jetHelmet);
+  bike.riderRig.setFullFace(settings.fullFace,settings.trailHelmet,settings.jetHelmet,settings.stormHelmet);
   bike.riderRig.setOutfit(settings.parts,activeColors(settings),settings.skinTone);
   assignLocalBikeLayer(bike.root);
   applyBikeColor(bike, bikeColors[settings.vehicle]);
@@ -858,7 +858,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   helmetMenu.onchange = () => {
     selectHelmet(settings,helmetMenu.value);
     bike.riderRig.setOutfit(settings.parts,activeColors(settings),settings.skinTone);
-    bike.riderRig.setFullFace(settings.fullFace,settings.trailHelmet,settings.jetHelmet);
+    bike.riderRig.setFullFace(settings.fullFace,settings.trailHelmet,settings.jetHelmet,settings.stormHelmet);
     previewOutfit();
     save(settings);
   };
@@ -1100,7 +1100,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     bike.riderRig.clothingDirt.value=clothingDirt;
     bike.pet.setUnlocked(career.state.pet && caramelosMission.petUnlocked);
     bike.riderRig.setFemale(settings.femaleRider);
-    bike.riderRig.setFullFace(settings.fullFace,settings.trailHelmet,settings.jetHelmet);
+    bike.riderRig.setFullFace(settings.fullFace,settings.trailHelmet,settings.jetHelmet,settings.stormHelmet);
     bike.riderRig.setOutfit(settings.parts,activeColors(settings),settings.skinTone);
     assignLocalBikeLayer(bike.root);
     applyBikeColor(bike, bikeColors[settings.vehicle]);
@@ -1565,6 +1565,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         fullFace: settings.fullFace,
         trailHelmet: settings.trailHelmet,
         jetHelmet: settings.jetHelmet,
+        stormHelmet: settings.stormHelmet,
         schoolBike:personal?true:undefined,
         vehicleId: ride.spec.id,
         color: personal?schoolYellow:bikeColors[settings.vehicle],
@@ -2043,7 +2044,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     loan.cargo.visible=false;
     loan.riderRig.clothingDirt.value=bike.riderRig.clothingDirt.value;
     loan.riderRig.setFemale(settings.femaleRider);
-    loan.riderRig.setFullFace(settings.fullFace,settings.trailHelmet,settings.jetHelmet);
+    loan.riderRig.setFullFace(settings.fullFace,settings.trailHelmet,settings.jetHelmet,settings.stormHelmet);
     loan.riderRig.setOutfit(settings.parts,activeColors(settings),settings.skinTone);
     assignLocalBikeLayer(loan.root);enableShadows(loan.root);
     personal={bike,ride,stored:foot.stored};
@@ -3510,6 +3511,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         fullFace: settings.fullFace,
         trailHelmet: settings.trailHelmet,
         jetHelmet: settings.jetHelmet,
+        stormHelmet: settings.stormHelmet,
         schoolBike:personal?true:undefined,
         vehicleId: ride.spec.id,
         color: personal?schoolYellow:bikeColors[settings.vehicle],
