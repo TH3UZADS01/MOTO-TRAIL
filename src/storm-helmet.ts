@@ -8,10 +8,15 @@ export function stormHelmet(){
  const {shell:white,decal:red}=helmets.storm;
  const black=0x121318,graphite=0x292b32,blue=0x184bae,trim=0x555763;
  const {sin,cos,PI}=Math, mix=T.MathUtils.lerp;
+ // Use the same height profile for the shell, shield and recessed parts.
+ function shaped(x:number,y:number,z:number){
+  const taper=T.MathUtils.smoothstep(.22-y,0,.94);
+  return new T.Vector3(x*(1-.19*taper),y,z);
+ }
  function point(a:number,h:number,offset=0){
   const front=Math.max(0,cos(a)), chin=Math.max(0,-h);
   const radius=h>0?Math.sqrt(Math.max(0,1-(h/1.075)**2)):1-.19*h*h;
-  return new T.Vector3(
+  return shaped(
    (1.072*radius+offset+.16*chin*front**3)*sin(a),
    h+chin*(.34-.31*front**2),
    (1.153*radius+offset)*cos(a)-.035+(.29*chin-.104*T.MathUtils.smoothstep(chin,.56,.85))*front**2
@@ -103,13 +108,13 @@ export function stormHelmet(){
  lens.patch(40,9,0xffffff,(u,v)=>{
   const x=2*u-1,a=x*(1.16-.16*v);
   const bottom=-.155+.16*x*x+.15*Math.exp(-32*x*x);
-  return new T.Vector3(.93*sin(a),mix(.345,bottom,v),.965*cos(a)+.035*sin(PI*v));
+  return shaped(.93*sin(a),mix(.345,bottom,v),.965*cos(a)+.035*sin(PI*v));
  });
  // Raised breath guard with a central ridge, seated on the inner chin lip.
  const bridge=(u:number,v:number,back:number)=>{
   const x=2*u-1;
   const ridge=(1-Math.abs(x))**1.4;
-  return new T.Vector3(.56*x,mix(-.38+.07*x*x,-.253+.219*ridge,v),
+  return shaped(.56*x,mix(-.38+.07*x*x,-.253+.219*ridge,v),
    1.145-.18*x*x-.103*v+.035*ridge-back);
  };
  for(const depth of [0,.052])nose.patch(24,4,graphite,(u,v)=>bridge(u,v,depth));
