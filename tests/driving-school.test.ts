@@ -1,7 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {DrivingTest,cones,gates,school,lane,schoolDoor,atSchoolDoor,start,straightX,boardStart,boardEnd,finish,path,edge,schoolBuilding} from '../src/driving-school';
-import {schoolRide,markSchoolBike,schoolYellow} from '../src/school-bike';
+import {schoolRide,markSchoolBike,schoolYellow,returnToSchool} from '../src/school-bike';
+import {OnFoot} from '../src/on-foot';
+import {Ride} from '../src/riding';
 import {createBike,disposeBike} from '../src/vehicle-models';
 import {Mesh} from 'three';
 import {license,passExam,recordPoints,plate} from '../src/license';
@@ -12,6 +14,22 @@ import {acceptJob,type Career,type Job} from '../src/career';
 import {vehicles} from '../src/vehicles';
 
 const fresh=()=>new LocalProgressStore({getItem:()=>null,setItem:()=>{}}).read();
+test('failed exam returns on foot to DETRAN even with stale or missing travel data',()=>{
+ const exam=new DrivingTest('Primeira habilitação');
+ assert.match(exam.step({...start,speed:9},1/60,false)!,/25/);
+ for(const stored of [false,true]){
+  const foot=new OnFoot(),ride=new Ride();
+  foot.stored=stored;
+  const bike=[ride.x,ride.z,ride.spec.id];
+  returnToSchool(foot,ride,[]);
+  assert.equal(foot.mode,'WALKING');
+  assert.ok(atSchoolDoor(foot));
+  assert.equal(foot.stored,stored);
+  assert.deepEqual([ride.x,ride.z,ride.spec.id],bike);
+  const snapshot=foot.snapshot(ride);
+  assert.ok(snapshot.walking&&atSchoolDoor(snapshot));
+ }
+});
 test('DETRAN lends an independent yellow CG at the start only from the office door',()=>{
  assert.ok(atSchoolDoor(schoolDoor));
  assert.ok(!atSchoolDoor(school));

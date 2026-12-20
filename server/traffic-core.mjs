@@ -1,7 +1,7 @@
 import roadConfig from "../src/road-event-config.json" with { type: "json" };
 
 import {HUMP_HALF_LENGTH,HUMP_PASS_SPEED,humpProfile} from "../src/speed-hump-profile.mjs";
-import {TRAFFIC_CAR,TRUCK_TYPE,TRUCK_PAINTS,trafficShape} from "./traffic-vehicles.mjs";
+import {TRAFFIC_CAR,TRUCK_TYPE,TRUCK_PAINTS,trafficShape,isPatrol} from "./traffic-vehicles.mjs";
 import {advancePass,bikeKey,cruisePreference,decidePass,leavingLane,overtaking,passAcceleration,passApproachGap,passingHeight,townIntervals,trafficSpeeds} from './traffic-overtaking.mjs';
 import {buildJunctions,junctionStops} from './traffic-junctions.mjs';
 
@@ -379,7 +379,7 @@ export class TrafficSimulation {
     const passing=this.cars.filter(car=>car.pass);
     for(const c of this.cars){
       // Start only beside the rider. A patrol never steers toward or follows a rider.
-      if(c.type!==TRUCK_TYPE&&c.id%5===1){
+      if(isPatrol(c.id,c.type)){
         const request=bikes.find(b=>b.patrolId===c.id&&near(b,c,c.inspectionUntil?180:75)&&Math.abs(b.y-c.y)<5);
         if(!request)c.inspectionUntil=undefined;
         else c.inspectionUntil??=now+24000;

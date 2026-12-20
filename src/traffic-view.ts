@@ -3,7 +3,7 @@ import type {Patrol} from './police';
 import * as T from 'three';
 import {loadTrafficCar, type prepareTrafficCar} from './traffic-car';
 import {loadTrafficTruck,truckHeadlamps,type prepareTrafficTruck} from './traffic-truck';
-import {TRUCK_TYPE,TRUCK_PAINTS,trafficShape} from '../server/traffic-vehicles.mjs';
+import {TRUCK_TYPE,TRUCK_PAINTS,trafficShape,isPatrol} from '../server/traffic-vehicles.mjs';
 import type {Obstacle} from './obstacle';
 import {qualityPresets,type Quality} from './graphics-quality';
 import {maxRoomTraffic} from './traffic-density.mjs';
@@ -206,7 +206,7 @@ export class TrafficView {
     group.add(this.models[i].model);
    }
    const carVisual=this.models[i],truckVisual=this.trucks[i];
-   const patrol=inRange&&!truck&&!!carVisual&&car[0]%5===1;
+   const patrol=inRange&&!!carVisual&&isPatrol(car[0],car[1]);
    let kit=this.kits.get(i);
    if(patrol){
     if(!kit){kit=patrolKit();this.kits.set(i,kit);group.add(kit.group)}

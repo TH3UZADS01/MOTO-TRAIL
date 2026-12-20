@@ -1,12 +1,26 @@
 import * as T from 'three';
 import {DecalGeometry} from 'three/addons/geometries/DecalGeometry.js';
-import {start} from './driving-school';
+import {schoolDoor,start} from './driving-school';
+import type {OnFoot} from './on-foot';
+import type {Obstacle} from './obstacle';
 import {Ride} from './riding';
 import {getVehicle} from './vehicles';
 import {ground} from './terrain';
 import type {createBike} from './vehicle-models';
 
 export const schoolYellow='#ffcc00';
+
+// Returning from a lesson is independent of whether the personal bike's
+// saved parking spot could be restored during world loading.
+export function returnToSchool(foot:OnFoot,ride:Ride,obstacles:readonly Obstacle[]){
+ ride.engine.stop();
+ ride.speed=0;
+ if(!foot.stored&&Math.hypot(ride.x-schoolDoor.x,ride.z-schoolDoor.z)<1.6){
+  ride.x=schoolDoor.x+4;ride.z=schoolDoor.z;ride.heading=Math.PI;
+  ride.y=ground(ride.x,ride.z);ride.contact();
+ }
+ foot.disembark(schoolDoor.x,schoolDoor.z,Math.PI,obstacles);
+}
 
 // Keep the training tank and equipment separate from the career.
 export function schoolRide(){

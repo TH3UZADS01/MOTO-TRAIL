@@ -1,7 +1,7 @@
 import {portrait} from './license-portrait';
 import {recordPoints,license} from './license';
 import {schoolDoor} from './driving-school';
-import {schoolRide,schoolYellow,markSchoolBike} from './school-bike';
+import {schoolRide,schoolYellow,markSchoolBike,returnToSchool} from './school-bike';
 import {schoolView} from './school-view';
 import {enforcementSites,placeRadars,activeRadar,crossing,isDriver} from './radars';
 import {radarView} from './radar-view';
@@ -2060,12 +2060,8 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     scene.remove(bike.root);disposeBike(bike);
     bike=personal.bike;ride=personal.ride;foot.stored=personal.stored;personal=undefined;
     scene.add(bike.root);sound.vehicle=settings.vehicle;sound.setStarting(false);
-    headlightOn=false;setBeam(false);ride.engine.stop();ride.speed=0;
-    if(!foot.stored&&Math.hypot(ride.x-schoolDoor.x,ride.z-schoolDoor.z)<1.6){
-      ride.x=schoolDoor.x+4;ride.z=schoolDoor.z;ride.heading=Math.PI;
-      ride.y=ground(ride.x,ride.z);ride.contact();
-    }
-    foot.disembark(schoolDoor.x,schoolDoor.z,Math.PI,nearbyObstacles());
+    headlightOn=false;setBeam(false);
+    returnToSchool(foot,ride,nearbyObstacles());
     camera.initialized=false;mapHeading=NaN;refreshCareer();notify(message);
     if(!soloMode())return;
     lastOnlinePosition=undefined;
@@ -3724,7 +3720,9 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     } catch {}
   const parkedSave=career.state.finance?.parking;
   foot.stored=!!parkedSave?.stored||!!parkedSave?.list.some(v=>v.id===settings.vehicle);
-  if(foot.stored){
+  if(schoolResult){
+    returnToSchool(foot,ride,obstacles);
+  }else if(foot.stored){
     ride.engine.stop();
     if(foot.riding){
       const home=world.homes[0];
@@ -3734,10 +3732,11 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   updateParking();
   // Prepare the initial neighbourhood before handing control to the rider.
   progress(62);
-  world.update(ride.x, ride.z, performance.now());
+  const initialFocus=foot.riding?ride:foot;
+  world.update(initialFocus.x,initialFocus.z,performance.now());
   const initialTasks=Math.max(1,world.queue.pending);
   while (world.queue.pending) {
-    world.update(ride.x, ride.z, performance.now());
+    world.update(initialFocus.x,initialFocus.z,performance.now());
     progress(62+Math.floor(17*(1-world.queue.pending/initialTasks)));
     await new Promise<void>((resolve) =>
       requestAnimationFrame(() => resolve()),

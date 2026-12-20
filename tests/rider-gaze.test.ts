@@ -2,6 +2,29 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import {createBike,disposeBike} from '../src/vehicle-models';
+import {createRider} from '../src/rider';
+
+test('looking down clears the collar without moving the first-person anchor',()=>{
+ const rig=createRider(new T.Group());
+ rig.setFemale(true);
+ rig.setFullFace(false,false,true);
+ rig.setOutfit({top:'moletom'});
+ const skull=rig.anatomy.head;
+ const rest=skull.position.clone();
+ for(const yaw of [0,1.6,-1.6]){
+  for(let i=0;i<60;i++){
+   rig.update(0,0,1/60);
+   rig.onFoot(0,0,0,0,1,1,0,0,0,()=>0);
+   const pivot=rig.neckPivot.clone();
+   rig.followCamera(1/60,yaw,.65,true);
+   assert.deepEqual(rig.neckPivot,pivot);
+  }
+  const jaw=skull.localToWorld(new T.Vector3(0,-.115,.068));
+  assert.ok(rig.anatomy.chest.worldToLocal(jaw).y>.187);
+ }
+ rig.update(0,0,1/60,true);
+ assert.deepEqual(skull.position,rest);
+});
 
 test('GSX tuck keeps the helmet above the tank and limits orbit tracking',()=>{
  const bike=createBike('gsx750'),rig=bike.riderRig;

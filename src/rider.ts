@@ -79,6 +79,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
  let tankTuck=0;
  function placeHead(walkSwing=0,tuck=0){
   tankTuck=tuck;
+  skull.position.y=.145*size;
   // Extend the neck toward the rider's back as the shoulders roll forward.
   skull.position.z=(.015-.047*tuck)*size;
   head.position.copy(skull.position).add(neckJoint.position).applyQuaternion(torso.quaternion).add(torso.position);
@@ -110,7 +111,12 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   gazeYaw=T.MathUtils.lerp(gazeYaw,T.MathUtils.clamp(turn*.85,-1.14,1.14)*side,response);
   gazePitch=T.MathUtils.lerp(gazePitch,T.MathUtils.clamp(pitch*.64,-.38,.43),response);
   const weight=(1-reverseBlend)*(1-.78*tankTuck);
-  gazeAngles.set(gazePitch*weight,gazeYaw*weight,0,'YXZ');
+  const down=Math.max(0,gazePitch*weight);
+  // Pivot near the ears and lift the jaw clear of the collar on downward looks.
+  const nod=down/.43;
+  skull.position.y+=.044*size*nod;
+  skull.position.z+=.022*size*nod*Math.cos(gazeYaw*weight);
+  gazeAngles.set(gazePitch*weight-.068*nod,gazeYaw*weight,0,'YXZ');
   skull.quaternion.multiply(gazeRotation.setFromEuler(gazeAngles));
  }
  const openHelmet=ell(headModel,clean,0,0,0,.133,.156,.133,"helmet");

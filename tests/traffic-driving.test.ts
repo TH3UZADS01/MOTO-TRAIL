@@ -6,6 +6,18 @@ import { BRISA_VIADUCT } from '../src/map-layout';
 import { TrafficView, trafficGlareTarget } from '../src/traffic-view';
 import { RoomTraffic } from '../server/traffic.mjs';
 import {HUMP_HEIGHT} from '../src/speed-hump-profile.mjs';
+import {isPatrol,TRUCK_TYPE} from '../server/traffic-vehicles.mjs';
+
+test('patrol density drops 40 percent over the full truck and patrol cycle',()=>{
+ let previous=0,current=0;
+ for(let id=0;id<175;id++){
+  const type=id%7===3?TRUCK_TYPE:id%3;
+  if(type!==TRUCK_TYPE&&id%5===1)previous++;
+  if(isPatrol(id,type))current++;
+  assert.ok(!isPatrol(id,TRUCK_TYPE));
+ }
+ assert.equal(current,previous*.6);
+});
 
 test('only the responding patrol brakes, holds during inspection and resumes without pursuit',()=>{
  for(const solo of [false,true]){
