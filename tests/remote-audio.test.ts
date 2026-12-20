@@ -2,6 +2,27 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Sound} from '../src/audio';
 
+test('silent engine banks stop scheduling automation and reactivate on bike changes',()=>{
+ const sound=new Sound();
+ let calls=0;
+ const param={setTargetAtTime(){calls++}};
+ Object.assign(sound,{ready:true,ctx:{currentTime:0},vehicle:'pop',layers:[{
+  bank:'cg150',load:true,gain:{gain:param},source:{playbackRate:param},filter:{frequency:param}
+ }]});
+ const tick=()=>sound.update(10,2,1,false);
+ tick();
+ const initial=calls;
+ for(let i=0;i<60;i++)tick();
+ assert.equal(calls,initial);
+ sound.vehicle='cg150';
+ tick();
+ assert.ok(calls>initial);
+ sound.vehicle='pop';
+ const active=calls;
+ tick();
+ assert.ok(calls>active);
+});
+
 test('remote motors share recordings but have independent pitch, position and lifetime',()=>{
  const sound=new Sound();
  const param=()=>({value:0,setTargetAtTime(value:number){this.value=value}});

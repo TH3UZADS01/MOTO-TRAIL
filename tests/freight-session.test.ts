@@ -91,6 +91,22 @@ const makeNetwork=(store:Store,welcome:()=>void=()=>{},url='ws://trail.test/ws')
  welcome,ended:()=>{},players:()=>{},status:()=>{},horn:()=>{},
 },url);
 
+test('state sampling skips solo, throttled frames and congested sockets',t=>{
+ const {socket,welcome}=browser(t);
+ const network=makeNetwork(openCareer());
+ t.after(()=>network.leave());
+ assert.equal(network.canSendState(1000),false);
+ network.connect('create','Ana','pop');
+ welcome(network,'PORTO010');
+ assert.ok(network.canSendState(1000));
+ network.send({vehicleId:'pop',x:0,y:0,z:0,heading:0,speed:0,pitch:0,lean:0,steer:0},1000);
+ assert.equal(network.canSendState(1099),false);
+ assert.ok(network.canSendState(1099,true));
+ assert.ok(network.canSendState(1100));
+ Object.assign(socket(network),{bufferedAmount:17000});
+ assert.equal(network.canSendState(1100),false);
+});
+
 test('appearance compatibility is negotiated on entry and resume without changing local clothing',t=>{
  const {socket,welcome}=browser(t);
  const network=makeNetwork(openCareer());

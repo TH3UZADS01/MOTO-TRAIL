@@ -8,14 +8,42 @@ mountInterface();
 const el=(id:string)=>document.getElementById(id)!;
 const field=(id:string)=>el(id) as HTMLInputElement;
 const screenLoader=document.getElementById('loading')!;
-for(const name of ['gsx-caramelo','passeio-dupla']){
+const photos=['gsx-caramelo','passeio-dupla','encontro-na-vila','horizonte'];
+let firstPhoto=0;
+try{
+ const saved=Number(sessionStorage.getItem('loading-index'));
+ if(Number.isInteger(saved)&&saved>=0&&saved<photos.length)firstPhoto=saved;
+}catch{}
+function loadPhoto(index:number){
  const photo=new Image();
  photo.alt='';
- photo.className=name;
  photo.fetchPriority='low';
- photo.src='/'+name+'.png';
- screenLoader.prepend(photo);
- void photo.decode().then(()=>photo.classList.add('ready')).catch(()=>photo.remove());
+ photo.src='/'+photos[index]+'.png';
+ return photo.decode().then(()=>photo,()=>null);
+}
+// Only preload the opening shot. The menu already has Horizonte in its cache.
+void loadPhoto(firstPhoto).then(photo=>{
+ if(photo&&screenLoader.isConnected&&!screenLoader.querySelector('img'))screenLoader.prepend(photo);
+});
+let photoTimer:number|undefined;
+function startPhotos(){
+ let index=firstPhoto;
+ try{sessionStorage.setItem('loading-index',String((index+1)%photos.length))}catch{}
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+ async function advance(){
+  index=(index+1)%photos.length;
+  const next=await loadPhoto(index);
+  if(!screenLoader.isConnected)return;
+  if(next){
+   const previous=screenLoader.querySelector('img');
+   screenLoader.insertBefore(next,screenLoader.querySelector('.load-box'));
+   const fade=next.animate([{opacity:0},{opacity:1}],{duration:1600,easing:'ease-in-out'});
+   await fade.finished.catch(()=>{});
+   previous?.remove();
+  }
+  if(screenLoader.isConnected)photoTimer=window.setTimeout(advance,3400);
+ }
+ photoTimer=window.setTimeout(advance,3400);
 }
 const bar=screenLoader.querySelector('progress')!;
 const app=document.getElementById('app')!;
@@ -70,13 +98,7 @@ async function enter(mode:'solo'|'restore'|Room){
   starting=true;
   events.abort();
   app.inert=true;
-  // Rotate the first frame even on fast loads.
-  try{
-   const photos=['gsx','dupla','horizonte'];
-   const index=Math.max(0,photos.indexOf(sessionStorage.getItem('loading-photo')??''));
-   screenLoader.style.setProperty('--photo-delay',[-5,-10,0][index]+'s');
-   sessionStorage.setItem('loading-photo',photos[(index+1)%photos.length]);
-  }catch{}
+  startPhotos();
   screenLoader.hidden=false;
   const [menu,{boot}]=await Promise.all([profile,import('./main')]);
   progress(15);
@@ -86,7 +108,9 @@ async function enter(mode:'solo'|'restore'|Room){
   progress(100);
   await new Promise(resolve=>setTimeout(resolve,230));
   app.inert=false;
+  clearTimeout(photoTimer);
   screenLoader.remove();
+  screenLoader.querySelectorAll('img').forEach(photo=>photo.remove());
   if(mode==='solo')el('start').click();
   else if(typeof mode==='object'){
    field('nickname').value=mode.name;

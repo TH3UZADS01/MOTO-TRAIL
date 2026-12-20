@@ -178,6 +178,7 @@ type IdleSoundName =
   | "harley-idle"
   | "africa-idle";
 type Layer = {
+  inactive?: boolean;
   source: AudioBufferSourceNode;
   gain: GainNode;
   filter: BiquadFilterNode;
@@ -974,6 +975,11 @@ export class Sound {
     const gsxOn=spec.audio==="gsx750"?gsxAvailable(true):[];
     const gsxOff=spec.audio==="gsx750"?gsxAvailable(false):[];
     for (const layer of mix.layers) {
+      // Fade the old engine once on a bike change instead of scheduling
+      // automation for every silent recording on every frame.
+      const inactive = layer.bank !== "wind" && layer.bank !== spec.audio;
+      if (inactive && layer.inactive) continue;
+      layer.inactive = inactive;
       let gain = 0,
         rate = 1;
       if (layer.bank === "wind") {

@@ -210,8 +210,11 @@ export class RideNetwork {
  syncCheckpoint(){if(this.connected)this.socket!.send(JSON.stringify({type:'rideCheckpoint',checkpoint:this.events.checkpoint?.()}))}
  horn(active:boolean){if(this.connected)this.socket!.send(JSON.stringify({type:'horn',active}))}
  private modernAppearance=false;
+ canSendState(now:number,force=false){
+  return this.connected && (force||now-this.lastSent>=100) && (this.socket!.bufferedAmount??0)<=16384;
+ }
  send(state:Omit<RiderState,'sequence'>,now:number,force=false){
-  if(!this.connected||(!force&&now-this.lastSent<100)||this.socket!.bufferedAmount>16384)return;
+  if(!this.canSendState(now,force))return;
   this.lastSent=now;
   const {braking,...rest}=this.modernAppearance?state:legacyAppearance(state);
   const update:{sequence:number;braking?:boolean}={sequence:this.sequence++};
