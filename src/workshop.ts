@@ -99,12 +99,10 @@ export function workshop(dialog:HTMLElement,renderer:T.WebGLRenderer,id:VehicleI
    if(input.value!==selected)input.value=selected;
   });
  }
- const panels=section('Pintura por peça e grafismos');
+ const panels=section('Pintura por peça');
  tint(panels,'tank','Tanque','#e74a35');tint(panels,'fairing','Carenagens','#244599');
  tint(panels,'frame','Quadro','#d23829');
  choice(panels,'carbon','Fibra de carbono',{tank:'Tanque',fairing:'Carenagens',both:'Conjunto'});
- choice(panels,'graphics','Adesivos e kits',{race:'Faixas esportivas',rally:'Rali',number:'Número 7',bolt:'Raio'});
- tint(panels,'ink','Cor dos adesivos','#ffffff');
  const controls=section('Guidão, bolha e iluminação');
  choice(controls,'screen','Bolha',{clear:'Transparente',smoke:'Fumê',high:'Alta',sport:'Esportiva'});
  choice(controls,'barEnds','Pesos de guidão',{pcx:'PCX cromados'});

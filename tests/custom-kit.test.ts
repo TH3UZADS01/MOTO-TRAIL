@@ -16,6 +16,23 @@ test('kit validates color, selection and unknown fields on local and remote equi
  assert.deepEqual(data.career.garage.pop?.kit,kit);
  assert.equal(data.career.garage.pop?.finish,'perolizado');
 });
+test('rear luggage stays on the pillion and clears both top cases',()=>{
+ for(const {id} of vehicles){
+  const b=createBike(id);
+  try{
+   const seat=b.body.getObjectByName('passenger-seat')!;
+   for(const baggage of ['pack','roll'] as const)for(const topCase of ['aluminium','plastic'] as const){
+    b.applyStyle({kit:{baggage,topCase}});
+    b.body.updateWorldMatrix(true,true);
+    const bag=b.body.getObjectByName('kit-rear-'+baggage)!;
+    const box=b.cargo.getObjectByName(topCase==='aluminium'?'kit-case':'kit-plastic')!;
+    assert.ok(Math.abs(bag.position.z-seat.position.z)<.06,id);
+    assert.ok(new Box3().setFromObject(bag,true).min.z>new Box3().setFromObject(box,true).max.z,
+     `${id}: ${baggage} touches ${topCase}`);
+   }
+  }finally{disposeBike(b)}
+ }
+});
 test('all bikes accept, switch and remove touring equipment without duplicate meshes',()=>{
  for(const {id} of vehicles){
   const b=createBike(id);

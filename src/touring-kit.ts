@@ -321,7 +321,10 @@ export function touringKit(id:VehicleId,bike:Bike,fits:readonly RimFit[],cargo:T
    }
   });
   loaded=k.baggage;
-  if(k.baggage)show('rear-'+k.baggage,body,[0,passengerY-(id==='africaTwin'?.094:.018),passengerZ+.012],g=>{
+  // Follow the pillion pad on short tails, including the raised Africa Twin saddle.
+  const bagZ=passengerZ+(id==='africaTwin'?-.122:id==='ktm450'?-.078:id==='harley'?-.032:.012);
+  const bagY=passengerY-(id==='africaTwin'?.036:id==='ktm450'?.01:.018);
+  if(k.baggage)show('rear-'+k.baggage,body,[0,bagY,bagZ],g=>{
    if(k.baggage==='pack'){
     shellShape(g,cloth,[[-.014,.197,.176,.05],[.027,.29,.232,.069],[.137,.278,.215,.075],[.227,.242,.179,.068],[.26,.163,.125,.05]]);
     box(g,dark,.205,.132,.058,0,.094,-.101,.029);
@@ -347,7 +350,7 @@ export function touringKit(id:VehicleId,bike:Bike,fits:readonly RimFit[],cargo:T
      rod(g,dark,[s*.098,.06,-.092],[s*.14,-.055,-.063],.009);
     }
    }
-  });
+  }).rotation.x=id==='africaTwin'?.22:0;
   if(seatUsed&&k.baggage)groups.get('rear-'+k.baggage)!.visible=false;
   if(k.can){
    const can=show('can',body,[0,passengerY-.181,passengerZ-.078],g=>{
