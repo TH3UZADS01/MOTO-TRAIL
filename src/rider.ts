@@ -295,10 +295,10 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   l.arm.apply(shoulder,wrist,elbow,torso.quaternion,l.hand.quaternion);
   l.hand.position.set(0,0,RIDER_TUNING.wristOffset).applyQuaternion(l.hand.quaternion).add(wrist);
  }
- function placeLeg(l:typeof limbs[number],bootRotation=neutralRotation){
+ function placeLeg(l:typeof limbs[number],bootRotation=neutralRotation,roadUp?:T.Vector3,minHeight=0){
   hip.copy(l.leg.socket.position).applyQuaternion(hips.quaternion).add(hips.position);
   l.ankleTarget.copy(ankle);
-  l.leg.apply(hip,ankle,l.knee,hips.quaternion,bootRotation);
+  l.leg.apply(hip,ankle,l.knee,hips.quaternion,bootRotation,roadUp,minHeight);
   l.foot.quaternion.copy(bootRotation);
   l.foot.position.set(0,-.035,0).applyQuaternion(bootRotation).add(ankle);
  }
@@ -383,7 +383,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   hips.position.z-=wheelieWeight*RIDER_TUNING.wheelieHipShift;
   hips.position.x+=insideSide*.105*corner;
   hips.position.y-=.032*corner;
-  torso.rotation.x+=.36*corner*(1-Math.max(0,foreAft));
+  torso.rotation.x+=corner*(.36-.24*Math.max(0,foreAft));
   hips.position.y-=wheelieWeight*.018;
   torso.rotation.x=T.MathUtils.lerp(torso.rotation.x,longReach?RIDER_TUNING.wheelieTorsoLean:.32,longReach?Math.max(wheelieWeight,wheelieSide):wheelieWeight);
   hips.position.y+=rise;hips.position.z+=stand*(.08+seatedForwardLean*.27)+Math.min(0,brace)*.045;
@@ -481,6 +481,26 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
  const leg=limbs[0].leg,ankleHeight=.035+.04*size,standingReach=leg.maxReach-.0006;
  const standingHeight=standingReach+ankleHeight-leg.socket.position.y;
  const bikeToRider=new T.Quaternion(),bootTurn=new T.Quaternion(),bootAngles=new T.Euler();
+ const roadUp=new T.Vector3();
+ function clearInsideLeg(roll:number,compression:number,pitchDelta:number){
+  if(pivotWeight>.01)return;
+  bootTurn.setFromEuler(bootAngles.set(-pitchDelta,0,roll)).invert();
+  roadUp.copy(worldUp).applyQuaternion(bootTurn);
+  const floor=compression-seatLift*roadUp.y;
+  for(const l of limbs){
+   if(l.side*roll>=0||l.plantWeight>.001)continue;
+   ankle.copy(l.plantTarget);
+   const lift=Math.max(0,floor+.112-ankle.dot(roadUp));
+   if(!lift&&l.knee.dot(roadUp)>=floor+.09)continue;
+   // Draw the boot slightly inward, then lift it along the bike rather
+   // than pushing it through the engine on low saddles.
+   const inward=Math.min(.032,lift*Math.abs(roadUp.x));
+   ankle.x-=l.side*inward;
+   ankle.y+=(lift-inward*Math.abs(roadUp.x))/roadUp.y;
+   l.knee.copy(l.plantHint);
+   placeLeg(l,neutralRotation,roadUp,floor+.09);
+  }
+ }
  // The foot was planted in road coordinates before the chassis settled.
  // Undo roll and suspension travel at the ankle, then solve the knee again.
  function alignSupportFoot(roll:number,compression:number,pitchDelta:number){
@@ -680,7 +700,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
  }
  update(0,0,0);
  return {clothingDirt,anatomy:{pelvis:hips,spine,chest,neck:neckJoint,head:skull},accident,onFoot,onPassenger,followCamera,gaze,applyGaze,
-  root,head,headRollPivot,setFullFace,setFemale,setOutfit,neck,neckPivot,hips,torso,limbs,eye,update,alignSupportFoot,
+  root,head,headRollPivot,setFullFace,setFemale,setOutfit,neck,neckPivot,hips,torso,limbs,eye,update,alignSupportFoot,clearInsideLeg,
   get lean(){return lean},get foreAft(){return foreAft},get stopPose(){return stopPose},
   get restPose(){return stopPose*(1-pivotWeight)}
  };

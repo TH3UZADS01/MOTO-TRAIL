@@ -2,7 +2,7 @@ import * as T from 'three';
 import {CrashState,type CrashKind} from './crash';
 import {SimcadeHandling,simcadeTuning} from './simcade';
 import {SteeringInstability} from './steering-instability';
-import {RiderPosture,ergonomics,sportBankRelief,pivotCounterweight} from './rider-posture';
+import {RiderPosture,ergonomics,sportBankRelief,pivotCounterweight,tankTuckWeight} from './rider-posture';
 import {WheelContact,surfaces,touringAssist,rainGrip} from './traction';
 import {pavementRelief} from './pavement';
 import {overlapsHeight,wallImpact} from './obstacle';
@@ -98,8 +98,12 @@ export class Ride {
   readonly instability=new SteeringInstability();
   readonly handling=new SimcadeHandling();
   private trailBlend=0;
+  private get tuckedTurn(){
+    if(!this.frontWheelGrounded||!this.rearWheelGrounded||this.drift.active||this.wheelie>.03)return 0;
+    return tankTuckWeight(this.bodyLean)*(1-this.posture.stand)*T.MathUtils.smoothstep(this.speed,15,32);
+  }
   private get steeringDemand(){
-    const extraLock=this.trailBlend*.17;
+    const extraLock=this.trailBlend*.17+.25*this.tuckedTurn;
     return steeringAngle(this.speed,this.steer,this.wheelie,extraLock);
   }
   get handlebarAngle(){
@@ -656,7 +660,7 @@ export class Ride {
     const bodyRelief=sportBankRelief(this.spec,cornerPose,this.bodyLean,this.posture.stand,this.speed,yaw*this.speed,this.cargoLoad);
     const bankResponse=1+.30*this.trailBlend;
     if(!burnout){
-     this.lean=this.handling.bank(dt,this.lean,yaw*this.speed,this.speed,this.steer,this.spec,bodyRelief,bankResponse);
+     this.lean=this.handling.bank(dt,this.lean,yaw*this.speed,this.speed,this.steer,this.spec,bodyRelief,bankResponse,this.tuckedTurn);
     }else{
      const bank=-BODY_TUNING.burnoutLean*this.steer;
      this.lean+=(bank-this.lean)*(1-Math.exp(-dt*BODY_TUNING.burnoutLeanResponse));

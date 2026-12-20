@@ -29,7 +29,7 @@ export class SimcadeHandling {
   return current+(input-current)*(1-Math.exp(-dt*response*surfaceResponse/(this.inertia*(spec.stability??1))));
  }
 
- bank(dt:number,angle:number,lateralAcceleration:number,speed:number,steer:number,spec:VehicleSpec,bodyRelief=0,response=1){
+ bank(dt:number,angle:number,lateralAcceleration:number,speed:number,steer:number,spec:VehicleSpec,bodyRelief=0,response=1,tuckedTurn=0){
   const c=simcadeTuning;
   const low=c.balanceSpeed*c.balanceSpeed/(speed*speed+c.balanceSpeed*c.balanceSpeed);
   this.assist=low+(1-low)*(1-Math.abs(steer));
@@ -40,7 +40,7 @@ export class SimcadeHandling {
   const fast=Math.max(0,Math.min(1,(Math.abs(speed)-11)/21));
   const blend=fast*fast*(3-2*fast);
   const limit=c.lowSpeedLean+(c.maxLean-c.lowSpeedLean)*blend;
-  this.target=limit*Math.tanh(adjusted*(1+.24*blend)/limit);
+  this.target=limit*Math.tanh(adjusted*(1+.24*blend+.38*tuckedTurn)/limit);
   const frequency=c.leanResponse*response*(1+c.selfStabilization*this.assist)/(this.inertia*Math.sqrt(spec.centerOfMassHeight/.6));
   // Exact critically damped spring step for a fixed target over this tick.
   const error=angle-this.target,impulse=this.rate+frequency*error,decay=Math.exp(-frequency*dt);

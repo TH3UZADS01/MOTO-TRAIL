@@ -4,6 +4,45 @@ import {seatedCornerLean,sportBankRelief,RiderPosture} from '../src/rider-postur
 import {SimcadeHandling} from '../src/simcade';
 import {vehicles} from '../src/vehicles';
 import {createBike,disposeBike} from '../src/vehicle-models';
+import {applyBikePose} from '../src/bike-pose';
+import {Ride} from '../src/riding';
+import {Box3} from 'three';
+
+test('only a high-speed tank tuck tightens a paved turn and increases bank',()=>{
+ for(const spec of vehicles)for(const side of [-1,1]){
+  function turn(speed:number,tuck:number){
+   const ride=new Ride(()=>0);
+   ride.spec=spec;ride.gear=spec.gears;ride.sampleContact=()=> 'asfalto';
+   for(let i=0;i<150;i++){
+    ride.speed=speed;ride.x=-310;ride.z=0;ride.heading=0;
+    ride.step(1/60,0,0,side,[],false,tuck,false);
+   }
+   assert.ok(!ride.fallen&&Math.abs(ride.visualLean)<=.8,spec.id);
+   return {yaw:ride.heading*side,bank:-ride.lean*side,lock:ride.handlebarAngle*side};
+  }
+  const normal=turn(34,0),sport=turn(34,1);
+  assert.ok(sport.yaw>normal.yaw*1.05&&sport.bank>normal.bank+.025,spec.id);
+  assert.ok(Math.abs(turn(12,1).lock-turn(12,0).lock)<.001,spec.id);
+  assert.ok(Math.abs(turn(34,.5).lock-normal.lock)<.001,spec.id);
+ }
+});
+
+test('inside leg and boot clear the road on compressed suspension on both sides',()=>{
+ for(const spec of vehicles){
+  const bike=createBike(spec.id);
+  try{
+   for(const side of [-1,1])for(const angle of [.6,.7,.76,.8]){
+    const bank=-side*angle;
+    for(let i=0;i<120;i++)bike.riderRig.update(34,side,1/60,false,1,0,false,0,bank);
+    applyBikePose(bike,0,bank,0,0,.055,.035,spec.wheelbase);
+    bike.root.updateMatrixWorld(true);
+    const inner=bike.riderRig.limbs.find(l=>l.side===side)!;
+    const bounds=new Box3().setFromObject(inner.leg.upper,true);
+    assert.ok(bounds.min.y>=0,`${spec.id} at ${bank}: ${bounds.min.y}`);
+   }
+  }finally{disposeBike(bike)}
+ }
+});
 
 test('inward lean in fast bends requires a tank tuck',()=>{
  for(const side of [-1,1]){
