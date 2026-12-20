@@ -25,8 +25,11 @@ function slowCounterweight(steer:number,bank:number,direction:number){
 export function pivotCounterweight(steer:number){
  return slowCounterweight(steer,-BODY_TUNING.burnoutLean*steer,Math.sign(steer));
 }
-export function cornerWeight(speed:number,bank:number){
- return smooth((Math.abs(speed)-10)/12)*smooth((Math.abs(bank)-.22)/.46);
+export function tankTuckWeight(tuck:number){
+ return smooth((tuck-.65)/.30);
+}
+export function cornerWeight(speed:number,bank:number,tuck:number){
+ return tankTuckWeight(tuck)*smooth((Math.abs(speed)-10)/12)*smooth((Math.abs(bank)-.22)/.46);
 }
 export function seatedCornerLean(speed:number,steer:number,bank:number,tuck=0,stand=0,sportLean=.16,loose=false){
  const v=Math.abs(speed),moving=smooth((v-.35)/1.05),road=smooth((v-25/3.6)/(5/3.6));
@@ -36,10 +39,10 @@ export function seatedCornerLean(speed:number,steer:number,bank:number,tuck=0,st
  const normal=direction*CORNER_POSTURE.slowLean*CORNER_POSTURE.seatedRatio*load*(1-CORNER_POSTURE.highSpeedReduction*smooth((v-20)/25));
  const sport=-direction*Math.min(CORNER_POSTURE.sportMax,sportLean)*load;
  const seated=slow+(normal-slow)*road;
- const tucked=clamp(tuck,0,1)*(1-clamp(stand,0,1));
+ const tucked=tankTuckWeight(tuck)*(1-clamp(stand,0,1));
  const base=seated+(sport-seated)*tucked;
  // Follow the actual bank through a change of direction, not the next steering input.
- const weight=loose?0:cornerWeight(speed,bank)*(1-stand);
+ const weight=loose?0:cornerWeight(speed,bank,tuck)*(1-stand);
  const inward=Math.sign(bank)*CORNER_POSTURE.sportMax;
  return (base+(inward-base)*weight)*(1-.5*stand)*moving;
 }

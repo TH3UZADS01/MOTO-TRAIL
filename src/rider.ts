@@ -5,7 +5,7 @@ import {jetHelmet} from './jet-helmet';
 import {stormHelmet} from './storm-helmet';
 import {wardrobe} from './rider-outfit';
 import {joint,rigidChain} from './rider-anatomy';
-import {cornerWeight,pivotCounterweight,seatedCornerLean} from './rider-posture';
+import {cornerWeight,pivotCounterweight,seatedCornerLean,tankTuckWeight} from './rider-posture';
 import {BODY_TUNING} from './body-control';
 import * as T from 'three';
 import {roadHelmetGeometry} from './road-helmet';
@@ -376,7 +376,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   const flex=fallen||airborne?0:(pose?.absorption??0)*grounded;
   const rise=fallen?0:(pose?.rise??0)-flex*(1-stand)*.35;
   // Shift onto the inner thigh only as the torso follows the bank.
-  const corner=fallen||burnout||airborne?0:cornerWeight(speed,chassisLean)*grounded*(1-stand)*
+  const corner=fallen||burnout||airborne?0:cornerWeight(speed,chassisLean,foreAft)*grounded*(1-stand)*
    T.MathUtils.smoothstep(lean*Math.sign(chassisLean),0,.20);
   const insideSide=-Math.sign(chassisLean);
   hips.position.y=.86;hips.position.z=-.21-RIDER_TUNING.seatSetback-foreAft*.035;hips.position.x=-lean*RIDER_TUNING.hipShift*stand+wheelieSide*.06;hips.rotation.set(0,0,lean*.4*stand);torso.rotation.z=lean-wheelieSide*RIDER_TUNING.wheelieSideLean;torso.rotation.x=(longReach?.20:.11)+foreAft*.5;
@@ -424,7 +424,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   eye.copy(head.position);eye.x+=wheelieSide*.20;eye.y+=seatLift-rise*.25;eye.z+=.10*size;
   neckPivot.copy(neckTop);neckPivot.y+=(.04+FIRST_PERSON_CAMERA_HEIGHT_OFFSET)*size;neckPivot.z-=.015*size;
   for(const l of limbs){
-   const side=l.side,inside=side*steer>0&&lean*steer<0?Math.abs(lean)/RIDER_TUNING.maxLean:0;
+   const side=l.side,inside=side*steer>0&&lean*steer<0?tankTuckWeight(foreAft)*Math.abs(lean)/RIDER_TUNING.maxLean:0;
    const kneeOut=side===insideSide?corner:0;
    hip.set(side*.12+hips.position.x,.84+rise-.032*corner,hips.position.z+.01);
    const leftStop=(1-stand)*stopPose*(side===1?leftSupport:1-leftSupport);

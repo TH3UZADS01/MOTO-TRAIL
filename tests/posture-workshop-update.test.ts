@@ -5,13 +5,15 @@ import {SimcadeHandling} from '../src/simcade';
 import {vehicles} from '../src/vehicles';
 import {createBike,disposeBike} from '../src/vehicle-models';
 
-test('slow counterweight gives way to automatic inward lean in fast bends',()=>{
+test('inward lean in fast bends requires a tank tuck',()=>{
  for(const side of [-1,1]){
   const slow=seatedCornerLean(2.5,side,-side*.15);
   const normal=seatedCornerLean(10,side,-side*.48);
   assert.ok(slow*side>0&&normal*side>0);
   assert.ok(Math.abs(normal/slow-.5)<1e-9);
-  assert.ok(seatedCornerLean(45,side,-side*.48)*side<0);
+  assert.ok(seatedCornerLean(45,side,-side*.48)*side>0);
+  assert.ok(seatedCornerLean(45,side,-side*.7,.5)*side>0);
+  assert.ok(seatedCornerLean(45,side,-side*.7,1)*side<0);
   assert.ok(seatedCornerLean(45,side,-side*.65,0,0,.16,true)*side>0);
   assert.ok(seatedCornerLean(0,side,-side*.48)===0);
   assert.ok(seatedCornerLean(20,0,0)===0);
@@ -36,13 +38,27 @@ test('fast turns progressively bank the bike and shift the inside hip and knee w
     }
     assert.ok(-bank*side>Math.abs(previous)&&Math.abs(bank)<=.8,spec.id);
    }
-   assert.ok(rig.hips.position.x*side>.08&&rig.torso.rotation.z*side<-.2,spec.id);
    const inner=rig.limbs.find(l=>l.side===side)!,outer=rig.limbs.find(l=>l.side!==side)!;
+   const upright=()=>{
+    assert.ok(Math.abs(rig.hips.position.x)<.001&&rig.torso.rotation.z*side>0,spec.id);
+    assert.ok(Math.abs(inner.knee.x+outer.knee.x)<.001,spec.id);
+   };
+   const holdTurn=(tuck:number)=>{
+    for(let i=0;i<150;i++){
+     pose.step(1/60,spec.id,32,bank,side*13,0,false,0,0,0,tuck,side);
+     rig.update(32,side,1/60,false,tuck,0,false,0,bank,false,pose);
+    }
+   };
+   upright();
+   holdTurn(1);
+   assert.ok(rig.hips.position.x*side>.08&&rig.torso.rotation.z*side<-.2,spec.id);
    assert.ok(inner.knee.y<outer.knee.y-.07&&Math.abs(inner.knee.x)>Math.abs(outer.knee.x)+.15,spec.id);
    rig.limbs.forEach((l,i)=>{
     assert.ok(l.hand.position.distanceTo(anchors[i][0])<1e-6,spec.id);
     assert.ok(l.foot.position.distanceTo(anchors[i][1])<1e-6,spec.id);
    });
+   holdTurn(0);
+   upright();
   }
   disposeBike(bike);
  }
