@@ -36,3 +36,27 @@ test('R15 wheel contacts, suspension and headlamp follow the imported mounts',()
  assert.ok(center(front).z<before.z);
  assert.ok(center(rear).y>.32);
 });
+
+test('R15 keeps its mirrors on the fairing and clears the rear light',()=>{
+ const bike=createBike('r15');
+ const mounts=bike.body.children.filter(o=>o.name==='FactoryMirror');
+ assert.equal(mounts.length,2);
+ const mirrors=mounts.map(m=>m.getObjectByName('R15 mirror glass')!);
+ const positions=mirrors.map(m=>m.getWorldPosition(new Vector3()));
+ bike.setSteering(.45);
+ for(const [i,mirror] of mirrors.entries()){
+  assert.ok(mirror.getWorldPosition(new Vector3()).distanceTo(positions[i])<1e-6);
+  assert.ok(positions[i].y>1.1);
+  assert.ok(Math.abs(positions[i].x)>.27);
+ }
+ bike.applyStyle({mirrors:'r1200gs'});
+ assert.ok(mounts.every(m=>!m.visible));
+ bike.applyStyle({});
+ assert.ok(mounts.every(m=>m.visible));
+ const plate=new Box3().setFromObject(bike.licensePlate.frame,true);
+ const light=new Box3().setFromObject(bike.brakeLight.lens,true);
+ const signals=new Box3().setFromObject(bike.body.getObjectByName('Clear indicators')!,true);
+ assert.ok(plate.max.y<signals.min.y&&signals.max.y<light.min.y);
+ assert.ok(signals.min.x<plate.min.x&&signals.max.x>plate.max.x);
+ assert.ok(plate.max.z<light.min.z);
+});

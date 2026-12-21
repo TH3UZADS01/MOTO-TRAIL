@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {r15Tail} from './r15-details';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type {VehicleId} from './vehicles';
 
@@ -16,7 +17,7 @@ const mounts:Record<VehicleId,Mount>={
  r1200gs:[.84,-1.048,.34],
  africaTwin:[.746,-1.136,.39],
  ktm450:[.882,-1.059,.35],
- r15:[.757,-.948,.48,[.862,-.813]],
+ r15:[.656,-1.025,.42],
   xj6:[.625,-1.103,.35],
   harley:[.489,-1.068,.12]
 };
@@ -73,6 +74,7 @@ export function mountPlate(body:T.Group,id:VehicleId,code:string){
  frame.rotation.set(-tilt,Math.PI,0,'YXZ');
  const metal=new T.MeshStandardMaterial({color:0x252b30,roughness:.51,metalness:.36});
  frame.add(new T.Mesh(new RoundedBoxGeometry(.211,.175,.014,2,.007),metal));
+ if(id==='r15')r15Tail(body,frame);
  if(bracket){
   const from=new T.Vector3(0,...bracket);
   const to=new T.Vector3(0,.047,-.014).applyQuaternion(frame.quaternion).add(frame.position);
