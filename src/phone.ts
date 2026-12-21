@@ -10,6 +10,7 @@ import {hourOfDay,startTime,timeOfDay} from './world-clock';
 import {cash,type Career,type Site} from './career';
 import {dateLabel,today} from './finance';
 import {dueDay,price,penalty,policeReasons} from './fines';
+import {radarPhoto} from './radar-photos';
 import {getVehicle} from './vehicles';
 import {dayMs} from './world-clock';
 import {showPix} from './phone-pix';
@@ -150,6 +151,13 @@ export function mountPhone(api:{
    const fine=penalty(t)!;
    add('small',cash(fine.amount/100)+' · '+fine.points+' pontos',card);
    add('b',t.paid?'Paga · '+cash(t.paid/100):(day>due?'Vencida em ':'Vence em ')+dateLabel(due),card);
+   const photo=radarPhoto(t.time);
+   if(photo){
+    const img=add('img','',card);img.src=photo;img.alt='Foto do radar';
+    img.style.cssText='display:block;width:100%;border-radius:8px;filter:grayscale(1) contrast(1.15)';
+    const download=add('a','⬇ Baixar foto do radar',card);
+    download.href=photo;download.download='multa-radar-'+t.time+'.jpg';
+   }
   }
   if(tickets.length)add('small','O histórico inclui os 20 últimos comprovantes por data da infração.');
  }

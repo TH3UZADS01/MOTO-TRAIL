@@ -10,6 +10,7 @@ import {schoolView} from './school-view';
 import {enforcementSites,placeRadars,activeRadar,crossing,isDriver} from './radars';
 import {radarView} from './radar-view';
 import {penalty,policeReasons,type Ticket} from './fines';
+import {saveRadarPhoto} from './radar-photos';
 import {checkpointSites,TrafficStop,witness,type Order} from './police';
 import {policeView} from './police-view';
 import {eyelids,nearestHome,recoverFromExhaustion,sleepiness} from './fatigue';
@@ -2583,18 +2584,19 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   const sites=checkpointSites(locations),police=policeView(scene,sites),stop=new TrafficStop();
   let wasSuspended=false,lastSpeedRoad='',lastSpeedAt=-Infinity,policeResultUntil=0;
   const showPoliceResult=(detail:string,now:number)=>{policeResultUntil=now+6000;police.show('BLITZ · RESULTADO',detail,'')};
-  function issue(details:Omit<Ticket,'time'|'paid'>,now:number){
+  function issue(details:Omit<Ticket,'time'|'paid'>,now:number):number|false{
     try{
+      let issued=0;
       career.changeNow(s=>{
         const f=ledger(s),tickets=f.tickets ??= [];
         const time=Math.max(f.time+Math.round(needsSeconds*1000),(tickets[0]?.time??-1)+1);
-        tickets.unshift({time,...details});
+        tickets.unshift({time,...details});issued=time;
         recordPoints(s,tickets[0]);
       });
       if(!details.violation||details.violation==='patrol'){
         lastSpeedRoad=details.road;lastSpeedAt=now;
       }
-      return true;
+      return issued;
     }catch{notify('Não foi possível salvar a multa.');return false}
   }
   function recentSpeed(road:string,now:number){return lastSpeedRoad===road&&now-lastSpeedAt<8000}
@@ -2637,6 +2639,26 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         (order.reason?policeReasons[order.reason]+' · ':'')+'Pare por 3 s. Desobediência à ordem de parada gera multa de R$ 1.500.',
       still?Math.ceil(3-stop.stopped)+' s':'Pare em '+Math.ceil(stop.remaining)+' s');
   }
+  const radarPhoto=document.createElement('figure');
+  radarPhoto.style.cssText='position:fixed;right:16px;top:16px;z-index:60;margin:0;background:#111;padding:8px 8px 4px;border:2px solid #eee;box-shadow:0 8px 30px #000a;display:none;max-width:min(340px,70vw)';
+  const radarImg=document.createElement('img');radarImg.alt='Foto do radar';radarImg.style.cssText='display:block;width:100%;filter:grayscale(1) contrast(1.15)';
+  const radarCaption=document.createElement('figcaption');radarCaption.style.cssText='color:#eee;font:600 13px system-ui;padding:6px 2px 2px;text-align:center';
+  radarPhoto.append(radarImg,radarCaption);document.body.append(radarPhoto);
+  let radarPhotoTimer=0;
+  function showRadarPhoto(caption:string,ticketTime:number){
+   try{
+    renderer.render(scene,camera.camera);
+    const src=renderer.domElement,shot=document.createElement('canvas');
+    shot.width=480;shot.height=Math.max(1,Math.round(480*src.height/src.width));
+    const ctx=shot.getContext('2d')!;ctx.filter='grayscale(1) contrast(1.15)';ctx.drawImage(src,0,0,shot.width,shot.height);
+    radarImg.src=shot.toDataURL('image/jpeg',.82);
+    saveRadarPhoto(ticketTime,radarImg.src);
+    radarCaption.textContent=caption;
+    radarPhoto.style.display='block';
+    clearTimeout(radarPhotoTimer);
+    radarPhotoTimer=setTimeout(()=>radarPhoto.style.display='none',6000);
+   }catch{}
+  }
   function checkSpeed(from:{x:number;z:number},now:number){
     const speed=Math.round(Math.abs(ride.speed)*3.6);
     if(!driving()||from.x===ride.x&&from.z===ride.z)return;
@@ -2647,13 +2669,14 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       if(lane==='outside')details.violation='outside';
       const fine=penalty(details);
       if(!fine||lane==='road'&&recentSpeed(r.track.name,now))continue;
-      if(!issue(details,now))return;
-      lastCapture.set(r,now);
+      const ticketTime=issue(details,now);if(ticketTime===false)return;
+      lastCapture.set(r,now); 
       if(!matchMedia('(prefers-reduced-motion: reduce)').matches)
         renderer.domElement.animate([{filter:'brightness(2.2)'},{filter:'brightness(1)'}],250);
       const cnh=license(career.state);
       const reason=lane==='outside'?policeReasons.outside:speed+' km/h em via de '+r.limit;
       notify('DETRAN · '+reason+' · Multa de '+cash(fine.amount/100)+(cnh.status==='Suspensa'?' · CNH suspensa até '+dateLabel(cnh.until):' · Celular → DETRAN'));
+      showRadarPhoto('📸 '+reason+' · multa de '+cash(fine.amount/100),ticketTime);
     }
   }
   const workSites=[...world.workplaces,...world.shops,...world.depots];

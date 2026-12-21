@@ -28,7 +28,7 @@ export function readTickets(value:unknown):Ticket[]|undefined{
  for(const t of value){
   if(!t||!Number.isSafeInteger(t.time)||t.time<0||t.time>=(result.at(-1)?.time??1e15)||
    typeof t.road!=='string'||!t.road.length||t.road.length>100||typeof t.mobile!=='boolean'||
-   !vehicles.some(v=>v.id===t.bike)||t.bike==='caloi'||![40,60,80,100].includes(t.limit)||
+   !vehicles.some(v=>v.id===t.bike)||t.bike==='caloi'||![40,60,80,100,120].includes(t.limit)||
    (t.violation!==undefined&&!Object.hasOwn(policeReasons,t.violation))||
    !Number.isInteger(t.speed)||t.speed<0||t.speed>999||!penalty(t))continue;
   const {time,road,bike,limit,speed,mobile}=t;
