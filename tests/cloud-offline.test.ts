@@ -13,6 +13,7 @@ import type {ProgressSave,ProgressData} from '../src/save-schema';
 import {awardCub,changeBox,freightPay,type Job} from '../src/career';
 import {places} from '../src/map-layout';
 import {trips} from '../src/adventures';
+import {needs as restNeeds} from '../src/needs';
 import {buyHome,sleepSixHours} from '../src/real-estate';
 import {chargeTransport,financePurchase,advanceCalendar,transfer,setAutopay,nextAutopay,payLoan,lease,evictTenant,depositRent,insure,today,quote} from '../src/finance';
 import {normalizeNeeds} from '../src/needs';
@@ -185,7 +186,7 @@ test('calendar and finance survive cloud retries, loans, rent, insurance and old
  await send();
  assert.throws(()=>edit(s=>sellVehicle(s,'twister','pop')),/financiamento/);
  assert.throws(()=>edit(s=>sleepSixHours(s,1,true)),/alugada/);
- edit(s=>sleepSixHours(s,0,true));
+ edit(s=>{restNeeds(s).energy=15;sleepSixHours(s,0,true)});
  edit(s=>advanceCalendar(s,7*3600));
  assert.equal(today(store.read().data.career),7);
  edit(s=>depositRent(s,1));

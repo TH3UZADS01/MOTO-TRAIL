@@ -4,6 +4,7 @@ import {buyHome,homePrices,ownsHome,restOnSofa,sleepSixHours} from '../src/real-
 import {validateCareer} from '../src/save-schema';
 import {sampleDay} from '../src/day-cycle';
 import {startTime,worldTimeAt} from '../src/world-clock';
+import {needs} from '../src/needs';
 import {advanceCalendar,today} from '../src/finance';
 
 function profile(money=0){
@@ -45,15 +46,17 @@ test('the coastal villa costs more than every earlier home and persists separate
 
 test('sofa skips four solo hours across sunset and midnight, preserving minutes and energy',()=>{
  const s=profile();
+ needs(s).energy=15;
  advanceCalendar(s,worldTimeAt(17.5)/1000);
  restOnSofa(s,0,true);
  assert.equal(sampleDay(s.finance!.time-startTime).hour,21.5);
- s.needs!.energy=20;
+ s.needs!.energy=10;
  restOnSofa(s,0,true);
  const saved=validateCareer(s);
  assert.equal(today(saved),1);
  assert.equal(sampleDay(saved.finance!.time-startTime).hour,1.5);
  assert.equal(saved.needs!.energy,70);
+ needs(s).energy=15;
  sleepSixHours(s,0,true);
  assert.equal(sampleDay(s.finance!.time-startTime).hour,7.5);
  const time=s.finance!.time;
@@ -69,10 +72,35 @@ test('rest advances the solo clock across midnight, never the network clock',()=
  assert.equal(sampleDay(s.finance!.time-startTime).hour,23);
  assert.throws(()=>sleepSixHours(s,0,false),/outros jogadores/);
  for(const hour of [5,11,17,23]){
+  needs(s).energy=15;
   sleepSixHours(s,0,true);
   const saved=validateCareer(s);
   assert.equal(sampleDay(saved.finance!.time-startTime).hour,hour);
   assert.equal(today(saved),1);
   assert.equal(sampleDay(start).hour,23);
+ }
+});
+
+test('rest requires low energy and consumes food and water in proportion to hours slept',()=>{
+ for(const [action,hours] of [[restOnSofa,4],[sleepSixHours,6]] as const){
+  const s=profile(),n=needs(s);
+  n.energy=15.01;
+  const before=structuredClone(s);
+  assert.throws(()=>action(s,0,true),/15%/);
+  assert.deepEqual(s,before);
+  n.energy=15;
+  action(s,0,true);
+  assert.equal(n.energy,hours===4?70:100);
+  assert.equal(n.food,100-hours*150/36);
+  assert.equal(n.water,100-hours*150/24);
+  const after=structuredClone(s);
+  assert.throws(()=>action(s,0,true),/15%/);
+  assert.deepEqual(s,after);
+  n.energy=5;n.water=2;n.food=1;
+  action(s,0,true);
+  assert.equal(n.water,0);
+  assert.equal(n.food,0);
+  n.enabled=false;n.energy=10;
+  assert.throws(()=>action(s,0,true),/necessidades/);
  }
 });

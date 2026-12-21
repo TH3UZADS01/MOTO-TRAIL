@@ -7,7 +7,7 @@ import {countItems,items,needs,status,supplies,supply} from './needs';
 import {garageMenu,type Garage} from './garage-menu';
 import {bankPanel,plans} from './finance-ui';
 import {insured,repairCost,nextDue,today} from './finance';
-import {buyHome,homePrices,restOnSofa,sleepSixHours} from './real-estate';
+import {buyHome,homePrices,restBlock,restOnSofa,sleepSixHours} from './real-estate';
 import type {Home} from './homes';
 type HomeAction={home:Home;mode:'Garagem'|'Casa à venda'|'Descansar'|'Casa'};
 import {adventure} from './adventure-tuning';
@@ -217,7 +217,9 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
     line('p',status(n));
     button('Comer e beber água',()=>void transaction(s=>{if(!inRoom())throw Error('Acesso à casa encerrado.');needs(s).food=needs(s).water=100},'Refeição feita em casa'));
     if(solo()){
-     button('Descansar no sofá · 4 horas',()=>void restTransaction(s=>{
+     const reason=restBlock(n);
+     line('p',reason??'Descansar aumenta a fome e a sede e recupera a energia até 70%.');
+     if(!reason)button('Descansar no sofá · 4 horas',()=>void restTransaction(s=>{
       if(!inRoom())throw Error('Volte à sala da casa');
       if(!solo())throw Error('Não é possível dormir com outros jogadores na sala.');
       restOnSofa(s,index,solo());
@@ -254,8 +256,11 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
    },transaction);
   }else if(mode==='Descansar'&&action){
    const {index}=action.home;
-   line('p',solo()?'O relógio do jogo vai avançar 6 horas.':'Não é possível dormir com outros jogadores na sala.');
-   if(solo())button('Dormir 6 horas',()=>void restTransaction(s=>{
+   const n=needs(store.state);
+   const reason=solo()?restBlock(n):'Não é possível dormir com outros jogadores na sala.';
+   if(n.enabled)line('p',status(n));
+   line('p',reason??'Dormir 6 horas aumenta a fome e a sede e recupera toda a energia.');
+   if(!reason)button('Dormir 6 horas',()=>void restTransaction(s=>{
     const here=housing();
     if(here?.mode!=='Descansar'||here.home.index!==index)throw Error('Aproxime-se da cama');
     if(!solo())throw Error('Não é possível dormir com outros jogadores na sala.');

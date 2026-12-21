@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {validateCareer} from '../src/save-schema';
 import {advanceCalendar,dateLabel,financePurchase,insure,nextDue,setAutopay,nextAutopay,quote,repairCost,today,transfer} from '../src/finance';
+import {needs} from '../src/needs';
 import {buyHome,sleepSixHours} from '../src/real-estate';
 import {lease,evictTenant,depositRent,freeHomeCount,payLoan,lateFee,overdueBikes} from '../src/finance';
 import {openCareer,repossess,factory,type Job,type Career} from '../src/career';
@@ -24,7 +25,7 @@ test('a single fee per overdue installment, repossession after day 14 only, neve
  payLoan(atLimit,'twister');
  assert.equal(atLimit.finance!.bank,500000-12345-247);
  assert.equal(atLimit.finance!.loans.twister.due,14);
- sleepSixHours(s,0,true);sleepSixHours(s,0,true);
+ for(let i=0;i<2;i++){needs(s).energy=15;sleepSixHours(s,0,true)}
  assert.equal(today(s),22);
  assert.throws(()=>payLoan(s,'twister'),/recolhida/);
  assert.deepEqual(repossess(s),['twister']);
@@ -39,7 +40,7 @@ const profile=():Career=>({...validateCareer({money:6000}),job:null,cooldowns:[]
 
 test('calendar crosses midnight, month and year without elapsed time on reload',()=>{
  const s=profile();
- for(let i=0;i<4;i++)sleepSixHours(s,0,true);
+ for(let i=0;i<4;i++){needs(s).energy=15;sleepSixHours(s,0,true)}
  assert.equal(today(s),1);
  advanceCalendar(s,30*3600);
  assert.equal(dateLabel(today(validateCareer(s))),'01/02/2026');
@@ -86,6 +87,7 @@ test('rentals preserve one free home, including after reload and eviction',()=>{
  advanceCalendar(s,7*3600);
  evictTenant(s,0);
  assert.equal(s.finance!.bank,20000);
+ needs(s).energy=15;
  sleepSixHours(s,0,true);
 });
 

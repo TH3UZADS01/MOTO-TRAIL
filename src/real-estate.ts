@@ -1,4 +1,5 @@
-import {needs} from './needs';
+import {advanceNeeds,needs,type Needs} from './needs';
+import {dayMs} from './world-clock';
 import {advanceRest} from './finance';
 import type {Career} from './career';
 
@@ -16,16 +17,25 @@ function checkHome(state:Career,index:number){
  if(!ownsHome(state,index))throw Error('Compre esta casa primeiro');
  if(state.finance?.leases[index])throw Error('Casa alugada');
 }
-export function restOnSofa(state:Career,index:number,solo:boolean){
+export function restBlock(n:Needs){
+ if(!n.enabled)return 'Ative as necessidades na mochila para descansar.';
+ if(n.energy>15)return 'Você só pode descansar com 15% de energia ou menos.';
+}
+function rest(state:Career,index:number,solo:boolean,hours:4|6){
  if(!solo)throw Error('Não é possível dormir com outros jogadores na sala.');
  checkHome(state,index);
  const n=needs(state);
- n.energy=Math.max(70,n.energy);
- advanceRest(state,4);
+ const reason=restBlock(n);
+ if(reason)throw Error(reason);
+ // Average game hours keep the cost proportional across sunrise and sunset.
+ advanceNeeds(n,hours*dayMs/24_000,true);
+ n.energy=hours===4?70:100;
+ if(hours===6)n.coffee=0;
+ advanceRest(state,hours);
+}
+export function restOnSofa(state:Career,index:number,solo:boolean){
+ rest(state,index,solo,4);
 }
 export function sleepSixHours(state:Career,index:number,solo:boolean){
- if(!solo)throw Error('Não é possível dormir com outros jogadores na sala.');
- checkHome(state,index);
- advanceRest(state);
- if(state.needs?.enabled){state.needs.energy=100;state.needs.coffee=0}
+ rest(state,index,solo,6);
 }
