@@ -2654,7 +2654,10 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     cam.lookAt(ride.x,ride.visualY+.9,ride.z);
     bike.root.position.set(ride.x,ride.visualY,ride.z);
     bike.root.rotation.y=ride.heading;
-    bike.root.traverse(o=>o.frustumCulled=false);
+    bike.root.traverse(o=>{o.frustumCulled=false;o.visible=true});
+    scene.add(bike.root);
+    cam.updateMatrixWorld(true);
+    scene.updateMatrixWorld(true);
     renderer.render(scene,cam);
     const src=renderer.domElement,shot=document.createElement('canvas');
     shot.width=640;shot.height=360;
