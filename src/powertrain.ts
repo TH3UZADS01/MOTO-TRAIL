@@ -1,4 +1,5 @@
-import {crankSeconds,failureChance} from './starter';
+import {plugStart,bumpSpeed,electricStart,crankCost,STARTER} from './starter';
+import {hasPedal,type Battery} from './battery';
 import type { VehicleSpec } from "./vehicles";
 import { BODY_TUNING, clamp } from "./body-control";
 // Gameplay RPM calibration, not manufacturer dyno data.*
@@ -129,8 +130,25 @@ export class Powertrain {
   private starterHeld=false;
   private crankLeft=0;
   private crankFails=false;
+  private duration=0;
+  private draw=0;
+  starterRate=1;
+  pedal=false;
+  dimPanel=false;
+  get kickStroke(){return this.ignition==='starting'&&this.pedal?Math.sin(Math.PI*(1-this.crankLeft/this.duration)):0}
+  takeDraw(){const charge=this.draw;this.draw=0;return charge}
+  pushShiftTick(dt:number){this.shiftCooldown=Math.max(0,this.shiftCooldown-dt)}
+  bumpStart(spec:VehicleSpec,speed:number,health:number,fuel:number,plugWear:number,random=Math.random){
+    if(this.running||this.gear!==2||speed*3.6<bumpSpeed(spec.id)||health<=0||fuel<=0)return false;
+    const start=plugStart(health,plugWear,this.failedStarts.get(spec.id)??0);
+    this.crankFails=random()<start.chance;
+    this.finishStart(spec,plugWear,fuel);
+    return this.running;
+  }
+  private failedStarts=new Map<VehicleSpec['id'],number>();
   stop(state:'off'|'stalled'='off'){
     this.clearShiftPulse();
+    this.pedal=false;this.dimPanel=false;this.starterRate=1;
     this.ignition=state;this.crankLeft=0;this.rpm=this.ratio=this.clutch=0;
     this.limiting=this.cutting=this.lugging=false;
     this.cancelBlip();this.resetEngineBrake();this.resetClutchKick();
@@ -139,26 +157,44 @@ export class Powertrain {
     this.starterHeld=held;
     if(this.ignition==='starting')this.stop();
   }
-  starter(dt:number,held:boolean,spec:VehicleSpec,health:number,fuel:number,safeGear:boolean,random=Math.random){
+  starter(dt:number,held:boolean,spec:VehicleSpec,health:number,fuel:number,safeGear:boolean,random=Math.random,plugWear=0,battery?:Battery,kick=false){
     const pressed=held&&!this.starterHeld;this.starterHeld=held;
     if(!held){this.cancelStarter();return}
     if(pressed&&this.running){this.stop();return 'Motor desligado'}
     if(pressed){
       if(health<=0)return 'Motor quebrado · repare na oficina';
       if(!safeGear)return 'Use neutro ou segure a embreagem';
-      this.stop();this.ignition='starting';this.crankLeft=crankSeconds(health);
-      this.crankFails=random()<failureChance(health);
+      this.stop();
+      this.pedal=!!battery&&hasPedal(spec.id)&&(kick||battery.batteryCharge<15);
+      const electric=battery&&!this.pedal?electricStart(battery.batteryCharge,battery.batteryHealth):undefined;
+      if(electric?.relay)return 'Bateria descarregada';
+      const start=plugStart(health,plugWear,this.failedStarts.get(spec.id)??0);
+      this.ignition='starting';
+      this.dimPanel=!!electric?.dim;
+      this.starterRate=1/(electric?.delay??1);
+      this.duration=this.crankLeft=start.seconds/this.starterRate;
+      this.crankFails=random()<Math.min(STARTER.maxFailure,start.chance+(electric?.risk??0));
     }
     if(this.ignition!=='starting')return;
     if(!safeGear||health<=0){this.stop();return 'Partida interrompida'}
+    if(battery&&!this.pedal)this.draw+=crankCost(this.duration)*Math.min(dt,this.crankLeft)/this.duration;
     this.crankLeft-=dt;
     if(this.crankLeft>1e-8)return pressed?'Dando partida…':undefined;
+    return this.finishStart(spec,plugWear,fuel);
+  }
+  private finishStart(spec:VehicleSpec,plugWear:number,fuel:number){
     this.stop();
     if(fuel<=0)return 'Sem combustível';
-    if(this.crankFails)return 'Motor não pegou · solte e tente novamente';
+    if(this.crankFails){
+      if(plugWear>=70)this.failedStarts.set(spec.id,Math.min(2,(this.failedStarts.get(spec.id)??0)+1));
+      return 'Motor não pegou · solte e tente novamente';
+    }
+    this.failedStarts.delete(spec.id);
     this.ignition='running';this.rpm=spec.idleRpm;return 'Motor ligado';
   }
   private shiftTime = 0;
+  oilRoughness=0;
+  private get shiftDelay(){return ENGINE_TUNING.shiftDelay+this.oilRoughness*ENGINE_TUNING.shiftBlend}
   private shiftCooldown = 0;
   private phase = 0;
   private kickTime = 0;
@@ -506,13 +542,13 @@ export class Powertrain {
     const next = clamp(this.gear + direction, 0, spec.gears);
     if(!this.running){
       if(next===this.gear||next===0&&Math.abs(speed)>.001)return false;
-      this.gear=next;this.shiftCooldown=ENGINE_TUNING.shiftDelay;return true;
+      this.gear=next;this.shiftCooldown=this.shiftDelay;return true;
     }
     if (next === 0 && this.gear === 1) {
       if (Math.abs(speed) > 0.001) return false;
       this.clearShiftPulse();
       this.gear = 0;
-      this.shiftCooldown = ENGINE_TUNING.shiftDelay;
+      this.shiftCooldown = this.shiftDelay;
       this.shiftTime = 0;
       this.clutch = 0;
       this.cancelBlip();
@@ -528,7 +564,7 @@ export class Powertrain {
     if (direction === -1 && nextRpm > spec.redlineRpm) return false;
     this.shiftFromGear ||= oldGear;
     this.gear = next;
-    this.shiftCooldown = ENGINE_TUNING.shiftDelay;
+    this.shiftCooldown = this.shiftDelay;
     this.shiftTime = 0;
     this.limiting = false;
     this.cutting = false;
@@ -616,7 +652,7 @@ export class Powertrain {
         (wheelRpm >= spec.redlineRpm - 180 || speedKmh >= gearMax)
       ) {
         this.gear++;
-        this.shiftCooldown = t.shiftDelay;
+        this.shiftCooldown = this.shiftDelay;
         wheelRpm = this.wheelRpmFromSpeed(speed, spec);
       } else if (
         this.gear > 1 &&
@@ -626,7 +662,7 @@ export class Powertrain {
         const oldGear = this.gear;
         this.gear--;
         downshiftSteps = oldGear - this.gear;
-        this.shiftCooldown = t.shiftDelay;
+        this.shiftCooldown = this.shiftDelay;
         wheelRpm = this.wheelRpmFromSpeed(speed, spec);
       }
     }

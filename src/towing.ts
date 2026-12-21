@@ -1,3 +1,5 @@
+import {hasPedal} from './battery';
+import {bumpSpeed} from './starter';
 import {cash,type Career} from './career';
 import {insured} from './finance';
 import {blocked,type Obstacle} from './obstacle';
@@ -12,6 +14,17 @@ export function quoteTow(origin:Point,covered:boolean){
  const km=distance(station)/1000;
  const price=Math.ceil((80+6*km)*(covered?.5:1));
  return {station,km,price,covered};
+}
+
+export type RescueState={speed:number;ignition:string;failedBump:boolean;fuel:number};
+export function towOffer(state:Career,id:VehicleId,origin:Point,rescue?:RescueState){
+ const quote=quoteTow(origin,insured(state,id));
+ const gear=state.garage[id];
+ const emergency=!!rescue&&!!gear&&!towBlock(state,id)&&state.money<quote.price&&
+  Math.abs(rescue.speed)<.12&&(rescue.ignition==='off'||rescue.ignition==='stalled')&&
+  (gear.maintenance?.batteryCharge??100)<5&&!hasPedal(id)&&
+  (!Number.isFinite(bumpSpeed(id))||rescue.failedBump||gear.motor<=0||rescue.fuel<=0);
+ return {...quote,emergency,price:emergency?0:quote.price};
 }
 
 // The same local axes as the station forecourts built in world.ts.
@@ -35,8 +48,8 @@ export function towBlock(state:Career,id:VehicleId){
 }
 
 export function openTow(dialog:HTMLDialogElement,state:Career,id:VehicleId,origin:Point,
- unavailable:string|undefined,confirm:(where:Destination,quote:ReturnType<typeof quoteTow>)=>void){
- const quote=quoteTow(origin,insured(state,id));
+ unavailable:string|undefined,confirm:(where:Destination,quote:ReturnType<typeof towOffer>)=>void,rescue?:RescueState){
+ const quote=towOffer(state,id,origin,rescue);
  const {price,station,km,covered}=quote;
  dialog.replaceChildren();
  function line(tag:string,text:string){
@@ -50,7 +63,8 @@ export function openTow(dialog:HTMLDialogElement,state:Career,id:VehicleId,origi
  if(reason)line('p',reason);
  else{
   line('h3',station.name+' · '+km.toLocaleString('pt-BR',{maximumFractionDigits:2})+' km em linha reta');
-  line('p','Transporte de você e da moto · '+cash(price)+(covered?' · desconto de 50% do seguro incluído':''));
+  if(quote.emergency)line('p','Resgate emergencial gratuito até a oficina mais próxima. Recarga gratuita em 60 segundos.');
+  else line('p','Transporte de você e da moto · '+cash(price)+(covered?' · desconto de 50% do seguro incluído':''));
   line('p','Carteira · '+cash(state.money));
   if(state.money<price)line('p','Saldo insuficiente para o guincho.');
   else{
@@ -58,6 +72,7 @@ export function openTow(dialog:HTMLDialogElement,state:Career,id:VehicleId,origi
    const status=document.createElement('output');
    const choices=document.createElement('div');
    for(const where of ['pump','shop'] as const){
+    if(quote.emergency&&where!=='shop')continue;
     const label=where==='pump'?'Bomba de combustível':'Oficina';
     button(label,()=>{
      status.textContent='';

@@ -61,6 +61,16 @@ function checked<R extends {data:unknown;error:{code?:string;message:string}|nul
 
 export class CloudAccount implements InitialProgressBackend {
  private readonly device:string;
+ private maintenanceReady=false;
+ private async checkMaintenance(doc:Snapshot['document']){
+  const c=doc.data.career;
+  if(this.maintenanceReady||(!c.partsStock&&!c.owned.some(id=>c.garage[id]?.maintenance)))return;
+  const result=await this.client.rpc('moto_maintenance_version');
+  if(result.error?.code==='PGRST202'||(!result.error&&result.data!==31))
+   throw new RejectedProgress('Manutenção salva neste dispositivo. A nuvem precisa da migração 031.');
+  checked(result);
+  this.maintenanceReady=true;
+ }
  constructor(readonly client:SupabaseClient){
   // The DB also binds the device to the signed Auth session. Never put either value in a save.
   const key='moto-trail-cloud-device';
@@ -143,11 +153,13 @@ export class CloudAccount implements InitialProgressBackend {
   return row?this.snapshot(row):null;
  }
  async insert(owner:string,document:Snapshot['document']){
+  await this.checkMaintenance(document);
   await this.claim(false,owner);
   const row=checked(await this.client.rpc('moto_link_progress',{p_owner:owner,p_device:this.device,p_document:document}).single()) as {document:unknown;saved_at:string;cloud_revision:number};
   return this.snapshot(row!);
  }
  async replace(owner:string,expected:number,document:Snapshot['document']){
+  await this.checkMaintenance(document);
   const result=await this.client.rpc('moto_replace_progress',{
    p_device:this.device,p_owner:owner,p_expected:expected,p_document:document,
   }).single();
@@ -157,6 +169,7 @@ export class CloudAccount implements InitialProgressBackend {
   return this.snapshot(checked(result) as {document:unknown;saved_at:string;cloud_revision:number});
  }
  async resolve(owner:string,expected:number,steps:PendingOperation[]){
+  for(const step of steps)await this.checkMaintenance(step.document);
   const result=await this.client.rpc('moto_resolve_progress',{
    p_device:this.device,p_owner:owner,p_expected:expected,p_steps:steps,
   }).single();
@@ -166,13 +179,17 @@ export class CloudAccount implements InitialProgressBackend {
   return this.snapshot(checked(result) as {document:unknown;saved_at:string;cloud_revision:number});
  }
  async commit(owner:string,expected:number,document:Snapshot['document'],preferencesOnly:boolean,operation:string,action:CloudAction){
+  await this.checkMaintenance(document);
   const result=await this.client.rpc('moto_commit',{
    p_device:this.device,p_operation:operation,p_action:action,
    p_owner:owner,p_expected:expected,p_document:document,p_preferences_only:preferencesOnly,
   }).single();
   if(result.error?.code==='40001')return null;
   if(result.error?.code==='23514'){
+   if(result.error.message?.includes('Manutenção'))throw new RejectedProgress(result.error.message);
    const labels:Record<string,string>={
+    maintenance_buy:'Compra de peça',oil_change:'Troca de óleo',oil_topup:'Completar óleo',leak_repair:'Junta',
+    plug_clean:'Limpeza da vela',plug_replace:'Troca da vela',battery_charge:'Recarga',battery_replace:'Bateria',
     repossession:'Recolhimento por atraso',transfer:'Movimentação bancária',loans:'Parcela',insurance:'Seguro',leases:'Aluguel',parking:'Garagem',autopay:'Débito automático',
     home:'Compra de imóvel',supply:'Alimentação',blackout:'Descanso por exaustão',
     license:'Habilitação e reciclagem',
@@ -183,7 +200,7 @@ export class CloudAccount implements InitialProgressBackend {
    };
    const label=Object.hasOwn(labels,action.kind)?labels[action.kind]:'Progresso';
    const schemaError=result.error.message?.includes('valid_snapshot');
-   const reason=schemaError?'O banco não reconheceu o formato do save. Confira as migrações até a 017.':'O servidor recusou esta alteração.';
+   const reason=schemaError?'O banco não reconheceu o formato do save. Confira as migrações até a 031.':'O servidor recusou esta alteração.';
    throw new RejectedProgress(label+' · revisão '+document.revision+'. '+reason+' Os dados pendentes foram preservados.');
   }
   const row=checked(result) as {document:unknown;saved_at:string;cloud_revision:number};

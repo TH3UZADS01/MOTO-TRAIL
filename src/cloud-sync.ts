@@ -3,7 +3,7 @@ import type {ProgressSave} from './save-schema';
 import type {Job} from './career';
 import type {Snapshot} from './cloud-progress';
 import {preservesSunday} from './sunday';
-import {operationBetween,sameBalance,stable,type PendingOperation,type CloudAction} from './cloud-operations';
+import {maintenanceSnapshot,operationBetween,sameBalance,stable,type PendingOperation,type CloudAction} from './cloud-operations';
 import {RejectedProgress,WriterConflict,ExpiredAccount} from './cloud-progress';
 
 type Disk=Pick<Storage,'getItem'|'setItem'|'removeItem'> & Partial<Pick<Storage,'key'|'length'>>;
@@ -42,9 +42,21 @@ export function preferencesOnly(a:ProgressSave,b:ProgressSave){
 }
 // Two devices can ride independently after the last common checkpoint.
 // Never turn an older reading into free repairs, fuel or extra delivery distance.
-function reconcileRide(previous:ProgressSave,local:ProgressSave,action:CloudAction){
+export function reconcileRide(previous:ProgressSave,local:ProgressSave,action:CloudAction,ancestor?:ProgressSave){
  const data=structuredClone(local.data);
  const before=previous.data.career,after=data.career;
+ if(ancestor&&maintenanceSnapshot(previous)!==maintenanceSnapshot(ancestor)){
+  // Do not replay a stale service against another bike state or recreate spent stock.
+  if(maintenanceSnapshot(local)!==maintenanceSnapshot(ancestor)&&maintenanceSnapshot(local)!==maintenanceSnapshot(previous))
+   throw new RejectedProgress('Manutenção divergente entre dispositivos. Cópias preservadas.');
+  after.partsStock=structuredClone(before.partsStock);
+  for(const id of before.owned){
+   const saved=before.garage[id]?.maintenance;
+   if(!saved)continue;
+   if(!after.garage[id]||!after.owned.includes(id))throw new RejectedProgress('Moto alterada em outro dispositivo.');
+   after.garage[id]!.maintenance=structuredClone(saved);
+  }
+ }
  if(before.finance&&after.finance)after.finance.time=Math.max(before.finance.time,after.finance.time);
  for(const id of before.owned){
   if(!after.owned.includes(id))continue;
@@ -425,7 +437,7 @@ export class ProgressSync {
    const expected=head.cloudRevision;
    let target:ProgressSave,revision:number,send:()=>Promise<Snapshot|null>;
    // New story receipts must go through the validated operation chain, even on recovery.
-   if(this.db.replace&&head.document.data.career.sunday?.step===source.local.data.career.sunday?.step){
+   if(this.db.replace&&maintenanceSnapshot(head.document)===maintenanceSnapshot(source.local)&&head.document.data.career.sunday?.step===source.local.data.career.sunday?.step){
     target={...source.local,revision:Math.max(head.document.revision+1,source.local.revision)};
     revision=expected+1;
     send=()=>this.db.replace!(this.owner,expected,target);
@@ -480,7 +492,7 @@ export class ProgressSync {
       (i>0&&op.document.revision<=ops[i-1].document.revision))
     throw new RejectedProgress('Sequência de revisões inválida. O backup foi preservado.');
    const document={...op.document,revision:Math.max(previous.revision+1,op.document.revision)};
-   if(fork)document.data=reconcileRide(previous,op.document,op.action);
+   if(fork)document.data=reconcileRide(previous,op.document,op.action,i?ops[i-1].document:branch.base?.document);
    // Pre-022 clients added radar points to the old license. Keep the server's
    // inactive record through the replay, including checkpoints after a ticket.
    const prior=previous.data.career.finance?.driver;

@@ -1,6 +1,6 @@
 import type {VehicleId} from './vehicles';
 
-const manualClutchModels=new Set<VehicleId>(['gsx750','r15','xj6','harley','ktm450','sahara','cg150','twister','r1200gs','africaTwin']);
+const manualClutchModels=new Set<VehicleId>(['urban','gsx750','r15','xj6','harley','ktm450','sahara','cg150','twister','r1200gs','africaTwin']);
 export function safeToStart(id:VehicleId,gear:number,automatic:boolean,clutch:number){
  return automatic||!manualClutchModels.has(id)||gear===0||clutch>.8;
 }
@@ -33,4 +33,27 @@ export function prepareStarter(buffer:AudioBuffer){
   }
  }
  return {start:(start+overlap)/buffer.sampleRate,end:end/buffer.sampleRate};
+}
+
+
+export function plugStart(health:number,wear:number,failures:number){
+ const delay=wear<30?0:.2+1.3*(wear-30)/70;
+ const risk=wear<70||failures>=2?0:.05+.25*(wear-70)/30;
+ return {seconds:crankSeconds(health)+delay,chance:Math.min(STARTER.maxFailure,failureChance(health)+risk)};
+}
+
+
+export function bumpSpeed(id:VehicleId){
+ if(!manualClutchModels.has(id))return Infinity;
+ if(id==='urban'||id==='cg150'||id==='r15')return 4;
+ return id==='twister'||id==='sahara'||id==='ktm450'?5:6;
+}
+export function electricStart(charge:number,health:number){
+ const low=Math.max(0,Math.min(1,(35-charge)/30));
+ const slow=charge>=60?1:charge>=35?1.15:charge>=15?1.6:2.5;
+ return {relay:charge<5,dim:charge<35,delay:Math.max(slow,health<40?1.6:1),risk:low*.2};
+}
+export function crankCost(seconds:number){
+ // Map the healthy and broken motor endpoints from STARTER.times to 2–5%.
+ return Math.min(5,2+3*Math.max(0,seconds-.5)/5.5);
 }

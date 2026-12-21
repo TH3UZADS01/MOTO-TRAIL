@@ -345,7 +345,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   }
   placeChest();
  }
- function update(speed:number,steer:number,dt:number,firstPerson=false,bodyInput=0,throttle=0,fallen=false,wheelie=0,chassisLean=0,burnout=false,pose?:import('./rider-posture').RiderPose,wheelieImpulse=0,airborne=false,verticalVelocity=0,landingImpact=0){
+ function update(speed:number,steer:number,dt:number,firstPerson=false,bodyInput=0,throttle=0,fallen=false,wheelie=0,chassisLean=0,burnout=false,pose?:import('./rider-posture').RiderPose,wheelieImpulse=0,airborne=false,verticalVelocity=0,landingImpact=0,kick=0){
   reverseBlend=T.MathUtils.lerp(reverseBlend,!fallen&&speed<-.05?1:0,1-Math.exp(-8*Math.max(0,dt)));
   reversePhase+=Math.max(0,-speed)*Math.max(0,dt)*7;
   // Fade the normal left-hand stop lean without pulling either foot off
@@ -458,6 +458,10 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
     ankle.lerp(reverseFoot,reverseBlend);
     reverseKnee.copy(hip).lerp(ankle,.5);reverseKnee.z+=.12;
     l.knee.lerp(reverseKnee,reverseBlend);
+   }
+   if(side===-1&&kick>0){
+    ankle.x-=.07*kick;ankle.y+=.19*kick;ankle.z+=.09*kick;
+    l.knee.y+=.16*kick;l.knee.z+=.09*kick;
    }
    l.plantWeight=fallen||airborne||pivotWeight>.01||burnout?0:Math.max(leftStop,reverseBlend);
    l.plantTarget.copy(ankle);

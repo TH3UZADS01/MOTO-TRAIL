@@ -411,7 +411,23 @@ export function touringKit(id:VehicleId,bike:Bike,fits:readonly RimFit[],cargo:T
    box(g,strap,.199,.087,.027,0,.158,.162,.013);
   });
  }
- return {apply,occupy(busy:boolean){
+ let warning:T.Mesh|undefined;
+ return {apply,oilLight(lit:boolean){
+  if(lit&&!warning){
+   const icon=document.createElement('canvas');icon.width=icon.height=64;
+   const c=icon.getContext('2d')!;
+   c.fillStyle='#210c06';c.beginPath();c.arc(32,32,31,0,Math.PI*2);c.fill();
+   c.strokeStyle='#ff3924';c.lineWidth=5;
+   c.stroke(new Path2D('M12 25H35L49 21L34 39H15Z M24 24V17 M16 17H32'));
+   c.fillStyle='#ff4934';c.fill(new Path2D('M49 27Q38 45 49 45Q60 45 49 27'));
+   const map=new T.CanvasTexture(icon);map.colorSpace=T.SRGBColorSpace;
+   warning=new T.Mesh(new T.PlaneGeometry(.039,.039),new T.MeshBasicMaterial({map,transparent:true,toneMapped:false}));
+   warning.rotation.set(.68,Math.PI,0);
+   warning.position.set(-.076,Math.max(gripY,tankY)+.05,gripZ+.025).sub(steeringOrigin);
+   steering.add(warning);
+  }
+  if(warning)warning.visible=lit;
+ },occupy(busy:boolean){
   if(seatUsed===busy)return;
   seatUsed=busy;
   if(loaded)groups.get('rear-'+loaded)!.visible=!busy;
@@ -438,5 +454,5 @@ export function touringKit(id:VehicleId,bike:Bike,fits:readonly RimFit[],cargo:T
   c.fillStyle='#69eadb';c.font='bold 20px Arial';
   c.fillText('km/h',64,226);
   phone.map!.needsUpdate=true;
- },dispose(){phone?.map?.dispose()}};
+ },dispose(){phone?.map?.dispose();if(warning)(warning.material as T.MeshBasicMaterial).map?.dispose()}};
 }

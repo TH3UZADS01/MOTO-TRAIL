@@ -9,6 +9,8 @@ const keyboard:CommandGroup[] = [
   [['Q'], 'Segurar para empurrar a moto para trás, montado'],
   [['Espaço'], 'Segurar para travar a roda traseira e derrapar ao virar'],
   [['W','+','S','/','↑','+','↓'], 'Fazer borrachão com a moto parada'],
+  [['U'], 'Segurar para dar partida no pedal na Pop, Phoenix, Caloi ou CG 150'],
+  [['P','+','Shift'], 'Tranco em motos manuais · empurre em 2ª com Shift e solte ao atingir a velocidade indicada'],
   [['Shift'], 'Segurar a embreagem ou liberar a partida manual em marcha'],
   [['Page Up'], 'Subir marcha no câmbio manual'],
   [['Page Down'], 'Reduzir marcha no câmbio manual. Da 1ª, entra em neutro com a moto parada'],

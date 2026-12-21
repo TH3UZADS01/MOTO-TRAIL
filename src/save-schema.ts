@@ -58,24 +58,28 @@ function validateMaintenance(value:unknown,id:VehicleId){
  if(!Object.keys(saved).length)return;
  const state=maintenanceFor(id);
  if(id!=='caloi'){
+  state.leak=saved.leak===true;
   state.oilKm=nonnegative(saved.oilKm)??0;
   const grade=typeof saved.oilType==='string'?saved.oilType.replace('é','e'):'';
   state.oilType=oilTypes.find(type=>type===grade)??state.oilType;
  }
  state.oilLevel=condition(saved.oilLevel)??100;
- state.leak=saved.leak===true;
  state.plugWear=condition(saved.plugWear)??0;
  state.plugCleanings=Math.floor(nonnegative(saved.plugCleanings)??0);
- state.batteryCharge=condition(saved.batteryCharge)??100;
- state.batteryHealth=condition(saved.batteryHealth)??100;
+ state.batteryHealth=Math.max(25,condition(saved.batteryHealth)??100);
+ state.batteryCharge=Math.min(state.batteryHealth,condition(saved.batteryCharge)??100);
  const history=list(saved.history);
  for(let i=history.length-1;i>=0&&state.history.length<historyLimit;i--){
   const entry=object(history[i]);
   const kind=services.find(service=>service===entry.kind);
-  if(!kind||(id==='caloi'&&kind==='oilChange'))continue;
+  if(!kind||(id==='caloi'&&(kind==='oilChange'||kind==='leakRepair')))continue;
   const {day,km}=entry;
   if(!finite(day)||!Number.isSafeInteger(day)||day<0||!finite(km)||km<0||km>Number.MAX_SAFE_INTEGER)continue;
-  state.history.push({kind,day,km});
+  if(day>99_000_000)continue;
+  const oilType=kind==='oilChange'||kind==='oilTopUp'
+   ?id==='caloi'&&entry.oilType==='2t'?'2t':id!=='caloi'?oilTypes.find(t=>t===entry.oilType):undefined
+   :undefined;
+  state.history.push(oilType?{kind,day,km,oilType}:{kind,day,km});
  }
  state.history.reverse();
  return state;
@@ -83,7 +87,7 @@ function validateMaintenance(value:unknown,id:VehicleId){
 
 function validateParts(value:unknown,id:VehicleId){
  const saved=object(value),parts:Parts={};
- const oils=id==='caloi'?['2t'] as const:oilTypes;
+ const oils=id==='caloi'?['2t'] as const:[...oilTypes,...oilTypes.map(t=>`kit-${t}` as const)] as const;
  for(const key of [...oils,'plug','battery'] as const){
   const count=saved[key];
   if(finite(count)&&Number.isSafeInteger(count)&&count>0)parts[key]=count;

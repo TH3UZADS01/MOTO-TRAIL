@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {test,type TestContext} from 'node:test';
+import {maintenanceFor} from '../src/maintenance';
 import {prioritizeJob,acceptJob,arrive,carriedKg,loadCareer,offer,openCareer} from '../src/career';
 import {destination} from '../src/adventures';
 import {RideNetwork,WORLD} from '../src/network';
@@ -86,7 +87,7 @@ function pay(store:Store,id:string,at=home){
  store.changeNow(state=>{msg=arrive(state,id,at,store.freightSession)});
  return msg;
 }
-const makeNetwork=(store:Store,welcome:()=>void=()=>{},url='ws://trail.test/ws')=>new RideNetwork({
+const makeNetwork=(store:Store,welcome:ConstructorParameters<typeof RideNetwork>[0]['welcome']=()=>{},url='ws://trail.test/ws')=>new RideNetwork({
  sessionChanged:scope=>{store.switchFreightSession(scope)},recovery:value=>{if(value)store.interruptFreight()},
  welcome,ended:()=>{},players:()=>{},status:()=>{},horn:()=>{},
 },url);
@@ -210,6 +211,25 @@ test('joining a room and changing servers invalidate the previous contract befor
  assert.notEqual(store.freightSession,oldSession);
  assert.equal(pay(store,online.id),'');
  first.leave();second.leave();
+});
+
+test('031: resume just before five minutes preserves freight, position and maintenance',t=>{
+ t.mock.timers.enable({apis:['setTimeout','Date'],now:1000000});
+ const {socket,welcome}=browser(t),store=openCareer();
+ let pos:unknown;
+ const network=makeNetwork(store,state=>{pos=state});
+ network.connect('create','Ana','pop');welcome(network,'PORTO001',farm);
+ const job=contract(store);
+ store.changeNow(s=>{s.garage.pop!.maintenance={...maintenanceFor('pop'),batteryCharge:43}});
+ socket(network).close();
+ t.mock.timers.tick(299999);
+ pos=null;
+ network.retry();welcome(network,'PORTO001',farm);
+ assert.equal(network.connected,true);
+ assert.deepEqual(pos,{x:farm.x,z:farm.z});
+ assert.equal(store.state.job?.id,job.id);
+ assert.equal(store.state.garage.pop!.maintenance!.batteryCharge,43);
+ network.leave();
 });
 
 test('manual retries preserve the contract until the room closes; only the player returns to solo',t=>{

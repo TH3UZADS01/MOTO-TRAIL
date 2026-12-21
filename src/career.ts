@@ -1,4 +1,5 @@
 import {license} from './license';
+import {oilInterval} from './oil';
 import {maintenanceFor} from './maintenance';
 import {repairCost,today,overdueBikes,nextAutopay,payLoan,depositRent,leaseDue} from './finance';
 import {freightDistance} from './navigation';
@@ -69,6 +70,16 @@ export function mileageDepreciation(km:number){
  }
  return points[0].depreciation;
 }
+export function bookBonus(m?:ReturnType<typeof maintenanceFor>,id:VehicleId='pop'){
+ if(!m)return 0;
+ const current=!m.leak&&m.oilLevel>=35&&m.oilKm<oilInterval(id,m.oilType)&&m.plugWear<70&&m.batteryHealth>=60;
+ const categories=new Set<string>();
+ for(const {kind} of m.history){
+  if(kind==='oilChange'||kind==='leakRepair'||(id==='caloi'&&kind==='oilTopUp'))categories.add('oil');
+  if(kind==='plugReplace'||kind==='batteryReplace')categories.add(kind);
+ }
+ return (current?2:0)+categories.size;
+}
 export function resaleAssessment(state:Career,id:VehicleId):ResaleAssessment{
  const gear=state.garage[id]??factory(),knownKm=typeof gear.km==='number'&&Number.isFinite(gear.km);
  const km=knownKm?Math.max(0,gear.km!):undefined;
@@ -81,7 +92,8 @@ export function resaleAssessment(state:Career,id:VehicleId):ResaleAssessment{
  const condition=weightTotal?conditionTotal/weightTotal:100;
  const mileageLoss=mileageDepreciation(km??0),mileageFactor=1-mileageLoss;
  const conservationFactor=resaleEconomy.conservationFloor+(1-resaleEconomy.conservationFloor)*condition/100;
- const newPrice=bikePrices[id],value=Math.round(newPrice*mileageFactor*conservationFactor);
+ const newPrice=bikePrices[id],base=Math.round(newPrice*mileageFactor*conservationFactor);
+ const value=Math.min(newPrice,Math.round(base*(100+bookBonus(gear.maintenance,id))/100));
  return {vehicle:id,km,newPrice,mileageDepreciation:mileageLoss,condition,conservationFactor,totalDepreciation:newPrice>0?1-value/newPrice:0,value};
 }
 export function sellVehicle(state:Career,id:VehicleId,current:VehicleId,quotedValue?:number){

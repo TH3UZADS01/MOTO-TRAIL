@@ -63,7 +63,7 @@ export class OnFoot {
   for(let i=1;i<=5;i++)if(!this.clear(approach(this.x,p.x,i/5),approach(this.z,p.z,i/5),.23,obs))return false;
   this.anchor={x:this.x,z:this.z};this.clock=0;this.hold=0;this.mode='PUSHING';return true;
  }
- step(dt:number,b:Ride,forward:number,turn:number,obs:readonly Obstacle[],orbit=0,firstPerson=false){
+ step(dt:number,b:Ride,forward:number,turn:number,obs:readonly Obstacle[],orbit=0,firstPerson=false,impulse=false){
   if(this.riding)return;
   if(this.mode==='DISMOUNTING'||this.mode==='MOUNTING'){
    if(this.mode==='MOUNTING'&&this.clock===1){
@@ -87,7 +87,7 @@ export class OnFoot {
    if(this.clock<1){this.x=approach(this.anchor.x,p.x,this.hold);this.z=approach(this.anchor.z,p.z,this.hold)}
    else{
     const mass=(b.spec.mass??100)+b.cargoLoad,grade=Math.sin(b.pitch)*Math.sign(forward);
-    const speed=forward*(forward>0?1.35:.75)*clamp(1-grade*mass/34,.12,1.2);
+    const speed=forward*(forward>0?(impulse?2:1.35):.75)*clamp(1-grade*mass/34,.12,1.2);
     this.velocity=approach(this.velocity,speed,1-Math.exp(-dt*(forward?3:7)));
     b.steer=approach(b.steer,turn,1-Math.exp(-6*dt));
     const ds=this.velocity*dt,h=b.heading+ds*Math.tan(.52*b.steer)/b.spec.wheelbase;

@@ -1,3 +1,8 @@
+import {batteryText} from './battery';
+import {plugStatus} from './plug';
+import {describeOil,oilInterval,oilNames,serviceNames} from './oil';
+import {maintenanceFor} from './maintenance';
+
 import {license,plate} from './license';
 import {schoolDoor} from './driving-school';
 import {sampleWeather,type WeatherPreview} from './weather';
@@ -61,10 +66,41 @@ export function mountPhone(api:{
   const b=add('button',text,parent);b.onclick=click;return b;
  }
  let page:'home'|'jobs'|'weather'|'monetra'|'camera'|'detran'|'stories'='home';
- function detran(){
+ function notebook(){
+  const s=api.career();
+  add('h2','Minhas motos');
+  button('‹ Documentos e multas',()=>draw('detran'));
+  for(const id of s.owned){
+   const gear=s.garage[id],m=maintenanceFor(id,gear),km=gear?.km;
+   const row=add('details','');row.className='crlv';
+   const info=describeOil(id,m);
+   add('summary',getVehicle(id).name+' · '+info.level+' · '+info.advice+(m.leak?' Vazamento!':''),row);
+   const card=add('article','',row);card.className='detran-ticket';
+   add('b',info.summary,card);
+   if(id!=='caloi'){
+    const last=[...m.history].reverse().find(e=>e.kind==='oilChange');
+    const at=last?.km??(km===undefined?undefined:Math.max(0,km-m.oilKm));
+    const interval=oilInterval(id,m.oilType);
+    add('small','Última troca · '+(at===undefined?'km não registrado':at.toFixed(1)+' km')+' · '+oilNames[m.oilType],card);
+    add('small','Próxima troca · '+(km===undefined?'em '+Math.max(0,interval-m.oilKm).toFixed(1):(km-m.oilKm+interval).toFixed(1))+' km',card);
+   }
+   add('b','Vela · '+plugStatus(m.plugWear),card);
+   add('small','Limpezas feitas · '+m.plugCleanings,card);
+   add('b','Bateria',card);
+   add('small',batteryText(m),card);
+   add('b','Histórico de serviços',card);
+   if(!m.history.length)add('small','Nenhum serviço registrado.',card);
+   for(const item of [...m.history].reverse()){
+    add('small',dateLabel(item.day)+' · '+item.km.toFixed(1)+' km · '+serviceNames[item.kind]+(item.oilType?' · '+oilNames[item.oilType]:''),card);
+   }
+  }
+ }
+ function detran(tab:number){
+  if(tab===1){notebook();return}
   const s=api.career(),day=today(s),tickets=s.finance?.tickets??[];
   const open=tickets.filter(t=>!t.paid);
   add('h2','DETRAN');
+  button('Minhas motos',()=>draw('detran',1)).className='phone-row';
   const driver=license(s),owner=api.identity();
   const card=add('article','');card.className='cnh-card';
   add('small','CNH DIGITAL  /  CATEGORIA A',card);
@@ -233,7 +269,7 @@ export function mountPhone(api:{
   }else if(page==='camera')cameraPage();
   else if(page==='monetra')monetra(tab);
   else if(page==='stories')api.stories(dialog);
-  else if(page==='detran')detran();
+  else if(page==='detran')detran(tab);
   else if(page==='weather'){
    add('h2','Previsão local');
    add('p','Próximas 6 horas no jogo');

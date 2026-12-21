@@ -5,6 +5,7 @@ import type {VehicleId} from './vehicles';
 import type {Job} from './career';
 import {capacities,GAS_PRICE} from './fuel';
 import {originalPrep,prices} from './adventure-tuning';
+import {oilPrices} from './oil-services';
 
 export type CloudAction={kind:string;bike?:VehicleId;field?:string;liters?:number;listing?:string;
  delivery?:Pick<Job,'id'|'vehicle'|'referenceKm'|'load'|'profession'>&{remaining?:Pick<Job,'id'|'load'|'referenceKm'>[]}};
@@ -19,8 +20,41 @@ export function stable(value:unknown):string{
   ?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
 }
 
+const serviceActions={
+ oilChange:'oil_change',oilTopUp:'oil_topup',leakRepair:'leak_repair',plugClean:'plug_clean',
+ plugReplace:'plug_replace',batteryCharge:'battery_charge',batteryReplace:'battery_replace',
+} as const;
+
+export function maintenanceSnapshot({data:{career:c}}:ProgressSave){
+ return stable([c.partsStock,c.owned.filter(id=>c.garage[id]?.maintenance).sort().map(id=>[id,c.garage[id]?.maintenance])]);
+}
 export function operationBetween(before:ProgressSave,after:ProgressSave):CloudAction{
  const a=before.data.career,b=after.data.career;
+ for(const bike of b.owned){
+  if(!a.owned.includes(bike))continue;
+  const prior=a.garage[bike]?.maintenance?.history??[],history=b.garage[bike]?.maintenance?.history??[];
+  const entry=history.at(-1);
+  if(entry&&stable(history)!==stable(prior))return {kind:serviceActions[entry.kind],bike};
+  const parts=b.partsStock?.[bike];
+  if(parts)for(const field of Object.keys(parts) as (keyof typeof parts)[]){
+   if((parts[field]??0)>(a.partsStock?.[bike]?.[field]??0))return {kind:'maintenance_buy',bike,field};
+  }
+  // Evicting the first of 16 identical entries leaves the log unchanged.
+  if(entry&&history.length===16&&history.every(h=>stable(h)===stable(entry))){
+   const old=a.garage[bike]?.maintenance,m=b.garage[bike]?.maintenance;
+   if(old&&m){
+    if(entry.kind==='plugClean'&&m.plugCleanings>old.plugCleanings)return {kind:'plug_clean',bike};
+    if(entry.kind==='plugReplace'&&m.plugWear<old.plugWear)return {kind:'plug_replace',bike};
+    if(entry.kind==='batteryReplace'&&m.batteryCharge===100&&old.batteryCharge<100)return {kind:'battery_replace',bike};
+    if(entry.kind==='batteryCharge'&&m.batteryCharge===m.batteryHealth&&m.batteryCharge>old.batteryCharge)return {kind:'battery_charge',bike};
+    if(entry.kind==='oilChange'&&m.oilType!=='2t'&&m.oilKm===0&&m.oilLevel===100){
+     const kit=`kit-${m.oilType}` as const;
+     const paid=sameBalance(a.money-b.money,oilPrices(bike,m.oilType).workshop)&&stable({...a,money:b.money})===stable(b);
+     if(paid||(parts?.[kit]??0)<(a.partsStock?.[bike]?.[kit]??0))return {kind:'oil_change',bike};
+    }
+   }
+  }
+ }
  if(stable(a.sunday)!==stable(b.sunday))return {kind:'sunday'};
  if((b.completedFreights??0)!==(a.completedFreights??0))return {kind:'freight'};
  if(b.completedTrips?.length!==a.completedTrips?.length)return {kind:'expedition'};

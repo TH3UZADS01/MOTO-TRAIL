@@ -67,7 +67,7 @@ test('repair is idempotent, preserves valid fields and keeps the last 16 valid s
    plugCleanings:2.5,batteryCharge:Infinity,batteryHealth:-1,history:'oops'}}},
   partsStock:{pop:{'2t':1,battery:-1,plug:1.1,water:4},fake:{plug:2},caloi:{mineral:5,'2t':1}}});
  assert.deepEqual(repaired.garage.caloi?.maintenance,{...maintenanceFor('caloi'),oilLevel:0,history:history.slice(-16)});
- assert.deepEqual(repaired.garage.pop?.maintenance,{...maintenanceFor('pop'),oilType:'sintetico',plugCleanings:2,batteryHealth:0});
+ assert.deepEqual(repaired.garage.pop?.maintenance,{...maintenanceFor('pop'),oilType:'sintetico',plugCleanings:2,batteryHealth:25,batteryCharge:25});
  assert.deepEqual(repaired.partsStock,{caloi:{'2t':1}});
  assert.deepEqual(validateCareer(repaired),repaired);
 });

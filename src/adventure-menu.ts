@@ -1,5 +1,9 @@
+import {batteryText,usedBattery} from './battery';
+import {usedPlug,diagnosePlug,plugStatus} from './plug';
+import {usedOil,oilNames} from './oil';
+
 import {parts,partPrice,originalPrep,type Part} from './adventure-tuning';
-import {buyUsed,installPart,startTrip,pauseTrip,tripById,trips} from './adventures';
+import {buyLocalUsed,installPart,startTrip,pauseTrip,tripById,trips} from './adventures';
 import {jobs,jobKg,prioritizeJob,cancelJob,carriedKg,cash,equipment,weightLimit,target,type Career,type openCareer} from './career';
 import {getVehicle,type VehicleId} from './vehicles';
 
@@ -44,7 +48,16 @@ export function adventureMenu(tab:string,store:ReturnType<typeof openCareer>,id:
    const mean=(l.motor+l.pneus+l.freios)/3;
    line('p',l.km.toLocaleString('pt-BR')+' km · '+(mean>=75?'Bom estado':'Estado regular')+' · Cor '+l.color);
    line('p','Motor '+l.motor+'% · Freios '+l.freios+'% · Pneus '+l.pneus+'%');
-   button('Comprar · '+cash(l.price),()=>act(state=>buyUsed(state,l.id),'Usada adicionada à garagem')).disabled=s.money<l.price;
+   {
+    const m=usedOil(l.vehicle,l.id);
+    const wear=usedPlug(l.vehicle,l.id);
+    const inspect=button('Inspecionar manutenção',()=>{
+     inspect.textContent=oilNames[m.oilType]+' · nível '+m.oilLevel.toFixed(1)+'%'+
+      (l.vehicle==='caloi'?'':' · '+m.oilKm.toFixed(1)+' km · '+(m.leak?'com vazamento':'sem vazamento'))+
+      ' · Vela '+diagnosePlug(wear).color.toLowerCase()+' · '+plugStatus(wear)+' · Bateria · '+batteryText(usedBattery(l.id));
+    });
+   }
+   button('Comprar · '+cash(l.price),()=>act(state=>buyLocalUsed(state,l.id),'Usada adicionada à garagem')).disabled=s.money<l.price;
   }
  }
 }

@@ -1,3 +1,7 @@
+import {batteryQuote} from './battery-services';
+import {maintenanceFor} from './maintenance';
+import {oilMenu} from './oil-menu';
+
 import {changeBox} from './career';
 import {schoolDoor} from './driving-school';
 import {license,tuition} from './license';
@@ -20,7 +24,7 @@ import {freightDistance,villages,specials,stations} from './terrain';
 import {getVehicle,type VehicleId} from './vehicles';
 import type {Roadside} from './roadside';
 
-export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:Site[],depots:Site[],convenienceStores:Site[],dealers:Site[],id:()=>VehicleId,parked:()=>boolean,position:()=>Site,pause:()=>void,resume:()=>void,notify:(s:string)=>void,refresh:()=>void,renderer:import("three").WebGLRenderer,currentColor:()=>string,parking:Garage,deliveryCondition:(id:VehicleId)=>Partial<Record<Condition,number>>|undefined,freightAvailable:()=>boolean,cloudMarket?:()=>Promise<Market|undefined>,housing:()=>HomeAction|undefined=()=>undefined,solo:()=>boolean=()=>false,fatiguePaused:()=>boolean=()=>false,player={walking:()=>false,seatFree:()=>true,shower:()=>{}},workplaces:Workplace[]=[],homeName=(i:number)=>'Casa '+i){
+export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:Site[],depots:Site[],convenienceStores:Site[],dealers:Site[],id:()=>VehicleId,parked:()=>boolean,position:()=>Site,pause:()=>void,resume:()=>void,notify:(s:string)=>void,refresh:()=>void,renderer:import("three").WebGLRenderer,currentColor:()=>string,parking:Garage,deliveryCondition:(id:VehicleId)=>Partial<Record<Condition,number>>|undefined,freightAvailable:()=>boolean,cloudMarket?:()=>Promise<Market|undefined>,housing:()=>HomeAction|undefined=()=>undefined,solo:()=>boolean=()=>false,fatiguePaused:()=>boolean=()=>false,player={walking:()=>false,seatFree:()=>true,shower:()=>{}},workplaces:Workplace[]=[],homeName=(i:number)=>'Casa '+i,oilTarget:(place:string)=>VehicleId|undefined=()=>undefined,plugHot:(id:VehicleId)=>boolean=()=>false){
  function bank(parent:HTMLElement,tab:number,select:(tab:number)=>void){
   bankPanel(parent,store.state,homeName,async(edit,msg)=>{
    if(busy)return;
@@ -146,6 +150,20 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
    }else notify(message);
   }
  }
+ function restCharge(s:Career,home:Home){
+  const fleet=parking.players().find(p=>p.owner===parking.owner());
+  if(!fleet)return;
+  for(const v of [...fleet.list,fleet.active]){
+   if(!v||!home.inGarage(v)||!s.owned.includes(v.id))continue;
+   const m=maintenanceFor(v.id,s.garage[v.id]);
+   if(m.batteryCharge<m.batteryHealth)batteryQuote(s,v.id,'battery_charge').apply(s);
+  }
+ }
+ function oils(place:'Garagem'|'Mochila'|'Oficina'){
+  const bike=oilTarget(place)??id();
+  oilMenu(dialog,store.state,bike,place,()=>oilTarget(place)===bike,
+   (edit,msg)=>void transaction(edit,msg,false),plugHot(bike));
+ }
  function render(tab=''){
   clearTimeout(marketTimer);
   if(!site)return;
@@ -194,7 +212,7 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
    button('Entregar comida',()=>render());button('Cardápio',()=>render('restaurant'));
   }
   const action=housing();
-  if(mode==='Mochila')suppliesMenu(false);
+  if(mode==='Mochila'){oils('Mochila');suppliesMenu(false)}
   else if(mode==='Conveniência'||tab==='restaurant')suppliesMenu(true);
   else if(workplace||(mode==='Oficina'&&tab==='jobs')){
    if(store.state.job)line('p','Conclua ou cancele o trabalho atual para aceitar outro.');
@@ -222,7 +240,7 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
      if(!reason)button('Descansar no sofá · 4 horas',()=>void restTransaction(s=>{
       if(!inRoom())throw Error('Volte à sala da casa');
       if(!solo())throw Error('Não é possível dormir com outros jogadores na sala.');
-      restOnSofa(s,index,solo());
+      restOnSofa(s,index,solo());restCharge(s,action.home);
      },'Descanso concluído · 4 horas se passaram'));
      line('p','Para dormir 6 horas, aproxime-se da cama.');
     }else line('p','Não é possível dormir com outros jogadores na sala.');
@@ -264,9 +282,10 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
     const here=housing();
     if(here?.mode!=='Descansar'||here.home.index!==index)throw Error('Aproxime-se da cama');
     if(!solo())throw Error('Não é possível dormir com outros jogadores na sala.');
-    sleepSixHours(s,index,solo());
+    sleepSixHours(s,index,solo());restCharge(s,action.home);
    },'Você dormiu 6 horas'));
   }else if(mode==='Garagem'){
+   if(action)oils('Garagem');
    if(action)garageMenu(parking,action.home.index,homeName,store.state,line,button,()=>{if(dialog.open)render()});
   }
   else if(tab==='trips'||tab==='prep'||tab==='used')adventureMenu(tab,store,id(),line,button,(fn,msg)=>void transaction(fn,msg));
@@ -328,6 +347,7 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
   }
   else if(mode==='Oficina'){
    const install=(label:string,price:number,action:(g:ReturnType<typeof gear>)=>void)=>button(label+' · '+cash(price),()=>void transaction(s=>purchase(s,price,()=>action(equipment(s,id()))),'Serviço concluído'));
+   oils('Oficina');
    line('h3','Manutenção');line('p',getVehicle(id()).name);
    const vehicle=id();
    if(insured(store.state,vehicle))line('p','Seguro ativo · desconto de 50% já aplicado aos reparos.');

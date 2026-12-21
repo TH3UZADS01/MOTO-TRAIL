@@ -8,6 +8,8 @@ import {pavementRelief} from './pavement';
 import {overlapsHeight,wallImpact} from './obstacle';
 import {Suspension,loadTuning,trailRelief} from './suspension';
 import {adventure} from './adventure-tuning';
+import {idleFlutter,plugPulse,plugSymptoms} from './plug';
+import {oilEffects} from './oil';
 import {conditionFactor,criticalCondition,factory} from './career';
 import {Powertrain} from './powertrain';
 import {Drift} from './drift';
@@ -239,11 +241,24 @@ export class Ride {
     if(kind==='nose-dive')this.crash.bike.velocity.multiplyScalar(.7);
     this.drift.reset();this.fallen=true;this.engineThrottle=0;this.burnoutSpeed=0;this.instability.reset();this.engine.cancelBlip();
   }
+  private firingTime=0;
+  plugMiss=0;
+  private updatePlug(dt:number){
+    const wear=this.equipment.maintenance?.plugWear??0;
+    this.plugMiss=0;
+    if(!this.engine.running||wear<50)return;
+    this.firingTime+=dt;
+    const idle=this.spec.idleRpm;
+    this.plugMiss=plugPulse(wear,this.firingTime,this.engine.rpm<idle*1.8);
+    if(this.engine.rpm<=idle*1.15&&this.engineThrottle<.05)
+      this.engine.rpm=idle*idleFlutter(wear,this.firingTime);
+  }
   parkedIdle(dt:number){
     if(!this.engine.running||this.fallen)return;
     if(this.equipment.motor<=0||this.fuel.get(this.spec.id)<=0){this.engine.stop();return}
     this.engine.rpm=this.spec.idleRpm;this.engine.ratio=0;this.engine.clutch=0;
     this.engineThrottle=0;this.engine.limiting=this.engine.cutting=this.engine.lugging=false;
+    this.updatePlug(dt);
     this.fuel.consume(this.spec.id,0,dt,0,0,0,false,this.engine.rpm);
     if(this.fuel.get(this.spec.id)<=0)this.engine.stop();
   }
@@ -268,7 +283,10 @@ export class Ride {
     if(this.burnoutSpeed>0&&brake<=0)this.brakePressure=0;
     this.brakePressure+=(clamp(brake,0,1)-this.brakePressure)*(1-Math.exp(-BRAKING_TUNING.inputResponse*dt));
     this.brakeInput=this.brakePressure;this.engineThrottle=0;
-    const motor=conditionFactor('motor',this.equipment.motor);
+    const oil=this.equipment.maintenance&&oilEffects(this.spec.id,this.equipment.maintenance);
+    this.engine.oilRoughness=oil?.rough??0;
+    const wear=this.equipment.maintenance?.plugWear??0;
+    const motor=conditionFactor('motor',this.equipment.motor)*(oil?.power??1)*(wear>=85?plugSymptoms(wear).power:1);
     brake=this.brakePressure*conditionFactor('freios',this.equipment.freios);
 
     if(this.fallen){
@@ -351,6 +369,7 @@ export class Ride {
     this.engine.updateClutchKick(dt,this.spec,this.speed,throttle,brake,bodyInput,this.wheelie<BODY_TUNING.airborneThreshold,push||lever>0||impulse>0);
     if(this.fuel.get(this.spec.id)<=0||push||this.engine.stalled)this.engine.cancelBlip();
     this.engineThrottle=push||!this.engine.running||this.fuel.get(this.spec.id)<=0?0:this.engine.effectiveThrottle(throttle);
+    this.updatePlug(dt);
     const coastForce=this.engine.updateEngineBrake(dt,this.spec,this.speed,this.engineThrottle,!push&&!burnout&&!servicing&&this.fuel.get(this.spec.id)>0)*(this.rearWheelGrounded?1:0);
     const gearMax=this.engine.speedAtRedline(this.spec,this.engine.gear);
     const speedLimit=this.gear===0?this.topSpeed:Math.min(this.topSpeed,gearMax);
@@ -374,7 +393,7 @@ export class Ride {
     else if(this.speed<.15&&(throttle===0||locked)){this.speed=0;}
     else {
       const stalled=this.engine.stalled;
-      const gearThrottle=locked||this.gear===0||stalled||(!automatic&&this.speed>speedLimit)?0:this.engineThrottle*motor;
+      const gearThrottle=locked||this.gear===0||stalled||(!automatic&&this.speed>speedLimit)?0:this.engineThrottle*motor*(1-.65*this.plugMiss);
       const mass=baseMass+adventure.cargo.inertia*this.cargoLoad;
       const sideAcceleration=this.speed*this.speed*Math.tan(this.steeringDemand+disturbance)/this.spec.wheelbase;
       debugRequestedLateralForce=sideAcceleration*mass;

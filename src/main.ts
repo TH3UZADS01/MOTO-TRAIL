@@ -17,7 +17,7 @@ import {advanceNeeds,needs,tired} from './needs';
 import {createRider} from './rider';
 import {hideVehicle,ParkedBikes} from './parked-bikes';
 import {move,inBay,lots,onProperty,type Fleet,type Request as ParkingRequest} from './parking.mjs';
-import {openTow,quoteTow,towArrival,towBlock} from './towing';
+import {openTow,towOffer,towArrival,towBlock} from './towing';
 import {payTravel,travelArrival,travelBlock,travelFare} from './fast-travel';
 import {chargeTransport,insured,graceDays,ledger,overdueBikes,advanceCalendar,dateLabel,initial,nextDue,today} from './finance';
 import {dayMs,startTime,worldTimeAt} from './world-clock';
@@ -64,7 +64,8 @@ import * as T from "three";
 import { makeWorldProgressively, obstacles } from "./world";
 import { createBike, disposeBike } from "./vehicle-models";
 import { vehicles, getVehicle, type VehicleId } from "./vehicles";
-import { safeToStart } from "./starter";
+import {hasPedal} from './battery';
+import { bumpSpeed,safeToStart } from "./starter";
 import { Controller, touchSteering } from "./input";
 import { AeroPostureControl, manualPosture } from "./aero-posture-control";
 import { Ride, CruiseControl, automaticTuckInput } from "./riding";
@@ -96,7 +97,12 @@ import {
   specials,
 } from "./terrain";
 import { RideNetwork, type RideCheckpoint } from "./network";
-import { localProgress } from "./save-store";
+import {oilLamp,oilVisuals} from './oil-visuals';
+import {applyBattery,batteryRate,type Battery} from './battery';
+import {wearPlug,PlugUsage} from './plug';
+import {consumeOil,oilEffects,oilMotorWear} from './oil';
+import {editMaintenance} from './career';
+import { currentOwner,localProgress } from "./save-store";
 import {plate} from './license';
 import { validateSoloPosition } from "./save-schema";
 import { reconnectDialog } from "./reconnect-dialog";
@@ -316,6 +322,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     fps: settings.rearMirrorFps,
     width: settings.rearMirrorWidth,
   });
+  const showOil=oilVisuals(scene);
   const tireParticles = new TireParticles(scene);
   tireParticles.points.layers.set(1);
   let explorationWasPlaying = false;
@@ -1092,7 +1099,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     }
     aeroPosture.cancel();
     rearBrakeTuckContext = false;
-    if (started) saveWear(settings.vehicle);
+    if (started){finishPlugTrip(settings.vehicle);saveWear(settings.vehicle)}
     crashView.reset();
     scene.remove(bike.root);
     const clothingDirt=bike.riderRig.clothingDirt.value;
@@ -1250,6 +1257,11 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   const transmission = el("transmission") as HTMLSelectElement,
     transmissionControls = el("transmission-controls");
   transmission.value = settings.transmission;
+  function pushGears(){
+    return !personal&&!ride.engine.running&&!ride.fallen&&!network.passengerOf&&
+      Number.isFinite(bumpSpeed(ride.spec.id))&&(foot.mode==='PUSHING'||foot.mode==='WALKING'&&foot.near(ride));
+  }
+  function canShift(){return playing&&(foot.riding&&settings.transmission==='manual'||pushGears())}
   function updateTransmissionUi() {
     const manual = settings.transmission === "manual";
     el("touch-shifts").classList.toggle("hidden", !manual);
@@ -1453,7 +1465,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
           toggleCruise(touchInputs.throttle);
           break;
         case "shift-up":
-          if (playing && foot.riding && settings.transmission === "manual") {
+          if (canShift()) {
             deactivateCruise();
             ride.engine.requestShift(
               1,
@@ -1464,7 +1476,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
           }
           break;
         case "shift-down":
-          if (playing && foot.riding && settings.transmission === "manual") {
+          if (canShift()) {
             deactivateCruise();
             ride.engine.requestShift(
               -1,
@@ -1529,7 +1541,9 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     ride.brakeInput = 0;
     void ride.fuel.save().catch(() => notify("Falha ao salvar combustível"));
     saveDirt(dirtLevels,bike.riderRig.clothingDirt.value);
-    saveWear(settings.vehicle);
+    // Finalize pending mileage before quoting a service or reading the notebook.
+    if(currentOwner())saveWear(settings.vehicle);
+    else try{saveWear(settings.vehicle,true)}catch{notify("Falha ao salvar quilometragem e desgaste")}
     washing = false;
     washPass.reset();
     playing = false;
@@ -1686,6 +1700,8 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   }
   function showTow(){
     const id=settings.vehicle;
+    const rescue=()=>({speed:ride.speed,ignition:ride.engine.ignition,
+      failedBump:failedBump===id,fuel:ride.fuel.get(id)});
     openTow(towDialog,career.state,id,ride,transportUnavailable(),(where,quote)=>{
       const reason=transportUnavailable();
       if(reason)throw Error(reason);
@@ -1694,16 +1710,19 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       transportTo(dest,s=>{
         const blocked=towBlock(s,id);
         if(blocked)throw Error(blocked);
-        const current=quoteTow(ride,insured(s,id));
+        const current=towOffer(s,id,ride,rescue());
         if(current.station!==quote.station||current.price!==quote.price)
           throw Error('Orçamento alterado. Consulte novamente.');
-        chargeTransport(s,{key:crypto.randomUUID(),amount:quote.price});
+        if(current.emergency){
+          if(where!=='shop')throw Error('Resgate disponível apenas para a oficina mais próxima.');
+        }else chargeTransport(s,{key:crypto.randomUUID(),amount:quote.price});
       });
+      failedBump=undefined;
       towDialog.close();
       if(phone.dialog.open)phone.dialog.close();else resume();
       syncGps();
       notify('Guincho · −'+cash(quote.price)+' · '+(where==='pump'?'Desça com V para abastecer':'Abra a oficina com G'));
-    });
+    },rescue());
   }
   el("recover").onclick = () => {
     if(personal){training.cancel();resume();return}
@@ -1793,7 +1812,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       if (playing) pause();
       else if (started) resume();
     }
-    if (playing && foot.riding && settings.transmission === "manual") {
+    if (canShift()) {
       if (e.code === "PageUp") {
         deactivateCruise();
         ride.engine.requestShift(
@@ -1883,6 +1902,34 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   ride.eventObstacles = roadEvents.hits;
   const updateDeliveryMarker = makeDeliveryMarker(scene);
   const pendingWear = new Map<VehicleId, WearDelta>();
+  const plugUsage=new Map<VehicleId,PlugUsage>();
+  function pendingFor(id:VehicleId){
+    let wear=pendingWear.get(id);
+    if(!wear){
+      wear={fork:0,motor:0,pneus:0,freios:0,km:0};
+      pendingWear.set(id,wear);
+    }
+    return wear;
+  }
+  const fullBattery:Battery={batteryHealth:100,batteryCharge:100};
+  function activeBattery():Battery{
+    if(personal)return fullBattery;
+    return pendingWear.get(settings.vehicle)?.battery??ride.equipment.maintenance??fullBattery;
+  }
+  function adjustBattery(change:number,km=0){
+    if(personal)return;
+    const b=activeBattery();
+    if(!km&&(!change||change>0&&b.batteryCharge>=b.batteryHealth||change<0&&b.batteryCharge<=0))return;
+    const wear=pendingFor(settings.vehicle);
+    const next=wear.battery??={batteryHealth:b.batteryHealth,batteryCharge:b.batteryCharge};
+    applyBattery(next,change,km);
+  }
+  function finishPlugTrip(id:VehicleId){
+    if(plugUsage.get(id)?.stop(performance.now())){
+      const wear=pendingFor(id);
+      wear.shortCycles=(wear.shortCycles??0)+1;
+    }
+  }
   const parkedBikes=new ParkedBikes(scene);
   let garageBusy=false,lastParkingKey='',autoParkAttempt='',lastFleetUpdate=-Infinity;
   const garageOwner=()=>network.session?.id??'solo';
@@ -2040,6 +2087,21 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       seatFree:()=>!network.hasPassenger&&!network.passengerOf,
       shower:()=>{bike.riderRig.clothingDirt.value=0;saveDirt(dirtLevels,0)},
     },world.workplaces,i=>world.homes.find(h=>h.index===i)?.group.name??"Casa "+i,
+    place=>{
+      if(personal||garageBusy||network.passengerOf||ride.fallen||Math.abs(ride.speed)>=.5)return;
+      if(place==='Garagem'){
+        const home=currentGarage();
+        if(!home)return;
+        const parked=fleetPlayers().find(p=>p.owner===garageOwner())?.list
+          .filter(v=>home.inGarage(v)&&career.state.owned.includes(v.id))
+          .sort((a,b)=>Math.hypot(a.x-foot.x,a.z-foot.z)-Math.hypot(b.x-foot.x,b.z-foot.z))[0];
+        if(!foot.stored&&home.inGarage(ride)&&(!parked||foot.near(ride)))return settings.vehicle;
+        return parked?.id;
+      }
+      if(place==='Mochila'&&parkedNear())return parkedNear()?.id;
+      if(!foot.stored&&((place==='Oficina'&&foot.riding)||(foot.mode==='WALKING'&&foot.near(ride))))return settings.vehicle;
+    },
+    id=>plugUsage.get(id)?.hot(performance.now())??false,
   );
   function borrowSchoolBike(){
     if(personal||garageBusy||network.passengerOf||network.hasPassenger)return false;
@@ -2096,12 +2158,21 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     const edit: Parameters<typeof career.change>[0] = (s) => {
       const wear = pendingWear.get(id);
       if (!wear) return;
+      if(!s.owned.includes(id))return;
       const g = equipment(s, id);
+      if(wear.battery)Object.assign(editMaintenance(s,id),wear.battery);
+      let extra=0;
+      if((wear.km>0||wear.idleSeconds||wear.shortCycles)){
+        const oil=editMaintenance(s,id);
+        wearPlug(id,oil,wear.km,wear.idleSeconds??0,wear.shortCycles??0);
+        consumeOil(id,oil,wear.km,wear.highKm??0,g.motor);
+        extra=oilEffects(id,oil).extraWear;
+      }
       g.km = (g.km ?? 0) + wear.km;
       g.forkCondition = Math.max(0, (g.forkCondition ?? 100) - wear.fork);
       for (const k of ["motor", "pneus", "freios"] as const) {
         const previous = g[k];
-        g[k] = Math.max(0, g[k] - wear[k]);
+        g[k] = k==='motor'?oilMotorWear(previous,wear.motor,extra):Math.max(0,previous-wear[k]);
         if (previous > criticalCondition && g[k] <= criticalCondition)
           notify("Condição crítica · " + k);
       }
@@ -2197,6 +2268,9 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     keys.clear();
     clearTouchInputs();
   }
+  let pushClutch=false,pushEffort=0;
+  let failedBump:VehicleId|undefined;
+  const reverseTouch=touchControls.querySelector<HTMLButtonElement>('[data-touch="push"]')!;
   function changePush() {
     if(personal)return;
     if (playing && !ride.fallen && !network.passengerOf && !garageBusy && !selectParked(true)) foot.push(ride, nearbyObstacles());
@@ -2896,7 +2970,9 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         traffic.render(soloTraffic.clock,camera.camera.position,trafficLights);
       }
     }
-    bike.headlight.update(1, headlightOn&&!foot.stored, highBeam);
+    const brightness=ride.engine.dimPanel?.4:1;
+    bike.headlight.update(brightness, headlightOn&&!foot.stored&&activeBattery().batteryCharge>0, highBeam);
+    gearIndicator.parentElement!.style.opacity=ride.engine.dimPanel?'0.4':'';
     world.updatePlaceLights(ride.x, ride.z, day.night);
     if (performancePanel.enabled)
       performancePanel.worldMs = performance.now() - worldStart;
@@ -2986,7 +3062,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       else resume();
     }
     if (pad.start && !playing && !explorationBlocking) resume();
-    if (playing && foot.riding && settings.transmission === "manual") {
+    if (canShift()) {
       if (pad.shiftUp) {
         deactivateCruise();
         ride.engine.requestShift(
@@ -3127,7 +3203,8 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         (brake > 0 || Math.abs(ride.speed) * 3.6 <= 20)
       )
         rearBrakeTuckContext = true;
-      const held = keys.has("KeyB") || pad.starter || touchInputs.starter;
+      const kick=!personal&&hasPedal(ride.spec.id)&&keys.has('KeyU')&&!ride.engine.running;
+      const held = kick||keys.has("KeyB") || pad.starter || touchInputs.starter;
       const clutch =
         keys.has("ShiftLeft") || keys.has("ShiftRight") ? 1 : pad.clutch;
       if (foot.riding && !ride.fallen && !stopped && !explorationBlocking) {
@@ -3143,10 +3220,35 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
           ride.spec,
           ride.equipment.motor,
           ride.fuel.get(ride.spec.id),
-          safe,
+          safe,Math.random,ride.equipment.maintenance?.plugWear??0,
+          personal?undefined:activeBattery(),kick,
         );
-        if (message) notify(message);
+        const draw=ride.engine.takeDraw();
+        if(draw)adjustBattery(-draw);
+        if(message==='Bateria descarregada')sound.ignitionSound('relay');
+        if(message==='Dando partida…'&&ride.engine.pedal)sound.ignitionSound('kick');
+        if(message)notify(ride.engine.pedal?'Pedal de partida…':message);
       } else ride.engine.cancelStarter(held);
+      const localBike=!personal;
+      const pushing=foot.mode==='PUSHING'&&pushGears()&&!stopped&&ride.gear===2;
+      const boost=pushing&&(clutch>.8||touchInputs.push);
+      if(pushing&&pushClutch&&!boost&&pushEffort>0){
+        const ok=ride.engine.bumpStart(ride.spec,ride.speed,ride.equipment.motor,ride.fuel.get(ride.spec.id),ride.equipment.maintenance?.plugWear??0);
+        if(ok){sound.ignitionSound('bump');notify('Pegou no tranco!')}
+        else{
+          if(pushEffort>=.5)failedBump=settings.vehicle;
+          notify(ride.speed*3.6<bumpSpeed(ride.spec.id)?'Alcance '+bumpSpeed(ride.spec.id)+' km/h antes de soltar a embreagem.':'Motor não pegou. Tente novamente.');
+        }
+      }
+      pushClutch=boost;
+      if(!boost)pushEffort=0;
+      if(ride.engine.running||failedBump!==settings.vehicle)failedBump=undefined;
+      let usage=localBike?plugUsage.get(settings.vehicle):undefined;
+      if(localBike&&ride.engine.running&&!usage?.running){
+        usage??=new PlugUsage();
+        usage.start(performance.now());plugUsage.set(settings.vehicle,usage);
+      }
+      if(usage?.running&&!ride.engine.running)finishPlugTrip(settings.vehicle);
       const physicsStart = performancePanel.enabled ? performance.now() : 0;
       if (!world.ready) accumulator = 0;
       const roadHits=police.hits.length?obstacles.concat(police.hits):obstacles;
@@ -3156,6 +3258,8 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         if (washing) washSeconds += 1 / 60;
         const previousMetres = ride.distance;
         if (!foot.riding && !network.passengerOf) {
+          ride.engine.pushShiftTick(1/60);
+          if(boost&&walkingForward>0)pushEffort+=1/60;
           const previousPhase=foot.phase;
           foot.step(
             1 / 60,
@@ -3164,7 +3268,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
             stopped ? 0 : turn*walkingPace,
             foot.mode==='WALKING'||foot.mode==='PUSHING' ? (footHits??=nearbyObstacles()) : [],
             camera.orbit,
-            camera.firstPerson,
+            camera.firstPerson,boost,
           );
           if(playing&&!document.hidden&&footLanded(previousPhase,foot.phase))sound.playStep();
         }
@@ -3199,19 +3303,24 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         }
         inspectTraffic(now);
         const metres = ride.distance - previousMetres;
-        if (
+        if(localBike&&!foot.stored){
+          const rate=batteryRate(ride.engine.running,Math.abs(ride.speed)>.1,headlightOn,highBeam);
+          adjustBattery(rate/3600,Math.max(0,metres)/1000);
+        }
+        if(usage?.running){
+          usage.travel(metres,ride.engine.rpm>ride.spec.redlineRpm*.78);
+          if(!ride.engine.running)finishPlugTrip(settings.vehicle);
+        }
+        if (!personal && (
           metres > 0 ||
+          (localBike&&ride.engine.running&&!ride.fallen&&ride.engine.rpm<=ride.spec.idleRpm*1.25) ||
           (foot.riding &&
             !ride.fallen &&
             ride.engine.running &&
             ride.engineThrottle > 0.5 &&
             ride.engine.rpm > ride.spec.redlineRpm * 0.78)
-        ) {
-          let worn = pendingWear.get(settings.vehicle);
-          if (!worn) {
-            worn = { fork: 0, motor: 0, pneus: 0, freios: 0, km: 0 };
-            pendingWear.set(settings.vehicle, worn);
-          }
+        )) {
+          const worn=pendingFor(settings.vehicle);
           const soil = ride.rearContact.surface;
           accumulateWear(worn, ride, metres, soil, ride.engineThrottle, 1 / 60);
         }
@@ -3390,7 +3499,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         ride.wheelieLaunch,
         ride.airborne,
         ride.verticalVelocity,
-        ride.landingImpact,
+        ride.landingImpact,ride.engine.kickStroke,
       );
     bike.brakeLight.update(playing && !refueling ? ride.brakeInput : 0, dt);
     if (!ride.fallen)
@@ -3417,6 +3526,13 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     hideVehicle(bike,foot.stored);
     crashView.update(bike, ride, scene, foot, playing ? dt : 0);
     const contact = ride.rearContact.surface;
+    const effects=ride.equipment.maintenance&&oilEffects(ride.spec.id,ride.equipment.maintenance);
+    showOil(ride,effects,!foot.stored&&!ride.fallen,playing?dt:0);
+    bike.touring.oilLight(!!effects&&ride.engine.running&&oilLamp(effects,ride.lean,ride.pitch,performance.now()/1000));
+    sound.plugWear=ride.equipment.maintenance?.plugWear??0;
+    sound.plugMiss=ride.plugMiss;
+    sound.oilLow=!!effects?.low;
+    sound.oilRoughness=effects?.rough??0;
     tireParticles.update(
       contact,
       ride.burnoutSpeed || ride.speed,
@@ -3514,7 +3630,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       playing &&
         foot.riding &&
         !ride.fallen &&
-        ride.engine.ignition === "starting",
+        ride.engine.ignition === "starting"&&!ride.engine.pedal,ride.engine.starterRate,
     );
     camera.camera.updateMatrixWorld();
     const right = camera.camera.matrixWorld.elements;
@@ -3624,7 +3740,11 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       saveWear(settings.vehicle);
     }
     // A shift rebounds faster than the map and the rest of the HUD refresh.
-    const gearText = !foot.riding
+    const pushMode=pushGears();
+    el('touch-shifts').classList.toggle('hidden',!pushMode&&settings.transmission!=='manual');
+    const pushLabel=pushMode?'Embreagem':'Ré';
+    if(reverseTouch.textContent!==pushLabel)reverseTouch.textContent=pushLabel;
+    const gearText = pushMode&&foot.mode==='PUSHING'?('EMPURRANDO · '+(ride.gear||'N')+' · '+bumpSpeed(ride.spec.id)+' km/h p/ tranco'):!foot.riding
       ? network.passengerOf ? "GARUPA" : foot.mode === "PUSHING" ? "EMPURRANDO" : "A PÉ"
       : ride.speed < -0.02
         ? "EMPURRANDO"

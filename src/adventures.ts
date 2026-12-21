@@ -1,3 +1,6 @@
+import {usedBattery} from './battery';
+import {usedPlug} from './plug';
+import {usedOil} from './oil';
 import {adventure,retailPrice,originalPrep,partPrice,parts,type Part,type Slot} from './adventure-tuning';
 import {payment,baseBikePrices,bikePrices,cash,distance,equipment,factory,purchase,target,type Career,type Site} from './career';
 import {villages,specials,stations,viewpoints} from './map-layout';
@@ -49,6 +52,13 @@ export function buyUsed(s:Career,id:string,now=Date.now()){
   s.owned.push(vehicle);s.garage[vehicle]={...factory(),km,motor,freios,pneus,color};
   market.list=market.list.filter(l=>l.id!==id);
  });
+}
+
+// Migration 031 verifies these same deterministic draws against the active listing.
+export function buyLocalUsed(s:Career,id:string,now=Date.now()){
+ const listing=s.market?.list.find(l=>l.id===id);
+ buyUsed(s,id,now);
+ if(listing)s.garage[listing.vehicle]!.maintenance={...usedOil(listing.vehicle,id),...usedBattery(id),plugWear:usedPlug(listing.vehicle,id)};
 }
 
 function trip(id:string,name:string,description:string,difficulty:string,factor:number,stops:Site[]){

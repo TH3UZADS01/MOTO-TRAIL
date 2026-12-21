@@ -233,7 +233,7 @@ test('calendar and finance survive cloud retries, loans, rent, insurance and old
  await assert.rejects(a.commit(owner,saved.cloudRevision!,forged,false,crypto.randomUUID(),{kind:'checkpoint'}),RejectedProgress);
 });
 
-async function cloudFixture(t:TestContext,seed:ProgressSave,current=false){
+async function cloudFixture(t:TestContext,seed:ProgressSave,current=false,fresh031=false){
  const pg=new PGlite();t.after(()=>pg.close());
  const owner=crypto.randomUUID(),deviceA=crypto.randomUUID(),deviceB=crypto.randomUUID();
  await pg.exec(`create role anon;create role authenticated;create schema auth;create table auth.users(id uuid primary key);create table auth.sessions(id uuid primary key,user_id uuid);
@@ -250,6 +250,7 @@ async function cloudFixture(t:TestContext,seed:ProgressSave,current=false){
    await pg.exec(await readFile(new URL('../supabase/migrations/'+name+'.sql',import.meta.url),'utf8'));
   }
  }else delete seed.data.career.finance; // The 003 schema predates the calendar.
+ if(fresh031)await migrate031(pg);
  await pg.query('insert into auth.users values ($1)',[owner]);
  await pg.query('insert into auth.sessions values($1,$3),($2,$3)',[deviceA,deviceB,owner]);
  await pg.exec('set role authenticated');
@@ -761,6 +762,204 @@ test('018: writer handoff, atomic offline replay, backup restore and lost confir
  assert.ok(sync.backups().some(copy=>copy.document.data.nickname==='Piloto B'));
  assert.throws(()=>sync.importBackup(JSON.stringify({...other,progressId:crypto.randomUUID()})));
  assert.deepEqual(store.read(),current);
+});
+
+
+import {maintenanceFor} from '../src/maintenance';
+import {oilPrices,oilQuote} from '../src/oil-services';
+import {plugPrice,plugQuote} from '../src/plug-services';
+import {batteryPrice,batteryQuote} from '../src/battery-services';
+import {usedOil,consumeOil} from '../src/oil';
+import {usedBattery} from '../src/battery';
+import {usedPlug,wearPlug} from '../src/plug';
+import {buyLocalUsed} from '../src/adventures';
+import {validateCareer} from '../src/save-schema';
+import {reconcileRide} from '../src/cloud-sync';
+
+import {CloudAccount} from '../src/cloud-account';
+
+test('031: old backend is never sent a maintenance document, fork preserves a newer service',async()=>{
+ const seed=profileStore(storage(),null).read();
+ const incoming=structuredClone(seed);
+ incoming.data.career.garage.pop={...factory(),maintenance:maintenanceFor('pop')};
+ incoming.data.career.garage.pop.maintenance!.history.push({kind:'plugReplace',km:0,day:0});
+ const db=new CloudAccount({rpc:async(name:string)=>{
+  assert.equal(name,'moto_maintenance_version');return {error:{code:'PGRST202'}};
+ }} as never);
+ await assert.rejects(db.commit('owner',1,incoming,false,crypto.randomUUID(),{kind:'checkpoint'}),/031/);
+ seed.data.career.garage.pop=factory();
+ const local=structuredClone(seed);
+ local.data.soloPosition={id:'pop',bx:1,bz:2,x:3,z:4,bh:0,walking:false,side:1};
+ const merged=reconcileRide(incoming,local,{kind:'checkpoint'},seed);
+ assert.deepEqual(merged.career.garage.pop?.maintenance,incoming.data.career.garage.pop.maintenance);
+ assert.deepEqual(merged.soloPosition,local.data.soloPosition);
+ local.data.career.partsStock={pop:{plug:1}};
+ assert.throws(()=>reconcileRide(incoming,local,{kind:'checkpoint'},seed),RejectedProgress);
+});
+
+test('031: fresh install, closed schemas and untrusted import',async t=>{
+ const seed=profileStore(storage(),null).read();
+ const {pg,owner,deviceA}=await cloudFixture(t,seed,true,true);
+ const m=maintenanceFor('pop');
+ const check=async(maintenance:unknown,partsStock:unknown)=>{
+  const d={...seed.data,career:{...seed.data.career,garage:{pop:{...factory(),km:1,maintenance}},partsStock}};
+  return (await pg.query<{ok:boolean}>('select public.moto_valid_data($1) ok',[JSON.stringify(d)])).rows[0].ok;
+ };
+ assert.ok(await check(m,{pop:{plug:2}}));
+ for(const parts of [{unknown:{plug:1}},{pop:{'2t':1}},{caloi:{mineral:1}},{pop:{plug:-1}},{pop:{battery:1.5}},{pop:{fake:1}}])
+  assert.equal(await check(m,parts),false);
+ for(const invalid of [{oilLevel:-1},{oilKm:2},{oilType:'2t'},{batteryHealth:24,batteryCharge:20},{batteryHealth:99},{plugWear:101},{leak:1},
+  {history:[{kind:'free',day:0,km:0}]},{history:Array(17).fill({kind:'plugClean',km:0,day:0})},{history:[{kind:'oilChange',day:0,km:0}]}])
+  assert.equal(await check({...m,...invalid},undefined),false);
+ for(const extra of [{partsStock:{pop:{plug:2}}},{garage:{pop:{...factory(),maintenance:{...m,history:[{kind:'plugReplace',km:0,day:0}]}}}}]){
+  const doc=structuredClone(seed);Object.assign(doc.data.career,extra);
+  await assert.rejects(pg.query('select public.moto_link_progress($1,$2,$3)',[owner,deviceA,JSON.stringify(doc)]),{code:'23514'});
+ }
+});
+
+async function migrate031(pg:PGlite){
+ await pg.exec('reset role');
+ await upgradeWorkshopAndXj6(pg);
+ await pg.exec(await readFile(new URL('../supabase/migrations/031_motorcycle_maintenance.sql',import.meta.url),'utf8'));
+}
+
+test('031: upgrade legacy ride, verify each receipt, prices, history, inventory, recovery and stale client',async t=>{
+ const seed=profileStore(storage(),null).read();
+ seed.data.career.money=10000;
+ seed.data.career.garage.pop={...factory(),km:0,motor:30};
+ const {pg,a,owner,deviceA}=await cloudFixture(t,seed,true);
+ await migrate031(pg);
+ await pg.exec('set role authenticated');
+ let prev=seed,rev=1;
+ const next=()=>({...structuredClone(prev),revision:prev.revision+1,updatedAt:new Date().toISOString()});
+ const reject=async(d:ProgressSave,op=operationBetween(prev,d))=>{
+  await assert.rejects(a.commit(owner,rev,d,false,crypto.randomUUID(),op),RejectedProgress);
+ };
+ const send=async(d:ProgressSave,kind:string)=>{
+  const op=operationBetween(prev,d),id=crypto.randomUUID();
+  assert.equal(op.kind,kind);
+  const saved=await a.commit(owner,rev,d,false,id,op);
+  assert.equal(saved?.cloudRevision,rev+1,kind);
+  assert.deepEqual(await a.commit(owner,rev,d,false,id,op),saved);
+  prev=saved!.document;rev++;
+ };
+ await send(next(),'checkpoint');
+ const ride=next(),g=ride.data.career.garage.pop!;
+ const m=maintenanceFor('pop');
+ wearPlug('pop',m,.1,0,0);consumeOil('pop',m,.1,0,30,()=>0);
+ m.batteryHealth=99.9998;m.batteryCharge=98;g.km=.1;g.maintenance=m;
+ await send(ride,'checkpoint');
+ const positioned=next();
+ positioned.data.soloPosition={id:'pop',bx:12,bz:40,x:12,z:40,bh:0,walking:false,side:1};
+ await pg.query('select public.moto_replace_progress($1,$2,$3,$4)',[owner,deviceA,rev,JSON.stringify(positioned)]);
+ rev++;prev=positioned;
+ for(const change of [{oilKm:0},{leak:false},{oilLevel:100},{plugWear:0},{batteryCharge:99},{batteryHealth:100},{plugCleanings:3},{oilKm:300},{extra:true}]){
+  const d=next();Object.assign(d.data.career.garage.pop!.maintenance!,change);
+  await reject(d,{kind:'checkpoint'});
+ }
+ const stale=next();delete stale.data.career.garage.pop!.maintenance;
+ await reject(stale);
+ await assert.rejects(pg.query('select public.moto_replace_progress($1,$2,$3,$4)',[owner,deviceA,rev,JSON.stringify(stale)]),{code:'23514'});
+ const service=async(kind:string,quote:(s:Career)=>{apply(s:Career):void})=>{
+  const d=next(),s=d.data.career as Career;
+  quote(s).apply(s);
+  d.data.career=validateCareer(s);
+  const wrong=structuredClone(d);wrong.data.career.money+=.01;
+  await reject(wrong,operationBetween(prev,d));
+  const forged=structuredClone(d);
+  forged.data.career.garage.pop!.maintenance!.history.push({kind:'batteryReplace',km:0,day:0});
+  await reject(forged,operationBetween(prev,d));
+  await send(d,kind);
+ };
+ await service('leak_repair',s=>oilQuote(s,'pop',{kind:'leak_repair'}));
+ await service('oil_topup',s=>oilQuote(s,'pop',{kind:'oil_topup',workshop:true,type:'semissintetico'}));
+ await service('maintenance_buy',s=>oilQuote(s,'pop',{kind:'maintenance_buy',kit:true,type:'mineral'}));
+ const inflated=next();inflated.data.career.partsStock!.pop!['kit-mineral']=2;
+ await reject(inflated,{kind:'checkpoint'});
+ await assert.rejects(pg.query('select public.moto_replace_progress($1,$2,$3,$4)',[owner,deviceA,rev,JSON.stringify(inflated)]),{code:'23514'});
+ await service('oil_change',s=>oilQuote(s,'pop',{kind:'oil_change',workshop:false,type:'mineral'}));
+ await service('plug_clean',s=>plugQuote(s,'pop','plug_clean'));
+ await service('plug_replace',s=>plugQuote(s,'pop','plug_replace',true));
+ await service('battery_charge',s=>batteryQuote(s,'pop','battery_charge'));
+ await service('battery_replace',s=>batteryQuote(s,'pop','battery_replace',true));
+ for(let i=0;i<10;i++){
+  const d=next();
+  oilQuote(d.data.career as Career,'pop',{kind:'oil_change',type:i%2?'mineral':'sintetico',workshop:true}).apply(d.data.career as Career);
+  await send(d,'oil_change');
+ }
+ assert.equal(prev.data.career.garage.pop!.maintenance!.history.length,16);
+ const free=next();oilQuote(free.data.career as Career,'pop',{kind:'oil_change',type:'sintetico',workshop:true}).apply(free.data.career as Career);
+ free.data.career.money=prev.data.career.money;
+ await reject(free);
+ const d=next();plugQuote(d.data.career as Career,'pop','maintenance_buy').apply(d.data.career as Career);
+ const steps=[{id:crypto.randomUUID(),document:d,origin:rev,action:operationBetween(prev,d)}];
+ const confirmed=await a.resolve!(owner,rev,steps);
+ assert.equal(confirmed?.document.data.career.partsStock?.pop?.plug,1);
+ assert.equal(await a.resolve!(owner,rev,steps),null);
+ await assert.rejects(a.resolve!(owner,rev+1,[{...steps[0],document:{...d,revision:d.revision+1}}]),RejectedProgress);
+ assert.equal((await a.read(owner))?.document.data.career.money,prev.data.career.money-25);
+});
+
+test('031: matching server listings, resale, legacy and offline journal',async t=>{
+ const seed=profileStore(storage(),null).read();seed.data.career.money=200000;
+ const {pg,a,owner,deviceA,loseNextReply}=await cloudFixture(t,seed,true);
+ await migrate031(pg);
+ for(const id of Object.keys(bikePrices) as VehicleId[]){
+  const prices:Record<string,(number|null)[]>={plug:[plugPrice(id,false),plugPrice(id,true)],battery:[batteryPrice(id,false),batteryPrice(id,true)]};
+  if(id==='caloi')prices['2t']=[15,15];
+  else for(const grade of ['mineral','semissintetico','sintetico'] as const){
+   const p=oilPrices(id,grade);
+   prices[grade]=[p.bottle,p.bottle];prices['kit-'+grade]=[p.kit,p.workshop];prices.gasket=[null,p.gasket];
+  }
+  const result=await pg.query<{k:string,part:string|null,shop:string}>(
+   'select k,moto_private.part_price($1,k,false) part,moto_private.part_price($1,k,true) shop from jsonb_array_elements_text($2) k',
+   [id,JSON.stringify(Object.keys(prices))]);
+  for(const {k,part,shop} of result.rows)assert.deepEqual([part===null?null:Number(part),Number(shop)],prices[k],id+' '+k);
+ }
+ const samples=await pg.query<{v:VehicleId,key:string,m:ReturnType<typeof maintenanceFor>}>(`
+  select v,key,moto_private.used_condition(v,key) m from (select case when i%2=0 then 'caloi' else 'r15' end v, md5(i::text)::uuid::text key from generate_series(1,4000) i) s`);
+ const counts=[0,0,0,0,0,0,0,0,0,0];
+ for(const {v,key,m} of samples.rows){
+  assert.deepEqual(m,{...usedOil(v,key),...usedBattery(key),plugWear:usedPlug(v,key)});
+  if(v==='caloi')continue;
+  const interval={mineral:245,semissintetico:350,sintetico:490}[m.oilType as 'mineral'];
+  counts[m.leak?3:m.oilLevel<50?2:m.oilKm>=interval?1:0]++;
+  counts[m.plugWear<30?4:m.plugWear<60?5:6]++;
+  counts[m.batteryHealth<60?9:m.batteryCharge<60?8:7]++;
+ }
+ [.5,.25,.15,.1,.55,.25,.2,.6,.25,.15].forEach((p,i)=>assert.ok(Math.abs(counts[i]/2000-p)<.04));
+ const m=maintenanceFor('r15');
+ for(const kind of ['plugReplace','plugReplace','oilChange','batteryReplace'] as const){
+  m.history.push({kind,day:0,km:0});
+  const gear={...factory(),km:900,maintenance:m};
+  const value=resaleAssessment({...seed.data.career,garage:{r15:gear}} as Career,'r15').value;
+  assert.equal(Number((await pg.query<{n:string}>("select moto_private.resale('r15',$1) n",[JSON.stringify(gear)])).rows[0].n),value);
+ }
+ await pg.exec('set role authenticated');
+ const disk=storage(),store=profileStore(disk,owner);
+ let online=true;
+ const sync=new ProgressSync(owner,disk,a,()=>online);t.after(()=>sync.stop());
+ await sync.sync({boot:true});online=false;
+ const old=store.read();
+ sync.record(old,store.update(d=>batteryQuote(d.career as Career,'pop','maintenance_buy').apply(d.career as Career)));
+ online=true;loseNextReply();await sync.sync({inspect:true});await sync.sync({inspect:true});
+ assert.equal(sync.state,'clean',sync.message);
+ assert.equal(store.read().data.career.money,199820);
+ const market=(await pg.query<{m:Market}>('select public.moto_used_market($1) m',[deviceA])).rows[0].m;
+ sync.record(store.read(),store.update(d=>{d.career.market=market}));
+ const item=market.list[0];
+ const listing=store.read(),tampered=structuredClone(listing);
+ tampered.revision++;
+ buyLocalUsed(tampered.data.career as Career,item.id);
+ tampered.data.career.garage[item.vehicle]!.maintenance=maintenanceFor(item.vehicle);
+ await assert.rejects(a.commit(owner,(await a.read(owner))!.cloudRevision!,tampered,false,crypto.randomUUID(),
+  {kind:'used',bike:item.vehicle,listing:item.id}),RejectedProgress);
+ sync.record(store.read(),store.update(d=>buyLocalUsed(d.career as Career,item.id)));
+ await sync.sync({inspect:true});assert.equal(sync.state,'clean',sync.message);
+ const bought=store.read();
+ assert.ok(bought.data.career.garage[item.vehicle]?.maintenance);
+ sync.record(bought,store.update(d=>sellVehicle(d.career as Career,item.vehicle,'pop')));
+ await sync.sync({inspect:true});assert.equal(sync.state,'clean',sync.message);
 });
 
 async function upgradeWorkshopAndXj6(pg:PGlite){

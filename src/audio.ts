@@ -523,6 +523,13 @@ export class Sound {
   }
 
   ctx?: AudioContext;
+  plugWear=0;
+  plugMiss=0;
+  private previousGear=0;
+  private lastBike?:VehicleId;
+  oilLow=false;
+  oilRoughness=0;
+  private nextTap=0;
   volume = 0.5;
   ambience = 0.35;
   vehicle: VehicleId = "pop";
@@ -553,7 +560,21 @@ export class Sound {
     await Promise.all([this.requestIdleAudio(getVehicle('pop').audio),new Promise(resolve=>setTimeout(resolve,760))]);
     play(this.layers.find(l=>l.idleSound==='pop-idle')?.source.buffer??undefined,3);
   }
-  setStarting(active: boolean) {
+  ignitionSound(kind:'relay'|'kick'|'bump'){
+    const c=this.ctx,output=this.enginePan;
+    if(!c||!output||!this.volume)return;
+    const clicks=kind==='relay'?[0,.095,.19]:kind==='kick'?[0,.21]:[0,.09,.23];
+    for(const offset of clicks){
+      const osc=c.createOscillator(),env=c.createGain(),t=c.currentTime+offset;
+      const tone=kind==='relay'?1850:kind==='kick'?460:210;
+      const duration=kind==='relay'?.024:kind==='kick'?.08:.13;
+      osc.type=kind==='bump'?'sawtooth':'triangle';
+      osc.frequency.setValueAtTime(tone,t);osc.frequency.exponentialRampToValueAtTime(tone*.24,t+duration);
+      env.gain.setValueAtTime(.32*this.volume,t);env.gain.exponentialRampToValueAtTime(.0001,t+duration);
+      osc.connect(env);env.connect(output);osc.start(t);osc.stop(t+duration+.005);
+    }
+  }
+  setStarting(active: boolean,rate=1) {
     const c = this.ctx;
     if (!c || !this.starterBuffer || !this.starterLoop || !this.output) return;
     const t = c.currentTime,
@@ -563,6 +584,7 @@ export class Sound {
         gain = c.createGain(),
         began = Math.max(t, this.starterTail);
       source.buffer = this.starterBuffer;
+      if(rate!==1)source.playbackRate.value=rate;
       source.loop = true;
       source.loopStart = this.starterLoop.start;
       source.loopEnd = this.starterLoop.end;
@@ -957,6 +979,26 @@ export class Sound {
           (spec.gears === 1
             ? ratio
             : Math.max(0, Math.min(1, (v - (gear - 1) * 5) / 7))));
+    if(mix===this){
+      const audible=!paused&&listener!=='muted'&&engine?.running;
+      if(audible&&this.lastBike===this.vehicle&&this.plugWear>=70&&gear>0&&gear<this.previousGear&&this.enginePan){
+        const pop=c.createOscillator(),env=c.createGain();
+        pop.type='triangle';pop.frequency.setValueAtTime(360,t);pop.frequency.exponentialRampToValueAtTime(62,t+.065);
+        env.gain.setValueAtTime(this.volume*.5,t);env.gain.exponentialRampToValueAtTime(.0001,t+.085);
+        pop.connect(env);env.connect(this.enginePan);pop.start(t);pop.stop(t+.09);
+      }
+      this.previousGear=audible?gear:0;this.lastBike=this.vehicle;
+    }
+    const rough=mix===this?this.oilRoughness:0;
+    if(mix===this&&this.oilLow&&!paused&&listener!=='muted'&&engine?.running&&
+       rpm!==undefined&&rpm<spec.idleRpm*1.25&&this.enginePan&&t>=this.nextTap){
+      this.nextTap=t+120/Math.max(600,rpm);
+      const tap=c.createOscillator(),envelope=c.createGain();
+      tap.type='triangle';tap.frequency.setValueAtTime(2250,t);tap.frequency.exponentialRampToValueAtTime(840,t+.022);
+      envelope.gain.setValueAtTime(this.volume*.14,t);
+      envelope.gain.exponentialRampToValueAtTime(.00001,t+.035);
+      tap.connect(envelope);envelope.connect(this.enginePan);tap.start(t);tap.stop(t+.04);
+    }
     const revBlip =
       engine?.revMatchEnvelope ??
       (engine && engine.revMatchTime && engine.revMatchTime > 0
@@ -1121,12 +1163,20 @@ export class Sound {
         gain *= gsxBandGain(spec.idleRpm+rev*(spec.redlineRpm-spec.idleRpm),band,layer.load?gsxOn:gsxOff)*bandTuning.gain;
         rate *= bandTuning.pitch*(layer.load ? GSX_AUDIO_TUNING.accelerationPitch : GSX_AUDIO_TUNING.coastPitch);
       }
+      if(mix===this&&this.plugWear>=50&&layer.bank!=='wind'){
+        gain*=1-.8*this.plugMiss;
+        if(layer.idle&&rpm!==undefined)rate*=Math.min(1.14,Math.max(.82,rpm/spec.idleRpm));
+      }
+      if(rough&&layer.bank!=='wind'){
+        rate*=1+rough*(.035*Math.sin(t*83)-.025);
+        gain*=1+rough*.16*Math.sin(t*71);
+      }
       if (engine?.running === false && layer.bank !== "wind") gain = 0;
       const response = layer.bank === "wind" ? 0.16 : layer.bank === "gsx750" ? 0.18 : tuning.response;
       layer.gain.gain.setTargetAtTime(
         gain,
         t,
-        layer.bank !== "wind" && engine?.limiting && !layer.idle
+        layer.bank !== "wind" && ((engine?.limiting && !layer.idle)||(mix===this&&this.plugMiss>0))
           ? 0.008
           : response,
       );
