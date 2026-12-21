@@ -11,7 +11,7 @@ export function accumulateWear(w:WearDelta,r:Ride,metres:number,soil:ContactSurf
  const brake=Math.min(1,r.brakeInput);
  const tread=terrainTyre(r.spec.id,r.equipment.tyre);
  const mismatch=tread==='pista'&&!paved||tread==='trilha'&&paved;
- const abrasion=soil==='cascalho'?1.6:soil==='areia'||soil==='lama'?1.35:1;
+ const abrasion=1;
  if(!r.fallen&&r.engine.running&&throttle>0)w.motor+=.003*dt*highRpm**2*throttle;
  if(metres<=0){
   if(r.engine.running&&!r.fallen&&r.engine.rpm<=r.spec.idleRpm*1.25)
@@ -21,7 +21,7 @@ export function accumulateWear(w:WearDelta,r:Ride,metres:number,soil:ContactSurf
  w.km+=km;
  if(highRpm>0&&r.engine.running)w.highKm=(w.highKm??0)+km;
  if(!r.pushing&&r.engine.running)w.motor+=metres/2500*.30*(1+5*highRpm**2+2*Number(r.engine.lugging)*throttle+throttle*r.cargoLoad/20);
- w.fork+=abrasion*metres/3500*.30*(1+2*r.groundStrike+shock**2*(paved?2:4));
+ w.fork+=abrasion*metres/3500*.30*(1+2*r.groundStrike+shock**2*(paved?2:2.6));
  w.freios+=metres/1100*.35*brake**2*(1+Math.min(2,r.speed/18));
- w.pneus+=abrasion*metres/1500*.30*(mismatch?1.5:1)*(1+Number(!paved)*.3+4*Number(r.drift.active)+brake**2+Math.min(2,Math.abs(r.rearContact.slipRatio)));
+ w.pneus+=abrasion*metres/1500*.30*(mismatch&&paved?1.5:1)*(1+Number(!paved)*.3+4*Number(r.drift.active)+brake**2+Math.min(2,Math.abs(r.rearContact.slipRatio)));
 }

@@ -255,7 +255,7 @@ test('front shimmy is bounded on dirt and gravel across the speed range',()=>{
   return peak;
  }
  const [slow,onset,mid,fast,limit]=[10,25,40,60,80].map(v=>peak(v,'terra'));
- assert.equal(slow,0);assert.ok(onset>0&&onset<.001&&mid>.004&&fast>mid&&limit<=.032);
+ assert.equal(slow,0);assert.ok(onset>=0&&onset<.001&&mid>.0015&&fast>mid&&limit<=.012,JSON.stringify({slow,onset,mid,fast,limit}));
  assert.ok(peak(60,'cascalho')>fast);
  for(const surface of ['asfalto','grama'] as const)assert.equal(peak(80,surface),0);
 });

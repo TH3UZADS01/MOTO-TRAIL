@@ -60,7 +60,7 @@ export class SteeringInstability {
     const load=clamp(front.normalLoad/staticLoad,0,1.5);
     const supported=load>.025 && lift<(this.grounded?.16:.06);
     const roughness=surface==='terra'?1:surface==='cascalho'?1.15:surface==='areia'||surface==='lama'?.6:0;
-    const amplitude=.023*roughness*(1+contact.looseLoad)*Math.min(1.5,.09/Math.max(.05,front.availableTravel))*smooth((speed*3.6-24)/32)*Math.min(1,load);
+    const amplitude=.008*roughness*(1+contact.looseLoad)*Math.min(1.5,.09/Math.max(.05,front.availableTravel))*smooth((speed*3.6-24)/32)*Math.min(1,load);
     this.phase+=dt*(32+Math.min(12,speed*.6));
     const irregular=.62*Math.sin(this.phase)+.26*Math.sin(this.phase*.63+.8)+.12*Math.sin(this.phase*1.73);
     this.shimmy+=((supported?amplitude*irregular:0)-this.shimmy)*(-Math.expm1(-45*dt));

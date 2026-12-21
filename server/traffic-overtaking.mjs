@@ -5,7 +5,7 @@ export const overtaking={
   nearRadius:850, thinkMs:420, farThinkMs:1850, activeThinkMs:220,
   carCruise:[80/3.6,130/3.6], truckCruise:[60/3.6,80/3.6],
   carTownSpeed:60/3.6, truckTownSpeed:50/3.6, townRadius:230, townBraking:1.45,
-  dirtRoadSpeed:55/3.6,
+  dirtRoadSpeed:72/3.6,
   patience:1.2, patienceSpread:1.8, truckPatience:2, cooldown:6,
   minCruiseGain:1, minGain:1.65, truckMinGain:2.6, passBoost:9, followRange:65,
   approachGap:2, truckApproachGap:5, approachTolerance:.45, approachBoost:6,

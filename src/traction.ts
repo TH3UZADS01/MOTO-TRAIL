@@ -5,11 +5,11 @@ import type {VehicleId} from './vehicles';
 export const surfaces={
  asfalto:{long:1.12,lat:.98,brake:.97,roll:0,recovery:9.5},
  paralelepipedo:{long:.88,lat:.88,brake:.9,roll:.025,recovery:8.2},
- terra:{long:.72,lat:.67,brake:.73,roll:.20,recovery:7},
- cascalho:{long:.57,lat:.48,brake:.59,roll:.36,recovery:5},
- areia:{long:.41,lat:.35,brake:.33,roll:1.15,recovery:4.5},
- lama:{long:.31,lat:.26,brake:.28,roll:.66,recovery:3.8},
- grama:{long:.60,lat:.53,brake:.63,roll:.38,recovery:5.5}
+ terra:{long:.8736,lat:.7644,brake:.7566,roll:.10,recovery:7},
+ cascalho:{long:.6944,lat:.6076,brake:.6014,roll:.18,recovery:5},
+ areia:{long:.5824,lat:.5096,brake:.5723,roll:.575,recovery:4.5},
+ lama:{long:.4704,lat:.4116,brake:.5723,roll:.33,recovery:3.8},
+ grama:{long:.728,lat:.637,brake:.6305,roll:.19,recovery:5.5}
 };
 export type ContactSurface=keyof typeof surfaces;
 const looseGround:Record<ContactSurface,number>={
@@ -32,7 +32,7 @@ export function looseGroundLoad(surface:ContactSurface,id:VehicleId,speed:number
 }
 // Relative reduction at saturation. Dirt tends towards the existing mud
 // coefficients without changing the dry surface ID used by the suspension.
-const loss = {asfalto:.35,paralelepipedo:.31,terra:.43,cascalho:.23,areia:.06,lama:.04,grama:.40};
+const loss = {asfalto:.25,paralelepipedo:.31,terra:.43,cascalho:.23,areia:.06,lama:.04,grama:.3076923077};
 export function rainGrip(surface:ContactSurface, wet:number){
  return 1-loss[surface]*wet;
 }

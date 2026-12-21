@@ -36,8 +36,8 @@ test('dirt moves both wheel hubs independently and isolates the frame',t=>{
    flex.push(r.posture.absorption);
   }
   t.diagnostic('peak-to-peak mm (front, rear, frame, rider flex) '+[fork,arm,frames,flex].map(a=>(span(a)*1000).toFixed(1)).join(', '));
-  assert.ok(span(fork)>.035&&span(arm)>.035);
-  assert.ok(span(fork.map((y,i)=>y-arm[i]))>.04);
+  assert.ok(span(fork)>.015&&span(arm)>.015);
+  assert.ok(span(fork.map((y,i)=>y-arm[i]))>.02);
   assert.ok(span(frames)<Math.min(span(fork),span(arm))*.4);
   assert.ok(span(pitch)<.04);
   assert.ok(span(flex)>.004&&Math.max(...flex)<=.026);

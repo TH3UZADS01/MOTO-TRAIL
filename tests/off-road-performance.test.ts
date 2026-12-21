@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Ride} from '../src/riding';
-import {WheelContact,type ContactSurface} from '../src/traction';
+import {rainGrip,WheelContact,surfaces,type ContactSurface} from '../src/traction';
 import {getVehicle,type VehicleId} from '../src/vehicles';
 
 const dt=1/60;
@@ -27,15 +27,52 @@ function accelerate(ride:Ride,seconds:number){
 
 test('dry dirt rewards off-road bikes and keeps road bikes below their paved pace',()=>{
  const ranges:[VehicleId,number,number][]=[
-  ['sahara',95,115],['africaTwin',105,120],['ktm450',115,140],
+  ['sahara',95,125],['africaTwin',105,140],['ktm450',115,150],
   ['pop',63,77],['biz',65,78],['cg150',73,85],['cub',66,80],['urban',58,72],
-  ['r1200gs',90,115],['gsx750',55,73],['r15',55,65],['harley',50,65],['xj6',58,72],
+  ['r1200gs',90,140],['gsx750',55,73],['r15',55,65],['harley',50,65],['xj6',58,72],
  ];
  for(const [bike,min,max] of ranges){
   const speed=accelerate(flatRide(bike,'terra'),40);
   assert.ok(speed>=min&&speed<=max,`${bike} sustained ${speed.toFixed(1)} km/h`);
  }
  assert.ok(accelerate(flatRide('gsx750','asfalto'),40)>=265);
+});
+
+test('surface grip uses the relaxed target coefficients and wet grip multipliers',()=>{
+ const relative=(surface:ContactSurface,key:'long'|'lat'|'brake')=>surfaces[surface][key]/surfaces.asfalto[key];
+ for(const [surface,target] of [['terra',.78],['cascalho',.62],['areia',.52],['lama',.42],['grama',.65]] as const){
+  assert.ok(Math.abs(relative(surface,'long')-target)<1e-8,`${surface} longitudinal`);
+  assert.ok(Math.abs(relative(surface,'lat')-target)<1e-8,`${surface} lateral`);
+ }
+ for(const [surface,target] of [['terra',.78],['cascalho',.62]] as const)
+  assert.ok(Math.abs(relative(surface,'brake')-target)<1e-8,`${surface} braking`);
+ for(const surface of ['areia','lama'] as const)
+  assert.ok(Math.abs(relative(surface,'brake')-.59)<1e-8,`${surface} braking`);
+ assert.equal(surfaces.terra.roll,.10);
+ assert.equal(surfaces.cascalho.roll,.18);
+ assert.equal(surfaces.areia.roll,.575);
+ assert.equal(surfaces.lama.roll,.33);
+ assert.equal(surfaces.grama.roll,.19);
+ assert.equal(rainGrip('asfalto',1),.75);
+ assert.ok(Math.abs(.65*rainGrip('grama',1)-.45)<1e-8);
+});
+
+test('Pop sustains 55 km/h on flat dirt and CG/GSX stay upright through a 40 km/h bend',()=>{
+ const pop=flatRide('pop','terra');
+ pop.speed=55/3.6;
+ for(let i=0;i<10*60;i++){
+  pop.x=-310;pop.z=0;pop.heading=0;
+  pop.step(dt,1,0,0,[]);
+ }
+ assert.ok(pop.speed*3.6>=55,`Pop settled at ${(pop.speed*3.6).toFixed(1)} km/h`);
+ assert.equal(pop.fallen,false);
+
+ for(const id of ['cg150','gsx750'] as const){
+  const ride=flatRide(id,'terra');
+  ride.x=-310;ride.z=0;ride.speed=40/3.6;ride.gear=2;
+  for(let i=0;i<180&&!ride.fallen;i++)ride.step(dt,0,0,.4,[]);
+  assert.equal(ride.fallen,false,`${id} washed out at 40 km/h`);
+ }
 });
 
 test('the GSX carries momentum across the surface boundary and recovers on pavement',()=>{
@@ -85,8 +122,11 @@ test('Sahara ABS stops from 60 progressively farther on dirt, sand and mud',()=>
   return r.distance;
  }
  const paved=stop('asfalto'),dirt=stop('terra');
- assert.ok(stop('asfalto',1)>paved*1.35);
- assert.ok(dirt>paved&&stop('areia')>dirt&&stop('lama')>dirt);
+ const sand=stop('areia'),mud=stop('lama');
+ assert.ok(stop('asfalto',1)>paved*1.15);
+ assert.ok(dirt>paved&&dirt<=paved*1.4,`dirt stopping distance ${dirt.toFixed(1)} m vs asphalt ${paved.toFixed(1)} m`);
+ assert.ok(sand>dirt&&sand<=paved*1.7,`sand stopping distance ${sand.toFixed(1)} m vs asphalt ${paved.toFixed(1)} m`);
+ assert.ok(mud>dirt&&mud<=paved*1.7,`mud stopping distance ${mud.toFixed(1)} m vs asphalt ${paved.toFixed(1)} m`);
 });
 
 test('sand bogs the Pop and sustained front lock gives time to release',()=>{

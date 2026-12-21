@@ -4,7 +4,7 @@ import type {ContactSurface} from './traction';
 // Short irregularities below the resolution of the terrain mesh, in metres.
 // Both tyres read the same patch of ground, including when retracing a path.
 const roughness:Record<ContactSurface,number>={
- asfalto:0,paralelepipedo:0,terra:.035,cascalho:.042,grama:.030,areia:.018,lama:.025
+ asfalto:0,paralelepipedo:0,terra:.012,cascalho:.014,grama:.010,areia:.007,lama:.009
 };
 export function trailRelief(surface:ContactSurface,x:number,z:number){
  const amplitude=roughness[surface];
@@ -29,7 +29,7 @@ export function unload(surface:ContactSurface,id:VehicleId,x:number,z:number,spe
  if(surface!=='terra'&&surface!=='cascalho'&&surface!=='grama')return 0;
  const crest=Math.max(0,trailRelief(surface,x,z)/roughness[surface]);
  const stroke=travel[id]*scale;
- return Math.min(1,crest**3*roughness[surface]/stroke*(speed/14)**2);
+ return Math.min(1,crest**3*roughness[surface]/stroke*(speed/22)**2);
 }
 // Dynamic travel per unit of weight moved between axles (fraction of total weight).
 export const loadTuning={gravity:9.81,response:9,frontTravel:1.35,rearTravel:1.05,steeringFeedback:.14};
