@@ -8,6 +8,7 @@ export type VehicleId =
   | "urban"
   | "caloi"
   | "cg150"
+  | "biz"
   | "r15"
   | "xj6"
   | "harley"
@@ -494,6 +495,13 @@ vehicles.push({
   engineBrake:{peakNm:6,exponent:1.15,response:5},
   centerOfMassHeight:.54,centerOfMassRearDistance:.67,wheelieAssist:.69,
   audio:"r15",pitch:1
+});
+vehicles.push({
+  ...vehicles.find(v=>v.id==="cub")!,
+  id:"biz",name:"Honda Biz 125 2018",note:"125 cc · semiautomática · 4 marchas",
+  mass:100,wheelbase:1.272,wheelRadius:.252,eyeHeight:1.46,maxSpeed:105/3.6,
+  finalDrive:8.42,centerOfMassRearDistance:.64,braking:.9,
+  audio:"engine",pitch:1,filter:3000
 });
 export const getVehicle = (id: string) =>
   vehicles.find((v) => v.id === id) || vehicles.find((v) => v.id === "pop")!;

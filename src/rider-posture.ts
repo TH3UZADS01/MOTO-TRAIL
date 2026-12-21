@@ -7,6 +7,7 @@ export const ergonomics = {
   pop:   {rise: .145, lean: .10,  assist: .035},
   cub:   {rise: .135, lean: .09,  assist: .030},
   cg150: {rise: .170, lean: .16,  assist: .045},
+  biz:{rise:.14,lean:.10,assist:.035},
   r15:{rise:.15,lean:.48,assist:.32},
   xj6:{rise:.165,lean:.22,assist:.05},
   harley:{rise:.135,lean:.08,assist:.035},

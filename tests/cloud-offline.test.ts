@@ -764,11 +764,11 @@ test('018: writer handoff, atomic offline replay, backup restore and lost confir
 });
 
 async function upgradeWorkshopAndXj6(pg:PGlite){
- for(const file of ['023_replace_progress','024_workshop_mirrors','025_stored_box','026_sunday','027_workshop_kit','028_xj6','029_r15'])
+ for(const file of ['023_replace_progress','024_workshop_mirrors','025_stored_box','026_sunday','027_workshop_kit','028_xj6','029_r15','030_biz'])
   await pg.exec(await readFile(new URL('../supabase/migrations/'+file+'.sql',import.meta.url),'utf8'));
 }
 
-test('029: all bike prices, maintenance, resale and freight match the current client',async t=>{
+test('030: all bike prices, maintenance, resale and freight match the current client',async t=>{
  const {pg}=await cloudFixture(t,profileStore(storage(),null).read(),true);
  await pg.exec('reset role');
  await upgradeWorkshopAndXj6(pg);
@@ -789,7 +789,7 @@ test('029: all bike prices, maintenance, resale and freight match the current cl
  }
 });
 
-for(const [id,litres] of [['ktm450',8.4],['harley',7.8],['xj6',17.2],['r15',10.9]] as const)
+for(const [id,litres] of [['ktm450',8.4],['harley',7.8],['xj6',17.2],['r15',10.9],['biz',5.0]] as const)
 test(id+' purchase persists its tank and garage',async t=>{
  const seed=profileStore(storage(),null).read();
  seed.data.career.money=bikePrices[id]+123;

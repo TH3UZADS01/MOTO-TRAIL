@@ -14,6 +14,7 @@ const mounts:Record<Exclude<VehicleId,'r1200gs'>,[Mount,Mount]>={
  africaTwin:[[-287,1194,251],[219,1183,256]],
  twister:[[-202,987,332],[201,987,332]],
  ktm450:[[-230,1203,295],[231,1214,296]],
+ biz:[[-161,1015,292],[161,1012,292]],
  r15:[[-132,972,501],[134,972,501]],
  xj6:[[-197,1049,364],[197,1049,364]],
  harley:[[-220,1107,214],[221,1107,214]],
@@ -32,6 +33,7 @@ const stock:Partial<Record<VehicleId,Record<string,number[]>>>={
  twister:{'Steering_plastico_fosco.002':[51399,51468,51471,51618,51630,51663,51666,51837,51849,51852],
   'Steering_espelho.002':[0,582]},
  africaTwin:{Steering_plastics_d:[6693,12447],Steering_wheeltexture:[0,138]},
+ biz:{Steering_Mirror:[0,36096],Steering_MirrorGlass:[0,300]},
  xj6:{Steering_Mirror:[0,7956],Steering_MirrorGlass:[0,270]},
  harley:{Steering_Mirror:[0,228],Steering_chrome:[1230,4158,22746,23538,24768,26904]},
 };

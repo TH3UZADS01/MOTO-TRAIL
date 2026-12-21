@@ -3,6 +3,7 @@ import {createRider} from './rider';
 import twister from './assets/twister-model.json';
 import gsx from './assets/gsx750-model.json';
 import africa from './assets/africaTwin-model.json';
+import biz from './assets/biz-model.json';
 import r15 from './assets/r15-model.json';
 import xj6 from './assets/xj6-model.json';
 import harley from './assets/harley-model.json';
@@ -52,14 +53,14 @@ export function gsMirrorPart(glass:boolean){
  const props=gs.materials[name];
  return new T.Mesh(geometry,new T.MeshStandardMaterial({...props,color:new T.Color().fromArray(props.color),side:T.DoubleSide}));
 }
-export function createImportedBike(id:'gsx750'|'twister'|'r1200gs'|'africaTwin'|'ktm450'|'r15'|'xj6'|'harley'){
- const model=id==='r15'?r15:id==='xj6'?xj6:id==='harley'?harley:id==='ktm450'?ktm:id==='africaTwin'?africa:id==='gsx750'?gsx:id==='twister'?twister:gs,root=new T.Group();
+export function createImportedBike(id:'gsx750'|'twister'|'r1200gs'|'africaTwin'|'ktm450'|'biz'|'r15'|'xj6'|'harley'){
+ const model=id==='biz'?biz:id==='r15'?r15:id==='xj6'?xj6:id==='harley'?harley:id==='ktm450'?ktm:id==='africaTwin'?africa:id==='gsx750'?gsx:id==='twister'?twister:gs,root=new T.Group();
  root.name=id+'-Blender';
  const textures=importedTextures;
  const materials=new Map(Object.entries(model.materials).map(([name,p])=>{
   const material=new T.MeshStandardMaterial({color:new T.Color().fromArray(p.color),roughness:p.roughness,metalness:p.metalness,side:T.DoubleSide});
   material.name=name;
-  if(id==='r15'&&(name==='Windshield'||name==='Glass')){
+  if((id==='r15'||id==='biz')&&(name==='Windshield'||name==='Glass')){
    Object.assign(material,{transparent:true,opacity:name==='Glass'?.22:.38,depthWrite:false,roughness:.16});
   }
   if(id==='r1200gs'&&name==='object_6')material.color.setHex(0xd5d5cb);
@@ -172,7 +173,8 @@ export function createImportedBike(id:'gsx750'|'twister'|'r1200gs'|'africaTwin'|
   Object.assign(cover.material,{transparent:true,opacity:.16,metalness:0,depthWrite:false});
  }
  // R15 and GSX clip-ons: centre and outward slope of the rubber grips in Steering space.
- const riderRig=id==='r15'?createRider(steering,1.39,.038,0x526b72,.235,.012,-.053,.270,.31,-.13,{drop:.41,sweep:.66}):
+ const riderRig=id==='biz'?createRider(steering,1.46,.127,0x526b72,.205,-.012,-.104,.249,0,-.027):
+ id==='r15'?createRider(steering,1.39,.038,0x526b72,.235,.012,-.053,.270,.31,-.13,{drop:.41,sweep:.66}):
  id==='r1200gs'?createRider(steering,1.6,.153,0x526b72,.25,.14,-.163,.38,0,-.05,{drop:.066,sweep:.5}):
  id==='xj6'?createRider(steering,1.50,.13,0x526b72,.25,.045,-.145,.35):
  id==='gsx750'?createRider(steering,1.38,-.007,0x526b72,.25,0,-.132,.28,.43,-.05,{drop:.45,sweep:.60}):
@@ -180,7 +182,7 @@ export function createImportedBike(id:'gsx750'|'twister'|'r1200gs'|'africaTwin'|
  const rider=riderRig.root;body.add(rider);
  const lamp=body.getObjectByName('Steering_Headlamp');
  if(lamp&&lamp.parent!==steering){root.updateMatrixWorld(true);steering.attach(lamp)}
- const paint=materials.get(id==='r15'||id==='xj6'?'Paint':id==='harley'?'body_color':id==='ktm450'?'Orange_Metal':id==='africaTwin'?'vehicle_generic_smallspecmap_PRIMARY':id==='gsx750'?'Car_Paint_-_Red.001':id==='twister'?'cor_moto.002_Vermelha':'object_8');
+ const paint=materials.get(id==='biz'||id==='r15'||id==='xj6'?'Paint':id==='harley'?'body_color':id==='ktm450'?'Orange_Metal':id==='africaTwin'?'vehicle_generic_smallspecmap_PRIMARY':id==='gsx750'?'Car_Paint_-_Red.001':id==='twister'?'cor_moto.002_Vermelha':'object_8');
  return {root,body,steering,wheels,rider,riderRig,paintMaterials:paint?[paint]:[]};
 }
 

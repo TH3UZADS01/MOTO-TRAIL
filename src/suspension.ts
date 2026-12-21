@@ -13,7 +13,7 @@ export function trailRelief(surface:ContactSurface,x:number,z:number){
 }
 
 // Available compression from normal ride height, in metres.
-const travel:Record<VehicleId,number>={gsx750:.065,twister:.075,africaTwin:.135,r1200gs:.12,r15:.069,xj6:.073,harley:.06,ktm450:.15,sahara:.135,cg150:.083,pop:.063,cub:.06,urban:.052,caloi:.047};
+const travel:Record<VehicleId,number>={gsx750:.065,twister:.075,africaTwin:.135,r1200gs:.12,biz:.062,r15:.069,xj6:.073,harley:.06,ktm450:.15,sahara:.135,cg150:.083,pop:.063,cub:.06,urban:.052,caloi:.047};
 // Dynamic travel per unit of weight moved between axles (fraction of total weight).
 export const loadTuning={gravity:9.81,response:9,frontTravel:1.35,rearTravel:1.05,steeringFeedback:.14};
 class Axle {

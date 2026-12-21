@@ -10,6 +10,7 @@ export const steeringProfiles = {
   pop:    {hz: 8.3, transmission: .86, damping: .27, limit: .074},
   cub:    {hz: 7.9, transmission: .78, damping: .29, limit: .070},
   cg150:  {hz: 7.6, transmission: 1.06, damping: .22, limit: .105},
+  biz:{hz:6.3, transmission:.60, damping:.34, limit:.068},
   r15:{hz:7.7, transmission:.64, damping:.33, limit:.072},
   xj6:{hz:7.4, transmission:.65, damping:.32, limit:.075},
   harley: {hz:5.8, transmission:.56, damping:.36, limit:.064},
