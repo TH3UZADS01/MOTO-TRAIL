@@ -138,6 +138,11 @@ export class Powertrain {
   get kickStroke(){return this.ignition==='starting'&&this.pedal?Math.sin(Math.PI*(1-this.crankLeft/this.duration)):0}
   takeDraw(){const charge=this.draw;this.draw=0;return charge}
   pushShiftTick(dt:number){this.shiftCooldown=Math.max(0,this.shiftCooldown-dt)}
+  prepareBumpStart(spec:VehicleSpec,automatic:boolean){
+    if((this.ignition!=='off'&&this.ignition!=='stalled')||!Number.isFinite(bumpSpeed(spec.id)))return false;
+    if(automatic)this.gear=2;
+    return this.gear===2;
+  }
   bumpStart(spec:VehicleSpec,speed:number,health:number,fuel:number,plugWear:number,random=Math.random){
     if(this.running||this.gear!==2||speed*3.6<bumpSpeed(spec.id)||health<=0||fuel<=0)return false;
     const start=plugStart(health,plugWear,this.failedStarts.get(spec.id)??0);

@@ -73,6 +73,8 @@ Controle usa Gamepad API com `mapping=standard`, gatilhos analógicos, zona mort
 
 Em Configurações, escolha câmbio automático ou manual e ative opcionalmente a inclinação automática para frente; as preferências são salvas localmente. Com a inclinação automática, a postura avança progressivamente conforme a velocidade aumenta. No automático, as marchas são controladas pelo RPM e pela velocidade. No manual, use PageUp/PageDown ou direcional ↑/↓ no controle; reduções que excederiam o limite de RPM são recusadas. Inclinar o corpo para frente reduz progressivamente o arrasto do ar, sem aumentar o limite individual de velocidade da moto.
 
+Para pegar no tranco numa moto compatível, desça com o motor desligado e use **P** para empurrar. No câmbio automático, segurar a embreagem engata a segunda marcha. No manual, selecione a segunda primeiro. Ganhe a velocidade indicada no HUD e solte a embreagem para tentar a partida.
+
 ## Cinco opções de moto
 
 Seletores no menu inicial e na pausa; escolha salva localmente. Trocar de moto preserva o local e zera a velocidade.

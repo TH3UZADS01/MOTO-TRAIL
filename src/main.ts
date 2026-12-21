@@ -1267,7 +1267,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     el("touch-shifts").classList.toggle("hidden", !manual);
     transmissionControls.textContent = manual
       ? "Manual: PageUp/PageDown ou direcional ↑/↓ no controle. Parado em 1ª, reduza para N."
-      : "Automático: trocas gerenciadas pelo motor.";
+      : "Automático: ao empurrar para pegar no tranco, segure a embreagem para engatar a 2ª.";
   }
   transmission.onchange = () => {
     settings.transmission = transmission.value as typeof settings.transmission;
@@ -3230,8 +3230,10 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         if(message)notify(ride.engine.pedal?'Pedal de partida…':message);
       } else ride.engine.cancelStarter(held);
       const localBike=!personal;
-      const pushing=foot.mode==='PUSHING'&&pushGears()&&!stopped&&ride.gear===2;
-      const boost=pushing&&(clutch>.8||touchInputs.push);
+      const pushReady=foot.mode==='PUSHING'&&pushGears()&&!stopped;
+      const holdingClutch=clutch>.8||touchInputs.push;
+      const boost=pushReady&&holdingClutch&&ride.engine.prepareBumpStart(ride.spec,settings.transmission==='automatic');
+      const pushing=pushReady&&ride.gear===2;
       if(pushing&&pushClutch&&!boost&&pushEffort>0){
         const ok=ride.engine.bumpStart(ride.spec,ride.speed,ride.equipment.motor,ride.fuel.get(ride.spec.id),ride.equipment.maintenance?.plugWear??0);
         if(ok){sound.ignitionSound('bump');notify('Pegou no tranco!')}
@@ -3743,7 +3745,10 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     const pushMode=pushGears();
     el('touch-shifts').classList.toggle('hidden',!pushMode&&settings.transmission!=='manual');
     const pushLabel=pushMode?'Embreagem':'Ré';
-    if(reverseTouch.textContent!==pushLabel)reverseTouch.textContent=pushLabel;
+    if(reverseTouch.textContent!==pushLabel){
+      reverseTouch.textContent=pushLabel;
+      reverseTouch.setAttribute('aria-label',pushMode?'Segurar a embreagem':'Empurrar para trás');
+    }
     const gearText = pushMode&&foot.mode==='PUSHING'?('EMPURRANDO · '+(ride.gear||'N')+' · '+bumpSpeed(ride.spec.id)+' km/h p/ tranco'):!foot.riding
       ? network.passengerOf ? "GARUPA" : foot.mode === "PUSHING" ? "EMPURRANDO" : "A PÉ"
       : ride.speed < -0.02

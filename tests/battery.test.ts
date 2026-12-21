@@ -95,6 +95,24 @@ test('bump starts require forward speed, second gear, fuel, motor and a manual c
   assert.equal(e.takeDraw(),0);
  }
 });
+test('automatic transmission selects second gear for a push start on eligible bikes',()=>{
+ for(const spec of vehicles){
+  const engine=new Powertrain();
+  assert.equal(engine.prepareBumpStart(spec,true),false,'a running engine keeps its gear');
+  assert.equal(engine.gear,1);
+  engine.stop();
+  assert.equal(engine.prepareBumpStart(spec,false),false,'manual mode requires the player to shift');
+  assert.equal(engine.gear,1);
+  const eligible=Number.isFinite(bumpSpeed(spec.id));
+  assert.equal(engine.prepareBumpStart(spec,true),eligible,spec.id);
+  assert.equal(engine.gear,eligible?2:1,spec.id);
+  if(eligible){
+   const minimum=bumpSpeed(spec.id)/3.6;
+   assert.equal(engine.bumpStart(spec,minimum-.01,100,1,0),false);
+   assert.equal(engine.bumpStart(spec,minimum,100,1,0),true);
+  }
+ }
+});
 test('pushing with clutch reaches large-bike threshold on level ground, grade and cargo matter',()=>{
  function speed(grade:number,boost=true,load=0){
   const r=new Ride((_x,z)=>z*grade),f=new OnFoot();
