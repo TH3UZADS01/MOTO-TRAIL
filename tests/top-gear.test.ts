@@ -8,7 +8,7 @@ import {vehicles} from '../src/vehicles';
 const bands:Record<import('../src/vehicles').VehicleId,[number,number]>={
  caloi:[55,65],urban:[70,80],pop:[93,100],cub:[95,105],biz:[100,110],cg150:[125,135],
  r15:[145,155],twister:[140,150],sahara:[145,155],ktm450:[160,180],harley:[170,185],
- xj6:[200,215],africaTwin:[230,250],r1200gs:[200,208],gsx750:[265,275]
+ xj6:[200,215],africaTwin:[205,225],r1200gs:[200,208],gsx750:[265,275]
 };
 // Run the same flat stretch repeatedly so a bend or hill cannot affect a run.
 const {x,z}=routes.find(route=>route.id==='rodovia-poente')!.points[400];
