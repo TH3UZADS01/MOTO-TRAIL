@@ -933,6 +933,61 @@ test('031: upgrade legacy ride, verify each receipt, prices, history, inventory,
  assert.equal((await a.read(owner))?.document.data.career.money,prev.data.career.money-25);
 });
 
+test('031: two devices share paid services and retry an offline service exactly once',async t=>{
+ const diskA=storage(),diskB=storage();
+ const guest=profileStore(diskA,null);
+ const guestSave=guest.update(d=>{d.career.money=700});
+ const seed=profileStore(storage(),null).update(d=>{d.career.money=1000});
+ const {pg,a,b,owner,loseNextReply}=await cloudFixture(t,seed,true,true);
+ await pg.exec('set role anon');
+ await assert.rejects(pg.query('select document from public.moto_progress'),{code:'42501'});
+ await pg.exec('set role authenticated');
+
+ let onlineB=true;
+ const first=new ProgressSync(owner,diskA,a,()=>true);
+ const second=new ProgressSync(owner,diskB,b,()=>onlineB);
+ t.after(()=>{first.stop();second.stop()});
+ const service=(sync:ProgressSync,disk:ReturnType<typeof storage>,type:'mineral'|'semissintetico')=>{
+  const store=profileStore(disk,owner),previous=store.read();
+  const updated=store.update(({career})=>{
+   const state=career as Career;
+   oilQuote(state,'pop',{kind:'oil_change',type,workshop:true}).apply(state);
+  });
+  sync.record(previous,updated);
+ };
+
+ await first.sync({boot:true});
+ service(first,diskA,'mineral');
+ await first.sync({inspect:true});
+ assert.equal(first.state,'clean',first.message);
+ await second.sync({boot:true});
+ assert.equal(second.state,'occupied');
+ await second.takeover();
+ await second.sync({boot:true});
+ assert.equal(second.state,'clean',second.message);
+ assert.equal(second.local?.data.career.money,910);
+ assert.equal(second.local?.data.career.garage.pop?.maintenance?.oilType,'mineral');
+
+ onlineB=false;second.offline();
+ service(second,diskB,'semissintetico');
+ assert.equal(second.local?.data.career.money,805);
+ assert.equal((await a.read(owner))?.document.data.career.money,910);
+ onlineB=true;loseNextReply();
+ await second.sync({inspect:true});
+ await second.sync({inspect:true});
+ assert.equal(second.state,'clean',second.message);
+
+ await first.takeover();
+ await first.sync({boot:true});
+ assert.equal(first.state,'clean',first.message);
+ const synced=first.local?.data.career;
+ assert.equal(synced?.money,805);
+ assert.deepEqual(synced?.garage.pop?.maintenance?.history.map(({kind,oilType})=>[kind,oilType]),[
+  ['oilChange','mineral'],['oilChange','semissintetico'],
+ ]);
+ assert.deepEqual(guest.read(),guestSave);
+});
+
 test('031: matching server listings, resale, legacy and offline journal',async t=>{
  const seed=profileStore(storage(),null).read();seed.data.career.money=200000;
  const {pg,a,owner,deviceA,loseNextReply}=await cloudFixture(t,seed,true);

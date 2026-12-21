@@ -47,7 +47,7 @@ export function createBike(id:VehicleId='pop',registration=plate('Moto Trail',id
  };
  const [passengerY,passengerZ,rackY,tailZ]=mounts[id];
  // Keep the forward edge of the widest lid clear of the pet on short tails.
- const petZ=passengerZ-(id==='africaTwin'?.102:id==='ktm450'?.078:id==='harley'?.032:0);
+ const petZ=passengerZ-(id==='africaTwin'?.102:id==='ktm450'?.078:id==='biz'?.052:id==='harley'?.032:0);
  const rackZ=Math.min(tailZ,petZ-.368);
  const passengerSeat=new T.Object3D();
  passengerSeat.name='passenger-seat';

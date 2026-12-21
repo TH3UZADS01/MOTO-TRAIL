@@ -148,10 +148,13 @@ test('smaller riders keep the neck embedded in torso and helmet, with the stoppe
  }
 });
 
-test('neutral seated riders sit back with bent elbows and connected shoulders on all six bikes',()=>{
+test('neutral seated riders use their seat position with bent elbows and connected shoulders',()=>{
+ // The sport riding poses bring the hips forward to match the clip-ons.
+ const sportSeat={gsx750:-.2396,r15:-.2732};
  for(const spec of vehicles){
   const bike=createBike(spec.id),rig=bike.riderRig;
-  assert.ok(Math.abs(rig.hips.position.z+(spec.id==='gsx750'?.2396:.36))<1e-8,spec.id);
+  const seat=sportSeat[spec.id as keyof typeof sportSeat]??-.36;
+  assert.ok(Math.abs(rig.hips.position.z-seat)<1e-8,spec.id);
   if(spec.id==='gsx750'){
    const waist=new T.Vector3(0,-.23*RIDER_TUNING.bodyScale,0).applyQuaternion(rig.torso.quaternion).add(rig.torso.position);
    assert.ok(Math.abs(waist.z-rig.hips.position.z)<.06,'GSX torso meets the waist');

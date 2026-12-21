@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {Mesh,Scene,Vector3} from 'three';
+import {Mesh,Scene,Triangle,Vector3} from 'three';
 import {rainRinse,roadGrime,WashPass} from '../src/bike-dirt';
 import {WashJet,washStation} from '../src/wash-jet';
 import {validateProgress} from '../src/save-schema';
@@ -112,7 +112,8 @@ test('GS mirrors replace factory assemblies and stay bolted on through steering'
  for(const {id} of vehicles){
   const bike=createBike(id);
   try{
-   const parent=id==='gsx750'?bike.body:bike.steering;
+   const parent=id==='gsx750'||id==='r15'?bike.body:bike.steering;
+   const factoryAssemblies=parent.children.filter(o=>o.name==='FactoryMirror');
    const meshes=parent.children.filter((o):o is Mesh=>o instanceof Mesh&&!!o.geometry.index);
    const original=meshes.map(m=>m.geometry.index!.array.slice());
    bike.setSteering(.38);
@@ -122,23 +123,28 @@ test('GS mirrors replace factory assemblies and stay bolted on through steering'
    if(id==='r1200gs'){assert.ok(!pair);continue}
    assert.ok(pair?.visible,id);
    assert.equal(pair.children.length,2);
-   if(!['sahara','cg150','ktm450'].includes(id))
+   if(factoryAssemblies.length)assert.ok(factoryAssemblies.every(m=>!m.visible),id);
+   else if(!['sahara','cg150','ktm450'].includes(id))
     assert.ok(meshes.some(m=>!m.visible||m.geometry.drawRange.count<m.geometry.index!.count),id);
    for(const mount of pair.children){
-    const p=new Vector3(),socket=mount.getWorldPosition(new Vector3());
+    const triangle=new Triangle(),closest=new Vector3(),socket=mount.getWorldPosition(new Vector3());
     let nearest=Infinity;
     for(const m of meshes){
      if(!m.visible)continue;
      const g=m.geometry;
-     for(let i=0;i<Math.min(g.index!.count,g.drawRange.count);i++){
-      p.fromBufferAttribute(g.attributes.position,g.index!.getX(i)).applyMatrix4(m.matrixWorld);
-      nearest=Math.min(nearest,p.distanceTo(socket));
+     const end=Math.min(g.index!.count,g.drawRange.start+g.drawRange.count);
+     for(let i=g.drawRange.start;i+2<end;i+=3){
+      triangle.a.fromBufferAttribute(g.attributes.position,g.index!.getX(i)).applyMatrix4(m.matrixWorld);
+      triangle.b.fromBufferAttribute(g.attributes.position,g.index!.getX(i+1)).applyMatrix4(m.matrixWorld);
+      triangle.c.fromBufferAttribute(g.attributes.position,g.index!.getX(i+2)).applyMatrix4(m.matrixWorld);
+      if(triangle.getArea()>0)nearest=Math.min(nearest,triangle.closestPointToPoint(socket,closest).distanceTo(socket));
      }
     }
     assert.ok(nearest<.002||(['caloi','urban'].includes(id)&&nearest<.04),id+' '+nearest);
    }
    bike.applyStyle({});
    assert.equal(pair.visible,false);
+   assert.ok(factoryAssemblies.every(m=>m.visible),id);
    meshes.forEach((m,i)=>assert.deepEqual(m.geometry.index!.array,original[i]));
    bike.applyStyle({mirrors:'r1200gs'});
    assert.equal(parent.getObjectByName(pair.name),pair);

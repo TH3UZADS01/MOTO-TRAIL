@@ -46,9 +46,9 @@ test('manual gear limits derive from the redline and do not clip speed abruptly'
 test('automatic tuck increases progressively with speed and preserves manual body input',()=>{assert.equal(automaticTuckInput(0,0,40),0);assert.ok(automaticTuckInput(0,10,40)>.3);assert.equal(automaticTuckInput(0,40,40),1);assert.equal(automaticTuckInput(-1,40,40),0);assert.equal(automaticTuckInput(0,-10,40),0)});
 test('throttle animation rotates only the right hand and eases back on release for every bike',()=>{for(const spec of vehicles){
  const bike=createBike(spec.id),right=bike.riderRig.limbs.find(l=>l.side===-1)!,left=bike.riderRig.limbs.find(l=>l.side===1)!;
- const rightArm=right.upperArm.position.clone(),leftArm=left.upperArm.position.clone(),leftForearm=left.forearm.position.clone();
+ const rightArm=right.upperArm.position.clone(),leftArm=left.upperArm.position.clone(),leftForearm=left.forearm.position.clone(),leftGrip=left.hand.quaternion.toArray();
  for(let i=0;i<60;i++)bike.riderRig.update(0,0,1/60,false,0,1);
- const pressed=right.hand.rotation.x;assert.ok(pressed<-.25,`${spec.id} right hand did not twist with throttle`);assert.ok(right.upperArm.position.distanceTo(rightArm)>.005,`${spec.id} right arm did not follow throttle`);assert.ok(left.upperArm.position.distanceTo(leftArm)<1e-9);assert.ok(left.forearm.position.distanceTo(leftForearm)<1e-9);assert.equal(left.hand.rotation.x,0);
+ const pressed=right.hand.rotation.x;assert.ok(pressed<-.25,`${spec.id} right hand did not twist with throttle`);assert.ok(right.upperArm.position.distanceTo(rightArm)>.005,`${spec.id} right arm did not follow throttle`);assert.ok(left.upperArm.position.distanceTo(leftArm)<1e-9);assert.ok(left.forearm.position.distanceTo(leftForearm)<1e-9);assert.deepEqual(left.hand.quaternion.toArray(),leftGrip,`${spec.id} left hand rotated with the throttle`);
  bike.riderRig.update(0,0,1/60,false,0,0);assert.ok(right.hand.rotation.x>pressed&&right.hand.rotation.x<0,`${spec.id} hand did not smoothly return`);
  for(let i=0;i<60;i++)bike.riderRig.update(0,0,1/60,false,0,0);
  assert.ok(Math.abs(right.hand.rotation.x)<.001,`${spec.id} hand did not return to neutral`);disposeBike(bike);
