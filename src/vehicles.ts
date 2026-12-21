@@ -492,7 +492,7 @@ vehicles.push({
     {rpm:8500,torqueNm:14.7},{rpm:10000,torqueNm:13.9},{rpm:11000,torqueNm:11.8}
   ],
   engineBrake:{peakNm:6,exponent:1.15,response:5},
-  centerOfMassHeight:.54,centerOfMassRearDistance:.67,wheelieAssist:.26,
+  centerOfMassHeight:.54,centerOfMassRearDistance:.67,wheelieAssist:.64,
   audio:"r15",pitch:1
 });
 export const getVehicle = (id: string) =>

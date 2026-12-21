@@ -16,7 +16,7 @@ test('wheelie rider shifts beside the tank smoothly, retaining both hands on the
   assert.ok(rig.eye.x>original+.3,spec.id);
   rig.limbs.forEach((limb,i)=>assert.ok(limb.hand.position.distanceTo(hands[i])<1e-6));
   assert.ok(rig.limbs.find(l=>l.side===-1)!.hand.rotation.x<-.8);
-  assert.equal(rig.limbs.find(l=>l.side===1)!.hand.rotation.x,0);
+  assert.ok(Math.abs(rig.limbs.find(l=>l.side===1)!.hand.rotation.x)<1e-12,spec.id);
   for(let i=0;i<180;i++)rig.update(8,0,1/60,true,0,0,false,0);
   assert.ok(Math.abs(rig.eye.x-original)<.001);disposeBike(b);
  }

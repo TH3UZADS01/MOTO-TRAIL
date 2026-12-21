@@ -131,6 +131,8 @@ export class Ride {
   drift=new Drift();
   suspension=new Suspension();
   burnoutSpeed=0;
+  // During a burnout only the front is held. Keep the engine mix under load.
+  get audioBrakeInput(){return this.burnoutSpeed>0?0:this.brakeInput}
   get gear(){return this.engine.gear}
   set gear(value:number){this.engine.gear=value}
   fuel=new Fuel();spec:VehicleSpec=getVehicle('pop');pushing=false;brakeInput=0;fallen=false;private impact=0;crash?:CrashState;private slipTime=0;private wheelieAngularVelocity=0;
@@ -332,11 +334,13 @@ export class Ride {
     if(locked)this.brakeInput=1;
     const burnout=this.rearWheelGrounded&&!locked&&lever===0&&!push&&Math.abs(this.speed)<.20&&this.wheelie<.02&&throttle*motor>=.18&&brake>=.25&&this.gear>0&&!this.engine.stalled;
     if(burnout){
-      const target=this.engine.speedAtRedline(this.spec,this.gear)*(.35+.45*throttle);
+      const target=this.engine.speedAtRedline(this.spec,this.gear)*Math.min(1,.35+.7*throttle);
       this.burnoutSpeed+=(target-this.burnoutSpeed)*(1-Math.exp(-8*dt));
+      if(Math.abs(target-this.burnoutSpeed)<.01)this.burnoutSpeed=target;
     }else this.burnoutSpeed=0;
     const drivenSpeed=this.speed*(1+this.rearContact.slipRatio);
-    this.engine.update(dt,burnout?this.burnoutSpeed:drivenSpeed,this.spec,this.topSpeed,throttle,brake,push,automatic&&lever===0,lever);
+    // Hold the selected gear and let the driven wheel reach the limiter.
+    this.engine.update(dt,burnout?this.burnoutSpeed:drivenSpeed,this.spec,this.topSpeed,throttle,burnout?0:brake,push,!burnout&&automatic&&lever===0,lever);
     this.engine.updateLeverRelease(dt,this.spec,drivenSpeed,lever,throttle,
       this.rearWheelGrounded&&!push&&!burnout&&!locked&&!servicing&&brake<.05&&this.fuel.get(this.spec.id)>0);
     const impulse=this.engine.releaseImpulse;

@@ -3530,7 +3530,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       ride.gear,
       ride.pushing || ride.fallen ? 0 : ride.engineThrottle,
       !playing || foot.stored || ride.fuel.get(ride.spec.id) <= 0,
-      ride.brakeInput,
+      ride.audioBrakeInput,
       ride.engine,
       ride.suspension.acceleration,
       ride.frontContact,

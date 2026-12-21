@@ -51,7 +51,7 @@ export function r15Mirrors(parent:T.Group,anchors:T.Vector3[]){
   mount.name='FactoryMirror';
   mount.position.copy(anchor);
   mount.scale.x=i?1:-1;
-  const joint=v(.015,.026,-.002),elbow=v(.074,.118,-.052),tip=v(.104,.147,-.067);
+  const joint=v(.015,.026,-.002),elbow=v(.074,.118,-.052),tip=v(.104,.147,-.069);
   part(mount,'Mirror base and arm',black,
    pad(.049,.016,.079,.008).rotateX(.54).rotateZ(-.26).translate(0,.007,0),
    strut(v(0,0,0),joint,.022,.016),strut(joint,elbow,.010,.008),
@@ -59,7 +59,7 @@ export function r15Mirrors(parent:T.Group,anchors:T.Vector3[]){
   part(mount,'Mirror pivot',alloy,strut(v(.024,.026,-.002),v(.032,.026,-.002),.007,.007));
   const head=new T.Group();
   head.position.set(.164,.17,-.082);
-  head.rotation.set(.09,-.29,.19);
+  head.rotation.set(.55,.32,.15);
   const housing=new T.Mesh(shell,black);
   housing.castShadow=true;
   const pane=new T.Mesh(lens,glass);

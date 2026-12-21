@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {Box3,Vector3} from 'three';
 import {createBike} from '../src/vehicle-models';
+import {Ride} from '../src/riding';
 import {getVehicle} from '../src/vehicles';
 
 test('R15 uses its own idle, acceleration and coast loops without the GSX',async()=>{
@@ -18,6 +19,14 @@ test('R15 uses its own idle, acceleration and coast loops without the GSX',async
   sound.update(i?15:0,i?2:1,i===1?1:0,false,0,{ratio:i?.75:0});
   layers.forEach((layer,j)=>assert.equal(layer.gain.gain.value>0,i===j));
  }
+ const ride=new Ride();ride.spec=getVehicle('r15');
+ const gains=new Set<number>();
+ for(let i=0;i<120;i++){
+  ride.step(1/60,1,1,0,[]);
+  sound.update(ride.speed,ride.gear,ride.engineThrottle,false,ride.audioBrakeInput,ride.engine);
+  if(ride.engine.limiting)gains.add(layers[1].gain.gain.value);
+ }
+ assert.ok(Math.min(...gains)>0&&Math.max(...gains)>Math.min(...gains));
  assert.notDeepEqual(getVehicle('r15').gearRatios,getVehicle('gsx750').gearRatios);
 });
 
@@ -46,6 +55,8 @@ test('R15 keeps its mirrors on the fairing and clears the rear light',()=>{
  bike.setSteering(.45);
  for(const [i,mirror] of mirrors.entries()){
   assert.ok(mirror.getWorldPosition(new Vector3()).distanceTo(positions[i])<1e-6);
+  const normal=mirror.localToWorld(new Vector3(0,0,-1)).sub(positions[i]).normalize();
+  assert.ok(normal.x*positions[i].x<0&&normal.y>.4&&normal.z<-.65);
   assert.ok(positions[i].y>1.1);
   assert.ok(Math.abs(positions[i].x)>.27);
  }
@@ -59,4 +70,14 @@ test('R15 keeps its mirrors on the fairing and clears the rear light',()=>{
  assert.ok(plate.max.y<signals.min.y&&signals.max.y<light.min.y);
  assert.ok(signals.min.x<plate.min.x&&signals.max.x>plate.max.x);
  assert.ok(plate.max.z<light.min.z);
+});
+
+test('R15 lifts in first gear when the rider pulls back',()=>{
+ const ride=new Ride();ride.spec=getVehicle('r15');
+ let peak=0;
+ for(let i=0;i<120;i++){
+  ride.step(1/60,1,0,0,[],false,-1,false);
+  peak=Math.max(peak,ride.wheelie);
+ }
+ assert.ok(peak>.25&&!ride.fallen);
 });
