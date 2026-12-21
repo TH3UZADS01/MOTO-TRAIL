@@ -173,6 +173,7 @@ export function createImportedBike(id:'gsx750'|'twister'|'r1200gs'|'africaTwin'|
  }
  // R15 and GSX clip-ons: centre and outward slope of the rubber grips in Steering space.
  const riderRig=id==='r15'?createRider(steering,1.39,.038,0x526b72,.235,.012,-.053,.270,.31,-.13,{drop:.41,sweep:.66}):
+ id==='r1200gs'?createRider(steering,1.6,.153,0x526b72,.25,.14,-.163,.38,0,-.05,{drop:.066,sweep:.5}):
  id==='xj6'?createRider(steering,1.50,.13,0x526b72,.25,.045,-.145,.35):
  id==='gsx750'?createRider(steering,1.38,-.007,0x526b72,.25,0,-.132,.28,.43,-.05,{drop:.45,sweep:.60}):
  id==='harley'?createRider(steering,1.41,.191,0x526b72,.25,-.065,-.276,.30,-.085,.19):id==='ktm450'?createRider(steering,1.6,.12,0x526b72,.26,.11,-.11,.36):createRider(steering,id==='twister'?1.48:1.6,id==='twister'?-.085:id==='africaTwin'?.162:.14,0x526b72,.25,id==='africaTwin'?0:id==='twister'?twisterSeatLift:.14,id==='twister'?-.15:id==='africaTwin'?-.24:-.10,id==='twister'?.36:.365,0);

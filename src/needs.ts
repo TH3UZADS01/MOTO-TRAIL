@@ -42,7 +42,10 @@ export function supply(s:Career,k:Item,action:'buy'|'eat'|'use'){
  if(action==='buy')n.bag[k]++;
  else if(k==='meal')n.food=clamp(n.food+65);
  else if(k==='water')n.water=clamp(n.water+55);
- else n.coffee=300;
+ else {
+  n.coffee=300;
+  n.water=clamp(n.water+10);
+ }
 }
 export function tired(n?:Needs,pauseEnergy=false){
  return !!n?.enabled&&(n.food<15||n.water<15||(!pauseEnergy&&n.energy<15&&n.coffee<=0));

@@ -49,6 +49,22 @@ test('five professions can be accepted and pay exactly once after their final st
  }
 });
 
+test('coffee hydrates only when consumed and caps water at full',()=>{
+ const s=profile(),n=needs(s);
+ n.water=85;
+ supply(s,'coffee','buy');
+ assert.equal(n.water,85);
+ assert.equal(n.coffee,0);
+ supply(s,'coffee','use');
+ assert.equal(n.water,95);
+ assert.equal(n.coffee,300);
+ advanceNeeds(n,24);
+ assert.equal(n.water,94);
+ supply(s,'coffee','eat');
+ assert.equal(n.water,100);
+ assert.equal(n.coffee,300);
+});
+
 test('needs, purchases, temporary coffee and inventory survive save validation',()=>{
  const s=profile(),n=needs(s);
  advanceNeeds(n,4000);

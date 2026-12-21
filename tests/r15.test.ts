@@ -113,3 +113,17 @@ test('R15 hands follow the clip-on centres and axes through steering and throttl
   }
  }finally{disposeBike(bike)}
 });
+
+test('R15 can lift in second with a deliberate pull but stays planted with neutral posture',()=>{
+ for(const kmh of [30,40,50])for(const lean of [-1,0]){
+  const ride=new Ride();ride.spec=getVehicle('r15');ride.gear=2;ride.speed=kmh/3.6;
+  let peak=0;
+  for(let i=0;i<120;i++){
+   ride.step(1/60,1,0,0,[],false,lean,false);
+   peak=Math.max(peak,ride.wheelie);
+  }
+  assert.equal(ride.gear,2);
+  assert.ok(!ride.fallen);
+  assert.ok(lean===0?peak<.05:peak>.35,kmh+' km/h, lean '+lean+', lift '+peak);
+ }
+});

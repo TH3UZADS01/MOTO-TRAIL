@@ -35,3 +35,19 @@ test('GS keeps tank cap and dashboard fixed while the complete wheels rotate',()
  assert.equal(b.steering.getObjectByName('FrontSuspension_object_16'),undefined);
  disposeBike(b);
 });
+
+test('GS palms track the swept rubber grips with steering and throttle',()=>{
+ const bike=createBike('r1200gs');
+ try{
+  for(const angle of [-.42,0,.42])for(const throttle of [0,1]){
+   bike.setSteering(angle);
+   for(let i=0;i<60;i++)bike.riderRig.update(8,angle,1/60,true,0,throttle);
+   for(const {hand,side} of bike.riderRig.limbs){
+    const center=bike.steering.worldToLocal(hand.getWorldPosition(new T.Vector3()));
+    const axis=bike.steering.worldToLocal(hand.localToWorld(new T.Vector3(side,0,0))).sub(center).normalize();
+    assert.ok(center.distanceTo(new T.Vector3(side*.38,.153,-.163))<.004);
+    assert.ok(axis.angleTo(new T.Vector3(side,-.066,-.50))<.03);
+   }
+  }
+ }finally{disposeBike(bike)}
+});
