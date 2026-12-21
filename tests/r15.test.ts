@@ -94,3 +94,22 @@ test('R15 GPS sits above the steering stem like a dashboard',()=>{
  assert.equal(mount.visible,false);
  disposeBike(bike);
 });
+
+test('R15 hands follow the clip-on centres and axes through steering and throttle',()=>{
+ const bike=createBike('r15');
+ try{
+  for(const angle of [-.42,0,.42])for(const throttle of [0,1]){
+   bike.setSteering(angle);
+   for(let i=0;i<60;i++)bike.riderRig.update(8,angle,1/60,true,0,throttle);
+   for(const {hand,side} of bike.riderRig.limbs){
+    const center=bike.steering.worldToLocal(hand.getWorldPosition(new Vector3()));
+    const axis=bike.steering.worldToLocal(hand.localToWorld(new Vector3(side,0,0))).sub(center).normalize();
+    // Cross sections of the imported rubber at 250 and 290 mm from the stem.
+    const inner=new Vector3(side*.25,.046,-.040);
+    const outer=new Vector3(side*.29,.030,-.066);
+    assert.ok(center.distanceTo(inner.clone().lerp(outer,.5))<.004);
+    assert.ok(axis.angleTo(outer.sub(inner))<.03);
+   }
+  }
+ }finally{disposeBike(bike)}
+});
