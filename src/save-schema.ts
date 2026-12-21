@@ -1,6 +1,7 @@
 import {finishes,validKit} from './custom-kit.mjs';
 import {readFinance} from './finance';
 import {normalizeNeeds} from './needs';
+import {historyLimit,maintenanceFor,oilTypes,services,type Parts} from './maintenance';
 import {homePrices} from './real-estate';
 import type {Career,Equipment,RegionCooldown} from './career';
 import type {Market,TripProgress} from './adventures';
@@ -52,7 +53,45 @@ function byVehicle<T>(value:unknown,parse:(value:unknown,id:VehicleId)=>T|undefi
  return result;
 }
 
-function validateEquipment(value:unknown):Equipment|undefined {
+function validateMaintenance(value:unknown,id:VehicleId){
+ const saved=object(value);
+ if(!Object.keys(saved).length)return;
+ const state=maintenanceFor(id);
+ if(id!=='caloi'){
+  state.oilKm=nonnegative(saved.oilKm)??0;
+  const grade=typeof saved.oilType==='string'?saved.oilType.replace('é','e'):'';
+  state.oilType=oilTypes.find(type=>type===grade)??state.oilType;
+ }
+ state.oilLevel=condition(saved.oilLevel)??100;
+ state.leak=saved.leak===true;
+ state.plugWear=condition(saved.plugWear)??0;
+ state.plugCleanings=Math.floor(nonnegative(saved.plugCleanings)??0);
+ state.batteryCharge=condition(saved.batteryCharge)??100;
+ state.batteryHealth=condition(saved.batteryHealth)??100;
+ const history=list(saved.history);
+ for(let i=history.length-1;i>=0&&state.history.length<historyLimit;i--){
+  const entry=object(history[i]);
+  const kind=services.find(service=>service===entry.kind);
+  if(!kind||(id==='caloi'&&kind==='oilChange'))continue;
+  const {day,km}=entry;
+  if(!finite(day)||!Number.isSafeInteger(day)||day<0||!finite(km)||km<0||km>Number.MAX_SAFE_INTEGER)continue;
+  state.history.push({kind,day,km});
+ }
+ state.history.reverse();
+ return state;
+}
+
+function validateParts(value:unknown,id:VehicleId){
+ const saved=object(value),parts:Parts={};
+ const oils=id==='caloi'?['2t'] as const:oilTypes;
+ for(const key of [...oils,'plug','battery'] as const){
+  const count=saved[key];
+  if(finite(count)&&Number.isSafeInteger(count)&&count>0)parts[key]=count;
+ }
+ return Object.keys(parts).length?parts:undefined;
+}
+
+function validateEquipment(value:unknown,id:VehicleId):Equipment|undefined {
  const saved=object(value);
  if(!Object.keys(saved).length)return;
  const {box,tyre,color,prep}=saved;
@@ -69,6 +108,10 @@ function validateEquipment(value:unknown):Equipment|undefined {
  if(finish)gear.finish=finish;
  if(validKit(saved.kit)&&Object.keys(saved.kit).length)gear.kit={...saved.kit};
  if(finite(saved.km))gear.km=nonnegative(saved.km);
+ if(saved.maintenance!==undefined){
+  const maintenance=validateMaintenance(saved.maintenance,id);
+  if(maintenance)gear.maintenance=maintenance;
+ }
  if(finite(saved.forkCondition))gear.forkCondition=condition(saved.forkCondition);
  if(prep&&typeof prep==='object'&&!Array.isArray(prep)){
   const value=object(prep),validated=originalPrep();
@@ -119,6 +162,10 @@ export function validateCareer(value:unknown):PersistentCareer {
  const sunday=readSunday(saved.sunday);
  if(sunday)career.sunday=sunday;
  if(saved.needs!==undefined)career.needs=normalizeNeeds(saved.needs);
+ if(saved.partsStock!==undefined){
+  const stock=byVehicle(saved.partsStock,validateParts);
+  if(Object.keys(stock).length)career.partsStock=stock;
+ }
  if(Array.isArray(saved.homes))career.homes=homePrices.map((_,i)=>i).filter(i=>i>0&&list(saved.homes).includes(i));
  if(typeof saved.sleepHours==='number'&&[0,6,12,18].includes(saved.sleepHours))career.sleepHours=saved.sleepHours;
  const finance=readFinance(saved.finance,career);

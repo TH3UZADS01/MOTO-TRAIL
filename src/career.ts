@@ -1,4 +1,5 @@
 import {license} from './license';
+import {maintenanceFor} from './maintenance';
 import {repairCost,today,overdueBikes,nextAutopay,payLoan,depositRent,leaseDue} from './finance';
 import {freightDistance} from './navigation';
 import {adventure,prices,retailPrice,type Prep} from './adventure-tuning';
@@ -10,13 +11,13 @@ import {consumeFreightNotice,localProgress,profileKey,progressKey,readFreightCoo
 
 export type Tyre='original'|'pista'|'trilha';
 export type Condition='motor'|'freios'|'pneus';
-export type Equipment=import('./bike-style').BikeStyle & {forkCondition?:number;km?:number;prep?:Prep;box:boolean;storedBox?:true;tyre:Tyre;color?:string}&Record<Condition,number>;
+export type Equipment=import('./bike-style').BikeStyle & {maintenance?:import('./maintenance').Maintenance;forkCondition?:number;km?:number;prep?:Prep;box:boolean;storedBox?:true;tyre:Tyre;color?:string}&Record<Condition,number>;
 export const factory=():Equipment=>({box:false,tyre:'original',motor:100,freios:100,pneus:100});
 export type Site={x:number;z:number;name:string};
 export type Job={queued?:Job[];profession?:'taxi'|'food'|'mail'|'mechanic'|'guide';stops?:Site[];stage?:number;fault?:number;id:string;name:string;from:Site;to:Site;returning:boolean;pickup:boolean;referenceKm?:number;kg?:number;load:number;pay:number;vehicle:VehicleId;difficultyBonus?:number;falls?:number;conditionAtStart?:Partial<Record<Condition,number>>;deadline?:number;session?:string};
 export const freightSessionNotice='Frete cancelado devido à mudança de sessão.';
 export type RegionCooldown={x:number;z:number;until:number};
-export type Career={sunday?:import('./sunday').Sunday;finance?:import('./finance').Finance;needs?:import("./needs").Needs;homes?:number[];sleepHours?:number;completedFreights?:number;market?:Market;expedition?:TripProgress;completedTrips?:string[];tanks?:Partial<Record<VehicleId,number>>;cubUnlocked?:boolean;money:number;owned:VehicleId[];garage:Partial<Record<VehicleId,Equipment>>;pet:boolean;job:Job|null;cooldowns:RegionCooldown[]};
+export type Career={partsStock?:import('./maintenance').PartsStock;sunday?:import('./sunday').Sunday;finance?:import('./finance').Finance;needs?:import("./needs").Needs;homes?:number[];sleepHours?:number;completedFreights?:number;market?:Market;expedition?:TripProgress;completedTrips?:string[];tanks?:Partial<Record<VehicleId,number>>;cubUnlocked?:boolean;money:number;owned:VehicleId[];garage:Partial<Record<VehicleId,Equipment>>;pet:boolean;job:Job|null;cooldowns:RegionCooldown[]};
 export const payment=(base:number)=>base*1365/100;
 export const baseBikePrices:Record<Exclude<VehicleId,'cub'>,number>={gsx750:42000,twister:18000,africaTwin:63000,r1200gs:65000,pop:0,caloi:100*21,urban:350*21,cg150:650*21,biz:10500/1.18,r15:19500/1.18,xj6:38000/1.18,harley:42000/1.18,ktm450:30000/1.18,sahara:1250*21};
 export const cubBikePrice=12000;
@@ -363,6 +364,12 @@ export function openCareer(){
  };
 }
 export function equipment(s:Career,id:VehicleId){return s.garage[id]??=factory()}
+// Only materialize the sparse state inside a career.change transaction.
+export function editMaintenance(s:Career,id:VehicleId){
+ if(!s.owned.includes(id))throw new Error('Moto fora da garagem.');
+ const gear=equipment(s,id);
+ return gear.maintenance??=maintenanceFor(id);
+}
 // Above the workshop warning, preserve the normal wear curve. Below it,
 // interpolate from the critical condition to each component's residual output.
 export const criticalCondition=20;
