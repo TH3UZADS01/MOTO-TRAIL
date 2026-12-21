@@ -5,11 +5,11 @@ import type {VehicleId} from './vehicles';
 export const surfaces={
  asfalto:{long:1.12,lat:.98,brake:.97,roll:0,recovery:9.5},
  paralelepipedo:{long:.88,lat:.88,brake:.9,roll:.025,recovery:8.2},
- terra:{long:1.0304,lat:.9016,brake:.8924,roll:.04,recovery:8},
- cascalho:{long:.8736,lat:.7644,brake:.7566,roll:.08,recovery:6},
- areia:{long:.7616,lat:.6664,brake:.679,roll:.30,recovery:5.5},
- lama:{long:.6496,lat:.5684,brake:.679,roll:.18,recovery:4.8},
- grama:{long:.9184,lat:.8036,brake:.7954,roll:.08,recovery:6.5}
+ terra:{long:1.0864,lat:.9506,brake:.9409,roll:.03,recovery:8.5},
+ cascalho:{long:1.008,lat:.882,brake:.873,roll:.06,recovery:7},
+ areia:{long:.896,lat:.784,brake:.7566,roll:.22,recovery:6},
+ lama:{long:.8064,lat:.7056,brake:.7566,roll:.14,recovery:5.5},
+ grama:{long:1.0304,lat:.9016,brake:.8924,roll:.06,recovery:7}
 };
 export type ContactSurface=keyof typeof surfaces;
 const looseGround:Record<ContactSurface,number>={
@@ -19,8 +19,8 @@ const looseGround:Record<ContactSurface,number>={
 // second value shapes how quickly repeated impacts take grip away above it.
 const looseGroundPace:Record<VehicleId,[startKmh:number,riseKmh:number]>={
  ktm450:[65,55],sahara:[50,67],africaTwin:[84,31],caloi:[25,120],
- pop:[25,100],biz:[25,83],cub:[25,88],urban:[25,95],cg150:[25,79],twister:[25,51],
- r1200gs:[68,40],xj6:[25,44],r15:[25,39],gsx750:[25,39],harley:[25,30],
+ pop:[25,100],biz:[25,83],cub:[25,88],urban:[25,95],cg150:[25,79],twister:[40,60],
+ r1200gs:[68,40],xj6:[42,58],r15:[42,55],gsx750:[45,60],harley:[40,50], 
 };
 export function looseGroundLoad(surface:ContactSurface,id:VehicleId,speed:number,wetness:number,cargoRatio:number){
  const severity=looseGround[surface],speedKmh=Math.abs(speed)*3.6;
@@ -51,7 +51,7 @@ export class WheelContact{
  longitudinalGrip=surfaces.asfalto.long;lateralGrip=surfaces.asfalto.lat;rollingResistance=0;
  looseLoad=0;
  get looseDeceleration(){return 2.6*this.looseLoad+2.2*this.looseLoad**2}
- get brakeContact(){return 1-.12*this.looseLoad}
+ get brakeContact(){return 1-.05*this.looseLoad}
  tireGripMultiplier=1;
  get state(){const slip=Math.max(Math.abs(this.slipRatio),Math.abs(this.lateralSlip));return slip>.5?'HIGH SLIP':slip>.12?'SLIP':'GRIP'}
  slipRatio=0;lateralSlip=0;forceScale=1;normalLoad=0;
@@ -61,11 +61,11 @@ export class WheelContact{
   const paved=surface==='asfalto'||surface==='paralelepipedo';
   const fitted=model?terrainTyre(model,tyre):tyre;
   const tread=paved?(fitted==='trilha'?.98-.08*this.wetness:tyre==='pista'?1.03+.025*this.wetness:1):
-   fitted==='trilha'?1.20:fitted==='pista'?(tyre==='original'?.90:.83):model&&tyre==='original'&&stockTrail.has(model)?1.12:1;
+   fitted==='trilha'?1.45:fitted==='pista'?(tyre==='original'?.97:.95):model&&tyre==='original'&&stockTrail.has(model)?1.15:1;
   const tyreCompliance=tread; // Tread reduces sinkage in loose soil.
   this.tireGripMultiplier=tread;
   this.looseLoad+=(Math.min(1,looseLoad/tyreCompliance)-this.looseLoad)*blend;
-  const grip=rainGrip(surface,this.wetness)*(1-.12*this.looseLoad);
+  const grip=rainGrip(surface,this.wetness)*(1-.05*this.looseLoad);
   const wornGrip=1-(1-health)*(paved?.10*this.wetness:.25+.21*this.wetness);
   this.longitudinalGrip+=(p.long*grip*tread*wornGrip*(.70+.30*health)-this.longitudinalGrip)*blend;
   const lateralGain=1.12;
