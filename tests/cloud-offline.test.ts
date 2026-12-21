@@ -797,6 +797,39 @@ test('031: old backend is never sent a maintenance document, fork preserves a ne
  assert.throws(()=>reconcileRide(incoming,local,{kind:'checkpoint'},seed),RejectedProgress);
 });
 
+test('031: ride_time denies direct access even with accidental grants, but accepts RPC checkpoints',async t=>{
+ const seed=profileStore(storage(),null).read();
+ const {pg,owner,a}=await cloudFixture(t,seed,true,true);
+ const doc={...seed,revision:seed.revision+1};
+ const saved=await a.commit(owner,1,doc,false,crypto.randomUUID(),{kind:'checkpoint'});
+ assert.equal(saved?.cloudRevision,2);
+ await pg.exec('reset role');
+ const table='moto_private.ride_time';
+ const flags=await pg.query(`select relrowsecurity from pg_class where oid='${table}'::regclass`);
+ assert.deepEqual(flags.rows,[{relrowsecurity:true}]);
+ const clock=()=>pg.query(`select * from ${table} where owner_id=$1`,[owner]);
+ const before=await clock();
+ assert.equal(before.rows.length,1);
+ for(const role of ['anon','authenticated']){
+  await pg.exec('set role '+role);
+  await assert.rejects(clock(),{code:'42501'});
+  await assert.rejects(pg.query(`update ${table} set remaining=999`),{code:'42501'});
+  await pg.exec('reset role');
+ }
+ // Simulate loose grants in the disposable database to isolate RLS from ACLs.
+ await pg.exec(`grant usage on schema moto_private to anon,authenticated;
+  grant select,insert,update,delete on ${table} to anon,authenticated`);
+ for(const role of ['anon','authenticated']){
+  await pg.exec('set role '+role);
+  assert.deepEqual((await clock()).rows,[]);
+  assert.equal((await pg.query(`update ${table} set remaining=999`)).affectedRows,0);
+  assert.equal((await pg.query(`delete from ${table}`)).affectedRows,0);
+  await assert.rejects(pg.query(`insert into ${table} values($1,now(),0,0)`,[crypto.randomUUID()]),{code:'42501'});
+  await pg.exec('reset role');
+ }
+ assert.deepEqual((await clock()).rows,before.rows);
+});
+
 test('031: fresh install, closed schemas and untrusted import',async t=>{
  const seed=profileStore(storage(),null).read();
  const {pg,owner,deviceA}=await cloudFixture(t,seed,true,true);

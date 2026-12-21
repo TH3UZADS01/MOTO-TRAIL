@@ -196,6 +196,8 @@ create table moto_private.ride_time(
  owner_id uuid primary key references public.moto_progress on delete cascade,
  last_at timestamptz not null, remaining numeric not null, queued numeric not null
 );
+-- Only the privileged commit path maintains this clock. No client policies.
+alter table moto_private.ride_time enable row level security;
 revoke all on moto_private.ride_time from public,anon,authenticated;
 
 create function moto_private.settle_maintenance(owner uuid,saved timestamptz,prior jsonb,doc jsonb,op jsonb,listing jsonb)
