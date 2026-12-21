@@ -11,13 +11,8 @@ const config=adventure.events;
 type Point=Pick<Site,'x'|'z'>;
 type Kind='log'|'closure'|'rocks'|'slide'|'sand'|'tree'|'accident'|'animals';
 const otherKinds:Kind[]=['rocks','slide','sand'];
-const warnings:Record<Kind,string>={
- closure:'Obras · Siga as setas e passe entre os cones', accident:'Acidente · Reduza e deixe espaço para a ambulância',
- animals:'Capivaras atravessando · Aguarde a passagem',tree:'Árvore caída · Contorne pelo lado do tronco',
- log:'Tronco na pista',rocks:'Pedras na pista',slide:'Deslizamento na pista',sand:'Areia na pista'
-};
 export type RoadNotice={kind:Kind;x:number;z:number;angle:number;region:string;width?:number;crossingAt?:number};
-type Event={kind:Kind;group:T.Group;hits:Obstacle[];until:number;region:string;notice:RoadNotice;warned?:boolean};
+type Event={kind:Kind;group:T.Group;hits:Obstacle[];until:number;region:string;notice:RoadNotice};
 function local(p:RoadNotice,x:number,z:number){
  const c=Math.cos(p.angle),s=Math.sin(p.angle);
  return {x:p.x+x*c+z*s,z:p.z+z*c-x*s};
@@ -135,7 +130,7 @@ export class RoadEvents{
    Object.assign(e.hits[i],q);
   });
  }
- update(dt:number,p:Point,heading:number,fixed:Obstacle[],protectedPoints:readonly Point[],peers:Iterable<{bike:{root:{position:Point}}}>=[],propose?:(e:RoadNotice)=>void,trafficNear?:(x:number,z:number,range:number)=>boolean,rain=0,serverTime=Date.now(),notify?:(s:string)=>void){
+ update(dt:number,p:Point,heading:number,fixed:Obstacle[],protectedPoints:readonly Point[],peers:Iterable<{bike:{root:{position:Point}}}>=[],propose?:(e:RoadNotice)=>void,trafficNear?:(x:number,z:number,range:number)=>boolean,rain=0,serverTime=Date.now()){
   this.elapsed+=dt;
   if(this.storm&&rain<=.68){
    this.treeUntil=this.elapsed+420;
@@ -151,7 +146,6 @@ export class RoadEvents{
     e.until=this.elapsed+config.crossingSeconds;
    }
    this.animate(e,e.until===Infinity?serverTime:this.elapsed*1000);
-   if(!e.warned&&range<145){notify?.(warnings[e.kind]);e.warned=true}
   }
   if(this.elapsed<this.next)return;
   this.next=this.elapsed+15;

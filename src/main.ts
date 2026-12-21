@@ -43,7 +43,7 @@ import { OnFoot } from "./on-foot";
 import { GAS_PRICE, capacities, formatLiters, fuelCents, pumpCents, pumpQuote } from "./fuel";
 import { RoadEvents } from "./road-events";
 import { destination } from "./adventures";
-import { criticalCondition, carriedKg, recordJobFall, freightSessionNotice } from "./career";
+import { criticalCondition, carriedKg, recordJobFall } from "./career";
 import { makeDeliveryMarker } from "./delivery-marker";
 import { type Career, cash, repossess, openCareer, equipment, target, awardCub } from "./career";
 import { careerUI } from "./career-ui";
@@ -306,8 +306,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   const keys = new Set<string>();
   const aeroPosture = new AeroPostureControl();
   let rearBrakeTuckContext = false;
-  let notifyUntil = 0,
-    wheelieDebugTimer = 0,
+  let wheelieDebugTimer = 0,
     fallEventHandled = false;
   const wheelieDebugEnabled =
     import.meta.env.DEV &&
@@ -454,7 +453,6 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     chart.clearDestination(site);
     updateDeliveryMarker(null, performance.now());
     roadLife.clearFreight();
-    notify(freightSessionNotice);
   }
   let onlinePosition=false;
   let lastOnlinePosition:ReturnType<OnFoot['snapshot']>|undefined;
@@ -511,11 +509,8 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       camera.initialized = false;
       if (driverId) {
         foot.stride = 0;
-        notify("Você está na garupa. Pressione V para descer quando a moto parar.");
       } else {
         foot.disembark(walker?.x ?? foot.x, walker?.z ?? foot.z, walker?.heading ?? foot.heading, nearbyObstacles(),walker?.y ?? foot.y);
-        if (performance.now() >= notifyUntil || el("notification").textContent !== freightSessionNotice)
-          notify("Você desceu da garupa.");
       }
     },
     roads: (events) => roadEvents.sync(events, person(), destination(career.state),network.clock),
@@ -595,8 +590,6 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       (el("room-code") as HTMLInputElement).value = code;
       el("online").classList.add("hidden");
       resume();
-      if (performance.now() >= notifyUntil || el("notification").textContent !== freightSessionNotice)
-        notify(resumed?`Reconectado à sala ${code}.`:`Você entrou na sala ${code}. Boa viagem!`);
     },
     players: (players) => {
       remoteRiders.update(players);
@@ -1642,12 +1635,8 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     last = performance.now();
     accumulator = 0;
   }
-  function notify(text: string) {
-    el("notification").textContent = text;
-    el("notification").classList.toggle("freight-session-notice", text === freightSessionNotice);
-    el("notification").classList.add("visible");
-    notifyUntil = performance.now() + 4500;
-  }
+  // Gameplay callbacks can report results without opening a HUD notification.
+  function notify(_text: string) {}
 
   const soloChoices=["intro-traffic","solo-traffic"].map(id=>el(id) as HTMLSelectElement);
   for(const select of soloChoices){
@@ -2648,7 +2637,6 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     canTalk:()=>playing&&!training.active&&!network.recovery&&!network.passengerOf&&!ride.fallen&&
       !stop.order&&(!foot.riding||Math.abs(ride.speed)<.3)&&!document.querySelector('dialog[open]'),
     riding:()=>foot.riding&&!network.passengerOf&&!training.active&&!ride.fallen&&!network.recovery,
-    speed:()=>Math.abs(ride.speed),
     closures:roadEvents.closures,
     traffic:(x,z)=>traffic.hasCarNear(x,z,2.3),
     blocked:(x,z)=>{
@@ -3269,7 +3257,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         remoteRiders.peers.values(),
         network.connected || network.active ? (e) => network.proposeRoad(e) : undefined,
         (x,z,range) => traffic.hasCarNear(x,z,range),
-        weather.rain,network.clock,notify,
+        weather.rain,network.clock,
       );
       ride.softGround = roadEvents.onSand(ride);
       const locked=assistanceLocked();
@@ -3313,7 +3301,6 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         if(draw)adjustBattery(-draw);
         if(message==='Bateria descarregada')sound.ignitionSound('relay');
         if(message==='Dando partida…'&&ride.engine.pedal)sound.ignitionSound('kick');
-        if(message)notify(ride.engine.pedal?'Pedal de partida…':message);
       } else ride.engine.cancelStarter(held);
       const localBike=!personal;
       const pushReady=foot.mode==='PUSHING'&&pushGears()&&!stopped;
@@ -3832,7 +3819,6 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       network.connected && !document.hidden,
       remoteRiders.peers,
     );
-    if (now > notifyUntil) el("notification").classList.remove("visible");
     hudTimer += dt;
     fuelSaveTimer += dt;
     if (fuelSaveTimer > 5) {
@@ -4072,7 +4058,6 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       pause,
     };
   (el("start") as HTMLButtonElement).disabled = false;
-  if (career.canceledOnLoad) notify(freightSessionNotice);
   function checkInstallments(){
     const ids=overdueBikes(career.state);
     if(!ids.length){

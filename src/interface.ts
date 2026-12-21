@@ -37,7 +37,7 @@ export function roomDetails(type:'create'|'join'){
 
 export function mountInterface(){
 const app=document.querySelector<HTMLDivElement>('#app')!;
-app.innerHTML=`<div id="scene"></div><header><div class="region">VALE DO HORIZONTE <span><span id="world-time">☀ 17:00</span><span id="connection-badge">Solo</span></span></div><button id="pause" class="icon" aria-label="Pausar">Ⅱ</button></header><div id="notification" role="status"></div><section id="intro" class="overlay" aria-label="Menu principal">
+app.innerHTML=`<div id="scene"></div><header><div class="region">VALE DO HORIZONTE <span><span id="world-time">☀ 17:00</span><span id="connection-badge">Solo</span></span></div><button id="pause" class="icon" aria-label="Pausar">Ⅱ</button></header><section id="intro" class="overlay" aria-label="Menu principal">
   <div class="menu-stack">
     <div class="game-logo">
       <h1 aria-label="Moto Trail">Moto<br><em>Trail</em></h1>

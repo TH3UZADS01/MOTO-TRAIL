@@ -363,28 +363,6 @@ kbd {
 .assist-panel[hidden] { display: none; }
 .assist-panel progress { width: 7rem; accent-color: #92e0b7; }
 .assist-panel button { padding: .35rem .65rem; min-height: 2.25rem; }
-#notification {
-  position: fixed;
-  top: 125px;
-  left: 50%;
-  transform: translateX(-50%) translateY(-10px);
-  background: #264c42e8;
-  border: 1px solid #ffe4aa55;
-  padding: 12px 22px;
-  border-radius: 30px;
-  font-size: 12px;
-  opacity: 0;
-  transition: 0.5s;
-  pointer-events: none;
-  z-index: 2;
-}
-#notification.visible {
-  opacity: 1;
-  transform: translateX(-50%);
-}
-#notification.freight-session-notice {
-  z-index: 7;
-}
 .hidden {
   display: none !important;
 }

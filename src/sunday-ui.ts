@@ -39,12 +39,9 @@ export function storyPage(parent:HTMLElement,s:Sunday|undefined,actions:Choice[]
 export class Conversation{
  dialog=element(document.body,'dialog');
  prompt=element(document.body,'button');
- banner=element(document.body,'aside');
- private timer=0;
  constructor(private clear:()=>void,open:()=>void){
   this.dialog.className='story-talk';this.dialog.setAttribute('aria-label','Histórias do Vale');
   this.prompt.className='story-prompt';this.prompt.onclick=open;this.prompt.hidden=true;
-  this.banner.className='story-banner';this.banner.hidden=true;this.banner.setAttribute('role','status');
   this.dialog.addEventListener('close',clear);
   window.addEventListener('keydown',e=>{
    if(!this.dialog.open){
@@ -58,10 +55,6 @@ export class Conversation{
    }
    e.preventDefault();e.stopImmediatePropagation();
   },true);
- }
- say(text:string,ms=6500){
-  clearTimeout(this.timer);this.banner.hidden=false;this.banner.textContent=text;
-  this.timer=window.setTimeout(()=>this.banner.hidden=true,ms);
  }
  pad(next:boolean,prev:boolean,ok:boolean,back:boolean){
   const buttons=Array.from(this.dialog.querySelectorAll('button'));
