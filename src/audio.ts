@@ -1106,7 +1106,13 @@ export class Sound {
       let gain = 0,
         rate = 1;
       if (layer.bank === "wind") {
-        gain = listener==='muted'?0:this.ambience*(listener==='walking'?.13:.06+ratio*.16);
+        const soil=rearContact?.surface;
+        const grit=soil==='cascalho'?1:soil==='terra'?.65:soil==='areia'?.45:soil==='lama'?.3:0;
+        const motion=listener==='walking'||paused||!rearContact?.normalLoad?0:Math.min(1,v/13);
+        // Open the existing noise layer as the tread scrubs across loose stones.
+        layer.filter.frequency.setTargetAtTime(700+motion*(grit*2100+looseSlip*3400),t,.065);
+        rate+=motion*(.3*grit+.7*looseSlip);
+        gain = listener==='muted'?0:this.ambience*(listener==='walking'?.13:.06+ratio*.16+motion*(.1*grit+.22*looseSlip));
       } else if (layer.idle) {
         // O WAV compartilhado so toca quando a moto atual o utiliza.
         if (layer.idleSound === idleSound && !paused) {

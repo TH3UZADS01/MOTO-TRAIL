@@ -106,10 +106,11 @@ export class FollowCamera {
  update(r:Ride,dt:number,eyeHeight=1.48,body?:T.Object3D,eye?:T.Vector3){dt=Math.max(0,Math.min(dt,.1));this.time+=dt;const c=CAMERA_TUNING,a=r.heading+this.orbit,impact=r.takeImpact();if(impact>c.impactMinimum){this.shake=Math.min(1,impact/c.impactReference);this.shakeLeft=c.shakeDuration}
   const brakingInput=T.MathUtils.clamp(Math.max(r.brakeInput,-r.suspension.loadShift),0,1);
   const braking=brakingInput*T.MathUtils.clamp(Math.abs(r.speed)/8,0,1);this.braking=T.MathUtils.lerp(this.braking,braking,1-Math.exp(-dt*c.brakeResponse));this.shakeLeft=Math.max(0,this.shakeLeft-dt);const envelope=this.shakeLeft/Math.max(.001,c.shakeDuration),shock=this.shake*envelope*envelope;
+  const vibration=r.instability.shimmy*c.shakeIntensity*9;
   if(this.firstPerson){const targetFov=T.MathUtils.lerp(this.firstFov,Math.min(105,this.firstFov+c.maxFov-c.baseFov),T.MathUtils.clamp(Math.abs(r.speed)/r.topSpeed,0,1))-c.brakeFov*this.braking;this.camera.fov=T.MathUtils.lerp(this.camera.fov,targetFov,1-Math.exp(-dt*c.fovResponse));this.camera.updateProjectionMatrix();
    if(body&&eye){body.updateWorldMatrix(true,false);this.target.copy(eye);this.target.z+=c.eyeOffsetZ;body.localToWorld(this.target)}else this.target.set(r.x,r.y+eyeHeight,r.z);
    const lift=r.fallen?0:T.MathUtils.smoothstep(r.wheelie,.04,.85);
-   this.target.y+=lift*c.wheelieEyeLift+this.firstHeight;
+   this.target.y+=vibration+lift*c.wheelieEyeLift+this.firstHeight;
    const advance=this.braking*c.brakeAdvance-shock*c.recoil+lift*c.wheelieEyeAdvance+this.firstDistance;this.target.x+=Math.sin(r.heading)*advance;this.target.z+=Math.cos(r.heading)*advance;this.target.y-=this.braking*.025;
    this.camera.position.copy(this.target);this.camera.position.x+=Math.cos(this.time*93)*shock*c.shakeIntensity;this.camera.position.y+=Math.sin(this.time*117)*shock*c.shakeIntensity;
    this.wheelieLook=T.MathUtils.lerp(this.wheelieLook,r.fallen?0:T.MathUtils.smoothstep(r.wheelie,.08,.65),1-Math.exp(-dt*c.wheelieLookResponse));
@@ -122,7 +123,7 @@ export class FollowCamera {
   this.chaseHeight+=(r.y-this.chaseHeight)*(1-Math.exp(-dt*5));
   const orbitHeading=this.chaseHeading+this.orbit;
   // Follow translation directly so speed cannot stretch the orbit radius.
-  this.target.set(r.x-Math.sin(orbitHeading)*6,this.chaseHeight+3.1+this.pitch*3,r.z-Math.cos(orbitHeading)*6);
+  this.target.set(r.x-Math.sin(orbitHeading)*6,this.chaseHeight+vibration*.65+3.1+this.pitch*3,r.z-Math.cos(orbitHeading)*6);
   this.target.y=Math.max(this.target.y,height(this.target.x,this.target.z)+1);
   this.chaseOffset(orbitHeading,1);
   this.camera.position.copy(this.target);

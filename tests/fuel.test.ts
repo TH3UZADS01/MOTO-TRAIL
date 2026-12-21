@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Fuel,capacities,kmPerLiter,formatLiters,pumpQuote,pumpCents,fuelCents} from '../src/fuel';
-import {vehicles} from '../src/vehicles';
+import {vehicles,economySpeed} from '../src/vehicles';
 import {Ride} from '../src/riding';
 import {validateCareer} from '../src/save-schema';
 test('pump accepts reais and cents, rounding only the displayed volume',async()=>{
@@ -44,7 +44,7 @@ test('pump respects balance and tank space including fractional last cents',()=>
  for(let cents=1;cents<=limit;cents++)assert.equal(fuelCents(pumpQuote(room,100,cents).liters),cents);
 });
 test('nominal autonomy follows tank and economy at reference cruise',()=>{for(const v of vehicles){
- const f=new Fuel(1);f.consume(v.id,capacities[v.id]*kmPerLiter[v.id]*1000,1,.4,v.maxSpeed*.55,0,false,v.redlineRpm*.5);
+ const f=new Fuel(1);f.consume(v.id,capacities[v.id]*kmPerLiter[v.id]*1000,1,.4,economySpeed(v)*.55,0,false,v.redlineRpm*.5);
  assert.ok(f.get(v.id)<1e-10);
 }});
 test('fuel empty disables acceleration; refill, capacity and rescue are bounded',()=>{const r=new Ride();r.fuel.consume('pop',1000000,1,1,20,0,false);assert.equal(r.fuel.get('pop'),0);r.step(1/60,1,0,0,[]);assert.ok(r.speed<.1);assert.equal(r.fuel.rescue('pop'),true);assert.equal(r.fuel.rescue('pop'),false);assert.ok(Math.abs(r.fuel.get('pop')-.7)<1e-10);assert.equal(r.fuel.get('cub'),capacities.cub)});
@@ -54,7 +54,7 @@ test('Pop uses 30% less fuel per distance while idle consumption stays unchanged
  const throttle=.65,speed=20,pitch=.05,load=4,rpm=spec.redlineRpm*.6;
  fuel.consume('pop',1000,1,throttle,speed,pitch,false,rpm,load);
  const used=start-fuel.get('pop');
- const effort=.58+.30*throttle+.36*(rpm/spec.redlineRpm)+.12*(Math.abs(speed)/(spec.maxSpeed*.55))**2+load*.014+Math.max(-.15,Math.sin(pitch))*1.4;
+ const effort=.58+.30*throttle+.36*(rpm/spec.redlineRpm)+.12*(Math.abs(speed)/(economySpeed(spec)*.55))**2+load*.014+Math.max(-.15,Math.sin(pitch))*1.4;
  assert.ok(Math.abs(used-effort/62.4)<1e-10);
  assert.ok(Math.abs(used*1.3-effort/48)<1e-10);
  assert.ok(Math.abs(1-fuel.ratio('pop')-used/capacities.pop)<1e-10);

@@ -5,9 +5,14 @@ import {Ride} from '../src/riding';
 import {routes} from '../src/terrain';
 import {vehicles} from '../src/vehicles';
 
+const bands:Record<import('../src/vehicles').VehicleId,[number,number]>={
+ caloi:[55,65],urban:[70,80],pop:[93,100],cub:[95,105],biz:[100,110],cg150:[125,135],
+ r15:[145,155],twister:[140,150],sahara:[145,155],ktm450:[160,180],harley:[170,185],
+ xj6:[200,215],africaTwin:[190,200],r1200gs:[200,208],gsx750:[265,275]
+};
 // Run the same flat stretch repeatedly so a bend or hill cannot affect a run.
 const {x,z}=routes.find(route=>route.id==='rodovia-poente')!.points[400];
-for(const spec of vehicles)test(spec.name+' reaches full RPM and cuts ignition in its last gear',()=>{
+for(const spec of vehicles)test(spec.name+' reaches its asphalt band and cuts ignition under forced overrun',()=>{
  assert.equal(spec.gearRatios.length,spec.gears);
  for(const setup of ['automatic','original','short','long'] as const){
   const automatic=setup==='automatic',gearing=automatic?'original':setup;
@@ -20,26 +25,28 @@ for(const spec of vehicles)test(spec.name+' reaches full RPM and cuts ignition i
   ride.equipment.prep={...originalPrep(),gearing};
   const ratio=spec.gearRatios[spec.gears-1]*spec.finalDrive*adventure.gearing[gearing];
   const target=spec.redlineRpm*2*Math.PI*spec.wheelRadius/(60*ratio);
-  // Automatic starts from rest with the rider tucked. Manual must pull
-  // through the last quarter of the rev range with the rider upright.
-  if(!automatic){ride.gear=spec.gears;ride.speed=target*.75}
-  let peak=0,top=0,cuts=0,reopened=false;
-  for(let i=0;i<60*75;i++){
-   ride.x=x;ride.z=z;ride.heading=0;
-   ride.step(1/60,1,0,0,[],false,automatic?1:0,automatic);
-   if(ride.fallen)break;
-   if(ride.gear!==spec.gears)continue;
-   peak=Math.max(peak,ride.engine.rpm);
-   top=Math.max(top,ride.speed);
-   if(ride.engine.cutting)cuts++;
-   else if(cuts>0)reopened=true;
-   if(cuts>=6&&reopened)break;
+  if(automatic){
+   for(let i=0;i<60*45;i++){
+    ride.x=x;ride.z=z;ride.heading=0;
+    ride.step(1/60,1,0,0,[]);
+   }
+   assert.equal(ride.fallen,false,context);
+   assert.equal(ride.gear,spec.gears,context);
+   const [min,max]=bands[spec.id],speed=ride.speed*3.6;
+   assert.ok(speed>=min&&speed<=max,context+' reached '+speed+' km/h');
   }
-  assert.equal(ride.fallen,false,context);
-  assert.equal(ride.gear,spec.gears,context);
-  assert.ok(Math.abs(ride.topSpeed-target)<1e-8,context+' incorrect speed limit');
-  assert.ok(Math.abs(peak-spec.redlineRpm)<1e-6,context+' peaked at '+peak+' rpm');
-  assert.ok(top>=target-.025&&top<=target+1e-8,context+' reached '+top*3.6+' km/h');
+  // A long ratio can run out of power before redline. Drive the wheel
+  // externally to test ignition cut independently of level-road drag.
+  ride.gear=spec.gears;
+  let cuts=0,reopened=false;
+  for(let i=0;i<120;i++){
+   ride.x=x;ride.z=z;ride.heading=0;ride.speed=target*1.02;
+   ride.step(1/60,1,0,0,[],false,0,false);
+   assert.ok(ride.speed>target,context+' clipped momentum');
+   if(ride.engine.cutting)cuts++;
+   else if(cuts)reopened=true;
+  }
+  assert.ok(Math.abs(ride.topSpeed-target)<1e-8,context);
   assert.ok(cuts>=6&&reopened,context+' did not pulse the limiter');
  }
 });

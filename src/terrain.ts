@@ -193,7 +193,9 @@ export function surface(x:number,z:number){
  return wheelTrack(x,z)?.surface??(pads.some(p=>Math.hypot(x-p.x,z-p.z)<p.r)?'terra':'grama');
 }
 // Stable bands on the existing dirt routes; shared by contact sampling and vertex colours.
-export function trailMaterial(x:number,z:number){
+export function trailMaterial(x:number,z:number,road?:string){
+ // Compacted motocross jump faces. Rain still softens the packed dirt.
+ if(road?.startsWith('motocross')&&Math.cos(x/42-z/59)>-.3)return 'terra';
  if(onFord(x,z))return 'lama';
  const band=Math.sin(x/54+z/83)+.55*Math.sin(z/34-x/128);
  return band>1?'areia':band<-.98?'lama':band>.32?'cascalho':'terra';
@@ -204,7 +206,7 @@ export function contactSurface(x:number,z:number){
  if(onCobbles(x,z))return 'paralelepipedo';
  const t=wheelTrack(x,z);
  if(t){
-  return t.cobbles?'paralelepipedo':t.surface==='terra'?trailMaterial(x,z):'asfalto';
+  return t.cobbles?'paralelepipedo':t.surface==='terra'?trailMaterial(x,z,t.id):'asfalto';
  }
  if(pads.some(p=>Math.hypot(x-p.x,z-p.z)<p.r))return 'terra';
  return x>shoreline(z)-28?'areia':'grama';

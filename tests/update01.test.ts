@@ -4,7 +4,7 @@ import * as T from 'three';
 import {Ride,automaticTuckInput} from '../src/riding';
 import {BODY_TUNING} from '../src/body-control';
 import {Controller} from '../src/input';
-import {vehicles} from '../src/vehicles';
+import {vehicles,economySpeed} from '../src/vehicles';
 import {createBike,disposeBike} from '../src/vehicle-models';
 import {applyBikePose} from '../src/bike-pose';
 import {Fuel,kmPerLiter} from '../src/fuel';
@@ -31,13 +31,13 @@ test('manual gear limits derive from the redline and do not clip speed abruptly'
  const ride=new Ride(()=>0);ride.spec=spec;ride.sampleContact=()=> 'asfalto';
  const firstLimit=ride.engine.speedAtRedline(spec,1);
  for(let i=0;i<60*20;i++)flatStep(ride,0,1,0,false);
- assert.ok(ride.speed<=firstLimit,`${spec.id} exceeded first-gear limit`);
+ assert.ok(ride.speed<=firstLimit*(1+80/spec.redlineRpm)+9.81/60,`${spec.id} exceeded first-gear limit`);
  if(spec.gears>1)assert.ok(ride.speed<ride.topSpeed,`${spec.id} reached top speed in first gear`);
  for(let gear=1;gear<=spec.gears;gear++){
   const limit=ride.engine.speedAtRedline(spec,gear);
   ride.engine.gear=gear;ride.speed=limit-.01;
   flatStep(ride,0,1,0,false);
-  assert.ok(ride.speed<=limit,`${spec.id} exceeded gear ${gear} limit`);
+  assert.ok(ride.speed<=limit+9.81/60,`${spec.id} exceeded gear ${gear} limit`);
   ride.speed=limit+.5;
   flatStep(ride,0,1,0,false);
   assert.ok(ride.speed<limit+.5&&ride.speed>limit,`${spec.id} downshift was abrupt or accelerated above gear ${gear} limit`);
@@ -93,7 +93,7 @@ test('wheelie rotation keeps rear axle fixed for all models and follows terrain 
 test('reference cruise uses the specified economy and configurable map scale',()=>{
  for(const spec of vehicles){
   const fuel=new Fuel(1),compressed=new Fuel(3);
-  for(const f of [fuel,compressed])f.consume(spec.id,1000,60,.4,spec.maxSpeed*.55,0,false,spec.redlineRpm*.5);
+  for(const f of [fuel,compressed])f.consume(spec.id,1000,60,.4,economySpeed(spec)*.55,0,false,spec.redlineRpm*.5);
   assert.ok(Math.abs(fuel.get(spec.id)-compressed.get(spec.id)-2/kmPerLiter[spec.id])<1e-10);
  }
 });

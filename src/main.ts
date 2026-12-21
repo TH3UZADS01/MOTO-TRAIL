@@ -2261,6 +2261,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     }
     return hits;
   }
+  let lifting: {crash:typeof ride.crash;elapsed:number;duration:number;upright:T.Quaternion}|undefined;
   function changeMount() {
     if(assistanceLocked()){cancelPhysicalAssistance();return}
     if(personal){training.cancel();return}
@@ -2273,9 +2274,10 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     deactivateCruise();
     if (ride.fallen) {
       if (foot.riding || !foot.near(ride) || !ride.crash?.bike.sleeping) return;
-      crashView.reset();
-      ride.liftHere();
-      notify("Moto levantada. Você pode montar e continuar.");
+      lifting??={
+        crash:ride.crash,elapsed:0,duration:.3+Math.max(0,(ride.spec.mass??100)-125)*.013,
+        upright:new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),ride.heading)
+      };
       return;
     }
     if (!foot.mount(ride, nearbyObstacles())) return;
@@ -3028,6 +3030,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       );
     const weather=dayCycle.weather;
     ride.wetness=weather.wet;
+    ride.windX=weather.windX;ride.windZ=weather.windZ;
     bike.dirt.wet.value=bike.riderRig.clothingDirt.wet.value=weather.wet;
     const trafficLights=Math.max(day.night,weather.visibility);
     renderer.toneMappingExposure = 0.95 + coast * 0.05 * day.daylight;
@@ -3603,6 +3606,15 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     // Pose updates deploy the stand, so apply storage visibility last.
     hideVehicle(bike,foot.stored);
     crashView.update(bike, ride, scene, foot, playing ? dt : 0);
+    if(lifting){
+      if(!ride.fallen||ride.crash!==lifting.crash||!foot.near(ride))lifting=undefined;
+      else if(playing){
+        lifting.elapsed+=dt;
+        const progress=Math.min(1,lifting.elapsed/lifting.duration);
+        bike.body.quaternion.slerp(lifting.upright,progress);
+        if(progress>=1){lifting=undefined;crashView.reset();ride.liftHere()}
+      }
+    }
     const contact = ride.rearContact.surface;
     const effects=ride.equipment.maintenance&&oilEffects(ride.spec.id,ride.equipment.maintenance);
     showOil(ride,effects,!foot.stored&&!ride.fallen,playing?dt:0);
@@ -3918,7 +3930,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
           ? Math.abs(ride.speed) > 0.12
           : foot.mode !== "WALKING" || (!foot.near(ride)&&!parkedNear()));
       footButton.textContent = ride.fallen
-        ? "Levantar moto · V"
+        ? lifting?"Levantando…":"Levantar moto · V"
         : foot.riding
           ? "Descer · V"
           : "Montar · V";

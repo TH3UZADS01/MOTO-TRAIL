@@ -23,8 +23,8 @@ test('Pop 110i 2024 uses Honda power, torque and transmission ratios',()=>{
  const powerCv=engine.torqueAtRpm(7250,spec)*2*Math.PI*7250/(60*735.49875);
  assert.ok(Math.abs(powerCv-7.9)<.01);
  assert.ok(Math.abs(engine.torqueAtRpm(5000,spec)/9.80665-.9)<.001);
- assert.deepEqual(spec.gearRatios,[2.615,1.555,1.136,.916]);
- assert.ok(Math.abs(engine.speedAtRedline(spec,4)*3.6-91.53)<.01);
+ assert.deepEqual(spec.gearRatios,[2.615,1.555,1.136,.875]);
+ assert.ok(Math.abs(engine.speedAtRedline(spec,4)*3.6-95.82)<.01);
 });
 
 test('stock Pop 110i 2024 reaches its calibrated speed on level asphalt',()=>{
@@ -44,8 +44,8 @@ test('stock Pop 110i 2024 reaches its calibrated speed on level asphalt',()=>{
   assert.equal(ride.fallen,false);
   assert.equal(ride.gear,4);
   assert.ok(time60>=6&&time60<=14,`0–60 km/h: ${time60}s`);
-  const minimum=tuck?90:86;
-  assert.ok(kmh>=minimum&&kmh<=91.54,`top speed: ${kmh} km/h`);
+  const minimum=93;
+  assert.ok(kmh>=minimum&&kmh<=100,`top speed: ${kmh} km/h`);
  }
 });
 test('each flat tyre can get moving and sustain 30–50 km/h on level asphalt',()=>{
@@ -180,7 +180,7 @@ test('steering recovers immediately after landing',()=>{
 test('flat asphalt remains grounded and stable across the motorcycle fleet',()=>{
   for(const id of ['pop','sahara','gsx750'] as const){
    const ride=new Ride(()=>0);ride.spec=getVehicle(id);
-   ride.speed=180/3.6;ride.heading=0;
+   ride.sampleContact=()=> 'asfalto';ride.speed=180/3.6;ride.heading=0;
    ride.contact();
    for(let i=0;i<600;i++){
     ride.step(1/60,1,0,0,[]);

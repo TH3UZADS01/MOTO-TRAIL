@@ -6,7 +6,7 @@ import {freightDistance} from './navigation';
 import {adventure,prices,retailPrice,type Prep} from './adventure-tuning';
 import {freightEconomy,resaleEconomy} from './economy-tuning';
 import type {TripProgress,Market} from './adventures';
-import {vehicles,type VehicleId} from './vehicles';
+import {vehicles,economySpeed,type VehicleId} from './vehicles';
 import {CONSUMPTION_MULTIPLIER,GAS_PRICE,kmPerLiter} from './fuel';
 import {consumeFreightNotice,localProgress,profileKey,progressKey,readFreightCooldowns,rememberActiveFreight,saveFreightCooldowns} from './save-store';
 
@@ -175,9 +175,9 @@ export const cash=(n:number)=>n.toLocaleString('pt-BR',{style:'currency',currenc
 export const freightRates=freightEconomy;
 export function estimatedOperatingCostPerKm(id:VehicleId,load=0){
  const t=freightEconomy,spec=vehicles.find(v=>v.id===id)!;
- const speed=spec.maxSpeed*t.estimatedSpeedRatio;
+ const speed=economySpeed(spec)*t.estimatedSpeedRatio;
  const effort=.58+.30*t.estimatedThrottle+.36*t.estimatedRpmRatio
-  +.12*(speed/(spec.maxSpeed*.55))**2+Math.max(0,Math.min(12,load))*.014;
+  +.12*(speed/(economySpeed(spec)*.55))**2+Math.max(0,Math.min(12,load))*.014;
  const fuelCost=GAS_PRICE*CONSUMPTION_MULTIPLIER*effort/kmPerLiter[id];
  const highRpm=Math.max(0,(t.estimatedRpmRatio-.78)/.22);
  const maintenancePoints:Record<RepairComponent,number>={

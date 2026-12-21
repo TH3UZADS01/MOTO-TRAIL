@@ -1,4 +1,4 @@
-import {getVehicle,vehicles,type VehicleId} from './vehicles';
+import {getVehicle,vehicles,economySpeed,type VehicleId} from './vehicles';
 import type {Career,openCareer} from './career';
 
 export const GAS_PRICE=7;
@@ -37,7 +37,7 @@ export class Fuel {
   if(push||dt<=0)return;
   const spec=getVehicle(id),rev=Math.min(1,Math.max(0,rpm/spec.redlineRpm));
   // Reference cruise: moderate throttle, half redline, level ground and no freight.
-  const effort=.58+.30*throttle+.36*rev+.12*(Math.abs(speed)/(spec.maxSpeed*.55))**2
+  const effort=.58+.30*throttle+.36*rev+.12*(Math.abs(speed)/(economySpeed(spec)*.55))**2
     +Math.max(0,Math.min(12,load))*.014+Math.max(-.15,Math.sin(pitch))*1.4;
   const liters=meters>0?meters/1000/kmPerLiter[id]*effort:dt/3600*(.12+capacities[id]*.018)*(1+rev*throttle*3);
   this.delta[id]=(this.delta[id]??0)-Math.min(this.get(id),liters*this.scale);

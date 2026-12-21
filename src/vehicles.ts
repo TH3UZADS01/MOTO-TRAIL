@@ -126,14 +126,15 @@ export const vehicles: VehicleSpec[] = [
     wheelieAssist: 0.65,
   },
   // CG 150 Titan KS: Honda's torque and power peaks, five gear ratios and rear tire size.
-  // Intermediate torque points, drag and speed cap are calibrated for the game.
+  // Intermediate torque points, drag and acceleration are calibrated for the game.
   {
     id: "cg150",
     engineBrake: { peakNm: 6, exponent: 1.1, response: 7 },
     name: "Honda CG Titan 150 2008",
     note: "149,2 cc · 14,2 cv · 5 marchas",
     maxSpeed: 125 / 3.6,
-    aerodynamicDrag: 0.0029,
+    aerodynamicDrag: 0.00173,
+    accelerationScale: .96,
     power: 1.30,
     wheelbase: 1.323,
     eyeHeight: 1.6,
@@ -171,15 +172,15 @@ export const vehicles: VehicleSpec[] = [
     id: "pop",
     engineBrake: { peakNm: 3.8, exponent: 1.1, response: 6 },
     name: "Honda Pop 110i 2024",
-    note: "Leve e ágil · 7,9 cv · até 92 km/h",
-    maxSpeed: 91.53 / 3.6,
-    aerodynamicDrag: 0.0041,
+    note: "Leve e ágil · 7,9 cv · 4 marchas",
+    maxSpeed: 96 / 3.6,
+    aerodynamicDrag: 0.00216,
     power: 0.75,
     accelerationScale: 0.8,
     wheelbase: 1.238,
     eyeHeight: 1.48,
     gears: 4,
-    gearRatios: [2.615, 1.555, 1.136, 0.916],
+    gearRatios: [2.615, 1.555, 1.136, 0.875],
     finalDrive: 4.058 * 2.428,
     wheelRadius: 0.2578,
     idleRpm: 1400,
@@ -218,7 +219,7 @@ export const vehicles: VehicleSpec[] = [
     wheelbase: 1.22,
     eyeHeight: 1.46,
     gears: 4,
-    gearRatios: [2.5, 1.55, 1.15, 0.923],
+    gearRatios: [2.5, 1.55, 1.15, 1.074],
     finalDrive: 3.428 * 2.5,
     wheelRadius: 0.295,
     idleRpm: 1350,
@@ -251,13 +252,13 @@ export const vehicles: VehicleSpec[] = [
     engineBrake: { peakNm: 2.5, exponent: 1.2, response: 6 },
     name: "Shineray Phoenix 50",
     note: "50 cc · carburada · 4 marchas",
-    maxSpeed: 92 / 3.6,
+    maxSpeed: 76 / 3.6,
     aerodynamicDrag: 0.0069,
     power: 1.06,
     wheelbase: 1.25,
     eyeHeight: 1.5,
     gears: 4,
-    gearRatios: [2.74, 1.92, 1.48, 1.17],
+    gearRatios: [2.74, 1.92, 1.48, 1.41],
     finalDrive: 9.771512,
     wheelRadius: 0.31,
     idleRpm: 1500,
@@ -292,7 +293,7 @@ export const vehicles: VehicleSpec[] = [
     name: "Caloi XR 50 2T",
     note: "AV10 · dois tempos · transmissão automática",
     maxSpeed: 57.5 / 3.6,
-    aerodynamicDrag: 0.023,
+    aerodynamicDrag: 0.0143,
     power: 0.68,
     wheelbase: 1.12,
     eyeHeight: 1.43,
@@ -335,12 +336,11 @@ vehicles.push(
     id: "gsx750",
     name: "Suzuki GSX-R 750 2010",
     note: "750 cc · 4 cilindros · 6 marchas",
-    maxSpeed: 299 / 3.6,
+    maxSpeed: 270 / 3.6,
+    aerodynamicDrag: .00064,
     mass: 190,
     power: 5.4,
-    // 0–100 em ~3,5 s; 0–299 preservado em ~26,5–28,1 s, asfalto plano sem carga.
     accelerationScale: 0.53,
-    // Saída mais forte; compensação progressiva mantém o tempo até 299 km/h.
     accelerationProfile: {
       low: 1.4,
       high: 0.812,
@@ -348,8 +348,7 @@ vehicles.push(
     },
     braking: 1.12,
     wheelbase: 1.4,
-    // Corte a 14.500 rpm: 135, 175, 210, 240, 265 e 299 km/h.
-    gearRatios: [2.58034952, 1.99055535, 1.65879612, 1.45144661, 1.31451768, 1.16504075],
+    gearRatios: [2.58034952, 1.99055535, 1.65879612, 1.45144661, 1.387, 1.291],
     finalDrive: 5.1,
     idleRpm: 1300,
     peakPowerRpm: 12500,
@@ -379,7 +378,7 @@ vehicles.push(
     power: 1.5,
     wheelbase: 1.39,
     gears: 6,
-    gearRatios: [2.8, 1.8, 1.35, 1.1, 0.95, 0.85],
+    gearRatios: [2.8, 1.8, 1.35, 1.19, 1.08, 0.967],
     finalDrive: 7.4,
     wheelRadius: 0.315,
     idleRpm: 1450,
@@ -409,7 +408,7 @@ vehicles.push(
     braking: 1.1,
     wheelbase: 1.515,
     gears: 6,
-    gearRatios: [2.38, 1.7, 1.3, 1.06, 0.94, 0.85],
+    gearRatios: [2.38, 1.7, 1.3, 1.06, 0.94, 0.908],
     finalDrive: 5.6,
     idleRpm: 1200,
     peakPowerRpm: 7750,
@@ -436,7 +435,7 @@ vehicles.push({
   note:"1.084 cc · bicilíndrica · 6 marchas · malas laterais",
   mass:226,wheelbase:1.575,maxSpeed:200/3.6,wheelRadius:.322,
   power:3.5,braking:1.12,stability:1.3,wheelieAssist:.5,
-  gearRatios:[2.866,1.888,1.48,1.23,1.064,.972],finalDrive:1.717*2.625,
+  gearRatios:[2.866,1.888,1.48,1.36,1.26,1.158],finalDrive:1.717*2.625,
   idleRpm:1200,peakPowerRpm:7500,redlineRpm:8500,
   torqueCurve:[{rpm:1200,torqueNm:45},{rpm:3000,torqueNm:80},{rpm:5000,torqueNm:94},
     {rpm:6250,torqueNm:105},{rpm:7500,torqueNm:75e3/(7500*Math.PI/30)},{rpm:8500,torqueNm:76}],
@@ -459,7 +458,7 @@ vehicles.push({
   id:"harley",name:"Harley-Davidson Seventy-Two 2015",note:"1.202 cc · V-Twin · custom · 5 marchas",
   mass:253,wheelbase:1.525,wheelRadius:.297,eyeHeight:1.41,maxSpeed:175/3.6,
   power:3.05,stability:1.32,braking:1.04,wheelieAssist:.4,aerodynamicDrag:.00185,
-  gears:5,gearRatios:[2.648,1.892,1.407,1.166,1],finalDrive:3.59,
+  gears:5,gearRatios:[2.648,1.892,1.407,1.166,1.075],finalDrive:3.59,
   gearMinSpeedKmh:[0,18,32,47,64],idleRpm:1000,stallRpm:640,clutchEngagementRpm:1600,
   peakPowerRpm:5500,redlineRpm:6200,engineBrake:{peakNm:19,exponent:1.1,response:5},
   torqueCurve:[{rpm:1000,torqueNm:43},{rpm:2200,torqueNm:81},{rpm:3500,torqueNm:96},
@@ -470,6 +469,7 @@ vehicles.push({
   ...vehicles.find(v=>v.id==="sahara")!,
   id:"xj6",name:"Yamaha XJ6",note:"600 cc · 4 cilindros · naked · 6 marchas",
   mass:205,wheelbase:1.458,wheelRadius:.303,eyeHeight:1.50,maxSpeed:210/3.6,
+  aerodynamicDrag:.00103,
   power:3.2,accelerationScale:.64,braking:1.08,stability:1.08,
   gearRatios:[2.846,1.947,1.556,1.333,1.19,1.083],finalDrive:5.7,
   idleRpm:1300,peakPowerRpm:10000,redlineRpm:11500,
@@ -500,8 +500,17 @@ vehicles.push({
   ...vehicles.find(v=>v.id==="cub")!,
   id:"biz",name:"Honda Biz 125 2018",note:"125 cc · semiautomática · 4 marchas",
   mass:100,wheelbase:1.272,wheelRadius:.252,eyeHeight:1.46,maxSpeed:105/3.6,
+  gearRatios:[2.5,1.55,1.15,.923],
   finalDrive:8.42,centerOfMassRearDistance:.64,braking:.9,
   audio:"engine",pitch:1,filter:3000
 });
 export const getVehicle = (id: string) =>
   vehicles.find((v) => v.id === id) || vehicles.find((v) => v.id === "pop")!;
+
+// Twister and XJ6 use the available ABS versions in the game.
+export const frontAbsModels:ReadonlySet<VehicleId>=new Set(['sahara','africaTwin','r1200gs','twister','r15','xj6']);
+
+// Fuel and freight use the original reference speeds shared with the database.
+export function economySpeed(spec:VehicleSpec){
+ return spec.id==='gsx750'?299/3.6:spec.id==='urban'?92/3.6:spec.id==='pop'?91.53/3.6:spec.maxSpeed;
+}

@@ -448,6 +448,8 @@ export class TrafficSimulation {
       const bendLimit=bendSpeed(this.route,c.segment,c.offset,c.acceleration)*(truck ? .78 : 1);
       let target=Math.min(c.pass?.speed??c.desiredSpeed,bendLimit,c.speedLimit);
       const leader=following.get(c.id);
+      const dirt=this.route.dirtSections.has(this.route.sections[this.route.sectionIndex[c.segment]]?.road);
+      const followTime=c.headway*(dirt?1.5:1);
       let minimumGap=leader?.minimumGap;
       if(leader){
         const leaving=leavingLane(c,leader.car.id);
@@ -457,7 +459,7 @@ export class TrafficSimulation {
           minimumGap=shape.l+trafficShape(leader.car.type).l+passApproachGap(leader.car.type);
           if(approaching)target=Math.min(bendLimit,c.speedLimit,Math.max(target,leader.speed+overtaking.approachBoost));
         }else if(leaving)minimumGap=shape.l+trafficShape(leader.car.type).l+.8;
-        const headway=approaching||passingRolling ? 0 : leaving ? .35 : c.headway*overtaking.followHeadwayScale;
+        const headway=approaching||passingRolling ? 0 : leaving ? .35 : followTime*overtaking.followHeadwayScale;
         const spare=leader.gap-minimumGap-headway*leader.speed;
         const reaction=c.braking*headway;
         const delta=spare>0?Math.sqrt(reaction**2+2*c.braking*spare)-reaction:spare*.55;
@@ -466,7 +468,7 @@ export class TrafficSimulation {
       const response=responses.get(c.id);
       if(response.lead?.speed>.8&&!leavingLane(c,response.lead.key)){
         const lead=response.lead;
-        target=Math.min(target,Math.max(0,lead.speed+.55*(lead.gap-Math.max(8,this.minGap)-c.headway*c.speed)));
+        target=Math.min(target,Math.max(0,lead.speed+.55*(lead.gap-Math.max(8,this.minGap)-followTime*c.speed)));
       }
       target=Math.min(target,response.speedLimit);
       let stopSpace=yields.get(c.id)??Infinity;

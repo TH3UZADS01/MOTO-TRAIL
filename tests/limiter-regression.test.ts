@@ -26,10 +26,10 @@ test('limiter stays rhythmic across small wheel RPM dips, and releases under unl
 });
 test('realistic lower gears reach and repeatedly cut under actual acceleration and drag',()=>{
  for(const spec of vehicles)for(let gear=1;gear<=Math.max(1,spec.gears-1);gear++){
-  const r=new Ride();r.spec=spec;r.gear=gear;r.speed=r.engine.speedAtRedline(spec,gear)*.8;r.contact=()=>{r.pitch=0};let cuts=0,open=0;
+  const r=new Ride(()=>0);r.spec=spec;r.gear=gear;r.speed=r.engine.speedAtRedline(spec,gear)*.8;r.sampleContact=()=> 'asfalto';let cuts=0,open=0;
   for(let i=0;i<3600;i++){r.x=-310;r.z=0;r.step(1/60,1,0,0,[],false,1,false);if(r.engine.limiting){r.engine.cutting?cuts++:open++}}
   assert.equal(r.gear,gear);assert.ok(cuts>30&&open>60,`${spec.id}, gear ${gear}: ${cuts}/${open}`);
-  assert.ok(r.speed<=r.topSpeed+.001);
+  assert.ok(r.speed<=r.engine.speedAtRpm(spec.redlineRpm+80,spec,gear)+9.81/60);
  }
 });
 test('a transient RPM blip below wheel redline cannot prematurely cut drive',()=>{
@@ -41,10 +41,10 @@ test('a transient RPM blip below wheel redline cannot prematurely cut drive',()=
 
 test('touring bikes pull through their nominal speed while sixth gear has RPM available',()=>{
  for(const id of ['sahara','twister','r1200gs'] as const){
-  const r=new Ride();r.spec=vehicles.find(v=>v.id===id)!;r.gear=6;r.speed=r.spec.maxSpeed;
-  r.contact=()=>{r.pitch=0};
+  const r=new Ride(()=>0);r.spec=vehicles.find(v=>v.id===id)!;r.gear=6;r.speed=r.spec.maxSpeed;
+  r.sampleContact=()=> 'asfalto';
   for(let i=0;i<180;i++){r.x=-310;r.z=0;r.step(1/60,1,0,0,[],false,1,false)}
   assert.ok(r.speed>r.spec.maxSpeed+.1,id);
-  assert.ok(r.speed<=r.engine.speedAtRedline(r.spec,6),id);
+  assert.ok(r.speed<=r.engine.speedAtRpm(r.spec.redlineRpm+80,r.spec,6)+9.81/60,id);
  }
 });

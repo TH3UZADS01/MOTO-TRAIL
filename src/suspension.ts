@@ -14,6 +14,23 @@ export function trailRelief(surface:ContactSurface,x:number,z:number){
 
 // Available compression from normal ride height, in metres.
 const travel:Record<VehicleId,number>={gsx750:.065,twister:.075,africaTwin:.135,r1200gs:.12,biz:.062,r15:.069,xj6:.073,harley:.06,ktm450:.15,sahara:.135,cg150:.083,pop:.063,cub:.06,urban:.052,caloi:.047};
+// Effective clearance in metres, including vulnerable exhaust and fairings.
+const clearance:Record<VehicleId,number>={
+ harley:.10,gsx750:.13,r15:.15,twister:.16,xj6:.14,caloi:.17,pop:.17,biz:.16,cub:.16,urban:.16,
+ cg150:.19,africaTwin:.25,r1200gs:.21,sahara:.26,ktm450:.34,
+};
+export function underbodyStrike(id:VehicleId,surface:ContactSurface,travel:number,relief:number,speed:number){
+ if(surface!=='terra'&&surface!=='cascalho')return 0;
+ const ridge=Math.abs(relief)*(surface==='cascalho'?4:3);
+ return Math.min(1,Math.max(0,(ridge+travel-clearance[id])/.06))*Math.min(1,speed/12);
+}
+// Fraction of normal force lost over successive washboard crests.
+export function unload(surface:ContactSurface,id:VehicleId,x:number,z:number,speed:number,scale:number){
+ if(surface!=='terra'&&surface!=='cascalho'&&surface!=='grama')return 0;
+ const crest=Math.max(0,trailRelief(surface,x,z)/roughness[surface]);
+ const stroke=travel[id]*scale;
+ return Math.min(1,crest**3*roughness[surface]/stroke*(speed/14)**2);
+}
 // Dynamic travel per unit of weight moved between axles (fraction of total weight).
 export const loadTuning={gravity:9.81,response:9,frontTravel:1.35,rearTravel:1.05,steeringFeedback:.14};
 class Axle {
@@ -22,6 +39,7 @@ class Axle {
  relief=0;
  private transmitted=0;
  private limit=0;
+ get availableTravel(){return this.limit}
  // Short, fast bumps use the travel left after braking, cargo and landings.
  get travel(){return Math.max(-this.limit*.55,Math.min(this.limit,this.compression+this.relief-this.transmitted))}
  private velocity=0;

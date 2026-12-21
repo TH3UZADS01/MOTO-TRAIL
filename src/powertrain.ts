@@ -449,11 +449,12 @@ export class Powertrain {
     throttle = 1,
     gear = this.gear,
   ) {
+    const overrun=Math.max(0,this.wheelRpmFromSpeed(speed,spec,gear)-spec.redlineRpm);
     const delivered =
       clamp(throttle, 0, 1) *
       this.clutch *
       this.gearLugFactor(speed, spec, gear) *
-      this.driveFactor;
+      this.driveFactor*clamp(1-overrun/80,0,1);
     return (
       this.torqueAtRpm(this.torqueRpm, spec) *
       this.torqueScale *

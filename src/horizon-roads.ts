@@ -134,7 +134,7 @@ export function horizonRoads(water=inlandWater().river){
     const join=joins.get(i),verge=bridge?0x8b8b82:dirt?0xb87d52:0xab9076;
     strip(i,-half-shoulderWidth,-half,verge,pavementLift,false,join?.shoulder);
     strip(i,half,half+shoulderWidth,verge,pavementLift,false,join?.shoulder);
-    const center=points[i],soil=dirt?trailMaterial(center.x,center.z):'asfalto';
+    const center=points[i],soil=dirt?trailMaterial(center.x,center.z,track.id):'asfalto';
     strip(i,-half,half,onCreekDeck(center.x,center.z)?0xabaa9e:dirt?(soil==='cascalho'?0xa39176:soil==='lama'?0x92694c:soil==='areia'?0xc19768:0xb67e51):track.cobbles?0xa89d8e:track.id==='estrada-capela'?0x69665c:0x515655,pavementLift,track.cobbles,join?.pavement);
     if(bridge){
      for(const sign of [-1,1]){

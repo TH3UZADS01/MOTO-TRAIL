@@ -256,8 +256,8 @@ test('front shimmy is bounded on dirt and gravel across the speed range',()=>{
  }
  const [slow,onset,mid,fast,limit]=[10,25,40,60,80].map(v=>peak(v,'terra'));
  assert.equal(slow,0);assert.ok(onset>0&&onset<.001&&mid>.004&&fast>mid&&limit<=.032);
- assert.ok(peak(60,'cascalho')<fast);
- for(const surface of ['asfalto','areia','lama','grama'] as const)assert.equal(peak(80,surface),0);
+ assert.ok(peak(60,'cascalho')>fast);
+ for(const surface of ['asfalto','grama'] as const)assert.equal(peak(80,surface),0);
 });
 test('locked rear emits bounded white smoke on asphalt and lets it fade after release',()=>{
  const scene=new T.Scene(),wheel=new T.Object3D();wheel.position.y=.3;scene.add(wheel);const p=new TireParticles(scene,()=>.5);

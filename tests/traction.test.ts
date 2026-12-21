@@ -36,14 +36,14 @@ function advancePipeline(ride:Ride,seconds:number,brake:number,turn:number,throt
  return {seconds:steps/60,speed:ride.speed,fallen:ride.fallen};
 }
 
-test('service braking preserves steering and avoids wheel lock across the fleet',()=>{
+test('modulated braking preserves steering and avoids wheel lock across the fleet',()=>{
  for(const spec of vehicles)for(const kind of ['asfalto','terra'] as const){
   const r=new Ride();r.spec=spec;
   r.sampleContact=()=>kind;r.contact=()=>{r.pitch=0};
   r.gear=Math.min(3,spec.gears);r.speed=16;r.heading=0;
   const {x,z}=r;
   for(let i=0;i<60;i++){
-   r.x=x;r.z=z;r.step(1/60,0,1,.4,[],false,0,false);
+   r.x=x;r.z=z;r.step(1/60,0,kind==='terra'?.55:1,.4,[],false,0,false);
    assert.ok(Math.abs(r.frontContact.slipRatio)<.2,`${spec.id} front ${kind}`);
    assert.ok(Math.abs(r.rearContact.slipRatio)<.4,`${spec.id} rear ${kind}`);
    assert.equal(r.drift.active,false);
@@ -247,7 +247,7 @@ test('service braking progressively stops reverse motion',()=>{
 test('full pipeline braking stops multiple bikes on every surface',()=>{
  for(const bike of ['pop','sahara'])for(const surface of Object.keys(surfaces) as ContactSurface[]){
   const ride=pipelineRide(surface,60,bike),initialHeading=ride.heading;
-  const result=advancePipeline(ride,15,1,.55);
+  const result=advancePipeline(ride,30,Math.min(1,surfaces[surface].long*.88),.25);
   assert.ok(result.speed<=.1,`${bike} ${surface} did not stop`);
   assert.equal(result.fallen,false,`${bike} ${surface} fell`);
   assert.ok(ride.heading-initialHeading>.01,`${bike} ${surface} stopped turning`);

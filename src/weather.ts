@@ -52,7 +52,10 @@ export function sampleWeather(timeMs: number, hour: number, elevation: number, p
   const visibility = Math.max(mist, rain * .85);
   const label = rain > .68 ? 'Temporal' : rain > .03 ? 'Chuva' : mist > .3 ? 'Neblina'
     : wet > .12 ? 'Pista molhada' : clouds > .45 ? 'Nublado' : 'Céu limpo';
-  return {rain, wet, clouds, mist, visibility, flash, thunder, label};
+  const windDirection=seconds/1700+.4*Math.sin(seconds/350);
+  const wind=(preview==='clear'?0:.65+bank*(.9+2.5*rain))*(.8+.2*Math.sin(seconds*.073));
+  return {rain, wet, clouds, mist, visibility, flash, thunder, label,
+    windX:Math.sin(windDirection)*wind,windZ:Math.cos(windDirection)*wind};
 }
 
 export type Weather = ReturnType<typeof sampleWeather>;
