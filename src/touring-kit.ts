@@ -273,13 +273,16 @@ export function touringKit(id:VehicleId,bike:Bike,fits:readonly RimFit[],cargo:T
    }));
    for(const part of guards.children)if(part.name==='endWeight'||part.name==='endPlug')part.visible=!k.barEnds;
   }
-  if(k.gps)show('gps',steering,[0,gripY,gripZ],g=>{
-   rod(g,dark,[-.15,0,0],[.15,0,0],.012);
+  // The R15 uses a central stem mount on the upper triple clamp.
+  const stem=id==='r15';
+  if(k.gps)show('gps',steering,stem?[0,.884,.393]:[0,gripY,gripZ],g=>{
+   if(stem)rod(g,dark,[0,-.012,0],[0,.022,0],.023);
+   else rod(g,dark,[-.15,0,0],[.15,0,0],.012);
    const x=id==='gsx750'?.166:.136,y=id==='gsx750'?.098:.071;
-   const frame=new T.Group();frame.position.set(x,y,-.057);frame.rotation.set(.68,Math.PI,0);g.add(frame);
+   const frame=new T.Group();frame.position.set(stem?0:x,stem?.09:y,stem?.023:-.057);frame.rotation.set(stem?.86:.68,Math.PI,0);g.add(frame);
    // Attach the short arm to the pivot on the back of the tilted cradle.
    const pivot=new T.Vector3(0,0,-.027).applyQuaternion(frame.quaternion).add(frame.position);
-   rod(g,steel,[.093,0,0],[pivot.x,pivot.y,pivot.z],.014);
+   rod(g,steel,[stem?0:.093,0,0],[pivot.x,pivot.y,pivot.z],.014);
    rod(frame,dark,[0,0,-.038],[0,0,-.008],.026);
    box(frame,strap,.17,.104,.019,0,0,0,.009);
    box(frame,dark,.166,.101,.015,0,0,.004,.007);

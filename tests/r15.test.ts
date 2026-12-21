@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {Box3,Vector3} from 'three';
-import {createBike} from '../src/vehicle-models';
+import {createBike,disposeBike} from '../src/vehicle-models';
 import {Ride} from '../src/riding';
 import {getVehicle} from '../src/vehicles';
 
@@ -80,4 +80,17 @@ test('R15 lifts in first gear when the rider pulls back',()=>{
   peak=Math.max(peak,ride.wheelie);
  }
  assert.ok(peak>.25&&!ride.fallen);
+});
+
+test('R15 GPS sits above the steering stem like a dashboard',()=>{
+ const bike=createBike('r15');
+ bike.applyStyle({kit:{gps:'on'}});
+ const mount=bike.steering.getObjectByName('kit-gps')!;
+ const cradle=mount.children.find(child=>child.type==='Group')!;
+ const center=cradle.getWorldPosition(new Vector3());
+ assert.ok(Math.abs(center.x)<1e-6);
+ assert.ok(center.y>.94&&center.y<1&&center.z>.38&&center.z<.45);
+ bike.applyStyle({});
+ assert.equal(mount.visible,false);
+ disposeBike(bike);
 });
