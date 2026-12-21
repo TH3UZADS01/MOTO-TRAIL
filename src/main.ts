@@ -2647,10 +2647,17 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   let radarPhotoTimer=0;
   function showRadarPhoto(caption:string,ticketTime:number){
    try{
-    renderer.render(scene,camera.camera);
+    // Photograph from behind and above, like the radar camera itself.
+    const fx=Math.sin(ride.heading),fz=Math.cos(ride.heading);
+    const cam=new T.PerspectiveCamera(40,16/9,.1,600);
+    cam.position.set(ride.x-fx*9+fz*5,ride.y+3.2,ride.z-fz*9-fx*5);
+    cam.lookAt(ride.x,ride.y+.8,ride.z);
+    renderer.render(scene,cam);
     const src=renderer.domElement,shot=document.createElement('canvas');
-    shot.width=480;shot.height=Math.max(1,Math.round(480*src.height/src.width));
-    const ctx=shot.getContext('2d')!;ctx.filter='grayscale(1) contrast(1.15)';ctx.drawImage(src,0,0,shot.width,shot.height);
+    shot.width=640;shot.height=360;
+    const ctx=shot.getContext('2d')!;ctx.filter='grayscale(1) contrast(1.15)';
+    const cropH=Math.min(src.height,src.width*9/16),cropW=cropH*16/9;
+    ctx.drawImage(src,(src.width-cropW)/2,(src.height-cropH)/2,cropW,cropH,0,0,shot.width,shot.height);
     radarImg.src=shot.toDataURL('image/jpeg',.82);
     saveRadarPhoto(ticketTime,radarImg.src);
     radarCaption.textContent=caption;
