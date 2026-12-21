@@ -488,11 +488,11 @@ vehicles.push({
   gearMinSpeedKmh:[0,16,27,38,49,59],
   idleRpm:1500,peakPowerRpm:10000,redlineRpm:11000,
   torqueCurve:[
-    {rpm:1500,torqueNm:5},{rpm:4000,torqueNm:10.7},{rpm:6500,torqueNm:13.8},
-    {rpm:8500,torqueNm:16.2},{rpm:10000,torqueNm:15.2},{rpm:11000,torqueNm:12.8}
+    {rpm:1500,torqueNm:6.5},{rpm:4000,torqueNm:14},{rpm:6500,torqueNm:17.6},
+    {rpm:8500,torqueNm:19.8},{rpm:10000,torqueNm:18},{rpm:11000,torqueNm:14.8}
   ],
   engineBrake:{peakNm:6,exponent:1.15,response:5},
-  centerOfMassHeight:.54,centerOfMassRearDistance:.67,wheelieAssist:.73,
+  centerOfMassHeight:.54,centerOfMassRearDistance:.67,wheelieAssist:.69,
   audio:"r15",pitch:1
 });
 export const getVehicle = (id: string) =>
