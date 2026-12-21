@@ -70,7 +70,8 @@ test('patrols only stop wheelies on the same paved road, even at high speed',()=
  assert.equal(witness({...ride,...school},'pop',[{...car,...school}],[],0),undefined);
 });
 test('checkpoints ignore patrol cooldown and speed, but clear only once per passage',()=>{
- const stop=new TrafficStop(),r=sites[0].r,ride=driver(r,1),day=1-r.shift;
+ const site=sites.find(s=>[0,1,2,3,4,5,6].some(d=>deployed(s,d)))!,day=[0,1,2,3,4,5,6].find(d=>deployed(site,d))!;
+ const stop=new TrafficStop(),r=site.r,ride=driver(r,1); 
  const patrol=witness({...ride,wheelie:.5},'pop',[{...ride,id:1}],[],day)!;
  assert.ok(stop.start(patrol));
  stop.tick(3,true);
@@ -85,7 +86,8 @@ test('checkpoints ignore patrol cooldown and speed, but clear only once per pass
  assert.ok(stop.start(witness({...ride,speed:.2},'pop',[],sites,day)!));
 });
 test('the order expires once, requires three continuous seconds stopped and gives time to leave',()=>{
- const stop=new TrafficStop(),order=witness(driver(sites[0].r,1),'pop',[],sites,1-sites[0].r.shift)!;
+ const site=sites.find(s=>[0,1,2,3,4,5,6].some(d=>deployed(s,d)))!,day=[0,1,2,3,4,5,6].find(d=>deployed(site,d))!;
+ const stop=new TrafficStop(),order=witness(driver(site.r,1),'pop',[],sites,day)!; 
  assert.ok(stop.start(order));
  assert.ok(!stop.start(order));
  stop.tick(2,true);stop.tick(1,false);
@@ -94,7 +96,7 @@ test('the order expires once, requires three continuous seconds stopped and give
  assert.equal(stop.tick(1/60,true)?.escaped,false);
  assert.ok(!stop.start(order));
  stop.tick(61,false);assert.ok(!stop.start(order));
- stop.updatePosition({x:sites[0].x+150,z:sites[0].z});assert.ok(stop.start(order));
+ stop.updatePosition({x:site.x+150,z:site.z});assert.ok(stop.start(order)); 
  for(let i=0;i<1199;i++)assert.equal(stop.tick(1/60,false),undefined);
  assert.equal(stop.tick(1/60,false)?.escaped,true);
  assert.equal(stop.tick(1,false),undefined);

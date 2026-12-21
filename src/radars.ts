@@ -9,9 +9,10 @@ export const isDriver=(riding:boolean,passenger:boolean,fallen:boolean,bike:Vehi
  riding&&!passenger&&!fallen&&bike!=='caloi';
 export function speedLimit(t:Track){
  if(t.privateAccess||t.roadClass==='trilha'||t.name.startsWith('Trilha'))return;
- if(t.roadClass==='urbana'||t.surface==='terra')return 40;
- if(t.roadClass==='central'||t.id==='rodovia-poente')return 100;
- return t.id==='main'||t.name.startsWith('Rodovia')?80:60;
+ if(t.id==='estrada-capela')return 120;
+ if(t.roadClass==='urbana'||t.surface==='terra')return 60;
+ if(t.roadClass==='central'||t.id==='rodovia-poente')return 120;
+ return t.id==='main'||t.name.startsWith('Rodovia')?100:80; 
 }
 export type Radar=Point&{y:number;dx:number;dz:number;track:Track;limit:number;mobile:boolean;shift:number;name:string;index:number};
 const distance=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.z-b.z);

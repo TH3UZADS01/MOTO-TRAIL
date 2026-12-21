@@ -55,7 +55,7 @@ import type {Career} from '../src/career';
 
 test('radars cover both directions, only on the road, without counting teleports',()=>{
  const radars=placeRadars();
- assert.deepEqual(new Set(radars.map(r=>r.limit)),new Set([60,80,100]));
+ assert.deepEqual(new Set(radars.map(r=>r.limit)),new Set([80,100,120])); 
  assert.ok(radars.some(r=>r.mobile)&&radars.some(r=>!r.mobile));
  for(const r of radars){
   assert.equal(activeRadar(r,0)!==activeRadar(r,1),r.mobile);

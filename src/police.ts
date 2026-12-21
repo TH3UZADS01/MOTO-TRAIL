@@ -23,7 +23,13 @@ export function checkpointSites(radars:Radar[]){
  });
 }
 export type Checkpoint=ReturnType<typeof checkpointSites>[number];
-export const deployed=(site:Checkpoint,day:number)=>!activeRadar(site.r,day);
+// Like My Summer Car: checkpoints are sparse on weekdays and busier on
+// weekends. Day 0 is a Monday; each site rotates deterministically.
+export const deployed=(site:Checkpoint,day:number)=>{
+ if(activeRadar(site.r,day))return false;
+ const slot=Math.abs(site.id)+day;
+ return day%7>=5?slot%5<3:slot%4===0;
+}; 
 export function witness(ride:Driver,bike:VehicleId,patrols:Patrol[],sites:Checkpoint[],day:number):Order|undefined{
  if(inSchool(ride.x,ride.z)||bike==='caloi')return;
  const distance=(p:Point)=>Math.hypot(p.x-ride.x,p.z-ride.z);
