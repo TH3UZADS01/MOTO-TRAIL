@@ -502,7 +502,7 @@ export class Ride {
     const uprightSteering=paved?1-postureGain*clamp(this.speed/24,0,1):1+postureGain*Math.abs(this.frontContact.lateralSlip);
     const cornerGrip=frontSurface==='asfalto'?T.MathUtils.lerp(1,lateralForceScale,.55+.35*this.wetness):
       T.MathUtils.lerp(1,lateralForceScale,this.frontContact.looseLoad);
-    const contactSteering=(1-.75*this.frontBrakeSlip)*(1-frontHop)*uprightSteering*(1-.55*Math.abs(this.frontContact.lateralSlip))*cornerGrip;
+    const contactSteering=(1-.35*this.frontBrakeSlip)*(1-frontHop)*uprightSteering*(1-.35*Math.abs(this.frontContact.lateralSlip))*cornerGrip;
     // A locked rear lets the front wheel pull the bike around a tighter arc.
     // The gain rises as the bike slows; translation still determines all turning.
     const skidSteering=this.drift.active?1+.75/(1+(this.speed/9)**2):1;
@@ -691,7 +691,7 @@ export class Ride {
      this.handling.reset(this.lean);
     }
 
-    const lost=!push&&!burnout&&this.speed>6&&(this.frontBrakeSlip>.85||Math.abs(this.lean)>.22&&Math.abs(this.frontContact.lateralSlip)>.65);
+    const lost=!push&&!burnout&&this.speed>6&&this.brakeInput<.1&&Math.abs(this.lean)>.22&&Math.abs(this.frontContact.lateralSlip)>.65;
     this.slipTime=lost?this.slipTime+dt:Math.max(0,this.slipTime-dt*2);
     if(this.slipTime>.55)this.beginCrash('slide',travelHeading);
     if(this.brakingDiagnosticsEnabled)this.brakingDiagnostics={
