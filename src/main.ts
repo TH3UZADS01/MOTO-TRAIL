@@ -2581,7 +2581,8 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   const driving=()=>isDriver(foot.riding,!!network.passengerOf,ride.fallen,settings.vehicle);
   const lastCapture=new Map<typeof radars[number],number>();
   const sites=checkpointSites(locations),police=policeView(scene,sites),stop=new TrafficStop();
-  let wasSuspended=false,lastSpeedRoad='',lastSpeedAt=-Infinity;
+  let wasSuspended=false,lastSpeedRoad='',lastSpeedAt=-Infinity,policeResultUntil=0;
+  const showPoliceResult=(detail:string,now:number)=>{policeResultUntil=now+6000;police.show('BLITZ · RESULTADO',detail,'')};
   function issue(details:Omit<Ticket,'time'|'paid'>,now:number){
     try{
       career.changeNow(s=>{
@@ -2609,17 +2610,17 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     const result=stop.tick(1/60,still);
     if(result){
       traffic.responding=undefined;
-      police.show('','','');
-      if(result.escaped){cite(result.order,'escape',now);return}
-      if(wasSuspended&&license(career.state).status==='Suspensa'){cite(result.order,'suspended',now);return}
+      if(result.escaped){cite(result.order,'escape',now);showPoliceResult('Você não parou · multa de '+cash(1500)+' no DETRAN',now);return}
+      if(wasSuspended&&license(career.state).status==='Suspensa'){cite(result.order,'suspended',now);showPoliceResult('CNH suspensa · multa registrada no DETRAN',now);return}
       const s=career.state,licenseState=license(s);
       const pending=s.finance?.tickets?.filter(t=>!t.paid&&t.bike===result.order.bike).length??0;
       const status=licenseState.status==='Não habilitado'?'Procure a autoescola de São Bento':
         licenseState.status==='Suspensa'?'CNH suspensa até '+dateLabel(licenseState.until):'CNH válida';
-      notify('Abordagem concluída · '+status+' · '+(pending?pending+' multa(s) da moto no DETRAN':'CRLV sem pendências'));
+      showPoliceResult('Abordagem concluída · '+status+' · '+(pending?pending+' multa(s) da moto no DETRAN':'CRLV sem pendências')+' · boa viagem!',now); 
       return;
     }
     if(!stop.order){
+      if(now>=policeResultUntil)police.show('','','');
       if(training.active||!driving())return;
       stop.updatePosition(ride);
       const order=witness(ride,settings.vehicle,stop.cooldown>0?[]:traffic.patrols,sites,radarDay());
