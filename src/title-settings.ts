@@ -2,7 +2,7 @@ import {prepareCloudProfile,mountCloudMenu} from './cloud-menu';
 import {helmetId,selectHelmet} from './outfits';
 import {localProgress} from './save-store';
 import {load,save,type Settings} from './persistence';
-import {cameraControls,cameraControlNames} from './camera-preferences';
+import {cameraControls,cameraControlNames,cameraValue,firstPersonControls,loadBikeCameraPreferences,saveBikeCameraPreferences,type FirstPersonControl} from './camera-preferences';
 import {qualityPresets} from './graphics-quality';
 import {bindAudioSettings} from './audio-settings';
 import {isTrafficDensity} from './traffic-density.mjs';
@@ -70,24 +70,34 @@ export async function prepareTitle(){
   el('camera-first-options').hidden=mode.value!=='first';
   el('camera-third-options').hidden=mode.value==='first';
  };
+ const bikeCameraPreferences=loadBikeCameraPreferences();
+ const isFirstPersonControl=(key:string):key is FirstPersonControl=>(firstPersonControls as readonly string[]).includes(key);
+ const cameraSettingValue=(key:(typeof cameraControlNames)[number])=>isFirstPersonControl(key)?bikeCameraPreferences[settings.vehicle]?.[key]??settings[key]:settings[key];
  for(const key of cameraControlNames){
   field(key).oninput=()=>{
-   settings[key]=Number(field(key).value);
-   el(key+'-value').textContent=settings[key]+cameraControls[key].unit;
+   const value=cameraValue(key,Number(field(key).value));
+   if(isFirstPersonControl(key)){
+    bikeCameraPreferences[settings.vehicle]={...bikeCameraPreferences[settings.vehicle],[key]:value};
+    saveBikeCameraPreferences(bikeCameraPreferences);
+   }else settings[key]=value;
+   el(key+'-value').textContent=value+cameraControls[key].unit;
   };
   field(key).onchange=()=>save(settings);
  }
  function cameraValues(){
   for(const key of cameraControlNames){
-   field(key).value=String(settings[key]);
-   el(key+'-value').textContent=settings[key]+cameraControls[key].unit;
+   const value=cameraSettingValue(key);
+   field(key).value=String(value);
+   el(key+'-value').textContent=value+cameraControls[key].unit;
   }
  }
  cameraValues();
  el('camera-reset').onclick=()=>{
-  for(const key of cameraControlNames)settings[key]=cameraControls[key].initial;
+  delete bikeCameraPreferences[settings.vehicle];
+  saveBikeCameraPreferences(bikeCameraPreferences);
+  for(const key of cameraControlNames)if(!isFirstPersonControl(key))settings[key]=cameraControls[key].initial;
   cameraValues();save(settings);
- };
+ }; 
  let disposed=false,preview:Promise<void>|undefined,release:(()=>void)|undefined;
  async function outfit(){
   const [{WebGLRenderer},{mountOutfitMenu}]=await Promise.all([import('three'),import('./outfit-menu')]);

@@ -53,7 +53,7 @@ import { DayCycle } from "./day-cycle";
 import { Rain } from "./rain";
 import type { WeatherPreview } from "./weather";
 import { applyBikePose } from "./bike-pose";
-import { cameraControlNames, cameraControls, cameraValue } from "./camera-preferences";
+import { cameraControlNames, cameraControls, cameraValue, firstPersonControls, loadBikeCameraPreferences, saveBikeCameraPreferences, type FirstPersonControl } from "./camera-preferences";
 import { coastalBlend } from "./coast";
 import { loadColors, applyBikeColor } from "./paint";
 import { makeSky, configureShadows, enableShadows, configureWorldColors } from "./graphics";
@@ -1194,34 +1194,66 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       toggleCamera();
   };
   const cameraNumber = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 });
+  const bikeCameraPreferences = loadBikeCameraPreferences();
+  let cameraBikeId = ride.spec.id;
+  const isFirstPersonControl = (name: string): name is FirstPersonControl =>
+    (firstPersonControls as readonly string[]).includes(name);
+  const cameraSettingValue = (name: (typeof cameraControlNames)[number]) =>
+    isFirstPersonControl(name)
+      ? bikeCameraPreferences[cameraBikeId]?.[name] ?? settings[name]
+      : settings[name];
+  const applyCameraPreferences = () => {
+    const merged = { ...settings };
+    for (const name of firstPersonControls)
+      merged[name] = cameraSettingValue(name);
+    camera.setPreferences(merged);
+  };
   const cameraSliders = cameraControlNames.map((name) => {
     const slider = el(name) as HTMLInputElement;
     const output = el(name + "-value");
     const render = () => {
-      const value = settings[name];
+      const value = cameraSettingValue(name);
       slider.value = String(value);
       output.textContent = (cameraControls[name].initial === 0 && value > 0 ? "+" : "")
         + cameraNumber.format(value) + cameraControls[name].unit;
     };
     slider.oninput = () => {
-      settings[name] = cameraValue(name, slider.valueAsNumber);
+      const value = cameraValue(name, slider.valueAsNumber);
+      if (isFirstPersonControl(name)) {
+        bikeCameraPreferences[cameraBikeId] = {
+          ...bikeCameraPreferences[cameraBikeId],
+          [name]: value,
+        };
+        saveBikeCameraPreferences(bikeCameraPreferences);
+      } else {
+        settings[name] = value;
+        save(settings);
+      }
       render();
-      camera.setPreferences(settings);
-      save(settings);
+      applyCameraPreferences();
     };
     render();
     return { name, render };
   });
-  camera.setPreferences(settings);
+  const refreshBikeCamera = () => {
+    if (ride.spec.id === cameraBikeId) return;
+    cameraBikeId = ride.spec.id;
+    for (const { render } of cameraSliders) render();
+    applyCameraPreferences();
+  };
+  applyCameraPreferences();
   if(firstPerson&&!camera.firstPerson)toggleCamera();
   el("camera-reset").onclick = () => {
+    delete bikeCameraPreferences[cameraBikeId];
+    saveBikeCameraPreferences(bikeCameraPreferences);
     for (const { name, render } of cameraSliders) {
-      settings[name] = cameraControls[name].initial;
+      if (!isFirstPersonControl(name))
+        settings[name] = cameraControls[name].initial;
       render();
     }
-    camera.setPreferences(settings);
+    applyCameraPreferences();
     save(settings);
-  };
+  }; 
   const mirrorEnabled = el("rear-mirror-enabled") as HTMLInputElement;
   mirrorEnabled.checked = settings.rearMirror;
   mirrorEnabled.onchange = () => {
@@ -3640,6 +3672,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       weather.wet,
     );
     remoteRiders.render(now,dt,day.night,camera.camera.position,network.session?.id,bike,network.passengerOf,weather.wet);
+    refreshBikeCamera();
     const passengerHost=network.passengerOf?remoteRiders.peers.get(network.passengerOf):undefined;
     if(passengerHost){
       const host=passengerHost.bike;

@@ -17,3 +17,28 @@ export function cameraValue(name:CameraControl,value:unknown){
  const {min,max,initial}=cameraControls[name];
  return typeof value==='number'&&Number.isFinite(value)?Math.max(min,Math.min(max,value)):initial;
 }
+
+export const firstPersonControls=['firstPersonFov','firstPersonDistance','firstPersonHeight','firstPersonTilt'] as const;
+export type FirstPersonControl=typeof firstPersonControls[number];
+export type FirstPersonBikePreferences=Partial<Record<FirstPersonControl,number>>;
+const bikeCameraKey='moto-trail-first-person-camera-by-bike';
+export function loadBikeCameraPreferences():Record<string,FirstPersonBikePreferences>{
+ try{
+  const parsed=JSON.parse(localStorage.getItem(bikeCameraKey)??'{}') as unknown;
+  if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))return {};
+  const result:Record<string,FirstPersonBikePreferences>={};
+  for(const [bike,value] of Object.entries(parsed)){
+   if(!value||typeof value!=='object'||Array.isArray(value))continue;
+   const entry:FirstPersonBikePreferences={};
+   for(const name of firstPersonControls){
+    const raw=(value as Record<string,unknown>)[name];
+    if(typeof raw==='number'&&Number.isFinite(raw))entry[name]=cameraValue(name,raw);
+   }
+   if(Object.keys(entry).length)result[bike]=entry;
+  }
+  return result;
+ }catch{return {}}
+}
+export function saveBikeCameraPreferences(value:Record<string,FirstPersonBikePreferences>){
+ try{localStorage.setItem(bikeCameraKey,JSON.stringify(value))}catch{}
+}
