@@ -2646,6 +2646,10 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   radarPhoto.append(radarImg,radarCaption);document.body.append(radarPhoto);
   let radarPhotoTimer=0;
   function showRadarPhoto(caption:string,ticketTime:number){
+   // Wait a beat so the bike model is posed in the scene before the shot.
+   setTimeout(()=>captureRadarPhoto(caption,ticketTime),400);
+  }
+  function captureRadarPhoto(caption:string,ticketTime:number){
    try{
     // Photograph from behind and above, like the radar camera itself.
     const fx=Math.sin(ride.heading),fz=Math.cos(ride.heading);
