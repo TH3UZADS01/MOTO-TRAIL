@@ -13,7 +13,7 @@ import type {RemotePlayer,RiderState} from './network';
 import {contactSurface,ground} from './terrain';
 const poseKeys=['stand','rise','sideLean','brace','absorption'] as const;
 type Frame={time:number;state:RiderState};
-type Peer={schoolBike?:boolean;pose:import("./rider-posture").RiderPose;blipTime:number;blipSequence:number;smoke:TireParticles;bike:ReturnType<typeof createBike>;label:T.Sprite;frames:Frame[];name:string;connected:boolean;vehicleId:string};
+type Peer={schoolBike?:boolean;pose:import("./rider-posture").RiderPose;blipTime:number;blipSequence:number;smoke:TireParticles;bike:ReturnType<typeof createBike>;label:T.Sprite;frames:Frame[];name:string;connected:boolean;vehicleId:string;assistVersion?:number};
 export class RemoteRiders {
  peers=new Map<string,Peer>();
  private occupiedSeats=new Set<string>();
@@ -25,6 +25,7 @@ export class RemoteRiders {
    if(peer&&(peer.vehicleId!==p.state.vehicleId||peer.schoolBike!==p.state.schoolBike)){this.remove(p.id,peer);peer=undefined}
    if(!peer){const bike=createBike(p.state.vehicleId,p.state.registration),label=this.label(p.name);if(p.state.schoolBike)markSchoolBike(bike);enableShadows(bike.root);this.scene.add(bike.root,label);peer={schoolBike:p.state.schoolBike,pose:{stand:0,rise:0,sideLean:0,brace:0,absorption:0},blipTime:0,blipSequence:p.state.revMatchSequence??0,smoke:new TireParticles(this.scene),bike,label,frames:[],name:p.name,connected:p.connected,vehicleId:p.state.vehicleId};this.peers.set(p.id,peer)}
    if(peer.name!==p.name||peer.connected!==p.connected){this.scene.remove(peer.label);peer.label.material.map?.dispose();peer.label.material.dispose();peer.label=this.label(p.name+(p.connected?'':' · reconectando'));this.scene.add(peer.label);peer.name=p.name;peer.connected=p.connected;}
+   peer.assistVersion=p.assistVersion;
    const sequence=p.state.revMatchSequence??0;if(sequence>peer.blipSequence&&p.connected)peer.blipTime=ENGINE_TUNING.revMatchDuration;peer.blipSequence=sequence;
    if(p.state.registration)peer.bike.licensePlate.setPlate(p.state.registration);
    peer.bike.cargo.visible=p.state.cargo===true;
@@ -54,7 +55,8 @@ export class RemoteRiders {
    if(!e.crash&&p.bike.rider.parent!==p.bike.body)p.bike.body.attach(p.bike.rider);
    p.bike.root.position.set(T.MathUtils.lerp(s.x,e.x,u),T.MathUtils.lerp(s.y,e.y,u),T.MathUtils.lerp(s.z,e.z,u));
    p.bike.root.rotation.y=s.heading+Math.atan2(Math.sin(e.heading-s.heading),Math.cos(e.heading-s.heading))*u;
-   p.bike.headlight.update(e.headlightOn===undefined?night:1,e.headlightOn??((e.rpm??1)>0),e.highBeam===true);p.bike.brakeLight.update(p.connected?T.MathUtils.lerp(Number(s.braking??false),Number(e.braking??false),u):0,dt);
+   const light=T.MathUtils.lerp(s.mechanical?.lightStrength??1,e.mechanical?.lightStrength??1,u);
+   p.bike.headlight.update((e.headlightOn===undefined?night:1)*light,e.headlightOn??((e.rpm??1)>0),e.highBeam===true);p.bike.brakeLight.update(p.connected?T.MathUtils.lerp(Number(s.braking??false),Number(e.braking??false),u):0,dt);
    const speed=p.connected?T.MathUtils.lerp(s.speed,e.speed,u):0,steer=T.MathUtils.lerp(s.steer,e.steer,u),lift=T.MathUtils.lerp(s.wheelie??0,e.wheelie??0,u);
    const fallback=steeringAngle(speed,steer,lift);
    p.bike.setSteering(T.MathUtils.lerp(s.barAngle??fallback,e.barAngle??fallback,u));

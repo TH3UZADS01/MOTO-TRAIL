@@ -1,0 +1,12 @@
+import type {VehicleId} from './vehicles';
+export const assistanceVersion:1;
+export const jumpDuration:number;
+export const jumpCooldown:number;
+export const assistanceRequestExpiry:number;
+export const assistanceRequestLimit:number;
+export const boostSpeed:number;
+export function receiptId(value:unknown):value is string;
+export type MechanicalSymptoms={crank:number;roughness:number;misfire:number;lightStrength:number};
+export const symptomFields:readonly (keyof MechanicalSymptoms)[];
+export function validSymptoms(value:unknown):value is MechanicalSymptoms|undefined;
+export const manualClutchModels:ReadonlySet<VehicleId>;

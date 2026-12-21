@@ -7,7 +7,7 @@ import {capacities,GAS_PRICE} from './fuel';
 import {originalPrep,prices} from './adventure-tuning';
 import {oilPrices} from './oil-services';
 
-export type CloudAction={kind:string;bike?:VehicleId;field?:string;liters?:number;listing?:string;
+export type CloudAction={kind:string;bike?:VehicleId;field?:string;liters?:number;listing?:string;assist?:string;
  delivery?:Pick<Job,'id'|'vehicle'|'referenceKm'|'load'|'profession'>&{remaining?:Pick<Job,'id'|'load'|'referenceKm'>[]}};
 export type PendingOperation={id:string;origin:number;action:CloudAction;document:ProgressSave};
 
@@ -29,6 +29,8 @@ export function maintenanceSnapshot({data:{career:c}}:ProgressSave){
  return stable([c.partsStock,c.owned.filter(id=>c.garage[id]?.maintenance).sort().map(id=>[id,c.garage[id]?.maintenance])]);
 }
 export function operationBetween(before:ProgressSave,after:ProgressSave):CloudAction{
+ const assist=after.data.batteryAssists?.at(-1);
+ if(assist&&!before.data.batteryAssists?.includes(assist))return {kind:'checkpoint',assist};
  const a=before.data.career,b=after.data.career;
  for(const bike of b.owned){
   if(!a.owned.includes(bike))continue;

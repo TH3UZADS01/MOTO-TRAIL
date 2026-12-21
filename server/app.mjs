@@ -4,6 +4,8 @@ import {RoomTraffic} from './traffic.mjs';
 import {reservationMs, trackReturnPoint, parkedState, checkpoint} from './ride-reservation.mjs';
 import {trafficDensities,defaultTrafficDensity,isTrafficDensity,maxRoomTraffic} from '../src/traffic-density.mjs';
 import {TrafficContacts} from './traffic-contacts.mjs';
+import {roomAssistance} from './assistance.mjs';
+import {assistanceVersion,validSymptoms,symptomFields} from '../src/assistance-rules.mjs';
 import roadConfig from "../src/road-event-config.json" with { type: "json" };
 import http from "node:http";
 import { WebSocketServer, WebSocket } from "ws";
@@ -94,6 +96,7 @@ export function validState(s) {
     (s.homeKeys===undefined||Number.isInteger(s.homeKeys)&&s.homeKeys>=1&&s.homeKeys<=127) &&
     (s.openHome===undefined||Number.isInteger(s.openHome)&&s.openHome>=0&&s.openHome<7) &&
     validCrash(s.crash) &&
+    validSymptoms(s.mechanical) &&
     (s.gaze === undefined || (s.gaze != null &&
       finite(s.gaze.yaw,-1.15,1.15) && finite(s.gaze.pitch,-.39,.44))) &&
     (s.pose === undefined ||
@@ -204,6 +207,7 @@ export function createGameServer({
     "http://localhost:5173",
   ],
   maxRooms = 50,
+  assistanceCloud,
   trafficEnabled = process.env.TRAFFIC_ENABLED === undefined ? undefined : process.env.TRAFFIC_ENABLED === "1",
   trafficHz = Number(process.env.TRAFFIC_HZ)||10,
   trafficLimit = Number(process.env.TRAFFIC_LIMIT??maxRoomTraffic),
@@ -264,7 +268,7 @@ export function createGameServer({
     res.end(
       JSON.stringify(
         req.url === "/health"
-          ? { ok: true, world: WORLD }
+          ? { ok: true, world: WORLD, assistanceVersion, cloudAssistance:!!assistanceCloud }
           : { error: "Not found" },
       ),
     );
@@ -292,6 +296,7 @@ export function createGameServer({
     if (ws?.readyState === WebSocket.OPEN && ws.bufferedAmount < 65536)
       ws.send(JSON.stringify(data));
   };
+  const assistance=roomAssistance(send,{...assistanceCloud,persist:persistDeparture});
   function roomRoads(room, now) {
     room.roadEvents = (room.roadEvents ?? []).filter((e) => e.until > now);
     for(const e of room.roadEvents){
@@ -314,7 +319,9 @@ export function createGameServer({
       at: Date.now(),
       roadEvents: roomRoads(r, Date.now()),
       parking:fleets(r),
-      players: [...r.members.values()].map(publicMember),
+      players: [...r.members.values()].map(player=>({
+        ...publicMember(player),assistVersion:assistance.supports(player)?assistanceVersion:undefined,
+      })),
     };
     for (const p of r.members.values()) send(p.socket, message);
   };
@@ -500,6 +507,7 @@ export function createGameServer({
         member.travelBudget = 22;
         member.walkBudget = 3;
         member.socket = ws;
+        assistance.init(member,message);
         if(!confirming)member.offlineAt = 0;
         room.updated = now;
         joined = true;
@@ -517,6 +525,8 @@ export function createGameServer({
         send(ws, {
           type: "welcome",
           appearanceVersion: 2,
+          assistanceVersion,
+          cloudAssistance:!!assistanceCloud,
           code: room.code,
           instance: room.instance,
           at: now,
@@ -541,6 +551,7 @@ export function createGameServer({
           send(ws,room.traffic.packet());
         }
         broadcast(room);
+        if(!confirming)assistance.redeliver(member);
         return;
       }
       if (member.socket !== ws) return;
@@ -555,8 +566,9 @@ export function createGameServer({
           member.offlineAt=offlineAt;
           return fail("Não foi possível confirmar a reconexão. Tente novamente.",true,"busy");
         }
-        send(ws,{type:"resumed",parking:fleets(room),haul:member.haul,state:member.state});broadcast(room);return;
+        send(ws,{type:"resumed",parking:fleets(room),haul:member.haul,state:member.state});broadcast(room);assistance.redeliver(member);return;
       }
+      if(message.type==='assist'){assistance.command(room,member,message,now);return}
       if(message.type==='parkingAck'){
         if(member.haul?.key===message.key){delete member.haul;dirty=true}
         return;
@@ -577,6 +589,7 @@ export function createGameServer({
         return;
       }
       if (message.type === "leave") {
+        assistance.leave(room,member);
         releaseCarpool(room,member);
         room.members.delete(member.id);
         member.socket = null;
@@ -685,10 +698,7 @@ export function createGameServer({
 
       if (!validState(message.state)) {
         console.warn("[MULTIPLAYER] Estado rejeitado:", {
-          jogador: member?.name,
-          moto: message.state?.vehicleId,
-          campos: Object.keys(message.state ?? {}),
-          estado: message.state,
+          campos: Object.keys(message.state ?? {}).length,
         });
 
         return fail("Estado inválido.", true);
@@ -736,6 +746,7 @@ export function createGameServer({
       member.patrolAt=Date.now();
       member.state = {
         crash: state.crash,
+        mechanical:state.mechanical&&Object.fromEntries(symptomFields.map(key=>[key,state.mechanical[key]])),
         gaze: state.gaze && {yaw:state.gaze.yaw,pitch:state.gaze.pitch},
         pose: state.pose && {
           stand: state.pose.stand,
@@ -801,6 +812,7 @@ export function createGameServer({
       room.updated = now;
       member.lastSeen = now;
       if(lesson){
+        assistance.suspend(room,member);
         member.state.schoolBike=true;
         schoolBikes.set(member,member.state);
         member.state=previous;
@@ -808,6 +820,7 @@ export function createGameServer({
       }
       schoolBikes.delete(member);
       trackReturnPoint(member, member.state, now);
+      if(member.returnState===member.state)assistance.frame(member,message.assistance,now);
       if (message.checkpoint !== undefined && member.returnState === member.state)
         member.checkpoint = checkpoint(message.checkpoint);
       dirty = true;
@@ -815,6 +828,7 @@ export function createGameServer({
     ws.on("close", () => {
       clearTimeout(handshake);
       if (member?.socket === ws) {
+        assistance.leave(room,member);
         schoolBikes.delete(member);
         releaseCarpool(room,member);
         member.socket = null;
@@ -836,7 +850,7 @@ export function createGameServer({
     ws.on("error", () => {});
   });
   const tick = setInterval(() => {
-    for (const room of rooms.values()) broadcast(room);
+    for (const room of rooms.values()) {assistance.tick(room,Date.now());broadcast(room)}
   }, 100);
   tick.unref();
   const activeTrafficRooms=new Set();

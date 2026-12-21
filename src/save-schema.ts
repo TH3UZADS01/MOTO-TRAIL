@@ -11,6 +11,7 @@ import {normalizeSettings,type Settings} from './settings';
 import {isVehicleId,vehicles,type VehicleId} from './vehicles';
 
 import {readSunday} from './sunday';
+import {receiptId} from './assistance-rules.mjs';
 export const SAVE_VERSION=1;
 export type SoloPosition={id:VehicleId;bx:number;by?:number;bz:number;bh:number;x:number;y?:number;z:number;side:1|-1;walking:boolean;engineRunning?:boolean};
 export type PersistentCareer=Omit<Career,'job'|'cooldowns'>;
@@ -24,6 +25,7 @@ export type ProgressData={
  caramelos:{found:string[];discovered:string[]};
  soloPosition?:SoloPosition;
  nickname?:string;
+ batteryAssists?:string[];
 };
 export type ProgressSave={
  version:typeof SAVE_VERSION;
@@ -207,6 +209,8 @@ export function validateProgress(value:unknown):ProgressData {
   dirt:byVehicle(saved.dirt,value=>bounded(value,0,1)),explored:ids(saved.explored),
   caramelos:{found,discovered:[...new Set([...ids(caramelos.discovered),...found])]},
  };
+ const assists=[...new Set(list(saved.batteryAssists).filter(receiptId))].slice(-32);
+ if(assists.length)data.batteryAssists=assists;
  const clothingDirt=bounded(saved.clothingDirt,0,1);
  if(clothingDirt!==undefined)data.clothingDirt=clothingDirt;
  if(saved.settings&&typeof saved.settings==='object'&&!Array.isArray(saved.settings)){

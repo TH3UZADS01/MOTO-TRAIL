@@ -1,6 +1,7 @@
 import {cliffAt,deepWater,ground,nearestRoute,SIZE} from './terrain';
 import {blocked,overlapsHeight,type Obstacle} from './obstacle';
 import type {Ride} from './riding';
+import {boostSpeed} from './assistance-rules.mjs';
 
 export type TravelMode='RIDING'|'DISMOUNTING'|'WALKING'|'PUSHING'|'MOUNTING';
 export const PUSH_STANCE={lateral:.54,forward:-.40};
@@ -63,7 +64,7 @@ export class OnFoot {
   for(let i=1;i<=5;i++)if(!this.clear(approach(this.x,p.x,i/5),approach(this.z,p.z,i/5),.23,obs))return false;
   this.anchor={x:this.x,z:this.z};this.clock=0;this.hold=0;this.mode='PUSHING';return true;
  }
- step(dt:number,b:Ride,forward:number,turn:number,obs:readonly Obstacle[],orbit=0,firstPerson=false,impulse=false){
+ step(dt:number,b:Ride,forward:number,turn:number,obs:readonly Obstacle[],orbit=0,firstPerson=false,impulse=false,assisted=false){
   if(this.riding)return;
   if(this.mode==='DISMOUNTING'||this.mode==='MOUNTING'){
    if(this.mode==='MOUNTING'&&this.clock===1){
@@ -87,8 +88,8 @@ export class OnFoot {
    if(this.clock<1){this.x=approach(this.anchor.x,p.x,this.hold);this.z=approach(this.anchor.z,p.z,this.hold)}
    else{
     const mass=(b.spec.mass??100)+b.cargoLoad,grade=Math.sin(b.pitch)*Math.sign(forward);
-    const speed=forward*(forward>0?(impulse?2:1.35):.75)*clamp(1-grade*mass/34,.12,1.2);
-    this.velocity=approach(this.velocity,speed,1-Math.exp(-dt*(forward?3:7)));
+    const speed=forward*(forward>0?(assisted?boostSpeed:impulse?2:1.35):.75)*clamp(1-grade*mass/34,.12,1.2);
+    this.velocity=approach(this.velocity,speed,1-Math.exp(-dt*(forward?assisted?4.8:3:7)));
     b.steer=approach(b.steer,turn,1-Math.exp(-6*dt));
     const ds=this.velocity*dt,h=b.heading+ds*Math.tan(.52*b.steer)/b.spec.wheelbase;
     const x=b.x+Math.sin(h)*ds,z=b.z+Math.cos(h)*ds,walker=this.beside(b,this.side,h,x,z,true);
@@ -110,6 +111,21 @@ export class OnFoot {
   }
   const floor=ground(this.x,this.z,this.y);this.vertical-=9.81*dt;this.y=Math.max(floor,this.y+this.vertical*dt);if(this.y===floor)this.vertical=0;
   this.phase+=travel*6;this.stride=approach(this.stride,Math.min(1,Math.abs(travel)/dt),1-Math.exp(-12*dt));
+ }
+ assistPush(dt:number,bike:Point&{heading:number;y:number},side:number,forward:boolean,obs:readonly Obstacle[]){
+  if(this.mode!=='WALKING'||!forward)return false;
+  const sin=Math.sin(bike.heading),cos=Math.cos(bike.heading);
+  const x=bike.x+side*PUSH_STANCE.lateral*cos+PUSH_STANCE.forward*sin;
+  const z=bike.z-side*PUSH_STANCE.lateral*sin+PUSH_STANCE.forward*cos;
+  const distance=Math.hypot(x-this.x,z-this.z),t=Math.min(1,3.5*dt/Math.max(.001,distance));
+  const nextX=approach(this.x,x,t),nextZ=approach(this.z,z,t);
+  if(!this.clear(nextX,nextZ,.23,obs))return false;
+  this.x=nextX;this.z=nextZ;this.y=ground(nextX,nextZ,this.y);
+  this.heading=face(this.heading,bike.heading,dt);
+  this.side=side;this.phase+=distance*t*6;
+  this.stride=approach(this.stride,clamp(distance*t/Math.max(dt,.001),0,1),1-Math.exp(-12*dt));
+  this.hold=approach(this.hold,distance<.85?1:0,1-Math.exp(-10*dt));
+  return true;
  }
  reset(){this.mode='RIDING';this.blend=this.hold=this.velocity=this.stride=this.clock=0}
  disembark(x:number,z:number,heading:number,obstacles:readonly Obstacle[],y?:number){

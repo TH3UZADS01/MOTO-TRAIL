@@ -5,6 +5,7 @@ import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createGameServer,WORLD,validState} from '../server/app.mjs';
+import {roomAssistance} from '../server/assistance.mjs';
 import {buildTrafficRoute,TrafficSimulation} from '../server/traffic-core.mjs';
 const origin='http://127.0.0.1:5173';
 const state=(x,sequence=0)=>({vehicleId:'cub',x,y:12,z:0,heading:1,speed:9,pitch:.05,lean:.1,steer:.2,sequence});
@@ -50,6 +51,110 @@ test('network accepts each engine at its own cutoff',()=>{
 });
 async function client(port, autoConfirm=true){const ws=new WebSocket(`ws://127.0.0.1:${port}/ws`,{origin});const messages=[];let resuming=false;ws.on('message',data=>{const m=JSON.parse(data.toString());if(autoConfirm&&m.type==='reservation'){resuming=true;ws.send(JSON.stringify({type:'resumeConfirm'}))}if(autoConfirm&&resuming&&m.type==='welcome')ws.send(JSON.stringify({type:'resumeReady'}));messages.push(m)});await new Promise((resolve,reject)=>{ws.once('open',resolve);ws.once('error',reject)});return {ws,messages,send:m=>ws.send(JSON.stringify(m)),wait:async predicate=>{const deadline=Date.now()+5000;while(Date.now()<deadline){const index=messages.findIndex(predicate);if(index>=0)return messages.splice(index,1)[0];await new Promise(r=>setTimeout(r,10))}throw new Error('Timed out waiting for server message')}}}
 const hello=(type,name,extra={})=>({type,name,world:WORLD,vehicleId:'pop',...extra});
+
+test('assistance enforces distance, engine, donor charge, expiration and rate limits',()=>{
+ const events=[];
+ const api=roomAssistance((socket,event)=>{if(socket)events.push({...event,socket})});
+ const rider=(id,x,rpm)=>({id,name:id,socket:id,state:{...state(x),vehicleId:'r15',speed:0,rpm}});
+ const a=rider('a',0,0),b=rider('b',5,1400),room={members:new Map([[a.id,a],[b.id,b]])};
+ api.init(a,{assistVersion:1});api.init(b,{assistVersion:1});
+ const now=100000;
+ const ask=(at,donor='donor')=>{
+  api.frame(a,{battery:'low',forward:false,move:false,pushing:false},at);
+  api.frame(b,{battery:donor,forward:false,move:false,pushing:false},at);
+  api.command(room,a,{action:'request',kind:'jump',peer:b.id},at);
+  return events.at(-1);
+ };
+ assert.match(ask(now).message,/4 m/);b.state.x=3;
+ assert.match(ask(now+1,'ok').message,/bateria/);
+ b.state.rpm=0;assert.match(ask(now+2).message,/motor/);
+ b.state.rpm=1400;assert.match(ask(now+3).message,/três pedidos/);
+ const expired=ask(now+61000);assert.equal(expired.phase,'pending');
+ api.tick(room,now+76000);assert.match(events.at(-1).message,/expirou/);
+ const denied=ask(now+77000);
+ api.command(room,b,{action:'decline',id:denied.id},now+77001);
+ assert.match(events.at(-1).message,/recusado/);
+ const valid=ask(now+78000);api.command(room,b,{action:'accept',id:valid.id},now+78000);
+ for(let t=1000;t<=5000;t+=1000){
+  api.frame(a,{battery:'low',forward:false,move:false,pushing:false},now+78000+t);
+  api.frame(b,{battery:'donor',forward:false,move:false,pushing:false},now+78000+t);
+  api.tick(room,now+78000+t);
+ }
+ assert.equal(a.batteryReceipt.role,'receive');assert.equal(b.batteryReceipt.role,'donate');
+ for(const p of [a,b])api.command(room,p,{action:'ack',id:valid.id},now+83500);
+ assert.match(ask(now+123000).message,/dois minutos/);
+ const moved=ask(now+204000);
+ assert.equal(moved.phase,'pending');
+ api.command(room,b,{action:'accept',id:moved.id},now+204000);
+ api.frame(b,{battery:'donor',move:true,forward:true,pushing:false},now+204100);
+ api.tick(room,now+204100);
+ assert.match(events.at(-1).message,/paradas/);
+ assert.equal(a.batteryReceipt,undefined);
+});
+
+test('two sockets consent to jump and push, cancel on reconnect and keep old clients compatible',async t=>{
+ const dir=mkdtempSync(join(tmpdir(),'mototrail-assist-')), game=createGameServer({dataDir:dir,origins:[origin]});
+ const {port}=await game.listen(0),connections=[];
+ async function open(){const c=await client(port);connections.push(c.ws);return c}
+ t.after(async()=>{for(const ws of connections)ws.terminate();await game.close();rmSync(dir,{recursive:true,force:true})});
+ const a=await open();let b=await open();const old=await open();
+ a.send(hello('create','Ana',{trafficEnabled:false,assistVersion:1,vehicleId:'r15'}));
+ const w=await a.wait(m=>m.type==='welcome');
+ b.send(hello('join','Beto',{code:w.code,assistVersion:1,vehicleId:'r15'}));
+ const v=await b.wait(m=>m.type==='welcome');
+ old.send(hello('join','Antigo',{code:w.code}));const legacy=await old.wait(m=>m.type==='welcome');
+ assert.equal(w.assistanceVersion,1);assert.equal(w.reservationMs,300000);
+ const assist=(c,phase)=>c.wait(m=>m.type==='assist'&&m.phase===phase);
+ const action=(c,obj)=>c.send({type:'assist',...obj});
+ const bike=(x,rpm=0,walker)=>({...state(x),vehicleId:'r15',speed:0,heading:1,rpm,walker});
+ const walk=x=>({x,y:12,z:0,heading:1,blend:1,side:1,phase:0,stride:1,hold:1});
+ let seq=0,mode='jump',receiverVehicle='r15';
+ const sendFrames=()=>{
+  const sequence=++seq;
+  if(a.ws.readyState===1)a.send({type:'state',
+   state:{...bike(-310,0,mode==='push'?walk(-309.4):undefined),sequence,vehicleId:receiverVehicle,
+    mechanical:{crank:.4,roughness:.6,misfire:.8,lightStrength:.25}},
+   assistance:{battery:'low',forward:mode==='push',move:false,pushing:mode==='push'}});
+  if(b.ws.readyState===1)b.send({type:'state',state:{...bike(-308,mode==='jump'?1500:0,mode==='push'?walk(-311):undefined),sequence},
+   assistance:{battery:'donor',forward:mode==='push',move:false,pushing:false}});
+ };
+ const timer=setInterval(sendFrames,140);t.after(()=>clearInterval(timer));
+ sendFrames();
+ const snapshots=await old.wait(m=>m.type==='snapshot'&&m.players.some(p=>p.id===w.id&&p.state.mechanical));
+ const remote=snapshots.players.find(p=>p.id===w.id).state;
+ assert.deepEqual(remote.mechanical,{crank:.4,roughness:.6,misfire:.8,lightStrength:.25});
+ assert.ok(!JSON.stringify(snapshots).includes('"battery"'));
+ assert.ok(!validState({...state(0),mechanical:{...remote.mechanical,crank:1.1}}));
+ action(a,{action:'request',kind:'jump',peer:legacy.id});await assist(a,'notice');
+ action(a,{action:'request',kind:'jump',peer:v.id});
+ let request=await assist(b,'pending');await assist(a,'pending');
+ action(b,{action:'accept',id:request.id});await assist(a,'active');await assist(b,'active');
+ b.ws.terminate();
+ assert.match((await assist(a,'end')).message,/saiu/);
+ b=await open();
+ b.send(hello('resume','Beto',{assistVersion:1,vehicleId:'r15',code:w.code,id:v.id,instance:v.instance,token:v.token}));
+ await b.wait(m=>m.type==='resumed');sendFrames();
+ const resumedSequence=seq;
+ await a.wait(m=>m.type==='snapshot'&&m.players.some(p=>p.id===v.id&&p.connected&&p.state.sequence>=resumedSequence));
+ action(a,{action:'request',kind:'jump',peer:v.id});request=await assist(b,'pending');await assist(a,'pending');
+ action(b,{action:'accept',id:request.id});await assist(a,'active');await assist(b,'active');
+ await new Promise(resolve=>setTimeout(resolve,1500));
+ assert.ok(!a.messages.some(m=>m.type==='assist'&&m.phase==='receipt'));
+ const result=await a.wait(m=>m.type==='assist'&&m.phase==='receipt'||m.type==='error');
+ assert.equal(result.role,'receive');
+ const donation=await assist(b,'receipt');
+ assert.equal(donation.role,'donate');assert.equal(donation.id,result.id);
+ action(a,{action:'ack',id:result.id});action(b,{action:'ack',id:result.id});
+ mode='push';receiverVehicle='biz';sendFrames();
+ await b.wait(m=>m.type==='snapshot'&&m.players.find(p=>p.id===w.id)?.state.vehicleId==='biz');
+ action(b,{action:'request',kind:'push',peer:w.id});assert.match((await assist(b,'notice')).message,/compatível/);
+ receiverVehicle='r15';sendFrames();
+ await b.wait(m=>m.type==='snapshot'&&m.players.find(p=>p.id===w.id)?.state.vehicleId==='r15');
+ action(b,{action:'request',kind:'push',peer:w.id});request=await assist(a,'pending');await assist(b,'pending');
+ action(a,{action:'accept',id:request.id});
+ const boosted=await a.wait(m=>m.type==='assist'&&m.phase==='active'&&m.power);
+ assert.equal(boosted.kind,'push');
+});
 test('two riders exchange RPM and head angles, including return to neutral',async t=>{
  const dir=mkdtempSync(join(tmpdir(),'mototrail-rpm-'));
  const game=createGameServer({dataDir:dir,origins:[origin]});

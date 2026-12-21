@@ -10,6 +10,14 @@ O online está implementado, mas não é publicado automaticamente ao enviar som
 4. Abra duas abas independentes. Na primeira, Passear com amigos → apelido → Criar sala. Na outra, use o código e outro apelido. Cada aba tem sua própria sessão.
 5. Para executar a suíte de rede: `npm run test:online`.
 
+## Assistência entre jogadores
+
+- **Chupeta:** pare a moto com menos de 15% de carga ao lado da moto doadora em até 4 m. O doador precisa estar parado, com o motor ligado e mais de 40% de carga. Pressione **Y** ou toque em **Pedir chupeta** e aguarde o aceite. Após 5 s, o receptor fica com 25% e o doador perde 5 pontos percentuais. O intervalo por receptor é de 2 min.
+- **Empurrão:** com os dois a pé junto de uma moto compatível com tranco, o ajudante oferece a ajuda em até 3 m e o dono aceita. O dono usa **P** para empurrar e segura a embreagem como de costume. O ajudante fica do outro lado da moto e os dois seguram o avanço na mesma direção. O teto combinado é de 9,5 km/h no plano. O dono solta a embreagem ao atingir o mínimo de 4, 5 ou 6 km/h, conforme o modelo.
+- **Y** aceita quando houver um pedido aberto. **Esc** recusa ou cancela. As mesmas ações têm botões de toque.
+- O servidor anuncia `assistanceVersion: 1` em `/health` e na entrada na sala. O protocolo do mapa continua igual. Prefira atualizar o servidor antes do cliente. Se os deploys forem automáticos e terminarem em outra ordem, a sala continua acessível e o recurso aparece quando os dois lados oferecerem suporte.
+- A chupeta entre visitantes grava no save local. Para contas Cloud, aplique primeiro a `032_multiplayer_assistance.sql` depois da 031. Configure `SUPABASE_URL` e `SUPABASE_SECRET_KEY` somente no servidor de salas. Também é aceita a credencial JWT legada em `SUPABASE_SERVICE_ROLE_KEY`. A chave nunca deve ser incluída em `VITE_*` ou no frontend. Sem essa configuração, a chupeta de contas fica indisponível. Empurrão, sintomas remotos e chupeta entre visitantes continuam disponíveis.
+
 ## 1. GitHub
 
 Envie o projeto inteiro, incluindo package-lock.json, public/audio, server, src, vercel.json e Dockerfile. Não envie node_modules, dist, server-data ou arquivos .env. .gitignore já contém essas exclusões. server-data guarda credenciais de reconexão e nunca deve ser publicado.
@@ -70,7 +78,7 @@ Fontes consultadas:
 
 ## Som dos outros jogadores
 
-Somente a buzina dos outros jogadores é reproduzida, com volume por distância (até 90 metros) e direção estéreo relativa à câmera. H ou LB envia um evento somente à sala atual, limitado a um disparo a cada 400 ms. Motores são exclusivamente locais. Nenhuma camada de motor remoto é criada e dados de aceleração/marcha não são mais enviados pela rede.
+A buzina e os motores dos outros jogadores têm volume por distância e direção estéreo relativa à câmera. H ou LB envia a buzina somente à sala atual. Indicadores opcionais no estado da sala reproduzem arranque lento, lenta irregular e pipocos e exibem farol fraco. O histórico e os valores detalhados de manutenção ficam no save.
 
 ## Mapa de 20 km — protocolo v5
 

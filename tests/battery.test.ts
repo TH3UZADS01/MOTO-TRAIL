@@ -114,15 +114,17 @@ test('automatic transmission selects second gear for a push start on eligible bi
  }
 });
 test('pushing with clutch reaches large-bike threshold on level ground, grade and cargo matter',()=>{
- function speed(grade:number,boost=true,load=0){
+ function speed(grade:number,boost=true,load=0,assisted=false){
   const r=new Ride((_x,z)=>z*grade),f=new OnFoot();
   r.spec=getVehicle('africaTwin');r.engine.stop();r.heading=0;r.gear=2;r.cargoLoad=load;r.contact();
   f.mode='PUSHING';f.clock=1;
-  for(let i=0;i<120;i++)f.step(1/60,r,1,0,[],0,false,boost);
+  for(let i=0;i<120;i++)f.step(1/60,r,1,0,[],0,false,boost,assisted);
   return r.speed*3.6;
  }
  assert.ok(speed(0)>6);assert.ok(speed(0,false)<5);
  assert.ok(speed(-.05)>speed(0));assert.ok(speed(.05, true,20)<speed(.05));
+ assert.ok(Math.abs(speed(0,true,0,true)-9.5)<.01);
+ assert.ok(speed(.05,true,20,true)<speed(0,true,0,true));
 });
 test('emergency tow requires immobilization, no affordable fare and no working alternative',()=>{
  const origin={x:10,z:30},rescue={speed:0,ignition:'off',fuel:1,failedBump:false};

@@ -1,6 +1,5 @@
 import type {VehicleId} from './vehicles';
-
-const manualClutchModels=new Set<VehicleId>(['urban','gsx750','r15','xj6','harley','ktm450','sahara','cg150','twister','r1200gs','africaTwin']);
+import {manualClutchModels} from './assistance-rules.mjs';
 export function safeToStart(id:VehicleId,gear:number,automatic:boolean,clutch:number){
  return automatic||!manualClutchModels.has(id)||gear===0||clutch>.8;
 }

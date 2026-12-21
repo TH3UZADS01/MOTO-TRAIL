@@ -30,6 +30,8 @@ const keyboard:CommandGroup[] = [
  ['Interação', [
   [['V'], 'Montar, descer ou levantar a moto depois de uma queda'],
   [['J'], 'Pegar carona ou descer da garupa com a moto parada'],
+  [['Y'], 'Pedir, oferecer ou aceitar assistência multiplayer quando o aviso aparecer'],
+  [['Esc'], 'Recusar um pedido ou cancelar a assistência multiplayer'],
   [['P'], 'Pegar ou soltar a moto para empurrar a pé'],
   [['E'], 'Abrir abastecimento na bomba ou segurar para lavar, a pé'],
   [['F'], 'Encontrar caramelo próximo'],

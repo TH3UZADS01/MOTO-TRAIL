@@ -107,6 +107,9 @@ import {plate} from './license';
 import { validateSoloPosition } from "./save-schema";
 import { reconnectDialog } from "./reconnect-dialog";
 import { RemoteRiders } from "./remote-riders";
+import { assistanceUi } from "./assistance-ui";
+import type { AssistanceFrame,AssistanceReceipt } from "./network";
+import { assistanceVersion } from "./assistance-rules.mjs";
 import { horizons, interior, river, BRISA_VIADUCT, brisaPortoEntrance } from "./map-layout";
 import { mountInterface,roomDetails } from "./interface";
 import { mountCloudMenu } from "./cloud-menu";
@@ -625,6 +628,10 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     if(network.active||network.connecting)network.leave();
     notify(message);
   });
+  network.assistAccount=!!currentOwner();
+  network.assistToken=cloudMenu.assistToken;
+  network.assistNotice=notify;
+  network.assistReceipt=receiveAssistance;
   career.onFreightChange(prioritized=>{
     if(prioritized){
       const manual=gps.manual;
@@ -1527,6 +1534,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     quality();
   };
   function pause() {
+    cancelPhysicalAssistance();
     eyes.hide();
     flushNeeds();
     sound.updateWeather();
@@ -1674,6 +1682,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   towDialog.setAttribute('aria-label','Chamar guincho');
   document.body.append(towDialog);
   function transportUnavailable(){
+    if(assistanceLocked())return 'Desconecte os cabos da chupeta primeiro.';
     if(personal)return 'Encerre a atividade na autoescola primeiro.';
     if(!started)return 'Inicie o passeio primeiro.';
     if(garageBusy||network.connecting||network.recovery||network.active&&!network.connected)
@@ -1767,6 +1776,8 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       return;
     }
     if (phone.dialog.open || towDialog.open || cloudMenu.dialog.open || network.recovery || roadLife.dialog.open || fuelDialog.open || chart.dialog.open) return;
+    if(e.code==='KeyY'&&!e.repeat&&playing&&(network.assistance||assistCandidate())){assistAction();return}
+    if(e.code==='Escape'&&network.assistance&&!e.repeat){assistDismiss();return}
     if (
       [
         "ArrowUp",
@@ -1923,6 +1934,25 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     const wear=pendingFor(settings.vehicle);
     const next=wear.battery??={batteryHealth:b.batteryHealth,batteryCharge:b.batteryCharge};
     applyBattery(next,change,km);
+  }
+  function receiveAssistance(receipt:AssistanceReceipt){
+    if(localProgress().read().data.batteryAssists?.includes(receipt.id))return true;
+    try{
+      flushLocalProgress();
+      localProgress().update(data=>{
+        if(data.batteryAssists?.includes(receipt.id))return;
+        const state={...data.career,job:null,cooldowns:[]};
+        const battery=editMaintenance(state,receipt.bike);
+        battery.batteryCharge=receipt.role==='receive'?Math.min(25,battery.batteryHealth):Math.max(0,battery.batteryCharge-5);
+        data.batteryAssists=[...(data.batteryAssists??[]),receipt.id].slice(-32);
+      });
+      career.refreshBank();refreshCareer();
+      cloudMenu.saveSoon();
+      return true;
+    }catch{
+      notify('Não foi possível guardar a assistência. Reconecte à sala para tentar novamente.');
+      return false;
+    }
   }
   function finishPlugTrip(id:VehicleId){
     if(plugUsage.get(id)?.stop(performance.now())){
@@ -2221,20 +2251,21 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     return driverId;
   }
   function changeCarpool() {
+    if(assistanceLocked()){cancelPhysicalAssistance();return}
     if (!playing || !network.connected) return;
     if (network.passengerOf) return network.carpool();
     if(career.state.job?.profession==='taxi')return notify('Conclua a corrida de mototáxi primeiro');
     const driver = nearbyDriver();
     if (driver) network.carpool(driver);
   }
-  function nearbyObstacles() {
+  function nearbyObstacles(pushingWith?:string) {
     const hits = obstacles.concat(ride.eventObstacles,police.hits);
     if (npc.site) hits.push({ ...npc.site, r: 0.65 });
-    for (const p of remoteRiders.peers.values()) {
+    for (const [id,p] of remoteRiders.peers) {
       if(!p.frames.at(-1)?.state.stored)hits.push({
         x: p.bike.root.position.x,
         z: p.bike.root.position.z,
-        r: 0.6,
+        r: id===pushingWith?0.3:0.6,
       });
       const w = p.frames.at(-1)?.state.walker;
       if (w) hits.push({ x: w.x, z: w.z, r: 0.23 });
@@ -2242,6 +2273,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     return hits;
   }
   function changeMount() {
+    if(assistanceLocked()){cancelPhysicalAssistance();return}
     if(personal){training.cancel();return}
     if (!playing || crashView.active) return;
     if(garageBusy||selectParked(false))return;
@@ -2271,7 +2303,57 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   let pushClutch=false,pushEffort=0;
   let failedBump:VehicleId|undefined;
   const reverseTouch=touchControls.querySelector<HTMLButtonElement>('[data-touch="push"]')!;
+  const assistView=assistanceUi(scene,assistAction,assistDismiss);
+  let cancelledAssist='',assistMotion:Pick<AssistanceFrame,'forward'|'move'>={forward:false,move:false};
+  const assistanceLocked=()=>network.assistance?.phase==='active'&&network.assistance.kind==='jump';
+  function cancelPhysicalAssistance(){
+    if(network.assistance?.phase==='active'&&cancelledAssist!==network.assistance.id){
+      cancelledAssist=network.assistance.id;network.answerAssistance('cancel');
+    }
+  }
+  function assistDismiss(){
+    const active=network.assistance;
+    if(active)network.answerAssistance(active.phase==='pending'&&!active.requester?'decline':'cancel');
+  }
+  function assistCandidate(){
+    if(!playing||!network.connected||!network.supportsAssistance||network.assistance||personal||foot.stored||
+      network.passengerOf||network.hasPassenger||ride.fallen)return;
+    const jump=(!network.assistAccount||network.cloudAssistance)&&activeBattery().batteryCharge<15&&
+      !ride.engine.running&&Math.abs(ride.speed)<=.12;
+    function nearest(kind:'jump'|'push'){
+      const from=kind==='jump'?ride:foot;
+      let best=kind==='jump'?4:3;
+      let candidate:{kind:'jump'|'push';name:string;peer:string}|undefined;
+      for(const [id,p] of remoteRiders.peers){
+        const state=p.frames.at(-1)?.state;
+        if(!p.connected||p.assistVersion!==assistanceVersion||!state||state.fallen||state.stored||state.passengerOf||state.schoolBike||
+          (kind==='jump'?(state.rpm??0)<=0||Math.abs(state.speed)>.12:!state.walker||!!state.rpm||!Number.isFinite(bumpSpeed(state.vehicleId))))continue;
+        const d=Math.hypot(from.x-state.x,from.y-state.y,from.z-state.z);
+        if(d<=best){best=d;candidate={kind,name:p.name,peer:id}}
+      }
+      return candidate;
+    }
+    return (jump?nearest('jump'):undefined)??(foot.mode==='WALKING'?nearest('push'):undefined);
+  }
+  let assistanceSending=false;
+  function assistAction(){
+    const active=network.assistance;
+    const candidate=assistCandidate();
+    if(assistanceSending||!candidate&&!(active?.phase==='pending'&&!active.requester))return;
+    const send=()=>{
+      if(active?.phase==='pending'&&!active.requester&&network.assistance?.id===active.id)network.answerAssistance('accept');
+      else if(candidate)network.requestAssistance(candidate.peer,candidate.kind);
+    };
+    if(!network.assistAccount||(active?.kind??candidate?.kind)!=='jump'){send();return}
+    assistanceSending=true;
+    flushLocalProgress();
+    void cloudMenu.assistReady().then(ready=>{
+      if(ready)send();else notify('Sincronize o Moto Trail Cloud antes de usar a chupeta.');
+    }).catch(()=>notify('Não foi possível confirmar a bateria na nuvem.'))
+      .finally(()=>{assistanceSending=false});
+  }
   function changePush() {
+    if(assistanceLocked()){cancelPhysicalAssistance();return}
     if(personal)return;
     if (playing && !ride.fallen && !network.passengerOf && !garageBusy && !selectParked(true)) foot.push(ride, nearbyObstacles());
   }
@@ -3190,7 +3272,11 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         weather.rain,network.clock,notify,
       );
       ride.softGround = roadEvents.onSand(ride);
-      const stopped = refueling || washing,
+      const locked=assistanceLocked();
+      assistMotion={forward:walkingForward>.15,move:Math.abs(walkingForward)>.15||Math.abs(turn)>.15||
+        keys.has('KeyB')||keys.has('KeyU')||pad.starter||touchInputs.starter};
+      if(locked&&assistMotion.move)cancelPhysicalAssistance();
+      const stopped = refueling || washing || locked,
         before = ride.distance,schoolFrame=!!personal;
       let washSeconds = 0;
       const rearBrakeHeld =
@@ -3234,6 +3320,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       const holdingClutch=clutch>.8||touchInputs.push;
       const boost=pushReady&&holdingClutch&&ride.engine.prepareBumpStart(ride.spec,settings.transmission==='automatic');
       const pushing=pushReady&&ride.gear===2;
+      const sharedPush=network.assistance?.phase==='active'&&network.assistance.kind==='push'?network.assistance:undefined;
       if(pushing&&pushClutch&&!boost&&pushEffort>0){
         const ok=ride.engine.bumpStart(ride.spec,ride.speed,ride.equipment.motor,ride.fuel.get(ride.spec.id),ride.equipment.maintenance?.plugWear??0);
         if(ok){sound.ignitionSound('bump');notify('Pegou no tranco!')}
@@ -3263,14 +3350,16 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
           ride.engine.pushShiftTick(1/60);
           if(boost&&walkingForward>0)pushEffort+=1/60;
           const previousPhase=foot.phase;
-          foot.step(
+          const help=sharedPush?.requester?remoteRiders.peers.get(sharedPush.peer)?.frames.at(-1)?.state:undefined;
+          const hits=foot.mode==='WALKING'||foot.mode==='PUSHING'?(footHits??=nearbyObstacles(sharedPush?.requester?sharedPush.peer:undefined)):[];
+          if(!help||!foot.assistPush(1/60,help,help.walker?.side===1?-1:1,!stopped&&walkingForward>.15,hits))foot.step(
             1 / 60,
             ride,
             stopped ? 0 : walkingForward*walkingPace,
             stopped ? 0 : turn*walkingPace,
-            foot.mode==='WALKING'||foot.mode==='PUSHING' ? (footHits??=nearbyObstacles()) : [],
+            hits,
             camera.orbit,
-            camera.firstPerson,boost,
+            camera.firstPerson,boost,boost&&!!sharedPush&&!sharedPush.requester&&!!sharedPush.power,
           );
           if(playing&&!document.hidden&&footLanded(previousPhase,foot.phase))sound.playStep();
         }
@@ -3307,7 +3396,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         const metres = ride.distance - previousMetres;
         if(localBike&&!foot.stored){
           const rate=batteryRate(ride.engine.running,Math.abs(ride.speed)>.1,headlightOn,highBeam);
-          adjustBattery(rate/3600,Math.max(0,metres)/1000);
+          if(!locked)adjustBattery(rate/3600,Math.max(0,metres)/1000);
         }
         if(usage?.running){
           usage.travel(metres,ride.engine.rpm>ride.spec.redlineRpm*.78);
@@ -3658,11 +3747,20 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     const listener=person();
     sound.updateTraffic(playing&&!document.hidden&&sound.ambience>0?traffic.nearbySounds(listener):[],listener,right);
     sendPlayerState();
+    const peer=network.assistance&&remoteRiders.peers.get(network.assistance.peer)?.bike.root.position;
+    assistView.update(playing?network.assistance:undefined,assistCandidate(),network.clock,
+      {x:ride.x,y:ride.visualY,z:ride.z},peer);
     // Continue broadcasting the stationary player while reading a local conversation.
     function sendPlayerState(){
     if (network.canSendState(now)) network.send(
       {
         gaze: bike.riderRig.gaze,
+        mechanical:{
+          crank:ride.engine.ignition==='starting'&&!ride.engine.pedal?ride.engine.starterRate:0,
+          roughness:Math.max(sound.oilRoughness,Math.max(0,((ride.equipment.maintenance?.plugWear??0)-50)/50)),
+          misfire:Math.max(Math.min(1,Math.abs(ride.plugMiss)),sound.plugWear>=70&&ride.engine.revMatchTime>0?.55:0),
+          lightStrength:activeBattery().batteryCharge<=0?0:ride.engine.dimPanel?.4:1,
+        },
         crash: crashPose(),
         ...homePresence(),
         walker: walkerPose(),
@@ -3718,6 +3816,9 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         barAngle: ride.handlebarAngle,
       },
       now,
+      false,
+      {battery:activeBattery().batteryCharge<15?'low':activeBattery().batteryCharge>40?'donor':'ok',
+       forward:playing&&assistMotion.forward,move:playing&&assistMotion.move,pushing:playing&&foot.mode==='PUSHING'},
     );
     }
     camera.camera.updateMatrixWorld();

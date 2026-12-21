@@ -59,7 +59,9 @@ export class InitialLink {
 
  async upload(owner:string,local:Candidate){
   this.backup(local);
-  const remote=await this.backend.insert(owner,local.document);
+  const document=structuredClone(local.document);
+  if(!local.owner)delete document.data.batteryAssists;
+  const remote=await this.backend.insert(owner,document);
   if(remote.document.progressId!==local.document.progressId || remote.document.revision!==local.document.revision)
    throw new Error('O servidor não confirmou essa revisão do progresso.');
   return remote;
@@ -77,7 +79,8 @@ export class InitialLink {
    throw new Error('Os identificadores de progresso são diferentes. As duas cópias foram preservadas. Abra o perfil da conta para comparar as versões.');
   if(existing===null){
    const same=local.document.progressId===remote.document.progressId;
-   const save=!chooseRemote && same && local.document.revision>=remote.document.revision?local.document:remote.document;
+   const save=structuredClone(!chooseRemote && same && local.document.revision>=remote.document.revision?local.document:remote.document);
+   if(!local.owner&&!remote.document.data.batteryAssists)delete save.data.batteryAssists;
    if(same&&(!preservesSunday(local.document.data.career.sunday,save.data.career.sunday)||
      !preservesSunday(remote.document.data.career.sunday,save.data.career.sunday)))
     throw new RejectedProgress('Essa vinculação faria Domingo de Manhã retroceder. As cópias foram preservadas.');

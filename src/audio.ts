@@ -246,6 +246,8 @@ type RemoteVoice = {
   pan: StereoPannerNode;
   horns: Set<AudioBufferSourceNode>;
   stopHorn?: () => void;
+  starter?:AudioBufferSourceNode;
+  lastMisfire?:number;
 };
 
 export function parkedEngineGain(distance: number) {
@@ -350,6 +352,7 @@ export class Sound {
 
     for (const [id, v] of this.voices)
       if (!live.has(id)) {
+        this.stopRemoteStarter(v);
         this.stopRemoteMotor(v);
         v.stopHorn?.();
         for (const h of v.horns) h.stop();
@@ -408,6 +411,32 @@ export class Sound {
     v.motor = undefined;
   }
 
+  private stopRemoteStarter(v:RemoteVoice){
+    if(!v.starter)return;
+    v.starter.stop();v.starter.disconnect();v.starter=undefined;
+  }
+
+  private remoteStarter(v:RemoteVoice,rate:number){
+    if(!rate||!this.ctx||!this.starterBuffer||!this.starterLoop){this.stopRemoteStarter(v);return}
+    if(!v.starter){
+      const source=this.ctx.createBufferSource();
+      source.buffer=this.starterBuffer;source.loop=true;source.loopStart=this.starterLoop.start;source.loopEnd=this.starterLoop.end;
+      source.connect(v.gain);source.start();v.starter=source;
+    }
+    v.starter.playbackRate.setTargetAtTime(rate,this.ctx.currentTime,.03);
+  }
+
+  private remoteMisfire(v:RemoteVoice,intensity:number){
+    const c=this.ctx;
+    if(!c||intensity<.25||c.currentTime-(v.lastMisfire??-Infinity)<.25)return;
+    const t=c.currentTime,pop=c.createOscillator(),gain=c.createGain();
+    v.lastMisfire=t;
+    pop.type='triangle';pop.frequency.setValueAtTime(360,t);pop.frequency.exponentialRampToValueAtTime(62,t+.065);
+    gain.gain.setValueAtTime(.42*intensity,t);gain.gain.exponentialRampToValueAtTime(.0001,t+.085);
+    pop.connect(gain);gain.connect(v.gain);pop.onended=()=>{pop.disconnect();gain.disconnect()};
+    pop.start(t);pop.stop(t+.09);
+  }
+
   private remoteMotor(v: RemoteVoice, vehicle: VehicleId) {
     const ctx = this.ctx!;
     if (v.motor?.vehicle !== vehicle) {
@@ -449,7 +478,11 @@ export class Sound {
     const t = this.ctx.currentTime;
 
     for (const p of this.players) {
-      if (!p.connected) continue;
+      if (!p.connected) {
+        const voice=this.voices.get(p.id);
+        if(voice){this.stopRemoteStarter(voice);this.stopRemoteMotor(voice)}
+        continue;
+      }
       const v = this.voice(p.id),
         s = p.state,
         pos = peers.get(p.id)?.bike.root.position || s,
@@ -463,6 +496,9 @@ export class Sound {
       const pan = Math.max(-1, Math.min(1,
         (dx * matrix[0] + dy * matrix[1] + dz * matrix[2]) / Math.max(d, 1)));
       v.pan.pan.setTargetAtTime(pan, t, 0.12);
+      const near=audible&&!s.stored&&d<90;
+      this.remoteStarter(v,near?s.mechanical?.crank??0:0);
+      if(near&&s.rpm&&s.mechanical?.misfire)this.remoteMisfire(v,s.mechanical.misfire);
       if (!audible || !s.rpm || s.stored || d >= 90 || !this.output) {
         this.stopRemoteMotor(v);
         continue;
@@ -472,8 +508,10 @@ export class Sound {
       motor.gain.gain.setTargetAtTime(attenuation * 0.95, t, 0.1);
       const spec = getVehicle(s.vehicleId);
       const load = Math.max(0, Math.min(1, (s.rpm - spec.idleRpm) / (spec.redlineRpm - spec.idleRpm) * 1.6));
+      const rough=s.mechanical?.roughness??0;
+      const rpm=s.rpm*(1+rough*(.045*Math.sin(t*13)+.035*Math.sin(t*27)));
       this.update(s.speed, s.gear ?? 1, load, false, s.braking ? 1 : 0,
-        { rpm: s.rpm }, 0, undefined, undefined, 'riding', motor);
+        { rpm }, 0, undefined, undefined, 'riding', motor);
     }
   }
 

@@ -856,6 +856,60 @@ async function migrate031(pg:PGlite){
  await pg.exec(await readFile(new URL('../supabase/migrations/031_motorcycle_maintenance.sql',import.meta.url),'utf8'));
 }
 
+test('032: a partial jump survives a lost response and its receipt cannot be spent again',async t=>{
+ const seed=profileStore(storage(),null).read();
+ seed.data.career.garage.pop={...factory(),km:0,maintenance:{...maintenanceFor('pop'),batteryCharge:9}};
+ const {pg,a,owner,loseNextReply}=await cloudFixture(t,seed,true,true);
+ await pg.exec('reset role; create role service_role');
+ await pg.exec(await readFile(new URL('../supabase/migrations/032_multiplayer_assistance.sql',import.meta.url),'utf8'));
+ const receipt=crypto.randomUUID(),moves=JSON.stringify([{user:owner,bike:'pop',role:'receive'}]);
+ const register=(id:string)=>pg.query<{ok:boolean}>('select public.moto_register_battery_assist($1,$2) ok',[id,moves]);
+ await pg.exec('set role authenticated');
+ await assert.rejects(register(receipt),{code:'42501'});
+ await pg.exec('set role service_role');
+ assert.equal((await register(receipt)).rows[0].ok,true);
+ assert.equal((await register(receipt)).rows[0].ok,true);
+ assert.equal((await register(crypto.randomUUID())).rows[0].ok,false);
+ await pg.exec('set role authenticated');
+ const disk=storage(),store=profileStore(disk,owner),sync=new ProgressSync(owner,disk,a,()=>true);
+ t.after(()=>sync.stop());
+ await sync.sync({boot:true});
+ const before=store.read(),updated=store.update(d=>{
+  d.career.garage.pop!.maintenance!.batteryCharge=25;
+  d.batteryAssists=[receipt];
+ });
+ assert.deepEqual(operationBetween(before,updated),{kind:'checkpoint',assist:receipt});
+ await assert.rejects(a.commit(owner,1,updated,false,crypto.randomUUID(),{kind:'checkpoint'}),RejectedProgress);
+ const invalid=structuredClone(updated);invalid.data.career.garage.pop!.maintenance!.batteryCharge=100;
+ await assert.rejects(a.commit(owner,1,invalid,false,crypto.randomUUID(),{kind:'checkpoint',assist:receipt}),RejectedProgress);
+ sync.record(before,updated);loseNextReply();
+ await sync.sync({inspect:true});await sync.sync({inspect:true});
+ assert.equal(sync.state,'clean',sync.message);
+ const saved=(await a.read(owner))!;
+ assert.equal(saved.cloudRevision,2);
+ assert.equal(saved.document.data.career.garage.pop!.maintenance!.batteryCharge,25);
+ assert.equal(saved.document.data.career.garage.pop!.maintenance!.batteryHealth,100);
+ const replay={...updated,revision:updated.revision+1};
+ await assert.rejects(a.commit(owner,2,replay,false,crypto.randomUUID(),{kind:'checkpoint',assist:receipt}),RejectedProgress);
+ const charged=store.read();
+ sync.record(charged,store.update(d=>batteryQuote(d.career as Career,'pop','battery_charge').apply(d.career as Career)));
+ await sync.sync({inspect:true});assert.equal(sync.state,'clean',sync.message);
+ const debit=crypto.randomUUID();
+ await pg.exec('set role service_role');
+ const donor=JSON.stringify([{user:owner,bike:'pop',role:'donate'}]);
+ assert.equal((await pg.query<{ok:boolean}>('select public.moto_register_battery_assist($1,$2) ok',[debit,donor])).rows[0].ok,true);
+ await pg.exec('set role authenticated');
+ const full=store.read();
+ sync.record(full,store.update(d=>{
+  d.career.garage.pop!.maintenance!.batteryCharge-=5;
+  d.batteryAssists!.push(debit);
+ }));
+ await sync.sync({inspect:true});assert.equal(sync.state,'clean',sync.message);
+ const donated=(await a.read(owner))!.document.data.career.garage.pop!.maintenance!;
+ assert.equal(donated.batteryCharge,95);assert.equal(donated.batteryHealth,100);
+ assert.deepEqual(donated.history,full.data.career.garage.pop!.maintenance!.history);
+});
+
 test('031: upgrade legacy ride, verify each receipt, prices, history, inventory, recovery and stale client',async t=>{
  const seed=profileStore(storage(),null).read();
  seed.data.career.money=10000;

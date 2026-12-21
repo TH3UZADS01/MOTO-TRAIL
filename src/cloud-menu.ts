@@ -355,7 +355,16 @@ export function mountCloudMenu(blocked:()=>string,flush:()=>void,onWriterLost?:(
   if(!sync)throw Error('Entre no Moto Trail Cloud para ter uma chave Pix.');
   flush();
   return sync.pix(request);
- },saveNow:()=>sync?.sync(),usedMarket:async()=>{
+ },saveNow:()=>sync?.sync(),assistReady:async()=>{
+  if(!currentOwner())return true;
+  if(!sync)return false;
+  await sync.sync();
+  return sync.state==='clean';
+ },assistToken:async()=>{
+  if(!client||!currentOwner())return;
+  const {data}=await client.auth.getSession();
+  if(data.session?.user.id===currentOwner())return data.session?.access_token;
+ },usedMarket:async()=>{
   if(!sync)return;
   if(cloud && navigator.onLine && ['pending','clean'].includes(sync.state)){
    await sync.sync();if(sync.state==='clean')return await cloud.usedMarket();

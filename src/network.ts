@@ -3,18 +3,24 @@ import type {BikeStyle} from './bike-style';
 import type {RoadNotice} from './road-events';
 import {defaultTrafficDensity,isTrafficDensity,trafficDensities,type TrafficDensity} from './traffic-density.mjs';
 import type {VehicleId} from './vehicles';
+import {assistanceVersion,receiptId,type MechanicalSymptoms} from './assistance-rules.mjs';
 export const WORLD='vale-horizonte-v11';
 export const multiplayerUrl=import.meta.env?.VITE_MULTIPLAYER_URL||(import.meta.env?.DEV?'ws://127.0.0.1:8787/ws':'');
 export type WalkerPose={x:number;y:number;z:number;heading:number;blend:number;side:number;phase:number;stride:number;hold:number};
 export type CrashPose={bike:{p:number[];q:number[]};rider:{p:number[];q:number[]}};
 export interface RiderState extends BikeStyle {
+ mechanical?:MechanicalSymptoms;
  stormHelmet?: boolean;
  gaze?: {yaw:number;pitch:number};
  registration?:string;homeKeys?:number;openHome?:number;stored?:boolean;clothingDirt?:number;passengerOf?:string;crash?:CrashPose;pose?:import("./rider-posture").RiderPose;walker?:WalkerPose;frontCompression?:number;rearCompression?:number;frontWheelSpeed?:number;rearWheelSpeed?:number;airborne?:boolean;verticalVelocity?:number;landingImpact?:number;hornHeld?:boolean;cargo?:boolean;dirt?:number;fullFace?:boolean;trailHelmet?:boolean;jetHelmet?:boolean;femaleRider?:boolean;skinTone?:number;outfit?:import('./outfits').Outfit;parts?:import("./outfits").Parts;riderColors?:import('./outfits').RiderColors;vehicleId:VehicleId;color?:string;bodyLean?:number;wheelie?:number;fallen?:boolean;headlightOn?:boolean;highBeam?:boolean;patrolId?:number;schoolBike?:boolean;braking?:boolean;drifting?:boolean;burnoutSpeed?:number;petUnlocked?:boolean;revMatchSequence?:number;gear?:number;rpm?:number;x:number;y:number;z:number;heading:number;speed:number;pitch:number;lean:number;steer:number;barAngle?:number;sequence:number}
-export interface RemotePlayer {id:string;name:string;connected:boolean;state:RiderState}
+export interface RemotePlayer {id:string;name:string;connected:boolean;state:RiderState;assistVersion?:number}
 export type TrafficImpact={id:number;playerId:string;carId:number;kind:'front'|'rear'|'side';fallen:boolean;intensity:number;x:number;z:number;nx:number;nz:number;vx:number;vz:number;speed:number};
 export interface RideCheckpoint {fuel:number;condition:Record<'motor'|'freios'|'pneus'|'forkCondition',number>;job:{id:string;pickup:boolean;kg:number}|null}
 export interface Recovery {cause:'offline'|'timeout'|'interrupted';end?:'closed'|'expired'|'invalid';deadline:number;attemptFailed?:boolean;message?:string}
+export type AssistanceKind='jump'|'push';
+export type AssistanceFrame={battery:'low'|'donor'|'ok';forward:boolean;move:boolean;pushing:boolean};
+export type AssistanceView={phase:'pending'|'active';id:string;kind:AssistanceKind;peer:string;name:string;requester:boolean;until?:number;power?:boolean;paused?:boolean};
+export type AssistanceReceipt={id:string;bike:VehicleId;role:'receive'|'donate';account:boolean};
 
 // Older rooms reject the entire frame for an unknown clothing slot or color.
 // Adapt only the outgoing copy, keeping the player's saved selection intact.
@@ -30,6 +36,13 @@ function legacyAppearance(state:Omit<RiderState,'sequence'>){
 interface Session {trafficEnabled:boolean;trafficDensity:TrafficDensity;code:string;instance:string;id:string;token:string;name:string;vehicleId:VehicleId;url:string;deadline?:number;serverDeadline?:number;reservationMs:number}
 interface Events {bayBlocked?:(x:number,z:number)=>void;haul?:(r:{key:string;amount:number})=>boolean;recovery?:(value:Recovery|null)=>void;checkpoint?:()=>RideCheckpoint;sessionChanged?:(scope:string)=>void;roomPlayers?:(connectedCount:number|undefined)=>void;carpool?:(driverId:string|undefined,walker?:WalkerPose)=>void;carpoolNotice?:(message:string)=>void;impact?:(event:TrafficImpact)=>void;traffic?:(packet:{at?:unknown;cars?:unknown})=>void;clearTraffic?:()=>void;roads?:(notices:RoadNotice[])=>void;horn:(id:string)=>void;status:(text:string)=>void;welcome:(state:RiderState,code:string,id:string,checkpoint?:RideCheckpoint,resumed?:boolean)=>void;players:(players:RemotePlayer[])=>void;ended:()=>void}
 export class RideNetwork {
+ assistance?:AssistanceView;
+ supportsAssistance=false;
+ cloudAssistance=false;
+ assistAccount=false;
+ assistToken?:()=>Promise<string|undefined>;
+ assistNotice?:(text:string)=>void;
+ assistReceipt?:(receipt:AssistanceReceipt)=>boolean;
  socket?:WebSocket;session?:Session;connecting=false;recovery?:Recovery;private wanted=false;private timer?:ReturnType<typeof setTimeout>;private expiry?:ReturnType<typeof setTimeout>;private sequence=0;private lastSent=0;private lastBraking?:boolean;private generation=0;private name='';private vehicleId:VehicleId='pop';
  parking:Fleet[]=[];
  private pendingParking?:{id:string;finish:(error?:string)=>void};
@@ -70,6 +83,7 @@ export class RideNetwork {
   this.name=name.trim();this.vehicleId=vehicleId;this.wanted=true;this.open(type,code.trim().toUpperCase(),trafficEnabled,trafficDensity);
  }
  private detach(){
+  this.assistance=undefined;this.supportsAssistance=this.cloudAssistance=false;
   this.pendingParking?.finish('Conexão interrompida.');this.parking=[];
   ++this.generation;clearTimeout(this.timer);this.connecting=false;
   const ws=this.socket;this.socket=undefined;ws?.close();
@@ -114,7 +128,7 @@ export class RideNetwork {
   if(this.recovery){this.recovery.attemptFailed=false;this.events.recovery?.(this.recovery)}
   let ws:WebSocket;try{const url=new URL(this.url);if(!['ws:','wss:'].includes(url.protocol)||(location.protocol==='https:'&&url.protocol!=='wss:'))throw new Error();ws=new WebSocket(url)}catch{this.fail('Endereço do servidor inválido. HTTPS exige wss://.');return}this.socket=ws;
   this.timer=setTimeout(()=>{if(type==='resume')this.interrupt('timeout');else this.fail('O servidor não respondeu a tempo.')},type==='resume'?10000:60000);
-  ws.onopen=()=>{if(generation===this.generation)ws.send(JSON.stringify({type,trafficEnabled:type==='create'?trafficEnabled:undefined,trafficDensity:type==='create'?trafficDensity:undefined,world:WORLD,name:this.name,vehicleId:this.vehicleId,code,token:type==='resume'?this.session?.token:undefined,instance:this.session?.instance,id:this.session?.id}))};
+  ws.onopen=()=>{if(generation===this.generation)ws.send(JSON.stringify({type,assistVersion:assistanceVersion,assistAccount:this.assistAccount,trafficEnabled:type==='create'?trafficEnabled:undefined,trafficDensity:type==='create'?trafficDensity:undefined,world:WORLD,name:this.name,vehicleId:this.vehicleId,code,token:type==='resume'?this.session?.token:undefined,instance:this.session?.instance,id:this.session?.id}))};
   let lastImpact=0;
   let welcomeAfterConfirm:Record<string,any>|undefined;
   ws.onmessage=event=>{if(generation!==this.generation)return;let m;try{m=JSON.parse(event.data)}catch{return}
@@ -169,6 +183,8 @@ export class RideNetwork {
     clearTimeout(this.timer);if(m.world!==WORLD||!m.instance||m.reservationMs!==300000){this.fail('Versão diferente do servidor. Recarregue o jogo.');return}
     if(type==='resume'&&(this.session?.instance!==m.instance||this.session?.id!==m.id||this.session?.code!==m.code)){this.finishRecovery('closed');return}
     this.modernAppearance=m.appearanceVersion>=2;
+    this.supportsAssistance=m.assistanceVersion===assistanceVersion;
+    this.cloudAssistance=this.supportsAssistance&&m.cloudAssistance===true;
     const density=m.trafficDensity??'low';
     if(!isTrafficDensity(density)||typeof m.trafficEnabled!=='boolean'||(type==='create'&&(m.trafficEnabled!==trafficEnabled||(trafficEnabled&&density!==trafficDensity)))){
      this.fail('O servidor não confirmou a configuração de tráfego. Confira a versão do servidor.');return;
@@ -178,7 +194,11 @@ export class RideNetwork {
     clearTimeout(this.expiry);this.recovery=undefined;this.events.recovery?.(null);this.watch();
     this.events.sessionChanged?.(JSON.stringify([ws.url,m.instance,m.id]));
     this.events.welcome(m.state,m.code,m.id,m.checkpoint,type==='resume');this.events.status(`Sala ${m.code} · ${this.session.trafficEnabled?"Densidade "+trafficDensities[density].label.toLowerCase():"sem tráfego"}`);
+    if(this.cloudAssistance&&this.assistAccount)void this.assistToken?.().then(token=>{
+     if(token&&this.socket===ws&&this.connected)this.assistSend({action:'identity',token});
+    }).catch(()=>{});
    }
+   if(m.type==='assist'&&this.supportsAssistance){this.readAssistance(m);return}
    if(m.type==='carpoolResult'&&typeof m.message==='string')this.events.carpoolNotice?.(m.message);
    if(m.type==='horn'&&typeof m.id==='string')this.events.horn(m.id);
    if(m.type==='traffic'&&this.session?.trafficEnabled){this.events.traffic?.(m);return}
@@ -209,6 +229,31 @@ export class RideNetwork {
  carpool(driverId?:string){
   if(this.connected)this.socket!.send(JSON.stringify({type:'carpool',action:driverId?'board':'leave',driverId}));
  }
+ private assistSend(fields:Record<string,unknown>){
+  if(this.connected&&this.supportsAssistance)this.socket!.send(JSON.stringify({type:'assist',...fields}));
+ }
+ requestAssistance(peer:string,kind:AssistanceKind){this.assistSend({action:'request',peer,kind})}
+ answerAssistance(action:'accept'|'decline'|'cancel'){
+  if(this.assistance)this.assistSend({action,id:this.assistance.id});
+ }
+ private readAssistance(m:{phase?:unknown;id?:unknown;kind?:unknown;peer?:unknown;name?:unknown;message?:unknown;requester?:unknown;until?:unknown;power?:unknown;paused?:unknown;bike?:unknown;role?:unknown;account?:unknown}){
+  if(m.phase==='notice'||m.phase==='end'){
+   if(m.phase==='end'&&this.assistance?.id===m.id)this.assistance=undefined;
+   if(typeof m.message==='string')this.assistNotice?.(m.message);
+   return;
+  }
+  if(!receiptId(m.id))return;
+  if(m.phase==='receipt'){
+   if(typeof m.bike==='string'&&(m.role==='receive'||m.role==='donate')&&m.account===this.assistAccount&&
+      this.assistReceipt?.({id:m.id,bike:m.bike as VehicleId,role:m.role,account:this.assistAccount}))
+    this.assistSend({action:'ack',id:m.id});
+   return;
+  }
+  if((m.phase==='pending'||m.phase==='active')&&(m.kind==='jump'||m.kind==='push')&&
+     typeof m.peer==='string'&&typeof m.name==='string'&&typeof m.requester==='boolean')
+   this.assistance={phase:m.phase,id:m.id,kind:m.kind,peer:m.peer,name:m.name,requester:m.requester,
+    until:typeof m.until==='number'&&Number.isFinite(m.until)?m.until:undefined,power:m.power===true,paused:m.paused===true};
+ }
  proposeRoad(e:RoadNotice){if(this.connected)this.socket!.send(JSON.stringify({type:'roadEvent',event:e}))}
  syncCheckpoint(){if(this.connected)this.socket!.send(JSON.stringify({type:'rideCheckpoint',checkpoint:this.events.checkpoint?.()}))}
  horn(active:boolean){if(this.connected)this.socket!.send(JSON.stringify({type:'horn',active}))}
@@ -216,13 +261,14 @@ export class RideNetwork {
  canSendState(now:number,force=false){
   return this.connected && (force||now-this.lastSent>=100) && (this.socket!.bufferedAmount??0)<=16384;
  }
- send(state:Omit<RiderState,'sequence'>,now:number,force=false){
+ send(state:Omit<RiderState,'sequence'>,now:number,force=false,assistance?:AssistanceFrame){
   if(!this.canSendState(now,force))return;
   this.lastSent=now;
-  const {braking,...rest}=this.modernAppearance?state:legacyAppearance(state);
+  const {braking,mechanical,...rest}=this.modernAppearance?state:legacyAppearance(state);
   const update:{sequence:number;braking?:boolean}={sequence:this.sequence++};
   if(braking!==undefined&&braking!==this.lastBraking){update.braking=braking;this.lastBraking=braking}
-  this.socket!.send(JSON.stringify({type:'state',at:this.session?.trafficEnabled?this.clock:undefined,checkpoint:this.events.checkpoint?.(),state:{...rest,...update}}));
+  this.socket!.send(JSON.stringify({type:'state',at:this.session?.trafficEnabled?this.clock:undefined,checkpoint:this.events.checkpoint?.(),
+   assistance:this.supportsAssistance?assistance:undefined,state:{...rest,...update,mechanical:this.supportsAssistance?mechanical:undefined}}));
  }
  leave(){
   const reservation=this.session;

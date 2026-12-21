@@ -341,6 +341,28 @@ kbd {
 .sheet p {
   font-size: 12px;
 }
+.assist-panel {
+  position: fixed;
+  left: 50%;
+  bottom: 24%;
+  transform: translateX(-50%);
+  display: flex;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: .45rem;
+  padding: .55rem .7rem;
+  border: 1px solid #8dccb266;
+  border-radius: .8rem;
+  background: #143c37ed;
+  color: #fff1cf;
+  pointer-events: auto;
+}
+.assist-panel[hidden] { display: none; }
+.assist-panel progress { width: 7rem; accent-color: #92e0b7; }
+.assist-panel button { padding: .35rem .65rem; min-height: 2.25rem; }
 #notification {
   position: fixed;
   top: 125px;
