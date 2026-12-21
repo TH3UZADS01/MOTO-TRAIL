@@ -2649,9 +2649,12 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
    try{
     // Photograph from behind and above, like the radar camera itself.
     const fx=Math.sin(ride.heading),fz=Math.cos(ride.heading);
-    const cam=new T.PerspectiveCamera(40,16/9,.1,600);
-    cam.position.set(ride.x-fx*9+fz*5,ride.y+3.2,ride.z-fz*9-fx*5);
-    cam.lookAt(ride.x,ride.y+.8,ride.z);
+    const cam=new T.PerspectiveCamera(45,16/9,.1,600);
+    cam.position.set(ride.x-fx*7.5+fz*4,ride.visualY+2.8,ride.z-fz*7.5-fx*4);
+    cam.lookAt(ride.x,ride.visualY+.9,ride.z);
+    bike.root.position.set(ride.x,ride.visualY,ride.z);
+    bike.root.rotation.y=ride.heading;
+    bike.root.traverse(o=>o.frustumCulled=false);
     renderer.render(scene,cam);
     const src=renderer.domElement,shot=document.createElement('canvas');
     shot.width=640;shot.height=360;
