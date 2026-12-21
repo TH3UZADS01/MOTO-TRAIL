@@ -19,7 +19,7 @@ function checkHome(state:Career,index:number){
 }
 export function restBlock(n:Needs){
  if(!n.enabled)return 'Ative as necessidades na mochila para descansar.';
- if(n.energy>15)return 'Você só pode descansar com 15% de energia ou menos.';
+ if(n.energy>25)return 'Você só pode descansar com 25% de energia ou menos.'; 
 }
 function rest(state:Career,index:number,solo:boolean,hours:4|6){
  if(!solo)throw Error('Não é possível dormir com outros jogadores na sala.');

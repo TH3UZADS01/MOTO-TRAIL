@@ -435,7 +435,7 @@ vehicles.push({
   note:"1.084 cc · bicilíndrica · 6 marchas · malas laterais",
   mass:226,wheelbase:1.575,maxSpeed:200/3.6,wheelRadius:.322,
   power:3.5,braking:1.12,stability:1.3,wheelieAssist:.5,
-  gearRatios:[2.866,1.888,1.48,1.36,1.26,1.158],finalDrive:1.717*2.625,
+  gearRatios:[2.866,1.888,1.48,1.179,.933,.777],finalDrive:1.717*2.625, 
   idleRpm:1200,peakPowerRpm:7500,redlineRpm:8500,
   torqueCurve:[{rpm:1200,torqueNm:45},{rpm:3000,torqueNm:80},{rpm:5000,torqueNm:94},
     {rpm:6250,torqueNm:105},{rpm:7500,torqueNm:75e3/(7500*Math.PI/30)},{rpm:8500,torqueNm:76}],
