@@ -5,11 +5,11 @@ import type {VehicleId} from './vehicles';
 export const surfaces={
  asfalto:{long:1.12,lat:.98,brake:.97,roll:0,recovery:9.5},
  paralelepipedo:{long:.88,lat:.88,brake:.9,roll:.025,recovery:8.2},
- terra:{long:.8736,lat:.7644,brake:.7566,roll:.10,recovery:7},
- cascalho:{long:.6944,lat:.6076,brake:.6014,roll:.18,recovery:5},
- areia:{long:.5824,lat:.5096,brake:.5723,roll:.575,recovery:4.5},
- lama:{long:.4704,lat:.4116,brake:.5723,roll:.33,recovery:3.8},
- grama:{long:.728,lat:.637,brake:.6305,roll:.19,recovery:5.5}
+ terra:{long:.952,lat:.833,brake:.8245,roll:.05,recovery:7.5},
+ cascalho:{long:.784,lat:.686,brake:.679,roll:.10,recovery:5.5},
+ areia:{long:.672,lat:.588,brake:.6208,roll:.35,recovery:5},
+ lama:{long:.56,lat:.49,brake:.6208,roll:.22,recovery:4.2},
+ grama:{long:.84,lat:.735,brake:.7275,roll:.10,recovery:6}
 };
 export type ContactSurface=keyof typeof surfaces;
 const looseGround:Record<ContactSurface,number>={
@@ -50,8 +50,8 @@ export class WheelContact{
  surface:ContactSurface='asfalto';
  longitudinalGrip=surfaces.asfalto.long;lateralGrip=surfaces.asfalto.lat;rollingResistance=0;
  looseLoad=0;
- get looseDeceleration(){return 4.4*this.looseLoad}
- get brakeContact(){return 1-.72*this.looseLoad}
+ get looseDeceleration(){return 2.6*this.looseLoad+2.2*this.looseLoad**2}
+ get brakeContact(){return 1-.35*this.looseLoad}
  tireGripMultiplier=1;
  get state(){const slip=Math.max(Math.abs(this.slipRatio),Math.abs(this.lateralSlip));return slip>.5?'HIGH SLIP':slip>.12?'SLIP':'GRIP'}
  slipRatio=0;lateralSlip=0;forceScale=1;normalLoad=0;
@@ -65,7 +65,7 @@ export class WheelContact{
   const tyreCompliance=tread; // Tread reduces sinkage in loose soil.
   this.tireGripMultiplier=tread;
   this.looseLoad+=(Math.min(1,looseLoad/tyreCompliance)-this.looseLoad)*blend;
-  const grip=rainGrip(surface,this.wetness)*(1-.56*this.looseLoad);
+  const grip=rainGrip(surface,this.wetness)*(1-.22*this.looseLoad);
   const wornGrip=1-(1-health)*(paved?.10*this.wetness:.25+.21*this.wetness);
   this.longitudinalGrip+=(p.long*grip*tread*wornGrip*(.70+.30*health)-this.longitudinalGrip)*blend;
   const lateralGain=1.12;
