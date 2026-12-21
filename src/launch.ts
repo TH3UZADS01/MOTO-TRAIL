@@ -1,4 +1,5 @@
 import './style.css';
+import {photoSequence} from './loading-photos';
 import './title-menu.css';
 import {mountInterface,roomDetails} from './interface';
 import {Controller} from './input';
@@ -8,33 +9,35 @@ mountInterface();
 const el=(id:string)=>document.getElementById(id)!;
 const field=(id:string)=>el(id) as HTMLInputElement;
 const screenLoader=document.getElementById('loading')!;
-const photos=['gsx-caramelo','passeio-dupla','encontro-na-vila','horizonte'];
-let firstPhoto=0;
-try{
- const saved=Number(sessionStorage.getItem('loading-index'));
- if(Number.isInteger(saved)&&saved>=0&&saved<photos.length)firstPhoto=saved;
-}catch{}
-function loadPhoto(index:number){
+const historyKey='loading-photos';
+let savedPhotos='';
+try{savedPhotos=sessionStorage.getItem(historyKey)??''}catch{}
+const drawPhoto=photoSequence(savedPhotos);
+const firstPhoto=drawPhoto();
+function rememberPhoto(history:string){
+ try{sessionStorage.setItem(historyKey,history)}catch{}
+}
+function loadPhoto(name:string){
  const photo=new Image();
  photo.alt='';
  photo.fetchPriority='low';
- photo.src='/'+photos[index]+'.png';
+ photo.src='/'+name+'.png';
  return photo.decode().then(()=>photo,()=>null);
 }
 // Only preload the opening shot. The menu already has Horizonte in its cache.
-void loadPhoto(firstPhoto).then(photo=>{
+void loadPhoto(firstPhoto.name).then(photo=>{
  if(photo&&screenLoader.isConnected&&!screenLoader.querySelector('img'))screenLoader.prepend(photo);
 });
 let photoTimer:number|undefined;
 function startPhotos(){
- let index=firstPhoto;
- try{sessionStorage.setItem('loading-index',String((index+1)%photos.length))}catch{}
+ rememberPhoto(firstPhoto.history);
  if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
  async function advance(){
-  index=(index+1)%photos.length;
-  const next=await loadPhoto(index);
+  const {name,history}=drawPhoto();
+  const next=await loadPhoto(name);
   if(!screenLoader.isConnected)return;
   if(next){
+   rememberPhoto(history);
    const previous=screenLoader.querySelector('img');
    screenLoader.insertBefore(next,screenLoader.querySelector('.load-box'));
    const fade=next.animate([{opacity:0},{opacity:1}],{duration:1600,easing:'ease-in-out'});
