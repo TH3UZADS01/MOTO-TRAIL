@@ -3612,7 +3612,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     }
     if(taxiPassenger){
       taxiPassenger.root.visible=taxi&&!ride.fallen;
-      if(taxiPassenger.root.visible)taxiPassenger.onPassenger(bike.passengerSeat);
+      if(taxiPassenger.root.visible)taxiPassenger.onPassenger(bike.passengerSeat,false,bike.riderRig.torso.rotation.x);
     }
     const petOnBike=!personal&&!taxi&&career.state.pet && caramelosMission.petUnlocked && !ride.fallen &&
       !network.hasPassenger && !network.passengerOf;
