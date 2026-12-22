@@ -662,8 +662,9 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   root.quaternion.copy(bodyQ.multiply(standingQ));
   hips.position.set(0,.065,0);hips.quaternion.identity();
   // Lean in to reach the driver's waist, and follow when the driver tucks down.
-  const tuck=Math.min(.45,Math.max(0,driverPitch-.2)*.7);
+  const tuck=Math.min(.85,Math.max(0,driverPitch-.15)*.85);
   torso.rotation.set(.22+tuck,0,0);
+  hips.position.z=tuck*.12;hips.position.y=.065-tuck*.03;
   head.rotation.set(0,0,0);headRollPivot.rotation.set(0,0,0);
   head.visible=neck.visible=!firstPerson;
   placeChest();placeHead();
@@ -672,7 +673,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
    ankle.set(limb.side*.235,-.48,.15);
    placeLeg(limb);
    // Hands grip the driver's waist: lower, tighter to the sides, further forward.
-   limb.hand.position.set(limb.side*.15,.12-tuck*.1,.52+tuck*.18);
+   limb.hand.position.set(limb.side*.15,.12-tuck*.12,.52+tuck*.22);
    limb.hand.quaternion.identity();
    placeArm(limb,0);
   }
