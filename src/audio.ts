@@ -38,9 +38,9 @@ export const R15_AUDIO_TUNING = {
   accelerationGain: 0.78,
   coastGain: 0.5,
   coastIdleGain: 0.38,
-  minRate: 0.38,
-  maxRate: 1.38,
-  filter: 12000,
+  minRate: 0.40,
+  maxRate: 1.43,
+  filter: 15000,
 };
 
 function sampleUrl(name: string) {
@@ -462,11 +462,11 @@ export class Sound {
       if (bank === 'engine') source.connect(gain);
       else if (bank === 'r15') {
         const highpass = ctx.createBiquadFilter();
-        highpass.type = 'highpass'; highpass.frequency.value = 120; highpass.Q.value = 0.7;
+        highpass.type = 'highpass'; highpass.frequency.value = 150; highpass.Q.value = 0.7;
         const whoosh = ctx.createBiquadFilter();
-        whoosh.type = 'peaking'; whoosh.frequency.value = 600; whoosh.Q.value = 0.8; whoosh.gain.value = -3;
+        whoosh.type = 'peaking'; whoosh.frequency.value = 600; whoosh.Q.value = 0.8; whoosh.gain.value = -4;
         const brightness = ctx.createBiquadFilter();
-        brightness.type = 'highshelf'; brightness.frequency.value = 3500; brightness.gain.value = 2;
+        brightness.type = 'highshelf'; brightness.frequency.value = 3500; brightness.gain.value = 4.5;
         source.connect(highpass); highpass.connect(whoosh); whoosh.connect(brightness);
         brightness.connect(filter); filter.connect(gain);
       } else { source.connect(filter); filter.connect(gain) }
@@ -755,11 +755,11 @@ export class Sound {
           // The recording carries wind: high-pass the rumble, dip the whoosh
           // band, then lift the top end for the exhaust bite.
           const highpass = c.createBiquadFilter();
-          highpass.type = "highpass"; highpass.frequency.value = 120; highpass.Q.value = 0.7;
+          highpass.type = "highpass"; highpass.frequency.value = 150; highpass.Q.value = 0.7;
           const whoosh = c.createBiquadFilter();
-          whoosh.type = "peaking"; whoosh.frequency.value = 600; whoosh.Q.value = 0.8; whoosh.gain.value = -3;
+          whoosh.type = "peaking"; whoosh.frequency.value = 600; whoosh.Q.value = 0.8; whoosh.gain.value = -4;
           const brightness = c.createBiquadFilter();
-          brightness.type = "highshelf"; brightness.frequency.value = 3500; brightness.gain.value = 2;
+          brightness.type = "highshelf"; brightness.frequency.value = 3500; brightness.gain.value = 4.5;
           source.connect(highpass); highpass.connect(whoosh); whoosh.connect(brightness);
           brightness.connect(filter);
           filter.Q.value = 0.5;
