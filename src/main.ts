@@ -3062,8 +3062,9 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     updateHomeAccess();
     checkParking(now);
     const avatar = person();
+    const presetFar=qualityPresets[settings.quality==='personalizado'?'medio':settings.quality].viewDistance;
     const far =
-      avatar.x < -1800 ? 5200 : settings.quality === "ultra-baixo" ? 380 : settings.quality === "baixo" ? 550 : 900;
+      avatar.x < -1800 ? 5200 : Math.round(presetFar*(settings.adaptiveQuality?.65+.35*adaptiveResolution.scale:1));
     if (camera.camera.far !== far) {
       camera.camera.far = far;
       camera.camera.updateProjectionMatrix();
