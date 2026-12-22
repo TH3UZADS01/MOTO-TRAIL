@@ -461,9 +461,14 @@ export class Sound {
       filter.frequency.value = layer.filter.frequency.value;
       if (bank === 'engine') source.connect(gain);
       else if (bank === 'r15') {
+        const highpass = ctx.createBiquadFilter();
+        highpass.type = 'highpass'; highpass.frequency.value = 180; highpass.Q.value = 0.7;
+        const whoosh = ctx.createBiquadFilter();
+        whoosh.type = 'peaking'; whoosh.frequency.value = 600; whoosh.Q.value = 0.8; whoosh.gain.value = -5;
         const brightness = ctx.createBiquadFilter();
         brightness.type = 'highshelf'; brightness.frequency.value = 3500; brightness.gain.value = 7;
-        source.connect(brightness); brightness.connect(filter); filter.connect(gain);
+        source.connect(highpass); highpass.connect(whoosh); whoosh.connect(brightness);
+        brightness.connect(filter); filter.connect(gain);
       } else { source.connect(filter); filter.connect(gain) }
       gain.connect(motor.gain);
       motor.layers.push({ ...layer, source, gain, filter });
@@ -746,12 +751,24 @@ export class Sound {
       if (asset.bank === "engine") {
         source.connect(gain);
       } else {
-        if (asset.bank === "gsx750" || asset.bank === "r15") {
+        if (asset.bank === "r15") {
+          // The recording carries wind: high-pass the rumble, dip the whoosh
+          // band, then lift the top end for the exhaust bite.
+          const highpass = c.createBiquadFilter();
+          highpass.type = "highpass"; highpass.frequency.value = 180; highpass.Q.value = 0.7;
+          const whoosh = c.createBiquadFilter();
+          whoosh.type = "peaking"; whoosh.frequency.value = 600; whoosh.Q.value = 0.8; whoosh.gain.value = -5;
+          const brightness = c.createBiquadFilter();
+          brightness.type = "highshelf"; brightness.frequency.value = 3500; brightness.gain.value = 7;
+          source.connect(highpass); highpass.connect(whoosh); whoosh.connect(brightness);
+          brightness.connect(filter);
+          filter.Q.value = 0.5;
+        } else if (asset.bank === "gsx750") {
           // Compensa o low abafado e o high brilhante sem alterar o pitch.
           const brightness = c.createBiquadFilter();
           brightness.type = "highshelf";
-          brightness.frequency.value = asset.bank === "r15" ? 3500 : 1800;
-          brightness.gain.value = asset.bank === "r15" ? 7 : GSX_RPM_BANDS[asset.band].brightnessDb;
+          brightness.frequency.value = 1800;
+          brightness.gain.value = GSX_RPM_BANDS[asset.band].brightnessDb;
           source.connect(brightness);
           brightness.connect(filter);
           filter.Q.value = 0.5;
