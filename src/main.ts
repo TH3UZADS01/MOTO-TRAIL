@@ -2256,7 +2256,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   carpoolButton.classList.add("carpool-action");
   carpoolButton.onclick = changeCarpool;
   let taxiPassenger:ReturnType<typeof createRider>|undefined;
-  let taxiPassengerJob:object|undefined;
+  let taxiPassengerActive=false;
   const passengerPosition = new T.Vector3();
   function nearbyDriver() {
     if (!network.connected || foot.mode !== "WALKING" || ride.fallen) return;
@@ -3611,9 +3611,9 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       taxiPassenger.setFullFace(true);
       scene.add(taxiPassenger.root);
     }
-    if(taxi&&taxiPassenger&&career.state.job&&career.state.job!==taxiPassengerJob){
+    if(taxi&&taxiPassenger&&!taxiPassengerActive){
       // A new passenger each ride: random sex, outfit, helmet and skin tone.
-      taxiPassengerJob=career.state.job;
+      // Edge-triggered on the ride starting; the job object is recreated often.
       const pick=<T,>(list:readonly T[])=>list[Math.floor(Math.random()*list.length)];
       const female=Math.random()<.5;
       const outfit=pick(Object.keys(outfits) as (keyof typeof outfits)[]);
@@ -3622,6 +3622,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       taxiPassenger.setOutfit({top:outfit,pants:outfit,shoes:outfit,hair:female&&Math.random()<.5?'loose':undefined},
         {...outfits[outfit],shell:helmet.shell,decal:helmet.decal},Math.floor(Math.random()*4));
     }
+    taxiPassengerActive=taxi;
     if(taxiPassenger){
       taxiPassenger.root.visible=taxi&&!ride.fallen;
       if(taxiPassenger.root.visible)taxiPassenger.onPassenger(bike.passengerSeat,false,bike.riderRig.torso.rotation.x);
