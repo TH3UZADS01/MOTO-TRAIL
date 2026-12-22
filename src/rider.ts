@@ -661,7 +661,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   seat.getWorldQuaternion(standingQ);
   root.quaternion.copy(bodyQ.multiply(standingQ));
   hips.position.set(0,.065,0);hips.quaternion.identity();
-  torso.rotation.set(.14,0,0);
+  torso.rotation.set(.22,0,0); // lean in so the hands reach the driver's waist
   head.rotation.set(0,0,0);headRollPivot.rotation.set(0,0,0);
   head.visible=neck.visible=!firstPerson;
   placeChest();placeHead();
@@ -669,7 +669,8 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
    limb.knee.set(limb.side*.275,-.12,.24);
    ankle.set(limb.side*.235,-.48,.15);
    placeLeg(limb);
-   limb.hand.position.set(limb.side*.19,.24,.32);
+   // Hands grip the driver's waist: lower, tighter to the sides, further forward.
+   limb.hand.position.set(limb.side*.17,.10,.40);
    limb.hand.quaternion.identity();
    placeArm(limb,0);
   }
