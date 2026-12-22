@@ -2659,7 +2659,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     cam.lookAt(ride.x,ride.visualY+.9,ride.z);
     bike.root.position.set(ride.x,ride.visualY,ride.z);
     bike.root.rotation.y=ride.heading;
-    bike.root.traverse(o=>{o.frustumCulled=false;o.visible=true});
+    bike.root.traverse(o=>o.frustumCulled=false); // never force visible: hidden kit variants would all show at once
     scene.add(bike.root);
     cam.updateMatrixWorld(true);
     scene.updateMatrixWorld(true);
