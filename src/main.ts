@@ -3718,7 +3718,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     const passengerHost=network.passengerOf?remoteRiders.peers.get(network.passengerOf):undefined;
     if(passengerHost){
       const host=passengerHost.bike;
-      bike.riderRig.onPassenger(host.passengerSeat,camera.firstPerson);
+      bike.riderRig.onPassenger(host.passengerSeat,camera.firstPerson,host.riderRig.torso.rotation.x);
       host.passengerSeat.getWorldPosition(passengerPosition);
       foot.x=passengerPosition.x;foot.y=host.root.position.y;foot.z=passengerPosition.z;
       foot.heading=host.root.rotation.y;

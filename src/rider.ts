@@ -652,7 +652,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   }
  }
  // The crash body owns the root transform; only local joints animate here.
- function onPassenger(seat:T.Object3D,firstPerson=false){
+ function onPassenger(seat:T.Object3D,firstPerson=false,driverPitch=0){
   if(!root.parent)return;
   seat.getWorldPosition(worldOffset);
   root.parent.worldToLocal(worldOffset);
@@ -661,7 +661,9 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   seat.getWorldQuaternion(standingQ);
   root.quaternion.copy(bodyQ.multiply(standingQ));
   hips.position.set(0,.065,0);hips.quaternion.identity();
-  torso.rotation.set(.22,0,0); // lean in so the hands reach the driver's waist
+  // Lean in to reach the driver's waist, and follow when the driver tucks down.
+  const tuck=Math.min(.45,Math.max(0,driverPitch-.2)*.7);
+  torso.rotation.set(.22+tuck,0,0);
   head.rotation.set(0,0,0);headRollPivot.rotation.set(0,0,0);
   head.visible=neck.visible=!firstPerson;
   placeChest();placeHead();
@@ -670,7 +672,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
    ankle.set(limb.side*.235,-.48,.15);
    placeLeg(limb);
    // Hands grip the driver's waist: lower, tighter to the sides, further forward.
-   limb.hand.position.set(limb.side*.17,.10,.40);
+   limb.hand.position.set(limb.side*.15,.12-tuck*.1,.52+tuck*.18);
    limb.hand.quaternion.identity();
    placeArm(limb,0);
   }

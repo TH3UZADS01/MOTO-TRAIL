@@ -103,7 +103,7 @@ export class RemoteRiders {
    if(driver){
     const host=driver===localId?localBike:this.peers.get(driver)?.bike;
     if(!host)continue;
-    rig.onPassenger(host.passengerSeat);
+    rig.onPassenger(host.passengerSeat,false,host.riderRig.torso.rotation.x);
     rig.head.getWorldPosition(p.label.position);p.label.position.y+=.35;
    }
    // Apply after onFoot/onPassenger, which both reset the head pose.
