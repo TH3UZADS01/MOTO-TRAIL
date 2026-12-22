@@ -2,7 +2,7 @@ export type Quality='ultra-baixo'|'baixo'|'medio'|'alto'|'personalizado';
 export const qualityPresets={
  'ultra-baixo':{pixelRatio:.65,viewDistance:380,shadow:'ultra-baixo',mirrorWidth:256,mirrorFps:10,trafficLights:{glow:600,spot:290,low:100,high:180,groundBeams:3}},
  baixo:{pixelRatio:.8,viewDistance:550,shadow:'baixo',mirrorWidth:256,mirrorFps:15,trafficLights:{glow:940,spot:440,low:130,high:220,groundBeams:4}},
- medio:{pixelRatio:1.25,viewDistance:900,shadow:'medio',mirrorWidth:512,mirrorFps:20,trafficLights:{glow:1300,spot:640,low:160,high:270,groundBeams:6}},
+ medio:{pixelRatio:1.25,viewDistance:650,shadow:'medio',mirrorWidth:512,mirrorFps:20,trafficLights:{glow:1300,spot:640,low:160,high:270,groundBeams:6}},
  alto:{pixelRatio:1.5,viewDistance:600,shadow:'alto',mirrorWidth:512,mirrorFps:20,trafficLights:{glow:1100,spot:600,low:160,high:260,groundBeams:6}},
 } as const;
 export function initialQuality(width:number,height:number,dpr:number,cores:number,memoryGb?:number):Quality{
