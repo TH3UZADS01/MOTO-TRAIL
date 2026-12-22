@@ -1,6 +1,7 @@
 import type {WebGLRenderer} from 'three';
 export class PerformancePanel{
- readonly enabled=import.meta.env.DEV&&new URLSearchParams(location.search).has('debug-performance');
+ // Available in production too, so players can report real numbers: ?debug-performance
+ readonly enabled=new URLSearchParams(location.search).has('debug-performance');
  worldMs=0;physicsMs=0;npcMs=0;renderMs=0;assetMs=0;
  private samples=new Float64Array(240);private cursor=0;private count=0;private next=0;private start=0;
  private element?:HTMLPreElement;
