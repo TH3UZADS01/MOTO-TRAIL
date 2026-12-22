@@ -476,7 +476,7 @@ export function* makeWorldSteps(scene:T.Scene){
    for(const [k,c] of chunks)if(states.get(k)==='ready'&&(!oldest||c.lastUsed<oldest.lastUsed)){oldest=c;oldestKey=k}
    if(oldest){states.set(oldestKey,'unloading');release(oldest.group);chunks.delete(oldestKey);states.delete(oldestKey)}
   }
-  activeChunks=0;for(const c of chunks.values())if(c.group.parent){const d=Math.hypot(c.cx-x,c.cz-z);c.group.visible=d<viewDistance+200;c.details.visible=d<380;if(c.group.visible)activeChunks++}
+  activeChunks=0;for(const c of chunks.values())if(c.group.parent){const d=Math.hypot(c.cx-x,c.cz-z);c.group.visible=d<viewDistance+100;c.details.visible=d<300;if(c.group.visible)activeChunks++}
   ready=true;
   const playerX=Math.round(x/256),playerZ=Math.round(z/256);
   for(let a=playerX-1;a<=playerX+1;a++)for(let b=playerZ-1;b<=playerZ+1;b++)if(!chunks.has(a+','+b))ready=false;

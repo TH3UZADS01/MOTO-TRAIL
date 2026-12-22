@@ -3039,7 +3039,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     c.fill();
   }
 
-  let lastPresented=-Infinity;
+  let lastPresented=-Infinity,presentedFrames=0;
   function frame(now: number) {
     performancePanel.begin();
     if (performancePanel.enabled) {
@@ -4071,7 +4071,10 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     const presentedFrameMs=Number.isFinite(lastPresented)?now-lastPresented:1000/settings.targetFps;
     lastPresented=now;
     const renderStart = performancePanel.enabled ? performance.now() : 0;
-    renderer.render(scene, camera.camera);
+    // Shadow pass at half rate: sun and shadows move slowly.
+    renderer.shadowMap.autoUpdate=false;
+    if((presentedFrames++&1)===0)renderer.shadowMap.needsUpdate=true;
+    renderer.render(scene, camera.camera); 
     if(settings.adaptiveQuality&&adaptiveResolution.update(presentedFrameMs,Math.min(presentedFrameMs/1000,0.1),settings.targetFps)){
       const preset=qualityPresets[settings.quality==='personalizado'?'medio':settings.quality];
       renderer.setPixelRatio(pixelRatioFor(innerWidth,innerHeight,devicePixelRatio,preset.pixelRatio*(settings.quality==='personalizado'?settings.customPixelRatio:1),adaptiveResolution.scale));
