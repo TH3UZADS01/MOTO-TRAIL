@@ -36,7 +36,8 @@ export class Roadside{
   let site=accepted;
   if(site&&distance(site,player)>280)return;
   if(!site){
-   if(busy||performance.now()<this.next)return;this.next=performance.now()+4500;
+   // Spawning searches routes and can spike a frame; try less often.
+   if(busy||performance.now()<this.next)return;this.next=performance.now()+12000;
    const angle=Math.random()*Math.PI*2,r=70+Math.random()*150;
    const near=nearestRoute(player.x+r*Math.cos(angle),player.z+r*Math.sin(angle),80);
    if(near.distance>=80)return;
