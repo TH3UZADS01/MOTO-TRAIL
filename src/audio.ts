@@ -37,10 +37,10 @@ export const R15_AUDIO_TUNING = {
   ...GENERIC_IDLE_AUDIO_TUNING,
   accelerationGain: 0.78,
   coastGain: 0.5,
-  coastIdleGain: 0,
+  coastIdleGain: 0.38,
   minRate: 0.42,
   maxRate: 1.48,
-  filter: 14500,
+  filter: 18000,
 };
 
 function sampleUrl(name: string) {
@@ -460,7 +460,11 @@ export class Sound {
       gain.gain.value = 0;
       filter.frequency.value = layer.filter.frequency.value;
       if (bank === 'engine') source.connect(gain);
-      else { source.connect(filter); filter.connect(gain) }
+      else if (bank === 'r15') {
+        const brightness = ctx.createBiquadFilter();
+        brightness.type = 'highshelf'; brightness.frequency.value = 3500; brightness.gain.value = 7;
+        source.connect(brightness); brightness.connect(filter); filter.connect(gain);
+      } else { source.connect(filter); filter.connect(gain) }
       gain.connect(motor.gain);
       motor.layers.push({ ...layer, source, gain, filter });
       source.start();
@@ -742,12 +746,12 @@ export class Sound {
       if (asset.bank === "engine") {
         source.connect(gain);
       } else {
-        if (asset.bank === "gsx750") {
+        if (asset.bank === "gsx750" || asset.bank === "r15") {
           // Compensa o low abafado e o high brilhante sem alterar o pitch.
           const brightness = c.createBiquadFilter();
           brightness.type = "highshelf";
-          brightness.frequency.value = 1800;
-          brightness.gain.value = GSX_RPM_BANDS[asset.band].brightnessDb;
+          brightness.frequency.value = asset.bank === "r15" ? 3500 : 1800;
+          brightness.gain.value = asset.bank === "r15" ? 7 : GSX_RPM_BANDS[asset.band].brightnessDb;
           source.connect(brightness);
           brightness.connect(filter);
           filter.Q.value = 0.5;
@@ -1126,7 +1130,8 @@ export class Sound {
         layer.bank === spec.audio &&
         !paused
       ) {
-        const moving = Math.min(1, v / 5);
+        // Revving while stopped still needs the off-throttle layer as revs fall.
+        const moving = Math.min(1, Math.max(v / 5, rev * 1.2));
         gain =
           this.volume *
           (layer.load
