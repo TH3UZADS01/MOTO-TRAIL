@@ -3068,6 +3068,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     if (camera.camera.far !== far) {
       camera.camera.far = far;
       camera.camera.updateProjectionMatrix();
+      world.setViewDistance(far);
     }
     rearMirror.setViewDistance(far);
     world.update(

@@ -382,7 +382,7 @@ export function* makeWorldSteps(scene:T.Scene){
  type Chunk=ReturnType<typeof chunk> extends Generator<void,infer R,void>?R:never;
  const chunks=new Map<string,Chunk>();const dummy=new T.Object3D();
  const queue=new WorkQueue(),states=new Map<string,ChunkState>();
- let activeChunks=0,lastUpdateTime=0,colliderMs=0;
+ let activeChunks=0,lastUpdateTime=0,colliderMs=0,viewDistance=700;
  const landMaterial=surfaceMaterial('grass',0xffffff,true);
  function release(group:T.Group){group.traverse(o=>{if(o instanceof T.InstancedMesh)o.dispose();else if(o instanceof T.Mesh){if(!o.userData.sharedGeometry)o.geometry.dispose();if(!o.userData.sharedMaterial)(o.material as T.Material).dispose()}});group.removeFromParent()}
 
@@ -426,7 +426,7 @@ export function* makeWorldSteps(scene:T.Scene){
   const key=Math.round(obstacle.x/256)+','+Math.round(obstacle.z/256);
   if(!fixedCells.has(key))fixedCells.set(key,[]);fixedCells.get(key)!.push(obstacle);
  }
- return {get ready(){return ready},queue,get activeChunks(){return activeChunks},get colliderMs(){return colliderMs},get chunkCount(){return chunks.size},homes,setHomeAccess(allowed:(index:number)=>boolean,visiting?:(index:number)=>boolean){
+ return {setViewDistance(v:number){viewDistance=Math.min(900,Math.max(300,v))},get ready(){return ready},queue,get activeChunks(){return activeChunks},get colliderMs(){return colliderMs},get chunkCount(){return chunks.size},homes,setHomeAccess(allowed:(index:number)=>boolean,visiting?:(index:number)=>boolean){
   for(const home of homes)if(home.setOwned(allowed(home.index),visiting?.(home.index)))physicsCell='';
  },workplaces,dealers,shops,depots,convenienceStores,pumps,washBays,townStops:interiorProps.townStops,updatePlaceLights,update(x:number,z:number,time:number,speed=0,heading=0){
   lookout.update(x,z,time);
@@ -476,7 +476,7 @@ export function* makeWorldSteps(scene:T.Scene){
    for(const [k,c] of chunks)if(states.get(k)==='ready'&&(!oldest||c.lastUsed<oldest.lastUsed)){oldest=c;oldestKey=k}
    if(oldest){states.set(oldestKey,'unloading');release(oldest.group);chunks.delete(oldestKey);states.delete(oldestKey)}
   }
-  activeChunks=0;for(const c of chunks.values())if(c.group.parent)activeChunks++;
+  activeChunks=0;for(const c of chunks.values())if(c.group.parent){const d=Math.hypot(c.cx-x,c.cz-z);c.group.visible=d<viewDistance+200;c.details.visible=d<380;if(c.group.visible)activeChunks++}
   ready=true;
   const playerX=Math.round(x/256),playerZ=Math.round(z/256);
   for(let a=playerX-1;a<=playerX+1;a++)for(let b=playerZ-1;b<=playerZ+1;b++)if(!chunks.has(a+','+b))ready=false;
