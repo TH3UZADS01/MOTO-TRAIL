@@ -25,7 +25,7 @@ import {dayMs,startTime,worldTimeAt} from './world-clock';
 import {ownsHome} from "./real-estate";
 import {blocked} from './obstacle';
 import {WashJet,washStation} from './wash-jet';
-import {activeColors,helmetId,selectHelmet} from './outfits';
+import {activeColors,helmetId,selectHelmet,outfits,helmets} from './outfits';
 import {mountOutfitMenu} from './outfit-menu';
 import {TrafficView} from './traffic-view';
 import {defaultTrafficDensity,isTrafficDensity} from './traffic-density.mjs';
@@ -2256,6 +2256,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   carpoolButton.classList.add("carpool-action");
   carpoolButton.onclick = changeCarpool;
   let taxiPassenger:ReturnType<typeof createRider>|undefined;
+  let taxiPassengerJob:object|undefined;
   const passengerPosition = new T.Vector3();
   function nearbyDriver() {
     if (!network.connected || foot.mode !== "WALKING" || ride.fallen) return;
@@ -3609,6 +3610,17 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       taxiPassenger=createRider(new T.Group(),1.48,1.02,0x377b70);
       taxiPassenger.setFullFace(true);
       scene.add(taxiPassenger.root);
+    }
+    if(taxi&&taxiPassenger&&career.state.job&&career.state.job!==taxiPassengerJob){
+      // A new passenger each ride: random sex, outfit, helmet and skin tone.
+      taxiPassengerJob=career.state.job;
+      const pick=<T,>(list:readonly T[])=>list[Math.floor(Math.random()*list.length)];
+      const female=Math.random()<.5;
+      const outfit=pick(Object.keys(outfits) as (keyof typeof outfits)[]);
+      const helmet=pick(Object.values(helmets));
+      taxiPassenger.setFemale(female);
+      taxiPassenger.setOutfit({top:outfit,pants:outfit,shoes:outfit,hair:female&&Math.random()<.5?'loose':undefined},
+        {...outfits[outfit],shell:helmet.shell,decal:helmet.decal},Math.floor(Math.random()*4));
     }
     if(taxiPassenger){
       taxiPassenger.root.visible=taxi&&!ride.fallen;
