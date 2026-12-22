@@ -669,8 +669,8 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   head.visible=neck.visible=!firstPerson;
   placeChest();placeHead();
   for(const limb of limbs){
-   limb.knee.set(limb.side*.275,-.12,.24);
-   ankle.set(limb.side*.235,-.48,.15);
+   limb.knee.set(limb.side*.21,-.12,.24);
+   ankle.set(limb.side*.20,-.48,.15);
    placeLeg(limb);
    // Hands grip the driver's waist: lower, tighter to the sides, further forward.
    limb.hand.position.set(limb.side*.15,.12-tuck*.12,.52+tuck*.22);
