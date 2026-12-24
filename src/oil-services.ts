@@ -35,10 +35,11 @@ export function oilQuote(state:Career,id:VehicleId,op:Operation){
  const price=op.kind==='maintenance_buy'?kit?p.kit:p.bottle:op.kind==='leak_repair'?p.gasket:
   !op.workshop?0:kit?p.workshop:p.bottle;
  const count=state.partsStock?.[id]?.[key]??0;
- const before=JSON.stringify(initial);
  let applied=false;
  function apply(s:Career){
-  if(applied||!s.owned.includes(id)||JSON.stringify(maintenanceFor(id,s.garage[id]))!==before||
+  // Maintenance drifts while the menu/animation runs (oil km, battery);
+  // only ownership and stock invalidate the quote.
+  if(applied||!s.owned.includes(id)||
     (s.partsStock?.[id]?.[key]??0)!==count)throw Error('Orçamento expirado. Consulte a moto novamente.');
   if(op.kind==='leak_repair'&&!initial.leak)throw Error('Sem vazamento.');
   if(op.kind==='oil_topup'&&(type!==initial.oilType||initial.oilLevel>=100))throw Error('Confira o nível e o tipo do óleo.');
