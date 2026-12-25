@@ -269,7 +269,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   const relaxedHand=new T.Quaternion().setFromEuler(new T.Euler(Math.PI/2,side*Math.PI/2,0,'YXZ'));
   return {side,arm,leg,hand,gripRotation,foot,thighSkin,glove,gloveDepth:glove.scale.z,relaxedHand,gripTarget:new T.Vector3(),ankleTarget:new T.Vector3(),plantWeight:0,plantTarget:new T.Vector3(),plantHint:new T.Vector3(),knee:new T.Vector3(),upperArm:arm.upperPose,forearm:arm.lowerPose,thigh:leg.upperPose,shin:leg.lowerPose};
  });
- const hand=new T.Vector3(),shoulder=new T.Vector3(),elbow=new T.Vector3(),hip=new T.Vector3(),ankle=new T.Vector3(),straightKnee=new T.Vector3();let lean=0,foreAft=0,throttlePose=0,stopPose=0,headRollCompensation=0;
+ const hand=new T.Vector3(),shoulder=new T.Vector3(),elbow=new T.Vector3(),hip=new T.Vector3(),ankle=new T.Vector3(),straightKnee=new T.Vector3();let lean=0,foreAft=0,throttlePose=0,stopPose=0,dabPose=0,headRollCompensation=0;
  const worldUp=new T.Vector3(0,1,0),forwardAxis=new T.Vector3(0,0,1),torsoWorldQ=new T.Quaternion(),parentWorldQ=new T.Quaternion(),projectedWorldUp=new T.Vector3(),projectedTorsoUp=new T.Vector3(),rollCross=new T.Vector3();
  function worldRoll(q:T.Quaternion){
   forwardAxis.set(0,0,1).applyQuaternion(q).normalize();
@@ -367,6 +367,11 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   fallBlend=T.MathUtils.lerp(fallBlend,fallen?1:0,1-Math.exp(-4*Math.max(0,dt)));
   throttlePose=T.MathUtils.lerp(throttlePose,T.MathUtils.clamp(throttle,0,1),1-Math.exp(-10*Math.max(0,dt)));
   const stopTarget=1-T.MathUtils.smoothstep(Math.abs(speed),.12,.65);stopPose=T.MathUtils.lerp(stopPose,stopTarget,1-Math.exp(-5*Math.max(0,dt)));
+  // Slow corner dab: from 5 km/h down, only while turning, the inside foot
+  // starts reaching for the ground; straight-line riding keeps both pegs.
+  const turning=Math.max(T.MathUtils.smoothstep(Math.abs(steer),.30,.65),T.MathUtils.smoothstep(Math.abs(chassisLean),.10,.22));
+  const dabTarget=fallen||airborne||burnout?0:turning*(1-T.MathUtils.smoothstep(Math.abs(speed),.75,1.39));
+  dabPose=T.MathUtils.lerp(dabPose,dabTarget,1-Math.exp(-6*Math.max(0,dt)));;
   const grounded=1-T.MathUtils.smoothstep(wheelie,0,BODY_TUNING.airborneThreshold);
   const seatedTarget=pose?.sideLean??(burnout?pivotCounterweight(steer):seatedCornerLean(speed,steer,chassisLean,foreAft));
   const target=fallen?0:seatedTarget*grounded;
@@ -429,7 +434,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
    const side=l.side,inside=side*steer>0&&lean*steer<0?tankTuckWeight(foreAft)*Math.abs(lean)/RIDER_TUNING.maxLean:0;
    const kneeOut=side===insideSide?corner:0;
    hip.set(side*.12+hips.position.x,.84+rise-.032*corner,hips.position.z+.01);
-   const leftStop=(1-stand)*stopPose*(side===1?leftSupport:1-leftSupport);
+   const leftStop=Math.max((1-stand)*stopPose*(side===1?leftSupport:1-leftSupport),(1-stand)*dabPose*(side===insideSide?1:0));
    // Invert the chassis roll at the same pivot used by Ride. On a high
    // saddle, keep the boot closer until the lean brings the ground in reach.
    const roll=burnout||pivotWeight>.01?chassisLean:0;
