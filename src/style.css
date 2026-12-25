@@ -2326,4 +2326,8 @@ header .icon{background:#131327d9;border:1px solid #ffd04455;color:var(--gold);b
  .touch-engine,.touch-shifts{left:30.5vmin}
  .touch-beam{left:42.5vmin}
 }
+@media (pointer:coarse){
+ header{right:.6vmin;top:.8vmin;display:flex;justify-content:flex-end;gap:1.2vmin;width:auto}
+ .exploration-open{right:19.5vmin;top:.8vmin}
+}
 ::-webkit-scrollbar{width:10px}::-webkit-scrollbar-thumb{background:#3a3a63;border-radius:8px;border:2px solid #101024}::-webkit-scrollbar-track{background:transparent}
