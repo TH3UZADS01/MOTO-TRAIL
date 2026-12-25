@@ -2179,4 +2179,26 @@ header .icon{background:#131327d9;border:1px solid #ffd04455;color:var(--gold);b
  footer .destination{bottom:calc(210px + env(safe-area-inset-bottom));max-width:44vw;background:#131327b8;border-left:3px solid var(--gold);border-radius:10px;padding:6px 10px}
  .speed{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom));text-align:center;pointer-events:none}
 }
+/* Necessidades e gasolina sao paineis separados tambem no mobile */
+@media (pointer:coarse),(max-width:800px){
+ #needs-status{position:fixed;top:64px;left:10px;width:150px;padding:9px 11px;background:#131327d9;border:1px solid #ffd04440;border-left:3px solid var(--gold);border-radius:14px;box-shadow:0 6px 18px #0006;z-index:3}
+ .fuel-panel{top:178px}
+}
+/* Mobile estilo Projeto Grau: circulos translucidos, setas grandes, cluster a direita */
+@media (pointer:coarse),(max-width:800px){
+ #touch-controls button{border-radius:50%;background:#13132766;border:1.5px solid #ffffff59;color:#fff;box-shadow:none;backdrop-filter:blur(3px)}
+ #touch-controls button.pressed{background:#ffd044b8;color:var(--ink)}
+ .touch-steering button{background:none;border:none;font-size:58px;text-shadow:0 2px 8px #0009;width:84px;height:96px}
+ .touch-pedals button{width:92px;height:92px;font-size:11px;font-weight:800;letter-spacing:1px}
+ .touch-pedals [data-touch="brake"]{width:80px;height:80px}
+ .touch-pedals [data-touch="throttle"]{background:#ffbd2680;color:#fff;height:92px}
+ .touch-pedals [data-touch="brake"]{height:80px}
+ .touch-utilities button{height:54px}
+ .touch-shifts{bottom:calc(92px + 22px)}
+ .touch-utilities button,.touch-shifts button{width:54px;height:54px;font-size:10px;font-weight:700}
+ .touch-body{position:absolute;left:38%;bottom:calc(var(--control-height) + 26px);display:flex;flex-direction:column;gap:10px}
+ .touch-body button{width:54px;height:54px;font-size:20px}
+ .speed{top:10px;bottom:auto;background:#13132799;border-radius:0 0 14px 14px;padding:4px 18px 6px}
+ .speed strong{font-size:26px}
+}
 ::-webkit-scrollbar{width:10px}::-webkit-scrollbar-thumb{background:#3a3a63;border-radius:8px;border:2px solid #101024}::-webkit-scrollbar-track{background:transparent}

@@ -455,8 +455,15 @@ export class Powertrain {
       this.clutch *
       this.gearLugFactor(speed, spec, gear) *
       this.driveFactor*clamp(1-overrun/80,0,1);
+    // Simcade: a long final drive is drag-limited on small bikes, so pure
+    // physics gains no top speed. Compensate near redline only; cruising
+    // and roll-ons stay lazier, as a long ratio should feel.
+    const longBoost=this.finalRatioScale<1
+      ?1+(1-this.finalRatioScale)*2.2*smoothstep((this.torqueRpm/spec.redlineRpm-.72)/.28)
+      :1;
     return (
       this.torqueAtRpm(this.torqueRpm, spec) *
+      longBoost *
       this.torqueScale *
       this.getTotalRatio(spec, gear) *
       delivered *

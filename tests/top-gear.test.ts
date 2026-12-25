@@ -40,7 +40,7 @@ for(const spec of vehicles)test(spec.name+' reaches its asphalt band and cuts ig
    const [min,max]=bands[spec.id],speed=ride.speed*3.6;
    measured[spec.id][setup]=Math.round(speed*10)/10;
    if(automatic)assert.ok(speed>=min&&speed<=max,context+' reached '+speed+' km/h');
-   if(setup==='long'){const m=measured[spec.id];console.log(spec.id,'curta',m.short,'original',m.original,'longa',m.long);assert.ok(m.short<m.original+1,spec.id+' curta nao encurtou '+JSON.stringify(m));assert.ok(m.long>m.short,spec.id+' longa nao alongou '+JSON.stringify(m));assert.ok(m.long>=m.original-3,spec.id+' longa perdeu final '+JSON.stringify(m))}
+   if(setup==='long'){const m=measured[spec.id];console.log(spec.id,'curta',m.short,'original',m.original,'longa',m.long);assert.ok(m.short<m.original+1,spec.id+' curta nao encurtou '+JSON.stringify(m));assert.ok(m.long>m.short,spec.id+' longa nao alongou '+JSON.stringify(m));assert.ok(m.long>=m.original+1,spec.id+' longa nao ganhou final '+JSON.stringify(m))}
   }
   // A long ratio can run out of power before redline. Drive the wheel
   // externally to test ignition cut independently of level-road drag.
