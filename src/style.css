@@ -2245,6 +2245,7 @@ header .icon{background:#131327d9;border:1px solid #ffd04455;color:var(--gold);b
  .touch-engine{position:fixed;left:18px;bottom:calc(196px + env(safe-area-inset-bottom));z-index:4}
  .touch-beam{position:fixed;left:90px;bottom:calc(196px + env(safe-area-inset-bottom));z-index:4}
  .touch-engine button,.touch-beam button{width:58px;height:58px;font-size:10px;font-weight:700}
+ #needs-status{top:66px;left:auto;right:76px}
 }
 @media (pointer:coarse) and (orientation:landscape){
  .touch-shifts{left:170px;right:auto;top:calc(min(300px,24vw)*.72 + 91px);flex-direction:column;gap:14px}
@@ -2253,5 +2254,8 @@ header .icon{background:#131327d9;border:1px solid #ffd04455;color:var(--gold);b
  .touch-beam{position:fixed;left:238px;top:calc(min(300px,24vw)*.72 + 91px);z-index:4}
  .touch-utilities{grid-template-columns:repeat(4,62px);grid-auto-rows:62px}
  .touch-utilities button{width:62px;height:62px;min-width:62px}
+ #needs-status{top:66px;left:auto;right:76px;width:150px}
+ .fuel-panel{top:calc(min(300px,24vw)*.72 + 18px)}
+ .touch-utilities{display:flex;right:232px;bottom:27px;gap:14px}
 }
 ::-webkit-scrollbar{width:10px}::-webkit-scrollbar-thumb{background:#3a3a63;border-radius:8px;border:2px solid #101024}::-webkit-scrollbar-track{background:transparent}
