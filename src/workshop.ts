@@ -164,3 +164,46 @@ export function workshop(dialog:HTMLElement,renderer:T.WebGLRenderer,id:VehicleI
  },125):undefined;
  return ()=>{clearInterval(timer);target.dispose();disposeBike(preview)};
 }
+
+// Read-only preview for the dealership: same clean bike, rotate buttons and
+// optional factory-color palette. Never touches saved equipment.
+export function bikePreview(dialog:HTMLElement,renderer:T.WebGLRenderer,id:VehicleId,color:string,onColor?:(color:string)=>void){
+ let angle=1.18,current=color;
+ const panel=document.createElement('div');panel.className='workshop bike-preview';
+ panel.innerHTML='<canvas width="680" height="340" aria-label="Prévia da moto"></canvas><div class="turn-bike"><button type="button">↶ Girar</button><button type="button">Girar ↷</button></div>'+(onColor?'<label>Cor de fábrica<input type="color"></label><div class="paint-palette"></div>':'');
+ dialog.append(panel);
+ const canvas=panel.querySelector('canvas')!,ctx=canvas.getContext('2d')!;
+ const preview=createBike(id,plate(localProgress().read().progressId,id));
+ preview.rider.visible=false;preview.cargo.visible=false;
+ const scene=new T.Scene(),camera=new T.OrthographicCamera(-1.57,1.57,.785,-.785,.05,12);
+ scene.add(preview.root,new T.HemisphereLight(0xf4faff,0xe1d9c0,1.6));
+ for(const [x,y,z] of [[3,4,2],[-3,2,-3]]){const sun=new T.DirectionalLight(0xffffff,2.2);sun.position.set(x,y,z);scene.add(sun)}
+ const {width,height}=canvas;
+ const target=new T.WebGLRenderTarget(width,height,{colorSpace:T.SRGBColorSpace,samples:2});
+ const pixels=new Uint8Array(width*height*4),frame=ctx.createImageData(width,height);
+ function draw(){
+  applyBikeColor(preview,current);
+  camera.zoom=.85;camera.updateProjectionMatrix();
+  camera.position.set(4*Math.sin(angle),1.42,4*Math.cos(angle));camera.lookAt(0,.78,0);
+  const old=renderer.getRenderTarget(),background=renderer.getClearColor(new T.Color()),alpha=renderer.getClearAlpha();
+  try{renderer.setRenderTarget(target);renderer.setClearColor(0x000000,0);renderer.render(scene,camera);renderer.readRenderTargetPixels(target,0,0,width,height,pixels)}
+  finally{renderer.setRenderTarget(old);renderer.setClearColor(background,alpha)}
+  const row=width*4;
+  for(let y=0;y<height;y++)frame.data.set(pixels.subarray(y*row,(y+1)*row),(height-y-1)*row);
+  ctx.putImageData(frame,0,0);
+ }
+ const [left,right]=Array.from(panel.querySelectorAll<HTMLButtonElement>('.turn-bike button'));
+ left.onclick=()=>{angle-=.5;draw()};right.onclick=()=>{angle+=.5;draw()};
+ if(onColor){
+  const input=panel.querySelector('input')!;input.value=current;
+  input.oninput=()=>{current=input.value;onColor(current);draw()};
+  const palette=panel.querySelector('.paint-palette')!;
+  for(const option of PALETTE){const b=document.createElement('button');b.type='button';b.style.background=option;b.setAttribute('aria-label','Cor '+option);b.onclick=()=>{current=option;input.value=option;onColor(current);draw()};palette.append(b)}
+ }
+ const pending=new Set<T.Texture>();
+ preview.root.traverse(o=>{if(o instanceof T.Mesh&&o.material instanceof T.MeshStandardMaterial)for(const texture of [o.material.map,o.material.roughnessMap])if(texture&&!texture.image)pending.add(texture)});
+ draw();
+ const timer=pending.size?window.setInterval(()=>{const before=pending.size;for(const texture of pending)if(texture.image)pending.delete(texture);if(before!==pending.size)draw();if(!pending.size)clearInterval(timer)},125):undefined;
+ panel.scrollIntoView({block:'nearest'});
+ return ()=>{clearInterval(timer);target.dispose();disposeBike(preview)};
+}

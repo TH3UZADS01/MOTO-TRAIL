@@ -7,7 +7,7 @@ import {buyLocalUsed,installPart,startTrip,pauseTrip,tripById,trips} from './adv
 import {jobs,jobKg,prioritizeJob,cancelJob,carriedKg,cash,equipment,weightLimit,target,type Career,type openCareer} from './career';
 import {getVehicle,type VehicleId} from './vehicles';
 
-export function adventureMenu(tab:string,store:ReturnType<typeof openCareer>,id:VehicleId,line:(tag:string,text:string)=>void,button:(label:string,click:()=>void)=>HTMLButtonElement,act:(fn:(s:Career)=>void,msg:string)=>void){
+export function adventureMenu(tab:string,store:ReturnType<typeof openCareer>,id:VehicleId,line:(tag:string,text:string)=>void,button:(label:string,click:()=>void)=>HTMLButtonElement,act:(fn:(s:Career)=>void,msg:string)=>void,onPreview?:(id:VehicleId,color:string)=>void){
  const s=store.state,g=equipment(s,id);
  if(tab==='trips'){
   line('p','Carga atual · '+carriedKg(s.job,id)+' / '+weightLimit(g,id)+' kg');
@@ -57,6 +57,7 @@ export function adventureMenu(tab:string,store:ReturnType<typeof openCareer>,id:
       ' · Vela '+diagnosePlug(wear).color.toLowerCase()+' · '+plugStatus(wear)+' · Bateria · '+batteryText(usedBattery(l.id));
     });
    }
+   if(onPreview)button('Ver prévia',()=>onPreview(l.vehicle,l.color));
    button('Comprar · '+cash(l.price),()=>act(state=>buyLocalUsed(state,l.id),'Usada adicionada à garagem')).disabled=s.money<l.price;
   }
  }

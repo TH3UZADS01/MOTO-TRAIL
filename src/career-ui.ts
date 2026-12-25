@@ -19,7 +19,8 @@ import {freightEconomy} from './economy-tuning';
 import {destination,renewMarket,tripById,visitStop,type Market} from './adventures';
 import {adventureMenu} from './adventure-menu';
 import {jobs,canLoad,depotJob,eligibleFreight,acceptJob,weightLimit,jobKg,carriedKg,buyVehicle,bikePrices,arrive,cash,DELIVERY_RADIUS,distance,equipment,factory,offer,prices,repairPrice,repairComponent,purchase,resaleAssessment,sellVehicle,target,type Job,type Site,type Condition,type Career,type ResaleAssessment,type openCareer} from './career';
-import {workshop} from './workshop';
+import {workshop,bikePreview} from './workshop';
+import {DEFAULT_COLORS} from './paint';
 import {freightDistance,villages,specials,stations} from './terrain';
 import {getVehicle,type VehicleId} from './vehicles';
 import type {Roadside} from './roadside';
@@ -42,7 +43,7 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
  const updateNeeds=bindNeedsPanel(document.getElementById('needs-status')!);
  const wallet=document.getElementById('wallet')!,mission=document.getElementById('job-target')!;
  const guidance=document.createElement('div');guidance.className='delivery-guide';guidance.hidden=true;document.querySelector('#hud')!.append(guidance);
- let busy=false,resting=false,mode='',site:Site|null=null,pendingSale:ResaleAssessment|null=null;
+ let busy=false,resting=false,mode='',site:Site|null=null,pendingSale:ResaleAssessment|null=null,pendingPreview:VehicleId|null=null,pendingColor='';
  let releasePreview:(()=>void)|undefined;
  const gear=()=>equipment(store.state,id());
  let training:ReturnType<typeof import('./school-view').schoolView>|undefined;
@@ -295,7 +296,7 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
    if(action)oils('Garagem');
    if(action)garageMenu(parking,action.home.index,homeName,store.state,line,button,()=>{if(dialog.open)render()});
   }
-  else if(tab==='trips'||tab==='prep'||tab==='used')adventureMenu(tab,store,id(),line,button,(fn,msg)=>void transaction(fn,msg));
+  else if(tab==='trips'||tab==='prep'||tab==='used')adventureMenu(tab,store,id(),line,button,(fn,msg)=>void transaction(fn,msg),(vehicle,color)=>{releasePreview?.();releasePreview=bikePreview(dialog,renderer,vehicle,color)});
   else if(mode==='Concessionária'&&tab==='sell-confirm'&&pendingSale){
    const quote=pendingSale,gear=store.state.garage[quote.vehicle]??factory();
    const mileage=quote.km===undefined?'Quilometragem não registrada':quote.km.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+' km';
@@ -329,14 +330,21 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
     if(current)line('p','Troque de motocicleta antes de vender este veículo.');
     if(working&&!current)line('p','Conclua o trabalho antes de vender este veículo.');
    }
+  }else if(mode==='Concessionária'&&tab==='preview'&&pendingPreview){
+   const v=getVehicle(pendingPreview),price=bikePrices[pendingPreview];
+   line('h3',v.name+' · '+cash(price));
+   line('p','Escolha a cor de fábrica sem taxa. A moto vai para a garagem da sua casa.');
+   releasePreview=bikePreview(dialog,renderer,pendingPreview,pendingColor,color=>{pendingColor=color});
+   button('Comprar · '+cash(price),()=>void transaction(s=>buyVehicle(s,v.id,pendingColor),v.name+' na garagem')).disabled=store.state.money<price;
+   plans(dialog,store.state,v.id,price,v.name,s=>buyVehicle(s,v.id,pendingColor),transaction);
+   button('Voltar',()=>{pendingPreview=null;render('buy')});
   }else if(mode==='Concessionária'){
    button('Novas',()=>render('buy'));button('Usadas',showUsed);
    line('h3','Motos novas');line('p','A moto comprada vai para a garagem da sua casa.'); 
    for(const vehicleId of (Object.keys(bikePrices) as VehicleId[]).filter(vehicleId=>vehicleId!=='cub'||store.state.cubUnlocked).sort((a,b)=>bikePrices[a]-bikePrices[b])){
     const v=getVehicle(vehicleId),owned=store.state.owned.includes(vehicleId),price=bikePrices[vehicleId];
     if(!owned){
-     button(v.name+' · Comprar · '+cash(price),()=>void transaction(s=>buyVehicle(s,v.id),v.name+' na garagem')).disabled=store.state.money<price;
-     plans(dialog,store.state,v.id,price,v.name,s=>buyVehicle(s,v.id),transaction);
+     button(v.name+' · '+cash(price)+' · Ver prévia',()=>{pendingPreview=v.id;pendingColor=DEFAULT_COLORS[v.id];render('preview')});
     }else if(vehicleId===id()){
      button(v.name+' · Em uso',()=>{}).disabled=true;
     }else if(vehicleId===store.state.job?.vehicle){
@@ -405,7 +413,7 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
    else showJob(offer(['Buscar gasolina','Buscar peça','Encomenda urgente'][kind],site,dest,2,id(),kind!==2));
   }
   line('output','');button(mode==='Ajudar motociclista'?'Recusar':'Fechar',()=>{if(mode==='Ajudar motociclista')npc.clear();close()});
-  if(tab!=='visual')organize();
+  if(tab!=='visual'&&tab!=='preview')organize();
  }
  prompt.onclick=open;
  window.addEventListener('keydown',e=>{if(e.code==='KeyG'&&!e.repeat&&!prompt.hidden&&document.querySelector('#hud')?.classList.contains('hidden')===false)open()});

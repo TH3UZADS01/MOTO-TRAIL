@@ -22,10 +22,10 @@ export const payment=(base:number)=>base*1365/100;
 export const baseBikePrices:Record<Exclude<VehicleId,'cub'>,number>={gsx750:42000,twister:18000,africaTwin:63000,r1200gs:65000,pop:0,caloi:100*21,urban:350*21,cg150:650*21,biz:10500/1.18,r15:19500/1.18,xj6:38000/1.18,harley:42000/1.18,ktm450:30000/1.18,sahara:1250*21};
 export const cubBikePrice=12000;
 export const bikePrices={...Object.fromEntries(Object.entries(baseBikePrices).map(([id,base])=>[id,retailPrice(base)])),cub:cubBikePrice} as Record<VehicleId,number>;
-export function buyVehicle(state:Career,id:VehicleId){
+export function buyVehicle(state:Career,id:VehicleId,color?:string){
  if(id==='cub'&&!state.cubUnlocked)throw Error('Descubra todos os locais do mapa para desbloquear a Honda Cub');
  if(state.owned.includes(id))throw Error('Esta moto já está na garagem');
- purchase(state,bikePrices[id],()=>{state.owned.push(id);state.garage[id]={...factory(),km:0}});
+ purchase(state,bikePrices[id],()=>{state.owned.push(id);state.garage[id]={...factory(),km:0,...(color?{color}:{})}});
 }
 export function canUseOwnedVehicle(state:Career,id:VehicleId){
  return state.owned.includes(id);
