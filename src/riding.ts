@@ -123,7 +123,7 @@ export class Ride {
   set gear(value:number){this.engine.gear=value}
   fuel=new Fuel();spec:VehicleSpec=getVehicle('pop');pushing=false;brakeInput=0;fallen=false;private impact=0;crash?:CrashState;private slipTime=0;private wheelieAngularVelocity=0;
   brakingDiagnosticsEnabled=false;brakingDiagnostics?:BrakingDebugState;
-  bodyLean=0;wheelie=0;wheelieLaunch=0;groundStrike=0;frontBrakeSlip=0;frontWheelSpeed=0;rearWheelSpeed=0;private wheelieLaunchCommandActive=false;private brakePressure=0;private tuckedBrakePressure=0;wheelieDebug:WheelieDebugState={gear:1,rpm:0,wheelTorque:0,pitchTorque:0,stabilizingTorque:0,angle:0};
+  bodyLean=0;wheelie=0;wheelieLaunch=0;groundStrike=0;frontBrakeSlip=0;frontWheelSpeed=0;rearWheelSpeed=0;private wheelieLaunchCommandActive=false;private wheelieHeld=false;private brakePressure=0;private tuckedBrakePressure=0;wheelieDebug:WheelieDebugState={gear:1,rpm:0,wheelTorque:0,pitchTorque:0,stabilizingTorque:0,angle:0};
   get topSpeed(){return this.engine.speedAtRedline(this.spec,this.spec.gears)}
    resetBody(){this.groundStrike=0;this.frontBrakeSlip=0;this.trailBlend=0;this.instability.reset();this.posture.reset();this.frontContact=new WheelContact();this.rearContact=new WheelContact();this.assistedSlide=0;this.engine.resetEngineBrake();this.handling.reset(this.lean);this.suspension.reset();this.burnoutSpeed=0;this.engineThrottle=0;this.engine.cancelBlip();this.drift.reset();this.bodyLean=0;this.wheelie=0;this.wheelieAngularVelocity=0;this.wheelieLaunch=0;this.wheelieLaunchCommandActive=false;this.brakePressure=0;this.tuckedBrakePressure=0;this.engine.resetClutchKick();}
   takeImpact(){const impact=this.impact;this.impact=0;return impact}
@@ -282,7 +282,8 @@ export class Ride {
     // Once the front is up, the rider holds the wheelie posture on his own,
     // as if the stick stayed back; pushing forward still brings it down.
     // The launch impulse on the ground stays fully manual.
-    const heldBack=this.wheelie>BODY_TUNING.airborneThreshold&&bodyInput<=0?-1:clamp(bodyInput,-1,1);
+    if(this.wheelie<=BODY_TUNING.airborneThreshold)this.wheelieHeld=bodyInput<-.25;
+    const heldBack=this.wheelieHeld&&this.wheelie>BODY_TUNING.airborneThreshold&&bodyInput<=0?-1:clamp(bodyInput,-1,1);
     this.bodyLean+=(heldBack-this.bodyLean)*(1-Math.exp(-BODY_TUNING.response*dt));
     throttle=Math.max(0,Math.min(1,throttle));if(this.engine.running&&(this.fuel.get(this.spec.id)<=0||this.equipment.motor<=0))this.engine.stop();
     if(!this.engine.running)throttle=0;
