@@ -13,6 +13,16 @@ export const simcadeTuning={
  massResponseFactor:.45,      // Sensitivity to total mass relative to a light commuter.
 };
 
+// Per-bike lean envelope in radians, realistic but comfortable: sport bikes
+// bank deepest, the low cruiser scrapes first. The global maxLean stays the
+// ceiling the online room accepts; no bike exceeds it.
+const leanLimits:Record<string,number>={
+ gsx750:.80,r15:.75,xj6:.72,ktm450:.74,sahara:.68,twister:.66,
+ africaTwin:.64,r1200gs:.62,cg150:.58,pop:.52,biz:.52,cub:.52,
+ urban:.50,caloi:.48,harley:.42,
+};
+export function leanLimit(spec:VehicleSpec){return Math.min(simcadeTuning.maxLean,leanLimits[spec.id]??simcadeTuning.maxLean)}
+
 export class SimcadeHandling {
  rate=0;
  target=0;
@@ -39,7 +49,8 @@ export class SimcadeHandling {
   // the direction and load, so a straight or a gentle bend stays upright.
   const fast=Math.max(0,Math.min(1,(Math.abs(speed)-11)/21));
   const blend=fast*fast*(3-2*fast);
-  const limit=c.lowSpeedLean+(c.maxLean-c.lowSpeedLean)*blend;
+  const bikeLimit=leanLimit(spec),lowLimit=Math.min(c.lowSpeedLean,bikeLimit*.75);
+  const limit=lowLimit+(bikeLimit-lowLimit)*blend;
   this.target=limit*Math.tanh(adjusted*(1+.24*blend+.38*tuckedTurn)/limit);
   const frequency=c.leanResponse*response*(1+c.selfStabilization*this.assist)/(this.inertia*Math.sqrt(spec.centerOfMassHeight/.6));
   // Exact critically damped spring step for a fixed target over this tick.

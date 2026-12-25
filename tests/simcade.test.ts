@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {vehicles} from '../src/vehicles';
 import {Ride} from '../src/riding';
 import {axis} from '../src/input';
-import {SimcadeHandling,simcadeTuning} from '../src/simcade';
+import {SimcadeHandling,simcadeTuning,leanLimit} from '../src/simcade';
 
 test('park, cruise, steer, reverse and release across the fleet and speed range',()=>{
  for(const spec of vehicles){
@@ -26,11 +26,20 @@ test('park, cruise, steer, reverse and release across the fleet and speed range'
    if(kmh)assert.ok(r.heading-start>.015);
    for(let i=0;i<90;i++)tick(-1);
    if(kmh)assert.ok(r.lean>0);
-   assert.ok(Math.abs(r.lean)<=simcadeTuning.maxLean);
+   assert.ok(Math.abs(r.lean)<=leanLimit(spec)+1e-6,`${spec.id} lean ${r.lean} over ${leanLimit(spec)}`);
+   assert.ok(leanLimit(spec)<=simcadeTuning.maxLean);
    for(let i=0;i<180;i++){tick(0);assert.ok(r.lean>=-1e-6)}
    assert.ok(Math.abs(r.lean)<.001);
   }
  }
+});
+
+test('lean limit is per bike: sport deepest, cruiser shallowest',()=>{
+ const limit=(id:string)=>leanLimit(vehicles.find(v=>v.id===id)!);
+ assert.ok(limit('gsx750')>limit('r15')&&limit('r15')>limit('sahara'));
+ assert.ok(limit('sahara')>limit('cg150')&&limit('cg150')>limit('pop'));
+ assert.ok(limit('harley')<limit('pop'));
+ for(const spec of vehicles)assert.ok(leanLimit(spec)>.3&&leanLimit(spec)<=simcadeTuning.maxLean);
 });
 
 test('Simcade steering, wheel loads and clutch are active on a fresh ride',()=>{
