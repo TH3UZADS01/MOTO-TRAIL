@@ -2219,4 +2219,20 @@ header .icon{background:#131327d9;border:1px solid #ffd04455;color:var(--gold);b
  footer{background:none;padding:0}
  .speed{height:fit-content;max-height:92px;bottom:auto;align-self:flex-start}
 }
+/* Posicoes exatas do Projeto Grau 2 (deitado) */
+@media (pointer:coarse) and (orientation:landscape){
+ .route-panel{top:8px;left:8px;width:min(300px,24vw)}
+ #needs-status{top:calc(min(300px,24vw)*.72 + 18px);left:8px;width:150px}
+ .fuel-panel{top:calc(min(300px,24vw)*.72 + 112px);left:8px;width:150px}
+ .touch-body{left:31%;top:24%;bottom:auto}
+ .touch-steering{gap:44px;padding-left:16px;padding-bottom:10px}
+ .touch-steering button{width:104px;height:104px;font-size:72px}
+ .touch-utilities{position:fixed;right:18px;top:auto;bottom:calc(104px + 26px);display:grid;grid-template-columns:repeat(4,62px);gap:14px;z-index:4}
+ .touch-utilities button{width:62px;height:62px}
+ .touch-shifts{position:fixed;right:14px;top:104px;bottom:auto;flex-direction:column;gap:12px;z-index:4}
+ .touch-shifts button{width:50px;height:50px}
+ .touch-pedals{gap:16px;padding-right:10px;padding-bottom:10px}
+ .touch-pedals button{width:96px;height:96px}
+ #hud .destination{left:50%;right:auto;transform:translateX(-50%);bottom:10px;max-width:32vw;background:#13132799;border-radius:999px;padding:4px 18px;text-align:center}
+}
 ::-webkit-scrollbar{width:10px}::-webkit-scrollbar-thumb{background:#3a3a63;border-radius:8px;border:2px solid #101024}::-webkit-scrollbar-track{background:transparent}
