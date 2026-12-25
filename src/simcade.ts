@@ -43,15 +43,20 @@ export class SimcadeHandling {
   const c=simcadeTuning;
   const low=c.balanceSpeed*c.balanceSpeed/(speed*speed+c.balanceSpeed*c.balanceSpeed);
   this.assist=low+(1-low)*(1-Math.abs(steer));
-  const equilibrium=-Math.atan(lateralAcceleration/9.81)*(1-low);
+  const equilibrium=-Math.atan(lateralAcceleration/9.81)*(1-low*.45);
   const adjusted=equilibrium+Math.sign(bodyRelief)*Math.min(Math.abs(bodyRelief),Math.abs(equilibrium)*.2);
   // Open the roll envelope as speed builds. Lateral acceleration still sets
   // the direction and load, so a straight or a gentle bend stays upright.
   const fast=Math.max(0,Math.min(1,(Math.abs(speed)-11)/21));
   const blend=fast*fast*(3-2*fast);
-  const bikeLimit=leanLimit(spec),lowLimit=Math.min(c.lowSpeedLean,bikeLimit*.75);
+  const bikeLimit=leanLimit(spec),lowLimit=Math.min(c.lowSpeedLean+.14,bikeLimit*.88);
   const limit=lowLimit+(bikeLimit-lowLimit)*blend;
-  this.target=limit*Math.tanh(adjusted*(1+.24*blend+.38*tuckedTurn)/limit);
+  // Countersteering at walking pace: the rider tips the bike into the turn
+  // even below 10 km/h, where lateral acceleration alone barely leans it.
+  // Peaks around 5-12 km/h, fades out by ~25 km/h and while standing still.
+  const pace=Math.abs(speed),rolling=Math.min(1,pace/1.2),fade=Math.max(0,1-pace/7);
+  const counterLean=-steer*Math.min(.46,bikeLimit*.68)*rolling*fade*fade*(3-2*fade);
+  this.target=limit*Math.tanh((adjusted+counterLean)*(1+.24*blend+.38*tuckedTurn)/limit);
   const frequency=c.leanResponse*response*(1+c.selfStabilization*this.assist)/(this.inertia*Math.sqrt(spec.centerOfMassHeight/.6));
   // Exact critically damped spring step for a fixed target over this tick.
   const error=angle-this.target,impulse=this.rate+frequency*error,decay=Math.exp(-frequency*dt);
