@@ -3190,6 +3190,35 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       }else renderer.render(scene, camera.camera);
       return;
     }
+    // Generic gamepad menu navigation: D-pad moves focus in any open dialog
+    // or menu overlay, A confirms, B goes back, left/right adjusts fields.
+    const menuDialog=document.querySelector<HTMLDialogElement>('dialog[open]');
+    const menuOverlay=!playing?['panel','intro','online','credits'].map(id=>el(id)).find(node=>!node.classList.contains('hidden')):undefined;
+    const menuRoot=menuDialog??menuOverlay;
+    if(menuRoot){
+      const items=Array.from(menuRoot.querySelectorAll<HTMLElement>('button:not(:disabled),select,input:not([type=hidden]),summary')).filter(node=>node.getClientRects().length>0);
+      const focus=items.indexOf(document.activeElement as HTMLElement);
+      const active=items[focus] as HTMLSelectElement|HTMLInputElement|undefined;
+      const adjust=(dir:number)=>{
+        if(active instanceof HTMLSelectElement){active.selectedIndex=Math.max(0,Math.min(active.options.length-1,active.selectedIndex+dir));active.dispatchEvent(new Event('change',{bubbles:true}));return true}
+        if(active instanceof HTMLInputElement&&active.type==='range'){active.value=String(Number(active.value)+dir*(Number(active.step)||1));active.dispatchEvent(new Event('input',{bubbles:true}));return true}
+        if(active instanceof HTMLInputElement&&active.type==='checkbox'){active.checked=!active.checked;active.dispatchEvent(new Event('change',{bubbles:true}));return true}
+        return false;
+      };
+      if(pad.pause){if(menuDialog)menuDialog.close();else resume()}
+      else if(pad.push){
+        const back=items.find(node=>/^(Voltar|Fechar|Cancelar)/.test(node.textContent?.trim()??''));
+        if(menuDialog)menuDialog.close();else if(back)back.click();else resume();
+      }
+      else if(pad.next){if(!adjust(1))items[(focus+1)%items.length]?.focus()}
+      else if(pad.previous){if(!adjust(-1))items[(focus-1+items.length)%items.length]?.focus()}
+      else if(pad.shiftDown)items[(focus+1)%items.length]?.focus();
+      else if(pad.shiftUp)items[(focus-1+items.length)%items.length]?.focus();
+      else if(pad.start){if(active instanceof HTMLSelectElement||active instanceof HTMLInputElement)adjust(1);else items[focus]?.click()}
+      else if(focus<0&&(pad.next||pad.previous||pad.shiftDown||pad.shiftUp))items[0]?.focus();
+      renderer.render(scene,camera.camera);
+      return;
+    }
     if (
       pad.start &&
       playing &&
