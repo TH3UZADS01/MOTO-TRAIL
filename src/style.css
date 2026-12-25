@@ -2330,4 +2330,17 @@ header .icon{background:#131327d9;border:1px solid #ffd04455;color:var(--gold);b
  header{right:.6vmin;top:.8vmin;display:flex;justify-content:flex-end;gap:1.2vmin;width:auto}
  .exploration-open{right:19.5vmin;top:.8vmin}
 }
+/* Todos os menus proporcionais a tela */
+.sheet,.career-dialog,.settings-sheet{width:min(94vw,150vmin);max-height:92dvh;padding:3.2vmin 3.6vmin;font-size:clamp(12px,2.5vmin,17px)}
+.sheet h2,.career-dialog h2{font-size:clamp(22px,6vmin,42px)}
+.sheet h3,.career-dialog h3{font-size:clamp(15px,3.4vmin,24px)}
+.sheet button,.career-dialog button,.settings-tabs button,.menu-tabs button{font-size:clamp(12px,2.5vmin,17px);padding:1.8vmin 2.6vmin;min-height:7vmin}
+.sheet label,.career-dialog p,.settings-description{font-size:clamp(12px,2.4vmin,16px)}
+.sheet select,.sheet input:not([type="range"]){font-size:clamp(12px,2.5vmin,17px);padding:1.6vmin 2vmin}
+.settings-tabs,.menu-tabs{flex-wrap:wrap;gap:1.2vmin}
+.menu-card{padding:2vmin 2.4vmin;margin-bottom:1.6vmin}
+@media (pointer:coarse){
+ .sheet,.career-dialog{width:96vw;max-height:94dvh}
+ .trail-phone{width:min(92vw,72vmin);height:min(92dvh,140vmin);font-size:clamp(11px,2.4vmin,16px)}
+}
 ::-webkit-scrollbar{width:10px}::-webkit-scrollbar-thumb{background:#3a3a63;border-radius:8px;border:2px solid #101024}::-webkit-scrollbar-track{background:transparent}
