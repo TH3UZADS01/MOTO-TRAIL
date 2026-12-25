@@ -2356,4 +2356,7 @@ header .icon{background:#131327d9;border:1px solid #ffd04455;color:var(--gold);b
  .sheet label,.career-dialog p,.settings-description{font-size:2.3vmin!important}
  .settings-content{overflow-y:auto;max-height:52dvh}
 }
+#panel .settings-sheet{max-width:min(96vw,190vmin);width:96vw;height:94dvh;max-height:94dvh}
+#panel .settings-content{flex:1;overflow-y:auto;max-height:none}
+.settings-tabs button{flex:1}
 ::-webkit-scrollbar{width:10px}::-webkit-scrollbar-thumb{background:#3a3a63;border-radius:8px;border:2px solid #101024}::-webkit-scrollbar-track{background:transparent}
