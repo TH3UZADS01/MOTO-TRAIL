@@ -520,6 +520,14 @@ export class Ride {
     const moving=this.speed>.15&&!this.airborne;
     if(!this.airborne&&!moving)this.drift.reset();
     this.heading+=burnout?BODY_TUNING.burnoutYawRate*this.steer*throttle*dt:moving?this.drift.chassisTurn(yaw*dt,previousSlip):yaw*dt;
+    // Turn around the rear contact patch, not the bike centre: the rear tyre
+    // rolls along its own line and the front describes the arc around it.
+    if(moving&&!burnout){
+     const dHeading=this.heading-previousHeading,half=this.spec.wheelbase/2;
+     const rearX=this.x-Math.sin(previousHeading)*half,rearZ=this.z-Math.cos(previousHeading)*half;
+     const vx=this.x-rearX,vz=this.z-rearZ,cos=Math.cos(dHeading),sin=Math.sin(dHeading);
+     this.x=rearX+vx*cos+vz*sin;this.z=rearZ+vz*cos-vx*sin;
+    }
     const slideTarget=!burnout&&!push?this.rearContact.lateralSlip*.16+powerSlip*.32:0;
     this.assistedSlide+=(slideTarget-this.assistedSlide)*(1-Math.exp(-dt*9));
     const travelHeading=this.airborne?this.flightHeading:this.heading-this.drift.slip-this.assistedSlide*(1-this.slideAssist);
