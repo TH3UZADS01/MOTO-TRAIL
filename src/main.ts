@@ -3205,15 +3205,30 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         if(active instanceof HTMLInputElement&&active.type==='checkbox'){active.checked=!active.checked;active.dispatchEvent(new Event('change',{bubbles:true}));return true}
         return false;
       };
+      // Spatial navigation: down goes to the nearest item below, not the
+      // next one in document order (tabs and swatch rows included).
+      const move=(dx:number,dy:number)=>{
+        if(focus<0){items[0]?.focus();return}
+        const from=items[focus].getBoundingClientRect(),cx=from.left+from.width/2,cy=from.top+from.height/2;
+        let best:HTMLElement|undefined,bestScore=Infinity;
+        for(const node of items){
+          if(node===items[focus])continue;
+          const r=node.getBoundingClientRect(),x=r.left+r.width/2-cx,y=r.top+r.height/2-cy;
+          const primary=x*dx+y*dy;if(primary<=4)continue;
+          const lateral=Math.abs(x*dy-y*dx),score=primary+lateral*2.2;
+          if(score<bestScore){bestScore=score;best=node}
+        }
+        (best??items[focus]).focus();
+      };
       if(pad.pause){if(menuDialog)menuDialog.close();else resume()}
       else if(pad.push){
         const back=items.find(node=>/^(Voltar|Fechar|Cancelar)/.test(node.textContent?.trim()??''));
         if(menuDialog)menuDialog.close();else if(back)back.click();else resume();
       }
-      else if(pad.next){if(!adjust(1))items[(focus+1)%items.length]?.focus()}
-      else if(pad.previous){if(!adjust(-1))items[(focus-1+items.length)%items.length]?.focus()}
-      else if(pad.shiftDown)items[(focus+1)%items.length]?.focus();
-      else if(pad.shiftUp)items[(focus-1+items.length)%items.length]?.focus();
+      else if(pad.next){if(!adjust(1))move(1,0)}
+      else if(pad.previous){if(!adjust(-1))move(-1,0)}
+      else if(pad.shiftDown)move(0,1);
+      else if(pad.shiftUp)move(0,-1);
       else if(pad.start){if(active instanceof HTMLSelectElement||active instanceof HTMLInputElement)adjust(1);else items[focus]?.click()}
       else if(focus<0&&(pad.next||pad.previous||pad.shiftDown||pad.shiftUp))items[0]?.focus();
       renderer.render(scene,camera.camera);
