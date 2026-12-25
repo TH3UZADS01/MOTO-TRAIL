@@ -36,7 +36,7 @@ function rest(state:Career,index:number,solo:boolean,hours:number,bed=false){
  advanceRest(state,hours);
 }
 export function restOnSofa(state:Career,index:number,solo:boolean,hours=4){
- rest(state,index,solo,Math.max(1,Math.min(8,Math.round(hours))));
+ rest(state,index,solo,Math.max(1,Math.min(4,Math.round(hours))));
 }
 export function sleepSixHours(state:Career,index:number,solo:boolean){
  rest(state,index,solo,6,true);

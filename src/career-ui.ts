@@ -43,7 +43,7 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
  const updateNeeds=bindNeedsPanel(document.getElementById('needs-status')!);
  const wallet=document.getElementById('wallet')!,mission=document.getElementById('job-target')!;
  const guidance=document.createElement('div');guidance.className='delivery-guide';guidance.hidden=true;document.querySelector('#hud')!.append(guidance);
- let busy=false,resting=false,mode='',site:Site|null=null,pendingSale:ResaleAssessment|null=null,pendingPreview:VehicleId|null=null,pendingColor='';
+ let busy=false,resting=false,mode='',site:Site|null=null,pendingSale:ResaleAssessment|null=null,pendingPreview:VehicleId|null=null,pendingColor='',sofaHours=2;
  let releasePreview:(()=>void)|undefined;
  const gear=()=>equipment(store.state,id());
  let training:ReturnType<typeof import('./school-view').schoolView>|undefined;
@@ -244,12 +244,22 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
     button('Comer e beber água',()=>void transaction(s=>{if(!inRoom())throw Error('Acesso à casa encerrado.');needs(s).food=needs(s).water=100},'Refeição feita em casa'));
     if(solo()){
      const reason=restBlock(n);
-     line('p',reason??'Descansar no sofá aumenta a fome e a sede. A energia volta conforme as horas, até 85%.');
-     if(!reason)for(const hours of [1,2,3,4,5,6,7,8])button('Sofá · '+hours+(hours===1?' hora':' horas')+' · energia até '+Math.round(Math.min(85,n.energy+hours*14))+'%',()=>void restTransaction(s=>{
-      if(!inRoom())throw Error('Volte à sala da casa');
-      if(!solo())throw Error('Não é possível dormir com outros jogadores na sala.');
-      restOnSofa(s,index,solo(),hours);restCharge(s,action.home);
-     },'Descanso concluído · '+hours+(hours===1?' hora se passou':' horas se passaram')));
+     line('p',reason??'Descansar no sofá aumenta a fome e a sede. A energia volta conforme as horas, até 4 horas.');
+     if(!reason){
+      const row=document.createElement('div');row.className='rest-stepper';
+      const less=document.createElement('button');less.textContent='◀';less.setAttribute('aria-label','Menos horas');
+      const label=document.createElement('strong');
+      const more=document.createElement('button');more.textContent='▶';more.setAttribute('aria-label','Mais horas');
+      const sync=()=>{label.textContent='Sofá · '+sofaHours+(sofaHours===1?' hora':' horas')+' · energia até '+Math.round(Math.min(85,n.energy+sofaHours*14))+'%';less.disabled=sofaHours<=1;more.disabled=sofaHours>=4};
+      less.onclick=()=>{sofaHours=Math.max(1,sofaHours-1);sync()};
+      more.onclick=()=>{sofaHours=Math.min(4,sofaHours+1);sync()};
+      sync();row.append(less,label,more);dialog.append(row);
+      button('Descansar no sofá',()=>void restTransaction(s=>{
+       if(!inRoom())throw Error('Volte à sala da casa');
+       if(!solo())throw Error('Não é possível dormir com outros jogadores na sala.');
+       restOnSofa(s,index,solo(),sofaHours);restCharge(s,action.home);
+      },'Descanso concluído · '+sofaHours+(sofaHours===1?' hora se passou':' horas se passaram')));
+     }
      line('p','Para dormir 6 horas, aproxime-se da cama.');
     }else line('p','Não é possível dormir com outros jogadores na sala.');
    }

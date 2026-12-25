@@ -2363,4 +2363,7 @@ header .icon{background:#131327d9;border:1px solid #ffd04455;color:var(--gold);b
 button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #ffd044;outline-offset:2px}
 dialog button:focus,dialog select:focus,dialog input:focus,dialog summary:focus,.overlay button:focus,.overlay select:focus,.overlay input:focus,.overlay summary:focus{outline:3px solid #ffd044;outline-offset:2px;box-shadow:0 0 0 5px #ffd04433,0 0 18px #ffd04466}
 .police-stop:not([hidden]){position:fixed;top:15vmin;left:50%;transform:translateX(-50%);z-index:5;width:min(88vw,62vmin)}
+.rest-stepper{display:flex;align-items:center;gap:1.6vmin;margin:1.2vmin 0}
+.rest-stepper strong{flex:1;text-align:center;font-size:clamp(13px,2.6vmin,18px)}
+.rest-stepper button{width:9vmin;min-height:7vmin;text-align:center!important}
 ::-webkit-scrollbar{width:10px}::-webkit-scrollbar-thumb{background:#3a3a63;border-radius:8px;border:2px solid #101024}::-webkit-scrollbar-track{background:transparent}
