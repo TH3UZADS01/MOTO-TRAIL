@@ -53,6 +53,17 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
   const b=document.createElement('button');b.textContent=text;b.onclick=fn;parent.append(b);return b;
  }
  function line(tag:string,text:string){const e=document.createElement(tag);e.textContent=text;dialog.append(e)}
+ function tabs(items:[string,()=>void,boolean][]){const nav=document.createElement('nav');nav.className='menu-tabs';dialog.append(nav);for(const [text,fn,active] of items){const b=button(text,fn,nav);if(active)b.classList.add('active')}}
+ // Group each heading and what follows it into a card, so long menus scan
+ // as sections instead of one wall of text. Nothing is removed.
+ function organize(){
+  let card:HTMLElement|undefined;
+  for(const el of Array.from(dialog.children)){
+   if(el.tagName==='H3'){card=document.createElement('section');card.className='menu-card';el.before(card);card.append(el)}
+   else if(card&&el.tagName!=='OUTPUT'&&!(el.tagName==='BUTTON'&&/^(Fechar|Voltar|Recusar)$/.test(el.textContent??'')))card.append(el);
+   else if(el.tagName==='OUTPUT')card=undefined;
+  }
+ }
  async function transaction(fn:(s:Career)=>void,msg:string,finish=true,session?:string){
   if(busy)return;busy=true;
   try{
@@ -118,8 +129,7 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
   }
   if(n.coffee)line('p','Café ativo por mais '+Math.ceil(n.coffee/60)+' min');
 
-  line('p','Com fome ou sede acima de 85% ou energia abaixo de 15%, você anda mais devagar. O café afasta o sono por 5 minutos.');
-  line('p','Abaixo de 25% de energia, os olhos começam a fechar. Com 0%, você acorda na casa mais próxima com fome e sede e perde até R$ 1.000.');
+  const rules=document.createElement('details');rules.className='menu-rules';rules.innerHTML='<summary>Como funcionam as necessidades</summary><p>Fome ou sede acima de 85% ou energia abaixo de 15%: você anda mais devagar. Café afasta o sono por 5 minutos. Abaixo de 25% de energia os olhos fecham; com 0%, acorda na casa mais próxima e perde até R$ 1.000.</p>';dialog.append(rules);
   line('h3',shop?mode:'Mochila · '+countItems(n)+'/8');
   for(const k of items){
    const {name,price}=supplies[k];
@@ -194,22 +204,19 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
    line('output','');button('Fechar',close);return;
   }
   if(mode==='Oficina'){
-   button('Trabalhar como mecânico',()=>render('jobs'));
-   button('Serviços',()=>render());button('Personalizar',()=>render('visual'));button('Preparação',()=>render('prep'));
+   tabs([['Serviços',()=>render(),tab===''],['Personalizar',()=>render('visual'),tab==='visual'],['Preparação',()=>render('prep'),tab==='prep'],['Trabalhar',()=>render('jobs'),tab==='jobs']]);
    const km=gear().km;
    line('p','Quilometragem · '+(km===undefined?'não registrada':km.toFixed(1)+' km'));
   }
   if(mode==='Concessionária'){
-   button('Comprar motocicletas',()=>{pendingSale=null;render('buy')});
-   button('Vender motocicletas',()=>{pendingSale=null;render('sell')});
+   tabs([['Comprar',()=>{pendingSale=null;render('buy')},tab!=='sell'&&tab!=='sell-confirm'],['Vender',()=>{pendingSale=null;render('sell')},tab==='sell'||tab==='sell-confirm']]);
   }
   if(mode==='Fretes'){
-   button('Fretes',()=>render());button('Expedições',()=>render('trips'));
-   line('p','Procure as profissões no mapa (M) em Oficina, Restaurante, Correios, Ponto de mototáxi e Agência de turismo.');
+   tabs([['Fretes',()=>render(),tab===''],['Expedições',()=>render('trips'),tab==='trips']]);
   }
   const workplace=workplaces.find(w=>w===site);
   if(mode==='Restaurante'){
-   button('Entregar comida',()=>render());button('Cardápio',()=>render('restaurant'));
+   tabs([['Entregar comida',()=>render(),tab===''],['Cardápio',()=>render('restaurant'),tab==='restaurant']]);
   }
   const action=housing();
   if(mode==='Mochila'){oils('Mochila');suppliesMenu(false)}
@@ -324,7 +331,7 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
    }
   }else if(mode==='Concessionária'){
    button('Novas',()=>render('buy'));button('Usadas',showUsed);
-   line('p','A compra adiciona a moto à sua garagem. Troque de moto na garagem de uma das suas casas.');
+   line('h3','Motos novas');line('p','A moto comprada vai para a garagem da sua casa.'); 
    for(const vehicleId of (Object.keys(bikePrices) as VehicleId[]).filter(vehicleId=>vehicleId!=='cub'||store.state.cubUnlocked).sort((a,b)=>bikePrices[a]-bikePrices[b])){
     const v=getVehicle(vehicleId),owned=store.state.owned.includes(vehicleId),price=bikePrices[vehicleId];
     if(!owned){
@@ -354,7 +361,7 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
    const components={motor:'Motor',freios:'Freios',pneus:'Pneus (reposição)',forkCondition:'Suspensão dianteira'} as const;
    for(const part of Object.keys(components) as (keyof typeof components)[]){
     const value=gear()[part]??100;
-    line('p',components[part]+' · condição '+value.toFixed(1)+'%');
+    const row=document.createElement('div');row.className='condition-row';row.innerHTML='<span>'+components[part]+'</span>';const meter=document.createElement('meter');meter.min=0;meter.max=100;meter.value=value;meter.className=value<40?'bad':value<75?'warn':'good';const pct=document.createElement('b');pct.textContent=value.toFixed(0)+'%';row.append(meter,pct);dialog.append(row);
     const targets=value<75?[Math.min(100,value+25),100]:[100];
     for(const target of targets){
      const cost=repairCost(store.state,vehicle,repairPrice(value,vehicle,part,target));
@@ -398,6 +405,7 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
    else showJob(offer(['Buscar gasolina','Buscar peça','Encomenda urgente'][kind],site,dest,2,id(),kind!==2));
   }
   line('output','');button(mode==='Ajudar motociclista'?'Recusar':'Fechar',()=>{if(mode==='Ajudar motociclista')npc.clear();close()});
+  if(tab!=='visual')organize();
  }
  prompt.onclick=open;
  window.addEventListener('keydown',e=>{if(e.code==='KeyG'&&!e.repeat&&!prompt.hidden&&document.querySelector('#hud')?.classList.contains('hidden')===false)open()});

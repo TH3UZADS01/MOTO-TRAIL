@@ -2126,4 +2126,23 @@ body {
 .world-chart button,.world-chart select{background:#1b1b38;border:1px solid #fff5;border-radius:10px;color:var(--cream);font-weight:700;padding:8px 12px;box-shadow:0 3px 0 #0c0915a6}
 .world-chart button:enabled:hover{border-color:var(--gold);color:var(--gold)}
 .travel-action,.delivery-guide{background:#131327ed;border-color:#ffd04466;color:var(--cream);border-radius:12px}
+.career-dialog{width:min(94vw,560px)}
+.career-dialog>h2{margin:0 0 2px}
+.career-dialog>h2+p{margin:0 0 14px;color:#cfcbe8;font-size:.9rem}
+.menu-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 14px;position:sticky;top:-22px;padding:10px 0;background:linear-gradient(#171733,#171733ee);z-index:2}
+.menu-tabs button{flex:1 1 auto;width:auto;margin:0;padding:10px 8px;font-size:.92rem}
+.menu-tabs button.active{background:linear-gradient(#ffe86a,#ffbd26);color:var(--ink);border-color:#fff1a4}
+.menu-card{background:#ffffff0d;border:1px solid #ffffff1f;border-left:3px solid var(--gold);border-radius:12px;padding:12px 14px;margin:0 0 10px}
+.menu-card h3{margin:0 0 6px}
+.menu-card p{margin:4px 0;color:#d8d4ee;font-size:.92rem}
+.menu-card button:last-child{margin-bottom:0}
+.condition-row{display:grid;grid-template-columns:9em 1fr 3em;align-items:center;gap:.6rem;margin:10px 0 4px;font-size:.92rem}
+.condition-row meter{width:100%;height:14px}
+.condition-row meter.good::-webkit-meter-optimum-value{background:#7ed491}
+.condition-row meter.warn::-webkit-meter-optimum-value{background:#ffd044}
+.condition-row meter.bad::-webkit-meter-optimum-value{background:#ff7a5c}
+.menu-rules{margin:8px 0;color:#cfcbe8;font-size:.9rem}
+.menu-rules summary{cursor:pointer;color:var(--gold);font-weight:700}
+.career-dialog button{text-align:left}
+.menu-tabs button{text-align:center}
 ::-webkit-scrollbar{width:10px}::-webkit-scrollbar-thumb{background:#3a3a63;border-radius:8px;border:2px solid #101024}::-webkit-scrollbar-track{background:transparent}
