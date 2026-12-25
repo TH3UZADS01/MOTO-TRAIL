@@ -1559,7 +1559,13 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     }
     quality();
   };
+  let pausedSpeed=0;
   function pause() {
+    // Online with company the world never stops: only pause while stopped.
+    // Solo (or alone in the room) pause anytime and resume at the same speed.
+    const withCompany=network.active&&(roomConnectedPlayers===undefined||roomConnectedPlayers>=2);
+    if(withCompany&&Math.abs(ride.speed)>.5){notify('No online, pare a moto para pausar.');return}
+    pausedSpeed=withCompany||ride.fallen||!foot.riding?0:ride.speed;
     cancelPhysicalAssistance();
     eyes.hide();
     flushNeeds();
@@ -1650,6 +1656,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     if (network.recovery || fuelDialog.open) return;
     started = true;
     playing = true;
+    if(pausedSpeed){ride.speed=pausedSpeed;pausedSpeed=0}
     rearMirror.setActive(true);
     el("intro").classList.add("hidden");
     el("panel").classList.add("hidden");
