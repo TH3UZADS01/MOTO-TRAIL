@@ -2311,4 +2311,19 @@ header .icon{background:#131327d9;border:1px solid #ffd04455;color:var(--gold);b
  .touch-shifts{top:34vmin}
  .touch-beam{top:34vmin}
 }
+@media (pointer:coarse){
+ .speed{background:none;padding:0}
+ .touch-utilities{right:44vmin;gap:3vmin}
+ .touch-body{gap:3vmin;right:3vmin;bottom:22vmin}
+ .touch-pedals{gap:3.5vmin}
+ .touch-steering{gap:7vmin}
+ .touch-left-extras{gap:3vmin;left:3vmin}
+ .touch-camera{right:2.5vmin}
+ #needs-status{right:14.5vmin}
+ .career-action{margin-right:2.5vmin}
+}
+@media (pointer:coarse) and (orientation:landscape){
+ .touch-engine,.touch-shifts{left:30.5vmin}
+ .touch-beam{left:42.5vmin}
+}
 ::-webkit-scrollbar{width:10px}::-webkit-scrollbar-thumb{background:#3a3a63;border-radius:8px;border:2px solid #101024}::-webkit-scrollbar-track{background:transparent}
