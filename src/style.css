@@ -2201,4 +2201,18 @@ header .icon{background:#131327d9;border:1px solid #ffd04455;color:var(--gold);b
  .speed{top:10px;bottom:auto;background:#13132799;border-radius:0 0 14px 14px;padding:4px 18px 6px}
  .speed strong{font-size:26px}
 }
+/* Posicoes do Projeto Grau no mobile deitado */
+@media (pointer:coarse) and (orientation:landscape),(max-width:900px) and (orientation:landscape){
+ .route-panel{top:10px;left:10px;right:auto;width:172px;padding:4px}
+ #needs-status{top:10px;left:192px;width:148px;padding:7px 10px}
+ .fuel-panel{top:104px;left:192px;width:148px;padding:7px 10px}
+ .speed{position:fixed;top:0;left:50%;transform:translateX(-50%);height:auto;text-align:center;pointer-events:none;z-index:3}
+ #rear-mirror{top:58px;width:150px}
+ .touch-utilities{left:auto;right:10px;top:118px;bottom:auto;flex-direction:column;gap:8px}
+ .touch-shifts{right:24px;bottom:calc(92px + 30px);flex-direction:row;gap:14px}
+ .touch-body{left:300px;bottom:128px}
+ .touch-steering{gap:34px;padding-left:8px}
+ footer .destination{left:50%;right:auto;transform:translateX(-50%);bottom:12px;max-width:30vw;background:#13132799;border-radius:999px;padding:4px 16px;text-align:center}
+ .exploration-open{top:10px;right:118px}
+}
 ::-webkit-scrollbar{width:10px}::-webkit-scrollbar-thumb{background:#3a3a63;border-radius:8px;border:2px solid #101024}::-webkit-scrollbar-track{background:transparent}
