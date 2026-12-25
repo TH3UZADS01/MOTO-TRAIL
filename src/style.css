@@ -2290,4 +2290,8 @@ header .icon{background:#131327d9;border:1px solid #ffd04455;color:var(--gold);b
  .touch-body{right:3vmin;bottom:21vmin}
  .route-panel{width:30vmin}
 }
+@media (pointer:coarse){
+ .touch-pedals [data-touch="throttle"],.touch-pedals [data-touch="brake"]{width:16vmin;height:16vmin}
+ .touch-utilities{flex-direction:column-reverse;right:42vmin;bottom:4.5vmin}
+}
 ::-webkit-scrollbar{width:10px}::-webkit-scrollbar-thumb{background:#3a3a63;border-radius:8px;border:2px solid #101024}::-webkit-scrollbar-track{background:transparent}
