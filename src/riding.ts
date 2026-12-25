@@ -578,7 +578,9 @@ export class Ride {
       }
       this.drift.reset();this.wheelie=0;this.wheelieAngularVelocity=0;this.speed=0;
     }else {this.x=x;this.z=z;this.distance+=Math.abs(this.speed)*dt}
-    const liftThrottle=locked?0:throttle*motor*(1-damage*.75);
+    // A pulled clutch disconnects the wheel: revving in a wheelie must not
+    // lift the bike. The release impulse still kicks when the lever drops.
+    const liftThrottle=locked?0:throttle*motor*(1-damage*.75)*(1-lever);
     const wheeliePhysics=this.engine.wheeliePhysics(this.spec,this.speed,liftThrottle,this.bodyLean);
     this.wheelieDebug={gear:this.engine.gear,rpm:this.engine.rpm,wheelTorque:wheeliePhysics.wheelTorque,pitchTorque:wheeliePhysics.pitchTorque*BODY_TUNING.wheeliePitchForceScale,stabilizingTorque:wheeliePhysics.stabilizingTorque,angle:this.wheelie};
     const physicalWheelieMargin=this.engine.allowWheelie(this.spec,this.speed,liftThrottle,brake,this.bodyLean);
@@ -619,7 +621,7 @@ export class Ride {
     const bodyMoment=-this.bodyLean*wheeliePhysics.stabilizingTorque*BODY_TUNING.wheelieControlGain;
      // Throttle release returns the front promptly even without using the brake.
      // Fade this assistance out under braking to preserve the existing brake response.
-     const coastLoad=clamp(1-throttle/.3,0,1)*(1-clamp(brake/.1,0,1));
+     const coastLoad=clamp(1-throttle*(1-lever)/.3,0,1)*(1-clamp(brake/.1,0,1));
      const coastMoment=this.wheelie>0?wheeliePhysics.stabilizingTorque*BODY_TUNING.coastReturnTorque*coastLoad:0;
      const netMoment=pitchMoment-gravityMoment-brakeMoment+bodyMoment-coastMoment;
      // Blend by missing support torque: small throttle corrections remain smooth,
