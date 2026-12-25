@@ -2235,4 +2235,15 @@ header .icon{background:#131327d9;border:1px solid #ffd04455;color:var(--gold);b
  .touch-pedals button{width:96px;height:96px}
  #hud .destination{left:50%;right:auto;transform:translateX(-50%);bottom:10px;max-width:32vw;background:#13132799;border-radius:999px;padding:4px 18px;text-align:center}
 }
+.destination{display:none!important}
+@media (pointer:coarse),(max-width:900px){
+ .speed{position:fixed;top:auto;bottom:calc(10px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:#13132799;border-radius:14px;padding:4px 18px 6px;text-align:center;z-index:3}
+ .touch-left-extras{position:fixed;left:18px;bottom:calc(124px + env(safe-area-inset-bottom));display:flex;gap:14px;z-index:4}
+ .touch-left-extras button{width:58px;height:58px;font-size:12px;font-weight:800}
+ .touch-camera{position:fixed;right:14px;top:66px;z-index:4}
+ .touch-camera button{width:52px;height:52px;font-size:20px}
+}
+@media (pointer:coarse) and (orientation:landscape){
+ .touch-shifts{left:170px;right:auto;top:calc(min(300px,24vw)*.72 + 18px);flex-direction:column}
+}
 ::-webkit-scrollbar{width:10px}::-webkit-scrollbar-thumb{background:#3a3a63;border-radius:8px;border:2px solid #101024}::-webkit-scrollbar-track{background:transparent}
