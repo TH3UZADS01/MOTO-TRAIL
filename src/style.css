@@ -2293,5 +2293,22 @@ header .icon{background:#131327d9;border:1px solid #ffd04455;color:var(--gold);b
 @media (pointer:coarse){
  .touch-pedals [data-touch="throttle"],.touch-pedals [data-touch="brake"]{width:16vmin;height:16vmin}
  .touch-utilities{flex-direction:column-reverse;right:42vmin;bottom:4.5vmin}
+ #rear-mirror{top:.8vmin;width:34vmin}
+ header{position:fixed;top:1vmin;right:1.5vmin;left:auto;padding:0;z-index:5}
+ header .icon{width:8vmin;height:8vmin;font-size:3.6vmin}
+ .exploration-open{top:1vmin;right:19vmin;padding:1vmin 1.6vmin}
+ .exploration-open span{font-size:1.5vmin}.exploration-open strong{font-size:2.6vmin}
+ .route-panel{width:29vmin}
+ .fuel-panel{width:27vmin;font-size:2.4vmin;padding:1.6vmin 2vmin}
+ .fuel-panel strong{font-size:3.2vmin}.fuel-panel span{font-size:1.7vmin}.fuel-panel small{font-size:1.9vmin}
+ #needs-status{font-size:2.3vmin;padding:1.6vmin 2vmin}
+ .career-action{font-size:2.8vmin;padding:1.8vmin 3vmin}
+ .speed span{font-size:2vmin}.speed small{font-size:1.8vmin}
+}
+@media (pointer:coarse) and (orientation:landscape){
+ .fuel-panel{top:23vmin}
+ .touch-engine{top:23vmin}
+ .touch-shifts{top:34vmin}
+ .touch-beam{top:34vmin}
 }
 ::-webkit-scrollbar{width:10px}::-webkit-scrollbar-thumb{background:#3a3a63;border-radius:8px;border:2px solid #101024}::-webkit-scrollbar-track{background:transparent}
