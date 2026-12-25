@@ -2261,4 +2261,33 @@ header .icon{background:#131327d9;border:1px solid #ffd04455;color:var(--gold);b
  .touch-body{left:auto;right:24px;top:auto;bottom:calc(106px + 18px);flex-direction:row;gap:14px}
 }
 #rear-mirror{border:none!important;box-shadow:none!important;border-radius:0!important}
+/* HUD proporcional a tela: tudo em vmin, sem tamanho fixo */
+@media (pointer:coarse){
+ .touch-steering{gap:6vmin}
+ .touch-steering button{width:17vmin;height:17vmin;font-size:11vmin}
+ .touch-pedals{gap:2.5vmin}
+ .touch-pedals button{width:16vmin;height:16vmin;font-size:1.9vmin}
+ .touch-utilities{gap:2.2vmin;right:38vmin;bottom:4.5vmin}
+ .touch-utilities button{width:10.5vmin;height:10.5vmin;min-width:0;font-size:1.8vmin}
+ .touch-left-extras{bottom:21vmin;gap:2.2vmin}
+ .touch-left-extras button{width:10vmin;height:10vmin;font-size:2vmin}
+ .touch-engine button,.touch-beam button,.touch-shifts button,.touch-body button{width:9.5vmin;height:9.5vmin;font-size:1.8vmin}
+ .touch-camera button{width:9vmin;height:9vmin;font-size:3.4vmin}
+ .touch-body{bottom:21vmin;gap:2.2vmin;right:4vmin}
+ .route-panel{width:44vmin}
+ .fuel-panel{width:27vmin}
+ #needs-status{width:27vmin}
+ .speed strong{font-size:5vmin}
+}
+@media (pointer:coarse) and (orientation:landscape){
+ .touch-engine{left:29vmin}
+ .touch-shifts{left:29vmin}
+ .touch-beam{left:40.5vmin}
+ #needs-status{right:13vmin}
+}
+@media (pointer:coarse) and (orientation:portrait){
+ .touch-utilities{right:auto;left:3vmin;bottom:34vmin;flex-direction:column}
+ .touch-body{right:3vmin;bottom:21vmin}
+ .route-panel{width:30vmin}
+}
 ::-webkit-scrollbar{width:10px}::-webkit-scrollbar-thumb{background:#3a3a63;border-radius:8px;border:2px solid #101024}::-webkit-scrollbar-track{background:transparent}
