@@ -2256,6 +2256,9 @@ header .icon{background:#131327d9;border:1px solid #ffd04455;color:var(--gold);b
  .touch-utilities button{width:62px;height:62px;min-width:62px}
  #needs-status{top:66px;left:auto;right:76px;width:150px}
  .fuel-panel{top:calc(min(300px,24vw)*.72 + 18px)}
- .touch-utilities{display:flex;right:232px;bottom:27px;gap:14px}
+ .touch-utilities{display:flex;flex-direction:row;right:232px;bottom:27px;gap:14px}
+ .touch-utilities button{flex:none}
+ .touch-body{left:auto;right:24px;top:auto;bottom:calc(106px + 18px);flex-direction:row;gap:14px}
 }
+#rear-mirror{border:none!important;box-shadow:none!important;border-radius:0!important}
 ::-webkit-scrollbar{width:10px}::-webkit-scrollbar-thumb{background:#3a3a63;border-radius:8px;border:2px solid #101024}::-webkit-scrollbar-track{background:transparent}
