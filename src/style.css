@@ -2145,4 +2145,38 @@ body {
 .menu-rules summary{cursor:pointer;color:var(--gold);font-weight:700}
 .career-dialog button{text-align:left}
 .menu-tabs button{text-align:center}
+/* HUD na identidade dos menus: azul-marinho, dourado e creme */
+#needs-status,.fuel-panel,.route-panel,.exploration-open{background:#131327d9;border:1px solid #ffd04440;border-left:3px solid var(--gold);border-radius:14px;box-shadow:0 6px 18px #0006;backdrop-filter:blur(6px);color:var(--cream)}
+.fuel-panel meter::-webkit-meter-optimum-value{background:linear-gradient(90deg,#ffbd26,#ffd044)}
+.route-panel canvas{border-radius:10px}
+#rear-mirror{border:2px solid #ffd04466;border-radius:14px;box-shadow:0 6px 18px #0007;overflow:hidden}
+.speed strong{color:var(--cream);font-style:italic;text-shadow:0 2px 10px #000a}
+.speed span,.speed small{color:var(--gold)}
+.destination strong{color:var(--cream);font-style:italic}
+.destination span{color:var(--gold);letter-spacing:2px}
+header .icon{background:#131327d9;border:1px solid #ffd04455;color:var(--gold);border-radius:50%}
+.career-action{background:linear-gradient(#ffe86a,#ffbd26);color:var(--ink);border:2px solid #fff1a4;border-radius:14px;font-weight:800;box-shadow:0 4px 0 #8a5a00,0 8px 18px #0007}
+@media (pointer:coarse),(max-width:800px){
+ #touch-controls button{background:#131327b8;border:1px solid #ffd04455;color:var(--cream);backdrop-filter:blur(6px)}
+ #touch-controls button.pressed{background:linear-gradient(#ffe86a,#ffbd26);color:var(--ink)}
+ .touch-pedals [data-touch="throttle"]{background:#ffbd26cc;color:var(--ink);font-weight:800}
+}
+@media (pointer:coarse) and (orientation:portrait),(max-width:800px) and (orientation:portrait){
+ #touch-controls{--steer-width:76px;--pedal-width:84px;--control-height:96px;left:14px;right:14px;bottom:calc(14px + env(safe-area-inset-bottom))}
+ .touch-steering{gap:12px}
+ .touch-steering button{border-radius:50%;font-size:26px}
+ .touch-pedals{gap:10px;align-items:flex-end}
+ .touch-pedals button{border-radius:22px;font-size:12px;letter-spacing:1px}
+ .touch-pedals [data-touch="brake"]{height:76px}
+ .touch-pedals [data-touch="throttle"]{height:118px}
+ .touch-utilities{flex-direction:column;bottom:calc(var(--control-height) + 18px);gap:8px}
+ .touch-utilities button{width:52px;height:44px;border-radius:14px;font-size:9px;font-weight:700;overflow:hidden}
+ .touch-shifts{flex-direction:column;bottom:calc(118px + 18px);gap:8px}
+ .touch-shifts button{width:52px;height:44px;border-radius:14px;font-size:15px}
+ .fuel-panel{top:64px;left:10px;width:132px;padding:8px 10px}
+ .route-panel{top:64px;right:10px;width:104px}
+ #rear-mirror{top:64px;width:104px}
+ footer .destination{bottom:calc(210px + env(safe-area-inset-bottom));max-width:44vw;background:#131327b8;border-left:3px solid var(--gold);border-radius:10px;padding:6px 10px}
+ .speed{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom));text-align:center;pointer-events:none}
+}
 ::-webkit-scrollbar{width:10px}::-webkit-scrollbar-thumb{background:#3a3a63;border-radius:8px;border:2px solid #101024}::-webkit-scrollbar-track{background:transparent}
