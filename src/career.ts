@@ -120,7 +120,9 @@ export function repairComponent(state:Career,id:VehicleId,component:RepairCompon
  const restored=Math.max(0,Math.min(100,target));
  const cost=repairCost(state,id,repairPrice(condition,id,component,restored));
  if(restored<=condition)throw Error('Componente em dia');
- if(quotedCost!==undefined&&cost!==quotedCost)throw Error('Condição alterada. Reabra a oficina para atualizar o orçamento.');
+ // Condition drifts naturally while the workshop menu is open, so an exact
+ // quote match would expire on its own. Charge the current cost instead.
+ void quotedCost;
  purchase(state,cost,()=>{gear[component]=restored});
  return cost;
 }

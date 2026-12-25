@@ -2093,3 +2093,37 @@ body {
 #skin-tones input:checked {border:2px solid #fff3cd;box-shadow:inset 0 0 0 2px #18382e}
 #skin-tones input:focus-visible {outline:2px solid #f1bd54;outline-offset:2px}
 @media(max-width:420px){#skin-tones{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Menu identity shared with the title screen: deep navy, gold, cream. */
+:root{--gold:#ffd044;--ink:#161322;--navy:#131327;--navy-2:#1b1b38;--cream:#fff9e9}
+.sheet,.career-dialog{background:linear-gradient(160deg,#1d1d3df5,#101024f8);border:1px solid #fff3;border-radius:16px;color:var(--cream);box-shadow:0 6px 0 #0c0915a6,0 25px 80px #06040fb8}
+.career-dialog::backdrop{background:#09091cb8;backdrop-filter:blur(3px)}
+.sheet h2,.settings-content h3,.career-dialog h2,.career-dialog h3{font-family:"Arial Black",Arial,sans-serif;font-style:italic;text-transform:uppercase;letter-spacing:-.01em;color:var(--cream)}
+.sheet h2{font-size:28px}
+.settings-content h3{font-size:19px}
+.career-dialog h2{font-size:22px}.career-dialog h3{font-size:16px;color:var(--gold)}
+.career-dialog button,.sheet>button,.settings-actions button,.settings-action,.assist-panel button{background:#1b1b38e6;border:1px solid #fff5;border-radius:12px;color:var(--cream);font-weight:700;box-shadow:0 4px 0 #0c0915a6;transition:border-color .15s,color .15s,translate .1s}
+.career-dialog button:enabled:hover,.sheet>button:enabled:hover,.settings-actions button:enabled:hover{border-color:var(--gold);color:var(--gold)}
+.career-dialog button:enabled:active,.sheet>button:enabled:active{translate:0 2px;box-shadow:0 2px 0 #0c0915a6}
+.career-dialog button:disabled{background:#23233d;color:#8d8da8;box-shadow:none}
+.primary,.career-dialog .workshop .buy,.career-dialog .bank .selected,.career-dialog .credit .confirm,.map-trip button:last-child:enabled{background:linear-gradient(#ffe86a,#ffbd26)!important;border-color:#fff1a4!important;color:var(--ink)!important;box-shadow:0 4px 0 #bc6015,0 8px 18px #0006}
+.primary:hover{background:#ffec81!important;color:var(--ink)!important}
+.settings-tabs{border-bottom:1px solid #fff3;gap:6px}
+.settings-tabs button{background:#13132799;border:1px solid #fff3;border-radius:10px 10px 0 0;font-weight:700;color:#cfcbe8}
+.settings-tabs button[aria-selected="true"]{background:#1b1b38;color:var(--gold);box-shadow:inset 0 -3px var(--gold)}
+.sheet select,.career-dialog select,.workshop select,.cloud-dialog input,.career-dialog input[inputmode="decimal"],.career-dialog input[type="number"],.sheet input:not([type="range"]){background:#101024;color:var(--cream);border:1px solid #fff5;border-radius:10px;padding:10px}
+.sheet input,.career-dialog progress,.assist-panel progress{accent-color:var(--gold)}
+.bank-card{background:linear-gradient(120deg,#23234d,#3a2f63);border:1px solid #ffd04455}
+.bank-card,.bank-event,.credit[open],.needs-bars,.cloud-dialog .cloud-save,.room-invite{background-color:#10102499;border:1px solid #ffffff26;border-radius:12px}
+.bank small,.credit summary,.cloud-dialog summary,.workshop summary{color:var(--gold)}
+.workshop canvas{background:radial-gradient(ellipse at 50% 74%,#4a4a86,#23234d 65%,#101024)}
+.workshop input[type=color]{background:#101024}
+.assist-panel,.police-stop,.career-action{background:#131327ed;border:1px solid #ffd04466;color:var(--cream);border-radius:12px;box-shadow:0 4px 0 #0c0915a6}
+.career-dialog output{color:#ffb69e}
+.world-chart[open]{background:linear-gradient(160deg,#1d1d3d,#101024);border:1px solid #fff3;border-radius:16px;color:var(--cream);box-shadow:0 6px 0 #0c0915a6,0 25px 80px #06040fb8}
+.world-chart::backdrop{background:#09091cb8;backdrop-filter:blur(3px)}
+.world-chart h2{font-family:"Arial Black",Arial,sans-serif;font-style:italic;text-transform:uppercase;color:var(--cream)}
+.world-chart button,.world-chart select{background:#1b1b38;border:1px solid #fff5;border-radius:10px;color:var(--cream);font-weight:700;padding:8px 12px;box-shadow:0 3px 0 #0c0915a6}
+.world-chart button:enabled:hover{border-color:var(--gold);color:var(--gold)}
+.travel-action,.delivery-guide{background:#131327ed;border-color:#ffd04466;color:var(--cream);border-radius:12px}
+::-webkit-scrollbar{width:10px}::-webkit-scrollbar-thumb{background:#3a3a63;border-radius:8px;border:2px solid #101024}::-webkit-scrollbar-track{background:transparent}

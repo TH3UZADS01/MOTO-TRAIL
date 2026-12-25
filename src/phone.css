@@ -136,5 +136,11 @@ header:has(#phone-open) { gap: 7px }
   .phone-bar { margin-bottom:6px }
   .phone-grid { margin:6px 0; gap:3px }
   .phone-grid svg { width:38px; height:38px; padding:8px; border-radius:12px }
-  .trail-phone .phone-widget { padding:6px 12px }
 }
+/* Title-screen identity: navy, gold, cream. */
+.trail-phone{background:radial-gradient(ellipse at 100% 0,#4a4a86,transparent 57%),linear-gradient(155deg,#1d1d3d,#0d0d20 72%);border-color:#0c0915;color:#fff9e9}
+.phone-grid svg{background:linear-gradient(#ffe86a,#ffbd26);stroke:#161322;box-shadow:0 4px 0 #bc6015,0 6px 12px #0006}
+.trail-phone .phone-widget{background:linear-gradient(110deg,#ffd0442e,#ffd0440a);border-color:#ffd04444}
+.phone-widget span{color:#ffd044}
+#phone-open{background:#131327cc}
+@media (max-height:490px){.trail-phone .phone-widget{padding:6px 12px}}
