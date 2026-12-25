@@ -367,10 +367,10 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   fallBlend=T.MathUtils.lerp(fallBlend,fallen?1:0,1-Math.exp(-4*Math.max(0,dt)));
   throttlePose=T.MathUtils.lerp(throttlePose,T.MathUtils.clamp(throttle,0,1),1-Math.exp(-10*Math.max(0,dt)));
   const stopTarget=1-T.MathUtils.smoothstep(Math.abs(speed),.12,.65);stopPose=T.MathUtils.lerp(stopPose,stopTarget,1-Math.exp(-5*Math.max(0,dt)));
-  // Slow corner dab: from 5 km/h down, only while turning, the inside foot
+  // Slow corner dab: from 9 km/h down, only while turning, the inside foot
   // starts reaching for the ground; straight-line riding keeps both pegs.
   const turning=Math.max(T.MathUtils.smoothstep(Math.abs(steer),.30,.65),T.MathUtils.smoothstep(Math.abs(chassisLean),.10,.22));
-  const dabTarget=fallen||airborne||burnout?0:turning*(1-T.MathUtils.smoothstep(Math.abs(speed),.75,1.39));
+  const dabTarget=fallen||airborne||burnout?0:turning*(1-T.MathUtils.smoothstep(Math.abs(speed),1.1,2.5));
   dabPose=T.MathUtils.lerp(dabPose,dabTarget,1-Math.exp(-6*Math.max(0,dt)));;
   const grounded=1-T.MathUtils.smoothstep(wheelie,0,BODY_TUNING.airborneThreshold);
   const seatedTarget=pose?.sideLean??(burnout?pivotCounterweight(steer):seatedCornerLean(speed,steer,chassisLean,foreAft));
