@@ -44,6 +44,7 @@ for(const spec of vehicles)test(spec.name+' reaches its asphalt band and cuts ig
   }
   // A long ratio can run out of power before redline. Drive the wheel
   // externally to test ignition cut independently of level-road drag.
+  if(ride.fallen){ride.liftHere();ride.engine.ignition='running';ride.engine.rpm=spec.idleRpm}
   ride.gear=spec.gears;
   let cuts=0,reopened=false;
   for(let i=0;i<120;i++){
