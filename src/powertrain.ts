@@ -110,10 +110,10 @@ export class Powertrain {
     }
     const wheelRpm=this.wheelRpmFromSpeed(speed,spec);
     const rev=clamp((Math.min(this.rpm,wheelRpm)-spec.idleRpm)/(spec.redlineRpm-spec.idleRpm),0,1);
-    const curve=Math.pow(rev,spec.engineBrake.exponent);
+    const curve=Math.pow(rev,spec.engineBrake.exponent*.7);
     this.coastCurve+=(curve-this.coastCurve)*(1-Math.exp(-dt*spec.engineBrake.response));
     this.engineBrakeStrength=this.coastCurve*this.clutch*(1-smoothstep(throttle/.18));
-    this.engineBrakeTorque=spec.engineBrake.peakNm*this.engineBrakeStrength*this.getTotalRatio(spec);
+    this.engineBrakeTorque=spec.engineBrake.peakNm*1.7*this.engineBrakeStrength*this.getTotalRatio(spec);
     return this.engineBrakeTorque/spec.wheelRadius;
   }
   lugging = false;

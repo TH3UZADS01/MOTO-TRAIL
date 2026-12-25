@@ -622,7 +622,9 @@ export class Ride {
     }
      const mass=baseMass+adventure.cargo.inertia*this.cargoLoad;
      const gravityMoment=wheeliePhysics.stabilizingTorque*Math.cos(this.wheelie)-mass*9.81*this.spec.centerOfMassHeight*Math.sin(this.wheelie)*BODY_TUNING.gravityLiftFactor;
-    const brakeMoment=brake*wheeliePhysics.stabilizingTorque*1.6;
+    // Engine braking also pulls the front down in a wheelie, harder at
+    // high revs and in low gears; a pulled clutch disconnects it.
+    const brakeMoment=(brake*1.6+this.engine.engineBrakeStrength*.95)*wheeliePhysics.stabilizingTorque;
     const bodyMoment=-this.bodyLean*wheeliePhysics.stabilizingTorque*BODY_TUNING.wheelieControlGain;
      // Throttle release returns the front promptly even without using the brake.
      // Fade this assistance out under braking to preserve the existing brake response.
