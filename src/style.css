@@ -2343,4 +2343,17 @@ header .icon{background:#131327d9;border:1px solid #ffd04455;color:var(--gold);b
  .sheet,.career-dialog{width:96vw;max-height:94dvh}
  .trail-phone{width:min(92vw,72vmin);height:min(92dvh,140vmin);font-size:clamp(11px,2.4vmin,16px)}
 }
+@media (pointer:coarse){
+ header{left:auto!important;right:1vmin!important;top:1vmin!important;width:auto!important;padding:0!important;gap:1.4vmin!important;background:none!important}
+ header .region{display:none!important}
+ #pause,#phone-open{width:8.5vmin!important;height:8.5vmin!important;margin:0!important;flex:none}
+ .exploration-open{right:20.5vmin!important;top:1vmin!important}
+ .overlay{padding:2vmin!important}
+ .sheet,.career-dialog,.settings-sheet{width:min(96vw,170vmin)!important;max-height:94dvh!important;padding:2.2vmin 2.8vmin!important;overflow-y:auto}
+ .sheet h2,.career-dialog h2{font-size:5.2vmin!important;margin:.6vmin 0 1.6vmin!important}
+ .sheet h3,.career-dialog h3{font-size:3.2vmin!important}
+ .sheet button,.career-dialog button,.settings-tabs button,.menu-tabs button{font-size:2.4vmin!important;padding:1.3vmin 2vmin!important;min-height:6.2vmin!important}
+ .sheet label,.career-dialog p,.settings-description{font-size:2.3vmin!important}
+ .settings-content{overflow-y:auto;max-height:52dvh}
+}
 ::-webkit-scrollbar{width:10px}::-webkit-scrollbar-thumb{background:#3a3a63;border-radius:8px;border:2px solid #101024}::-webkit-scrollbar-track{background:transparent}
