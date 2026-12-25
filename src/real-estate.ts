@@ -21,7 +21,7 @@ export function restBlock(n:Needs){
  if(!n.enabled)return 'Ative as necessidades na mochila para descansar.';
  if(n.energy>25)return 'Você só pode descansar com 25% de energia ou menos.'; 
 }
-function rest(state:Career,index:number,solo:boolean,hours:4|6){
+function rest(state:Career,index:number,solo:boolean,hours:number,bed=false){
  if(!solo)throw Error('Não é possível dormir com outros jogadores na sala.');
  checkHome(state,index);
  const n=needs(state);
@@ -29,13 +29,15 @@ function rest(state:Career,index:number,solo:boolean,hours:4|6){
  if(reason)throw Error(reason);
  // Average game hours keep the cost proportional across sunrise and sunset.
  advanceNeeds(n,hours*dayMs/24_000,true);
- n.energy=hours===4?70:100;
- if(hours===6)n.coffee=0;
+ // Sofa energy scales with the hours chosen, capped below a full night;
+ // the bed always restores everything in its fixed six hours.
+ n.energy=bed?100:Math.min(85,n.energy+hours*14);
+ if(bed)n.coffee=0;
  advanceRest(state,hours);
 }
-export function restOnSofa(state:Career,index:number,solo:boolean){
- rest(state,index,solo,4);
+export function restOnSofa(state:Career,index:number,solo:boolean,hours=4){
+ rest(state,index,solo,Math.max(1,Math.min(8,Math.round(hours))));
 }
 export function sleepSixHours(state:Career,index:number,solo:boolean){
- rest(state,index,solo,6);
+ rest(state,index,solo,6,true);
 }

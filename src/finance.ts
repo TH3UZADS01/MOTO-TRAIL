@@ -43,7 +43,7 @@ export function today(s:Account){return Math.floor((s.finance?.time??initial(s).
 export function advanceCalendar(s:Account,seconds:number){
  if(seconds>0&&Number.isFinite(seconds))ledger(s).time+=Math.round(seconds*1000);
 }
-export function advanceRest(s:Account,hours:4|6=6){
+export function advanceRest(s:Account,hours:number=6){
  const f=ledger(s);
  f.time=today(s)*dayMs+Math.round(timeOfDay(hourOfDay(f.time)+hours));
  // Legacy saves only accept six-hour sleep offsets. The calendar stores all rests.

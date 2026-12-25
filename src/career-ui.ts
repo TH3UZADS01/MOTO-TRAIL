@@ -244,12 +244,12 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
     button('Comer e beber água',()=>void transaction(s=>{if(!inRoom())throw Error('Acesso à casa encerrado.');needs(s).food=needs(s).water=100},'Refeição feita em casa'));
     if(solo()){
      const reason=restBlock(n);
-     line('p',reason??'Descansar aumenta a fome e a sede e recupera a energia até 70%.');
-     if(!reason)button('Descansar no sofá · 4 horas',()=>void restTransaction(s=>{
+     line('p',reason??'Descansar no sofá aumenta a fome e a sede. A energia volta conforme as horas, até 85%.');
+     if(!reason)for(const hours of [1,2,3,4,5,6,7,8])button('Sofá · '+hours+(hours===1?' hora':' horas')+' · energia até '+Math.round(Math.min(85,n.energy+hours*14))+'%',()=>void restTransaction(s=>{
       if(!inRoom())throw Error('Volte à sala da casa');
       if(!solo())throw Error('Não é possível dormir com outros jogadores na sala.');
-      restOnSofa(s,index,solo());restCharge(s,action.home);
-     },'Descanso concluído · 4 horas se passaram'));
+      restOnSofa(s,index,solo(),hours);restCharge(s,action.home);
+     },'Descanso concluído · '+hours+(hours===1?' hora se passou':' horas se passaram')));
      line('p','Para dormir 6 horas, aproxime-se da cama.');
     }else line('p','Não é possível dormir com outros jogadores na sala.');
    }
