@@ -279,7 +279,11 @@ export class Ride {
       const p=this.crash!.bike.origin();this.x=p.x;this.y=p.y;this.z=p.z;
       this.speed=this.crash!.bike.velocity.length();this.engineThrottle=0;this.burnoutSpeed=0;this.engine.cancelBlip();return;
     }
-    this.bodyLean+=(clamp(bodyInput,-1,1)-this.bodyLean)*(1-Math.exp(-BODY_TUNING.response*dt));
+    // Once the front is up, the rider holds the wheelie posture on his own,
+    // as if the stick stayed back; pushing forward still brings it down.
+    // The launch impulse on the ground stays fully manual.
+    const heldBack=this.wheelie>BODY_TUNING.airborneThreshold&&bodyInput<=0?-1:clamp(bodyInput,-1,1);
+    this.bodyLean+=(heldBack-this.bodyLean)*(1-Math.exp(-BODY_TUNING.response*dt));
     throttle=Math.max(0,Math.min(1,throttle));if(this.engine.running&&(this.fuel.get(this.spec.id)<=0||this.equipment.motor<=0))this.engine.stop();
     if(!this.engine.running)throttle=0;
     const before=this.distance;
