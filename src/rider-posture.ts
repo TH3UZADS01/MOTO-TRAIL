@@ -35,7 +35,7 @@ export function cornerWeight(speed:number,bank:number,tuck:number){
  return tankTuckWeight(tuck)*smooth((Math.abs(speed)-10)/12)*smooth((Math.abs(bank)-.22)/.46);
 }
 export function seatedCornerLean(speed:number,steer:number,bank:number,tuck=0,stand=0,sportLean=.16,loose=false){
- const v=Math.abs(speed),moving=smooth((v-.35)/1.05),road=smooth((v-25/3.6)/(5/3.6));
+ const v=Math.abs(speed),moving=smooth((v-.35)/1.05),road=smooth((v-25/3.6)/(25/3.6));
  const direction=Math.abs(steer)>.001?Math.sign(steer):-Math.sign(bank);
  const load=clamp(Math.abs(steer)*.65+Math.abs(bank)/.48*.35,0,1);
  const slow=slowCounterweight(steer,bank,direction);
