@@ -15,10 +15,18 @@ class Batch {
   const g=mesh.geometry,pos=g.attributes.position,col=g.attributes.color;
   const material=Array.isArray(mesh.material)?mesh.material[0]:mesh.material;
   if(!pos||!material?.visible||material.opacity<.45)return;
+  // Workshop swaps shorten drawRange without deleting the original buffers.
+  // Exclude hidden triangles and their vertices from the cluster averages.
+  const order=g.index?.array,count=order?.length??pos.count;
+  const start=g.drawRange.start,end=Math.min(count,start+g.drawRange.count);
+  if(end-start<3)return;
+  const used=order&&(start>0||end<count)?new Uint8Array(pos.count):undefined;
+  if(used&&order)for(let i=start;i<end;i++)used[order[i]]=1;
   const tint='color' in material&&material.color instanceof T.Color?material.color:new T.Color();
   const cells=new Map<number,number>(),remap=new Uint32Array(pos.count);
   const v=new T.Vector3();
-  for(let i=0;i<pos.count;i++){
+  for(let i=order?0:start;i<(order?pos.count:end);i++){
+   if(used&&!used[i])continue;
    v.fromBufferAttribute(pos,i).applyMatrix4(mesh.matrixWorld).sub(origin);
    const key=Math.round(v.x*36)*1048576+Math.round(v.y*36)*1024+Math.round(v.z*36);
    let j=cells.get(key);
@@ -35,8 +43,7 @@ class Batch {
    }
    remap[i]=j;
   }
-  const order=g.index?.array;
-  for(let i=0;i<(order?.length??pos.count);i+=3){
+  for(let i=start;i+2<end;i+=3){
    const a=remap[order?order[i]:i],b=remap[order?order[i+1]:i+1],c=remap[order?order[i+2]:i+2];
    if(a!==b&&a!==c&&b!==c)this.indices.push(a,b,c);
   }

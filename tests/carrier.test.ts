@@ -1,5 +1,6 @@
 import {Group,Light,Mesh} from 'three';
 import {CourierView} from '../src/courier-view';
+import {courierModel} from '../src/courier-model';
 import {context} from './canvas-stub';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,6 +13,29 @@ import {CourierRoutes,deliveryRoute} from '../src/courier-route';
 import {villages} from '../src/map-layout';
 import {freightDistance} from '../src/navigation';
 import {crossing,validDelivery,validCourier} from '../src/couriers.mjs';
+
+test('prepared Pop drops both factory mirrors when the courier uses a custom pair or none',()=>{
+ function vertices(mirrors?:'none'|'r1200gs'){
+  const model=courierModel({bike:'pop',name:'Entrega',vest:'#2244cc',mirrors},true);
+  try{
+   const body=model.root.children[0] as Mesh;
+   const pos=body.geometry.attributes.position,points=new Set<string>();
+   for(const i of body.geometry.index!.array){
+    const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
+    if(y>1.1&&Math.abs(x)>.18)points.add([x,y,z].join(','));
+   }
+   return points;
+  }finally{model.dispose()}
+ }
+ const bare=vertices('none'),stock=vertices(),custom=vertices('r1200gs');
+ for(const side of [-1,1]){
+  const onSide=(point:string)=>Number(point.split(',')[0])*side>0&&!bare.has(point);
+  const original=[...stock].filter(onSide);
+  assert.ok(original.length>5);
+  assert.ok([...custom].filter(onSide).length>5);
+  assert.ok(original.every(point=>!custom.has(point)));
+ }
+});
 
 function start():Career{
  return {owned:['pop','biz','cg150'],garage:{pop:factory(),biz:factory(),cg150:factory()},money:0,completedFreights:30,pet:false,cooldowns:[],job:null};
