@@ -6,7 +6,7 @@ import {basins,reservoir,tailwater,shoreDistance,shoreline,ford,railSpan} from '
 import {flowingDrops} from './waterfall';
 import {height,nearRoute,deepWater,nearest,nearestRoute,roadBed,terrainPatch,pavementLift} from './terrain';
 import {floors} from './floors';
-import {reservoirBridge,onReservoirBridge} from './reservoir-bridge';
+import {crossings,eastBridge,reservoirBridge,onReservoirBridge} from './reservoir-bridge';
 import {surfaceMaterial,worldUV} from './graphics';
 import type {Obstacle} from './obstacle';
 
@@ -382,7 +382,7 @@ export function interiorScenery(){
    if(!nearRoute(r.x,r.z,5.4))add(r,b=>signpost(b,r,p.angle+Math.PI,Math.sin(turn)>0?'❯  ❯':'❮  ❮',2.3));
   }
  }
- reservoirCrossing(add);
+ for(const span of crossings)reservoirCrossing(add,span);
  add(footbridge,timberBridge);
  add(forestFord,(_,near)=>{
   for(let j=-13;j<=13;j+=2)for(const side of [-1,1]){
@@ -553,9 +553,10 @@ export function interiorScenery(){
 
 // Continuous parapets follow both outside edges of the curved asphalt ribbon.
 // Keep the underside and supports in the same streamed cells as the road.
-function reservoirCrossing(add:(p:Geo,draw:Draw,r?:number)=>void){
- const {track,first,last,level,half}=reservoirBridge,top=level+pavementLift;
- const concrete=0xc2bdaf,steel=0x717d81,yellow=0xefad27;
+function reservoirCrossing(add:(p:Geo,draw:Draw,r?:number)=>void,span:typeof reservoirBridge){
+ const {track,first,last,level,half}=span,top=level+pavementLift;
+ const arches=span===eastBridge;
+ const concrete=arches?0xe5dfcb:0xc2bdaf,steel=arches?0x176472:0x717d81,yellow=0xefad27;
  const at=(i:number,offset=0)=>besideTrack(track,i,offset);
  for(let i=first;i<last;i++){
   const a=at(i),c=at(i+1),mid={x:(a.x+c.x)/2,z:(a.z+c.z)/2};
@@ -575,6 +576,19 @@ function reservoirCrossing(add:(p:Geo,draw:Draw,r?:number)=>void){
     b.part('box',post.x,top+.86,post.z,.16,.14,.17,i%4===0?0xffcc5a:0xf4f1dd,post.angle);
     // One collision envelope per section, including the upper rail.
     b.hits.at(-1)!.roof=top+1.15;
+    if(arches){
+     // Three bowstrings follow the surveyed curve, with all hangers outside the lanes.
+     const k=(i-first)%32,rise=(j:number)=>1.28+15*Math.sin(Math.PI*j/32);
+     const next=at(i+1,side*(half-.30)),dx=next.x-post.x,dz=next.z-post.z;
+     const h=rise(k),dy=rise(k+1)-h,run=Math.hypot(dx,dz);
+     b.part('box',(post.x+next.x)/2,top+h+dy/2,(post.z+next.z)/2,.68,.82,
+      Math.hypot(run,dy)+.13,steel,Math.atan2(dx,dz),false,-Math.atan2(dy,run));
+     if(k%2===0&&k>0)b.part('pole',post.x,top+(h+1)/2,post.z,.12,h-1,.12,0xe3e1cf);
+     if(side===1&&[6,12,20,26].includes(k)){
+      b.part('box',a.x,top+h,a.z,2*half-.5,.42,.62,steel,a.angle);
+      b.part('box',a.x,top+h-.24,a.z,6,.12,.34,0xffcb66,a.angle);
+     }
+    }
    }
    if((i-first)%8===0||i===last-1){
     const joint=i===last-1?c:a;
@@ -591,7 +605,7 @@ function reservoirCrossing(add:(p:Geo,draw:Draw,r?:number)=>void){
  for(const dir of [1,-1]){
   const i=dir===1?first:last;
   const sign=at(i-dir*5,-dir*(half+3.5));
-  add(sign,b=>signpost(b,sign,sign.angle,'PONTE DO HORIZONTE',5.8),4);
+  add(sign,b=>signpost(b,sign,sign.angle,arches?'PONTE DAS ÁGUAS':'PONTE DO HORIZONTE',5.8),4);
   for(const side of [-1,1]){
    const p=at(i,side*(half-.34));
    add(p,b=>{

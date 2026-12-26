@@ -1,4 +1,4 @@
-import {Group} from 'three';
+import {Group,Light} from 'three';
 import {CourierView} from '../src/courier-view';
 import {context} from './canvas-stub';
 import {test} from 'node:test';
@@ -139,7 +139,7 @@ test('only valid delivery poses cross the wire and honk once per pass',()=>{
  const state={near:false};
  assert.deepEqual([25,8,3,7,24,8].map(d=>crossing(state,d,10)),[false,true,false,false,false,true]);
 });
-test('courier renders the loaned bike, reuses it and removes it on release',()=>{
+test('loaned bikes stay detached until dispatch and never change scene light counts',async()=>{
  const texts:string[]=[];
  const ctx={...context,fillText:(value:string)=>texts.push(value)};
  const prior=globalThis.document;
@@ -149,16 +149,29 @@ test('courier renders the loaned bike, reuses it and removes it on release',()=>
   const group=new Group(),eye={x:0,z:0},view=new CourierView(group,()=>honks++,()=>eye);
   const rider={bike:'biz',name:'Rota Vale',vest:'#ff4422',color:'#ff0099',kit:{guards:'on'}} as const;
   const poses=[{rider,id:'r1:abc',x:0,y:0,z:0,heading:0,speed:9}];
+  const compiled:Group[]=[];
+  await view.prepareLoans([rider],async root=>compiled.push(root));
+  assert.equal(group.children.length,0);
   view.prepare(poses);
   const model=group.children[0];
+  assert.equal(model,compiled[0]);
   for(const x of [30,8,3,28,1000,60]){
    eye.x=x;
    view.receive([],x);
    view.render(poses,undefined,0,.016,0,eye);
    assert.equal(group.children[0],model);
    assert.equal(model.visible,x<300);
+   group.traverseVisible(o=>assert.ok(!(o instanceof Light)));
   }
   assert.equal(honks,1);assert.equal(texts.filter(t=>t===rider.name).length,1);
   view.render([],undefined,0,.016,0,eye);assert.equal(group.children.length,0);
+  view.prepare([{...poses[0],id:'r1:next'}]);
+  assert.equal(group.children[0],model);
+  const replacement=[{...poses[0],id:'r1:replacement'}];
+  view.prepare(replacement);
+  view.render(replacement,undefined,0,.016,1,eye);
+  assert.equal(group.children[0],model);
+  view.clear();
+  assert.equal(group.children.length,0);
  }finally{Object.assign(globalThis,{document:prior})}
 });

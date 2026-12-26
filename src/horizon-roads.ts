@@ -5,7 +5,7 @@ import {places,horizons,creekWidth,creekHalfLength,type Track} from './map-layou
 import {streamedTracks,clipRoad,junctions,roadQuad,shoulderWidth} from './road-junctions';
 import {surfaceMaterial,worldUV} from './graphics';
 import {onCreekDeck,trailMaterial,height,roadBed,nearRoute,creekX,pavementLift,STEP} from './terrain';
-import {reservoirBridge} from './reservoir-bridge';
+import {crossings,reservoirBridge} from './reservoir-bridge';
 import {channelGeometry,inlandWater} from './inland-water';
 import type {Obstacle} from './obstacle';
 
@@ -133,8 +133,9 @@ export function horizonRoads(water=inlandWater().river){
      uneven=track.roadClass==='trilha'||Math.abs(side(i,half,0).y+side(i,-half,0).y-2*roadBed(p.x,p.z))>.06
       ||Math.abs(side(i+1,half,0).y+side(i+1,-half,0).y-2*roadBed(q.x,q.z))>.06;
     }
-    const bridge=track===reservoirBridge.track&&i>=reservoirBridge.first&&i<reservoirBridge.last;
-    approach=track===reservoirBridge.track&&!bridge&&i>=reservoirBridge.first-32&&i<reservoirBridge.last+32;
+    const span=track===reservoirBridge.track?crossings.find(s=>i>=s.first-32&&i<s.last+32):undefined;
+    const bridge=span&&i>=span.first&&i<span.last;
+    approach=!!span&&!bridge;
     const join=joins.get(i),verge=bridge?0x8b8b82:dirt?0xb87d52:0xab9076;
     const shoulder=forest?.23:shoulderWidth;
     strip(i,-half-shoulder,-half,forest?0x716341:verge,pavementLift,false,join?.shoulder);

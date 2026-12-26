@@ -11,6 +11,9 @@ function build(r:Courier){
  applyBikeColor(bike,r.color||DEFAULT_COLORS[r.bike]);
  bike.riderRig.setOutfit({top:'motoboy'},{top:parseInt(r.vest.slice(1),16)});
  bike.cargo.visible=true;
+ // Light counts are part of every lit shader's cache key, even at intensity zero.
+ // Keep the emissive lenses, but never add a spotlight or brake light to the world.
+ bike.root.traverse(o=>{if(o instanceof T.Light)o.visible=false});
  const canvas=document.createElement('canvas');canvas.width=512;canvas.height=128;
  const ctx=canvas.getContext('2d')!;
  ctx.fillStyle='#11232b';ctx.fillRect(0,0,512,128);
@@ -23,6 +26,34 @@ function build(r:Courier){
  return {bike,near:false};
 }
 
+// compileAsync links the world shaders, but buffers and maps normally upload
+// on the first visible draw. Stage them offscreen while the bike is loaned.
+export async function warmCourier(root:T.Group,renderer:T.WebGLRenderer,camera:T.Camera,scene:T.Scene){
+ await renderer.compileAsync(root,camera,scene);
+ if(root.parent)return;
+ const stage=new T.Scene(),preview=new T.OrthographicCamera(-2,2,2,-2,.1,10);
+ preview.position.z=4;
+ const flat=new T.MeshBasicMaterial(),target=new T.WebGLRenderTarget(1,1);
+ const previous=renderer.getRenderTarget();
+ try{
+  stage.overrideMaterial=flat;
+  stage.add(root);
+  root.traverseVisible(o=>{
+   if(!(o instanceof T.Mesh))return;
+   for(const mat of Array.isArray(o.material)?o.material:[o.material]){
+    for(const texture of [mat.map,mat.normalMap,mat.roughnessMap,mat.emissiveMap])
+     if(texture?.image&&texture.image.complete!==false)renderer.initTexture(texture);
+   }
+  });
+  renderer.setRenderTarget(target);
+  renderer.render(stage,preview);
+ }finally{
+  renderer.setRenderTarget(previous);
+  stage.remove(root);
+  flat.dispose();target.dispose();
+ }
+}
+
 type Remote={previous:Delivery;pose:Delivery;at:number;last:number;owner:string};
 type Model=ReturnType<typeof build>;
 const known=(id:string)=>vehicles.some(v=>v.id===id);
@@ -30,11 +61,34 @@ const known=(id:string)=>vehicles.some(v=>v.id===id);
 export class CourierView{
  private models=new Map<string,Model>();
  private remote=new Map<string,Remote>();
+ // At most two loaned bikes. Inactive models stay detached from the scene.
+ private loans=new Map<string,Model>();
+ async prepareLoans(riders:Courier[],compile:(root:T.Group)=>Promise<unknown>){
+  const wanted=new Map(riders.map(r=>[JSON.stringify(r),r]));
+  for(const [key,model] of this.loans)if(!wanted.has(key)){
+   this.loans.delete(key);
+   if(![...this.models.values()].includes(model))disposeBike(model.bike);
+  }
+  for(const [key,rider] of wanted){
+   if(this.loans.has(key))continue;
+   const model=build(rider);
+   this.loans.set(key,model);
+   await compile(model.bike.root);
+  }
+ }
+ private release(model:Model){
+  model.bike.root.removeFromParent();
+  model.near=false;
+  if(![...this.loans.values()].includes(model))disposeBike(model.bike);
+ }
  private pending=new Set<string>();
  constructor(private scene:T.Object3D,private horn:()=>void,private listener:()=>{x:number;z:number}){}
  private mount(key:string,rider:Courier){
   if(this.models.has(key))return;
-  const model=build(rider);
+  // Remote riders may have identical equipment but must never share a transform.
+  const model=(!key.includes('/')&&this.loans.get(JSON.stringify(rider)))||build(rider);
+  // A new dispatch may arrive before the next render retires the previous trip.
+  for(const [old,v] of this.models)if(v===model){this.models.delete(old);model.near=false}
   model.bike.root.visible=false;
   this.scene.add(model.bike.root);
   this.models.set(key,model);
@@ -88,7 +142,7 @@ export class CourierView{
   const active=(key:string)=>this.remote.has(key)||poses.some(p=>p.id===key);
   for(const key of this.pending)if(!active(key))this.pending.delete(key);
   for(const [key,v] of this.models)if(!active(key)){
-   v.bike.root.removeFromParent();disposeBike(v.bike);this.models.delete(key);
+   this.release(v);this.models.delete(key);
   }
   for(const pose of poses)this.show(pose.id,pose,dt,night,eye);
   for(const [key,r] of this.remote){
@@ -97,9 +151,13 @@ export class CourierView{
    this.show(key,r.pose,dt,night,eye,r.previous,t);
   }
  }
- clear(){
+ clear(keepLoans=false){
+  if(!keepLoans){
+   for(const model of this.loans.values())if(![...this.models.values()].includes(model))disposeBike(model.bike);
+   this.loans.clear();
+  }
   this.remote.clear();this.pending.clear();
-  for(const [,v] of this.models){v.bike.root.removeFromParent();disposeBike(v.bike)}
+  for(const v of this.models.values())this.release(v);
   this.models.clear();
  }
 }

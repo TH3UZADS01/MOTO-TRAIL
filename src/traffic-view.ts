@@ -312,7 +312,7 @@ export class TrafficView {
   });
  }
  clear(){
-  this.couriers.clear();
+  this.couriers.clear(true);
   this.patrols.length=0;
   for(const group of this.pool)group.visible=false;
   for(const beam of this.beams)beam.intensity=0;

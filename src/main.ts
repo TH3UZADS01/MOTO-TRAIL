@@ -64,6 +64,7 @@ import { makeSky, configureShadows, enableShadows, configureWorldColors } from "
 import "./phone.css";
 import {candidates,lent} from './carrier';
 import {CourierRoutes} from './courier-route';
+import {warmCourier} from './courier-view';
 import {forecast,mountPhone} from "./phone";
 import {bindRoomInvite} from "./room-invite";
 import * as T from "three";
@@ -2011,10 +2012,16 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     return {color:g?.color??bikeColors[id],cargo:g?.box,dirt:dirtLevels[id],
       finish:g?.finish,rimColor:g?.rimColor,boxColor:g?.boxColor,mirrors:g?.mirrors,kit:g?.kit};
   }
-  const deliveries=new CourierRoutes(bike=>{
+  function courierAppearance(bike:VehicleId){
     const {color,kit,finish,boxColor,rimColor,mirrors}=appearance(bike);
     return {bike,color,kit,finish,boxColor,rimColor,mirrors};
-  });
+  }
+  const deliveries=new CourierRoutes(courierAppearance);
+  function prepareLoans(){
+    const c=career.state.carrier;
+    const riders=c?c.crew.map(({bike})=>({...courierAppearance(bike),name:c.name,vest:c.color})):[];
+    return traffic.couriers.prepareLoans(riders,root=>warmCourier(root,renderer,camera.camera,scene));
+  }
   function prepareDeliveries(){
     deliveries.update(career.state.carrier,(career.state.finance?.time??0)+needsSeconds*1000);
     traffic.couriers.prepare(deliveries.poses);
@@ -2852,7 +2859,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       edit(s);
       if(garageBusy||fleetPlayers().find(p=>p.owner===garageOwner())?.list.some(v=>lent(s,v.id)))
         throw Error('Guarde a moto na garagem antes de emprestar.');
-    })},
+    }).then(prepareLoans)},
     capture:()=>story.capture({camera:phoneView,scene,player:person(),bike:bike.root,speed:ride.speed,
       parked:!foot.stored&&!ride.fallen&&!network.passengerOf&&!training.active}),
     identity:()=>{
@@ -4255,6 +4262,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   await npc.prepare(renderer, camera.camera);
   progress(85);
   await traffic.preload(renderer);
+  await prepareLoans();
   prepareDeliveries();
   progress(90);
   await renderer.compileAsync(scene, camera.camera);

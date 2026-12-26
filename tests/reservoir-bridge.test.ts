@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {Group,Vector3,Raycaster,Mesh} from 'three';
-import {reservoirBridge,onReservoirBridge} from '../src/reservoir-bridge';
+import {crossings,eastBridge,onReservoirBridge} from '../src/reservoir-bridge';
 import {besideTrack,dam} from '../src/alem-da-rodovia';
 import {horizonRoads} from '../src/horizon-roads';
 import {interiorScenery} from '../src/interior-scenery';
@@ -14,12 +14,13 @@ import {prepareTrafficCar} from '../src/traffic-car';
 import {prepareTrafficTruck} from '../src/traffic-truck';
 import {context} from './canvas-stub';
 
-const {track,first,last,half}=reservoirBridge;
+for(const span of crossings){
+const {track,first,last,half}=span;
 const at=(i:number,offset=0)=>besideTrack(track,i,offset);
-test('the reservoir stays under a continuous deck with solid parapets, GPS and both traffic lanes',()=>{
+test('continuous deck, parapets, GPS and both traffic lanes · '+(span===eastBridge?'Águas':'Horizonte'),()=>{
  (globalThis as any).document={createElement:()=>({width:0,height:0,getContext:()=>context})};
  const mid=at((first+last)>>1,4);
- assert.ok(height(mid.x,mid.z)<dam.level-.5);
+ assert.ok(height(mid.x,mid.z)<(span===eastBridge?dam.level:dam.level-.5));
  const group=new Group(),road=new Group(),hits:Obstacle[]=[],cells=new Set<string>();
  const build=horizonRoads(),props=interiorScenery();
  for(let i=first-24;i<=last+25;i++){
@@ -58,10 +59,12 @@ test('the reservoir stays under a continuous deck with solid parapets, GPS and b
  const path=roadPath(at(first-12),at(last+12));
  assert.ok(path&&path.metres>400&&path.metres<600);
  const {lane}=JSON.parse(readFileSync('server/traffic-lanes.json','utf8'));
- const deck=lane.filter(([x,,z]:number[])=>onReservoirBridge(x,z));
+ const deck=lane.filter(([x,,z]:number[])=>span.contains(x,z));
  assert.ok(deck.length>120);
  for(const [x,y,z] of deck)assert.ok(Math.abs(y-ground(x,z))<.011);
 });
+
+}
 
 test('car and tandem truck hubs follow uphill, downhill and crossfall, even at rest',async()=>{
  for(const [asset,prepare] of [['classic_muscle_car',prepareTrafficCar],['low_poly_truck',prepareTrafficTruck]] as const){
