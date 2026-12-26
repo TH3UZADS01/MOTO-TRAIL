@@ -1,4 +1,4 @@
-import {finishes,validKit} from './custom-kit.mjs';
+import {finishes,validKit,validMirror} from './custom-kit.mjs';
 import {readFinance} from './finance';
 import {normalizeNeeds} from './needs';
 import {historyLimit,maintenanceFor,oilTypes,services,type Parts} from './maintenance';
@@ -112,7 +112,7 @@ function validateEquipment(value:unknown,id:VehicleId):Equipment|undefined {
  if(validColor(color))gear.color=color;
  if(validColor(saved.rimColor))gear.rimColor=saved.rimColor;
  if(validColor(saved.boxColor))gear.boxColor=saved.boxColor;
- if(saved.mirrors==='r1200gs')gear.mirrors=saved.mirrors;
+ if(validMirror(saved.mirrors))gear.mirrors=saved.mirrors;
  const finish=finishes.find(f=>f===saved.finish);
  if(finish)gear.finish=finish;
  if(validKit(saved.kit)&&Object.keys(saved.kit).length)gear.kit={...saved.kit};

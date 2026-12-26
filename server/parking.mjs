@@ -1,4 +1,4 @@
-import {finishes,validKit} from '../src/custom-kit.mjs';
+import {finishes,validKit,validMirror} from '../src/custom-kit.mjs';
 import {move,inBay,lots,onProperty} from '../src/parking.mjs';
 
 export const validRegistration=value=>typeof value==='string'&&/^[A-Z]{3}[0-9][A-Z][0-9]{2}$/.test(value);
@@ -6,7 +6,7 @@ function style(s={}){
  const result={cargo:s?.cargo===true,dirt:Number.isFinite(s?.dirt)?Math.min(1,Math.max(0,s.dirt)):0};
  for(const key of ['color','rimColor','boxColor'])if(typeof s?.[key]==='string'&&/^#[0-9a-f]{6}$/i.test(s[key]))result[key]=s[key];
  if(validKit(s?.kit))result.kit=s.kit;
- if(s?.mirrors==='r1200gs')result.mirrors=s.mirrors;
+ if(validMirror(s?.mirrors))result.mirrors=s.mirrors;
  if(finishes.includes(s?.finish))result.finish=s.finish;
  if(validRegistration(s?.registration))result.registration=s.registration;
  return result;

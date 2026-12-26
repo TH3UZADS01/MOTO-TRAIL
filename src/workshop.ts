@@ -2,9 +2,9 @@ import * as T from 'three';
 import {createBike,disposeBike} from './vehicle-models';
 import {DEFAULT_COLORS,PALETTE,applyBikeColor} from './paint';
 import {cash,prices,type Equipment} from './career';
-import type {VehicleId} from './vehicles';
+import {getVehicle,type VehicleId} from './vehicles';
 import {stable} from './cloud-operations';
-import type {Kit} from './custom-kit.mjs';
+import {mirrorDonors,validMirror,type Kit} from './custom-kit.mjs';
 import type {BikeStyle} from './bike-style';
 import {plate} from './license';
 import {localProgress} from './save-store';
@@ -24,7 +24,7 @@ export function workshop(dialog:HTMLElement,renderer:T.WebGLRenderer,id:VehicleI
  <label>Carroceria<input type="color"></label><div class="paint-palette"></div>
  <label>Acabamento<select><option value="">Original</option><option value="fosco">Fosco</option><option value="brilho">Brilhante</option><option value="metalico">Metálico</option><option value="perolizado">Perolizado</option><option value="cromado">Cromado</option></select></label>
  <label><span><input type="checkbox"> Frisos nas rodas</span><input type="color" aria-label="Cor dos frisos"></label>
- <label>Retrovisores<select class="mirrors"><option value="">${id==='r1200gs'?'R 1200 GS · de fábrica':'Originais'}</option>${id==='r1200gs'?'':'<option value="r1200gs">BMW R 1200 GS</option>'}</select></label>
+ <label>Retrovisores<select class="mirrors"></select></label>
  <label>Baú<input type="color"></label>
  <div class="kits"></div>
  <small></small><button class="factory">Restaurar visual original</button><button class="buy"></button>`;
@@ -34,8 +34,17 @@ export function workshop(dialog:HTMLElement,renderer:T.WebGLRenderer,id:VehicleI
  const finish=panel.querySelector('select')!,buyButton=panel.querySelector<HTMLButtonElement>('.buy')!;
  const preview=createBike(id,plate(localProgress().read().progressId,id));
  const mirrors=panel.querySelector<HTMLSelectElement>('.mirrors')!;
- mirrors.disabled=id==='r1200gs';
- mirrors.onchange=()=>{draft.mirrors=mirrors.value==='r1200gs'?'r1200gs':undefined;draw()};
+ const stockMirrors=mirrorDonors.some(model=>model===id);
+ mirrors.add(new Option(stockMirrors?'Originais':'Sem retrovisores (original)',''));
+ if(stockMirrors)mirrors.add(new Option('Sem retrovisores','none'));
+ for(const model of mirrorDonors){
+  if(model!==id)mirrors.add(new Option(getVehicle(model).name,model));
+ }
+ mirrors.onchange=()=>{
+  draft.mirrors=validMirror(mirrors.value)?mirrors.value:undefined;
+  draw();
+  watchTextures();
+ };
  preview.rider.visible=false;preview.cargo.visible=gear.box;
  const scene=new T.Scene(),camera=new T.OrthographicCamera(-1.57,1.57,.785,-.785,.05,12);
  scene.add(preview.root,new T.HemisphereLight(0xf4faff,0xe1d9c0,1.6));
@@ -47,10 +56,10 @@ export function workshop(dialog:HTMLElement,renderer:T.WebGLRenderer,id:VehicleI
  const pixels=new Uint8Array(width*height*4),frame=ctx.createImageData(width,height);
  function draw(){
   applyBikeColor(preview,draft.color);preview.applyStyle(draft);preview.headlight.update(draft.kit?.lamp?1:0);
-  camera.zoom=closeUp?2.4:.85;
+  camera.zoom=closeUp?2.05:.85;
   camera.updateProjectionMatrix();
   if(closeUp){
-   const y=({sahara:1.32,ktm450:1.29,africaTwin:1.26,r1200gs:1.28,gsx750:1.06,biz:1.11,r15:1.04,xj6:1.08,twister:1.07} as Partial<Record<VehicleId,number>>)[id]??1.16;
+   const y=({sahara:1.32,ktm450:1.29,africaTwin:1.26,r1200gs:1.28,xt660r:1.3,tiger800:1.32,gsx750:1.06,biz:1.11,r15:1.04,xj6:1.08,twister:1.07} as Partial<Record<VehicleId,number>>)[id]??1.16;
    camera.position.set(0,y+.78,-3);camera.lookAt(0,y,.27);
   }else{
    camera.position.set(4*Math.sin(angle),1.42,4*Math.cos(angle));camera.lookAt(0,.78,0);
@@ -148,20 +157,25 @@ export function workshop(dialog:HTMLElement,renderer:T.WebGLRenderer,id:VehicleI
  panel.querySelector<HTMLButtonElement>('.factory')!.onclick=()=>{draft={color:DEFAULT_COLORS[id],rimColor:undefined,finish:undefined,boxColor:undefined,mirrors:undefined,kit:undefined};sync()};
  buyButton.textContent='Aplicar visual · '+cash(prices.paint);
  buyButton.onclick=()=>buy({...draft});
- // TextureLoader finishes after the first render on uncached models.
- const pending=new Set<T.Texture>();
- preview.root.traverse(o=>{
-  if(o instanceof T.Mesh&&o.material instanceof T.MeshStandardMaterial){
-   for(const texture of [o.material.map,o.material.roughnessMap])if(texture&&!texture.image)pending.add(texture);
-  }
- });
+ // Donor textures can start loading after the initial preview is ready.
+ let timer:number|undefined;
+ function watchTextures(){
+  clearInterval(timer);
+  const pending=new Set<T.Texture>();
+  preview.root.traverseVisible(o=>{
+   if(o instanceof T.Mesh&&o.material instanceof T.MeshStandardMaterial){
+    for(const texture of [o.material.map,o.material.roughnessMap])if(texture&&!texture.image)pending.add(texture);
+   }
+  });
+  if(pending.size)timer=window.setInterval(()=>{
+   const before=pending.size;
+   for(const texture of pending)if(texture.image)pending.delete(texture);
+   if(before!==pending.size)draw();
+   if(!pending.size)clearInterval(timer);
+  },125);
+ }
  sync();
- const timer=pending.size?window.setInterval(()=>{
-  const before=pending.size;
-  for(const texture of pending)if(texture.image)pending.delete(texture);
-  if(before!==pending.size)draw();
-  if(!pending.size)clearInterval(timer);
- },125):undefined;
+ watchTextures();
  return ()=>{clearInterval(timer);target.dispose();disposeBike(preview)};
 }
 

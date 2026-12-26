@@ -1,3 +1,4 @@
+import {validMirror,type MirrorChoice} from './custom-kit.mjs';
 import * as T from 'three';
 import {r15Mirrors} from './r15-details';
 import {gsMirrorPart} from './imported-bike';
@@ -6,7 +7,8 @@ import type {VehicleId} from './vehicles';
 // Points on the exported control clamps, in millimetres in the neutral bike frame.
 // GSX and R15 mirrors bolt to the fairing instead of turning with the handlebars.
 type Mount=[number,number,number];
-const mounts:Record<Exclude<VehicleId,'r1200gs'>,[Mount,Mount]>={
+const mounts:Record<VehicleId,[Mount,Mount]>={
+ r1200gs:[[-234,1196,306],[234,1196,306]],
  pop:[[-209,1022,242],[209,1022,243]],
  cg150:[[-202,1043,216],[202,1043,216]],
  sahara:[[-223,1251,212],[223,1250,206]],
@@ -26,6 +28,7 @@ const mounts:Record<Exclude<VehicleId,'r1200gs'>,[Mount,Mount]>={
 // Half-open index spans of the factory stems, shells, indicators and glass.
 // The same meshes also contain controls and chassis parts that must stay visible.
 const stock:Partial<Record<VehicleId,Record<string,number[]>>>={
+ r1200gs:{Steering_object_0:[12585,16569],Steering_object_17:[0,144]},
  pop:{Steering_DarkMetal:[13596,14124],Steering_BlackPlastic:[10575,13743],Steering_MirrorGlass:[0,3168]},
  cub:{Steering_Atlas:[1824,2313]},
  gsx750:{Body_renan__spec:[990,28392],Body_Matte__FF00FFC8__spec_FR:[0,2733],
@@ -53,8 +56,8 @@ function splitStock(parent:T.Group,id:VehicleId){
   const geometry=mesh.geometry,index=geometry.index!;
   const before=index.array.slice();
   return (replace:boolean,protect:boolean)=>{
-   // On the shared mesh the mirror spans precede the handguard spans.
-   const ranges=[...(replace?stock[id]?.[name]??[]:[]),...(protect?guards[id]?.[name]??[]:[])];
+   // The GS and Africa Twin store these disjoint spans in opposite orders.
+   const ranges=[...(replace?stock[id]?.[name]??[]:[]),...(protect?guards[id]?.[name]??[]:[])].sort((a,b)=>a-b);
    let start=0,count=0;
    for(let i=0;i<ranges.length;i+=2){
     index.array.set(before.subarray(start,ranges[i]),count);
@@ -72,36 +75,124 @@ function splitStock(parent:T.Group,id:VehicleId){
  };
 }
 
-export function bindMirrors(id:VehicleId,bike:{body:T.Group;steering:T.Group}){
- const parent=id==='r15'||id==='gsx750'?bike.body:bike.steering;
- const anchors=id==='r1200gs'?[]:mounts[id].map(p=>parent.worldToLocal(new T.Vector3(...p).multiplyScalar(.001)));
+type Rig={body:T.Group;steering:T.Group};
+type Factory=(id:VehicleId)=>Rig;
+type Donor=Exclude<MirrorChoice,'none'>;
+const templates=new Map<Donor,T.Group>();
+const parentOf=(id:VehicleId,bike:Rig)=>id==='r15'||id==='gsx750'?bike.body:bike.steering;
+const point=(p:Mount)=>new T.Vector3(...p).multiplyScalar(.001);
+
+// Copy just the factory triangles on one side. Controls, guards and the
+// rest of the source bike never become part of the cached accessory.
+function extract(mesh:T.Mesh,ranges:number[],side:number,origin:T.Vector3){
+ const g=mesh.geometry,index=g.index!,pos=g.attributes.position;
+ const ids=new Map<number,number>(),faces:number[]=[];
+ for(let r=0;r<ranges.length;r+=2)for(let k=ranges[r];k<ranges[r+1];k+=3){
+  const a=index.getX(k),b=index.getX(k+1),c=index.getX(k+2);
+  if((pos.getX(a)+pos.getX(b)+pos.getX(c))*side<=0)continue;
+  for(const v of [a,b,c]){
+   if(!ids.has(v))ids.set(v,ids.size);
+   faces.push(ids.get(v)!);
+  }
+ }
+ if(!faces.length)return;
+ const geometry=new T.BufferGeometry();
+ for(const key of ['position','normal','uv']){
+  const attr=g.getAttribute(key);
+  if(!attr)continue;
+  const values=new Float32Array(ids.size*attr.itemSize);
+  for(const [v,i] of ids)for(let j=0;j<attr.itemSize;j++)values[i*attr.itemSize+j]=attr.getComponent(v,j);
+  geometry.setAttribute(key,new T.BufferAttribute(values,attr.itemSize));
+ }
+ geometry.setIndex(faces);
+ geometry.applyMatrix4(mesh.matrixWorld).translate(-origin.x,-origin.y,-origin.z);
+ const part=new T.Mesh(geometry,mesh.material);
+ part.castShadow=part.receiveShadow=true;
+ return part;
+}
+
+function donorTemplate(id:Donor,build:Factory){
+ const cached=templates.get(id);
+ if(cached)return cached;
+ const pair=new T.Group();
+ pair.name=id.toUpperCase()+'_Mirrors';
+ if(id==='r15')r15Mirrors(pair,[new T.Vector3(),new T.Vector3()]);
+ else if(id==='r1200gs'){
+  const stem=gsMirrorPart(false),glass=gsMirrorPart(true);
+  stem.position.y=glass.position.y=.021;
+  const socket=new T.Mesh(new T.CylinderGeometry(.015,.019,.037,8),stem.material);
+  socket.position.y=.006;
+  for(const side of [-1,1]){
+   const mount=new T.Group();mount.scale.x=side;
+   for(const part of [socket,stem,glass]){
+    part.castShadow=part.receiveShadow=true;mount.add(part.clone());
+   }
+   pair.add(mount);
+  }
+ }else{
+  const parent=parentOf(id,build(id));
+  parent.updateWorldMatrix(true,true);
+  for(const i of [0,1]){
+   const mount=new T.Group();
+   // The Cub has a single right-hand mirror.
+   const source=id==='cub'?1:i,origin=point(mounts[id][source]);
+   if(source!==i)mount.scale.x=-1;
+   for(const mesh of parent.children){
+    if(!(mesh instanceof T.Mesh))continue;
+    const spans=stock[id]?.[mesh.name];
+    if(spans){
+     const part=extract(mesh,spans,source?1:-1,origin);
+     if(part)mount.add(part);
+    }else if(mesh.name==='FactoryMirror'){
+     if(mesh.geometry.index&&mesh.position.lengthSq()===0){
+      const part=extract(mesh,[0,mesh.geometry.index.count],source?1:-1,origin);
+      if(part)mount.add(part);
+     }else{
+      const part=mesh.clone();
+      mesh.matrixWorld.decompose(part.position,part.quaternion,part.scale);
+      if((part.position.x>0)!==!!source)continue;
+      part.position.sub(origin);mount.add(part);
+     }
+    }
+   }
+   pair.add(mount);
+  }
+ }
+ pair.traverse(o=>{
+  if(o instanceof T.Mesh){
+   for(const map of [o.material.map,o.material.roughnessMap])if(map)map.userData.sharedAsset=true;
+  }
+ });
+ templates.set(id,pair);
+ return pair;
+}
+
+export function bindMirrors(id:VehicleId,bike:Rig,build:Factory){
+ const parent=parentOf(id,bike);
+ const anchors=mounts[id].map(p=>parent.worldToLocal(point(p)));
  if(id==='r15')r15Mirrors(parent,anchors);
- let pair:T.Group|undefined,toggle:ReturnType<typeof splitStock>|undefined,protectedBar=false;
- return (enabled:boolean,protect=false)=>{
-  enabled=enabled&&id!=='r1200gs';
+ const pairs=new Map<Donor,T.Group>();
+ let active:MirrorChoice|undefined,toggle:ReturnType<typeof splitStock>|undefined,protectedBar=false;
+ return (choice:MirrorChoice|undefined,protect=false)=>{
+  if(choice===id||!validMirror(choice))choice=undefined;
   protect=protect&&!!guards[id];
-  if(enabled===!!pair?.visible&&protectedBar===protect)return;
+  if(active===choice&&protectedBar===protect)return;
   protectedBar=protect;
   toggle??=splitStock(parent,id);
-  toggle(enabled,protect);
-  if(!enabled){if(pair)pair.visible=false;return}
+  toggle(choice!==undefined,protect);
+  if(active&&active!=='none')pairs.get(active)!.visible=false;
+  active=choice;
+  if(!choice||choice==='none')return;
+  let pair=pairs.get(choice);
   if(!pair){
-   pair=new T.Group();pair.name='R1200GS_Mirrors';
-   const stem=gsMirrorPart(false),glass=gsMirrorPart(true);
-   stem.position.y=glass.position.y=.021;
-   const socket=new T.Mesh(new T.CylinderGeometry(.015,.019,.037,8),stem.material);
-   socket.position.y=.006;
-   for(const [i,point] of anchors.entries()){
-    const mount=new T.Group();
-    mount.position.copy(point);mount.scale.x=i?1:-1;
-    for(const part of [socket,stem,glass]){
-     const mesh=part.clone();mesh.castShadow=mesh.receiveShadow=true;mount.add(mesh);
-    }
-    pair.add(mount);
-   }
-   parent.add(pair);
+   pair=donorTemplate(choice,build).clone();
+   // Each rendered bike owns disposable geometry and materials.
+   pair.traverse(o=>{
+    if(o instanceof T.Mesh){o.geometry=o.geometry.clone();o.material=o.material.clone()}
+   });
+   pair.children.forEach((mount,i)=>mount.position.copy(anchors[i]));
+   parent.add(pair);pairs.set(choice,pair);
   }
-
-  pair.visible=enabled;
+  pair.visible=true;
  };
 }

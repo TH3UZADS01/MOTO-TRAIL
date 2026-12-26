@@ -22,8 +22,11 @@ const contactOffsets:Record<VehicleId,[number,number]>={
  urban:[0,0],caloi:[0,0],gsx750:[-.0098,-.0036],twister:[-.0056,-.0025],
  r1200gs:[-.0016,-.0039],xt660r:[-.0055,-.003],tiger800:[-.0052,.0001],africaTwin:[-.0041,-.0006],biz:[-.0017,-.0008],r15:[-.0028,-.0013],xj6:[-.0043,-.0023],harley:[-.0051,.0002],ktm450:[-.0051,-.0041]
 };
+function baseBike(id:VehicleId){
+ return id==='xt660r'||id==='tiger800'||id==='gsx750'||id==='twister'||id==='r1200gs'||id==='africaTwin'||id==='ktm450'||id==='biz'||id==='r15'||id==='xj6'||id==='harley'?createImportedBike(id):id==='sahara'?createSahara():id==='cub'?createCub():buildBike(id);
+}
 export function createBike(id:VehicleId='pop',registration=plate('Moto Trail',id)){
- const bike=id==='xt660r'||id==='tiger800'||id==='gsx750'||id==='twister'||id==='r1200gs'||id==='africaTwin'||id==='ktm450'||id==='biz'||id==='r15'||id==='xj6'||id==='harley'?createImportedBike(id):id==='sahara'?createSahara():id==='cub'?createCub():buildBike(id),brakeLight=createBrakeLight(bike.body,bike.wheels[0].position.z-(id==='pop'?.115:id==='cg150'?.135:id==='cub'?.14:id==='sahara'?.16:id==='ktm450'?.18:0),id==='r1200gs'||id==='gsx750'?.08:1);
+ const bike=baseBike(id),brakeLight=createBrakeLight(bike.body,bike.wheels[0].position.z-(id==='pop'?.115:id==='cg150'?.135:id==='cub'?.14:id==='sahara'?.16:id==='ktm450'?.18:0),id==='r1200gs'||id==='gsx750'?.08:1);
  if(id!=='gsx750'&&id!=='harley')bike.riderRig.setExtraTuckPitch(.29);
  // The deployed foot ends on the ground after the chassis rolls onto its stand.
  const spec=getVehicle(id),stand=new T.Group();
@@ -88,9 +91,9 @@ export function createBike(id:VehicleId='pop',registration=plate('Moto Trail',id
  // the front fork's parent transform. Leave the calibrated gearing alone.
  const radii=bike.wheels.map((wheel,i)=>wheel.position.y+(i===1?bike.steering.position.y:0));
  const paintStyle=bindBikeStyle(bike.wheels,rimFits[id],bike.paintMaterials,shell);
- const mirrors=bindMirrors(id,bike);
+ const mirrors=bindMirrors(id,bike,baseBike);
  function applyStyle(style:import('./bike-style').BikeStyle={}){
-  paintStyle(style);touring.apply(style);mirrors(style.mirrors==='r1200gs',!!style.kit?.guards);
+  paintStyle(style);touring.apply(style);mirrors(style.mirrors,!!style.kit?.guards);
  }
  const dirt=bindDirt(bike.body,[bike.rider,passengerPetAnchor,headlight.lens,brakeLight.lens],bike.wheels);
  const touring=touringKit(id,bike,rimFits[id],cargo,passengerPetAnchor,passengerY,passengerZ,headlight,brakeLight.lens,shell);

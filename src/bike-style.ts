@@ -1,6 +1,6 @@
 import * as T from 'three';
 
-import type {Kit,finishes} from './custom-kit.mjs';
+import type {Kit,finishes,MirrorChoice} from './custom-kit.mjs';
 import type {VehicleId} from './vehicles';
 
 // Lip radius and half-width in metres, fitted to each mesh's tyre bead.
@@ -15,7 +15,7 @@ export const rimFits:Record<VehicleId,readonly [RimFit,RimFit]>={
  urban:[[.215,.015],[.215,.015]],caloi:[[.225,.014],[.225,.014]]
 };
 
-export type BikeStyle={kit?:Kit;finish?:typeof finishes[number];rimColor?:string;boxColor?:string;mirrors?:'r1200gs'};
+export type BikeStyle={kit?:Kit;finish?:typeof finishes[number];rimColor?:string;boxColor?:string;mirrors?:MirrorChoice};
 export function bindBikeStyle(wheels:T.Group[],fits:readonly RimFit[],paint:T.MeshStandardMaterial[],box:T.MeshStandardMaterial){
  const factory=paint.map(m=>({roughness:m.roughness,metalness:m.metalness}));
  const originalBox=box.color.clone();

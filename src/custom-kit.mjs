@@ -1,3 +1,5 @@
+export const mirrorDonors=['pop','cub','urban','caloi','biz','twister','xj6','harley','gsx750','r15','africaTwin','r1200gs','xt660r','tiger800'];
+export const validMirror=value=>value==="none"||mirrorDonors.includes(value);
 export const finishes=['fosco','brilho','metalico','perolizado','cromado'];
 export const colors=['wheel','tank','fairing','frame','seat','thread','spring','ink'];
 export const choices={

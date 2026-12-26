@@ -1,5 +1,5 @@
 import {validDelivery,shareDeliveries} from '../src/couriers.mjs';
-import {finishes,validKit} from '../src/custom-kit.mjs';
+import {finishes,validKit,validMirror} from '../src/custom-kit.mjs';
 import {blockedBay,fleets,parkingCommand,restoreParking,releaseGuestBikes,validRegistration} from './parking.mjs';
 import {RoomTraffic} from './traffic.mjs';
 import {reservationMs, trackReturnPoint, parkedState, checkpoint} from './ride-reservation.mjs';
@@ -128,7 +128,7 @@ export function validState(s) {
     (s.finish === undefined || finishes.includes(s.finish)) &&
     [s.rimColor,s.boxColor].every(c=>c===undefined||typeof c==='string'&&/^#[0-9a-f]{6}$/i.test(c)) &&
     (s.kit===undefined||validKit(s.kit)) &&
-    (s.mirrors===undefined||s.mirrors==='r1200gs') &&
+    (s.mirrors===undefined||validMirror(s.mirrors)) &&
     (s.registration===undefined||validRegistration(s.registration)) &&
     (s.dirt === undefined || finite(s.dirt, 0, 1)) &&
     (s.trailHelmet === undefined || typeof s.trailHelmet === "boolean") &&

@@ -360,6 +360,27 @@ test('027: custom kit pays one paint fee and validates each part',async t=>{
  assert.equal(restored?.document.data.career.garage.pop?.kit,undefined);
 });
 
+test('042: cloud workshop accepts donor pairs, removal and factory restoration',async t=>{
+ const seed=profileStore(storage(),null).read();
+ seed.data.career.money=10000;
+ seed.data.career.garage.pop!.color='#ffffff';
+ const {pg,a,owner}=await cloudFixture(t,seed,true);
+ await pg.exec('reset role');
+ for(const file of ['023_replace_progress','024_workshop_mirrors','025_stored_box','026_sunday','027_workshop_kit','042_workshop_mirror_choices'])
+  await pg.exec(await readFile(new URL('../supabase/migrations/'+file+'.sql',import.meta.url),'utf8'));
+ await pg.exec('set role authenticated');
+ let current=seed,revision=1;
+ for(const choice of ['tiger800','xt660r','none',undefined] as const){
+  const next=structuredClone(current);next.revision++;
+  next.data.career.money-=prices.paint;
+  if(choice)next.data.career.garage.pop!.mirrors=choice;
+  else delete next.data.career.garage.pop!.mirrors;
+  const saved=await a.commit(owner,revision++,next,false,crypto.randomUUID(),operationBetween(current,next));
+  assert.equal(saved?.document.data.career.garage.pop?.mirrors,choice);
+  current=next;
+ }
+});
+
 test('024: the workshop charges one visual service for a GS mirror swap or removal',async t=>{
  const seed=profileStore(storage(),null).read();
  seed.data.career.money=1000;

@@ -1,3 +1,6 @@
+export const mirrorDonors:readonly ['pop','cub','urban','caloi','biz','twister','xj6','harley','gsx750','r15','africaTwin','r1200gs','xt660r','tiger800'];
+export type MirrorChoice=typeof mirrorDonors[number]|"none";
+export function validMirror(value:unknown):value is MirrorChoice;
 export const finishes:readonly ['fosco','brilho','metalico','perolizado','cromado'];
 export const colors:readonly ['wheel','tank','fairing','frame','seat','thread','spring','ink'];
 export const choices:{

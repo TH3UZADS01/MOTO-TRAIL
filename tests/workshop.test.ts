@@ -6,6 +6,46 @@ import {WashJet,washStation} from '../src/wash-jet';
 import {validateProgress} from '../src/save-schema';
 import {createBike,disposeBike} from '../src/vehicle-models';
 import {vehicles} from '../src/vehicles';
+import {mirrorDonors,validMirror} from '../src/custom-kit.mjs';
+
+test('only factory mirrors can be donated and every vehicle can fit and remove a pair',()=>{
+ for(const id of ['cg150','ktm450','sahara','invalid'])assert.equal(validMirror(id),false);
+ for(const choice of [...mirrorDonors,'none','invalid']){
+  const save=validateProgress({career:{garage:{cg150:{mirrors:choice}}}});
+  assert.equal(save.career.garage.cg150?.mirrors,choice==='invalid'?undefined:choice);
+ }
+ for(const {id} of vehicles){
+  const bike=createBike(id);
+  try{
+   const parent=id==='gsx750'||id==='r15'?bike.body:bike.steering;
+   const originals=parent.children.filter(o=>o.name==='FactoryMirror');
+   const meshes=parent.children.filter((o):o is Mesh=>o instanceof Mesh&&!!o.geometry.index);
+   const originalIndices=meshes.map(m=>m.geometry.index!.array.slice());
+   const visible=()=>parent.children.filter(o=>o.name.endsWith('_Mirrors')&&o.visible);
+   bike.setSteering(.3);
+   bike.applyStyle({mirrors:'none'});
+   const removed=originals.some(o=>!o.visible)||meshes.some(m=>m.geometry.drawRange.count<m.geometry.index!.count);
+   assert.equal(removed,mirrorDonors.some(d=>d===id),id);
+   for(const donor of mirrorDonors){
+    if(id===donor)continue;
+    bike.applyStyle({mirrors:donor,kit:{guards:'on'}});
+    const pairs=visible();
+    assert.equal(pairs.length,1,id+' '+donor);
+    assert.equal(pairs[0].children.length,2);
+    for(const mount of pairs[0].children){
+     assert.ok(mount.children.length,donor);
+     assert.ok(Number.isFinite(mount.getWorldPosition(new Vector3()).y));
+    }
+    assert.ok(originals.every(o=>!o.visible));
+   }
+   bike.applyStyle({mirrors:'none'});
+   assert.equal(visible().length,0);
+   bike.applyStyle({});
+   assert.ok(originals.every(o=>o.visible));
+   meshes.forEach((m,i)=>assert.deepEqual(m.geometry.index!.array,originalIndices[i]));
+  }finally{disposeBike(bike)}
+ }
+});
 
 test('wet trails soil bike and clothes faster, stopping adds no dirt',()=>{
  const dry=roadGrime('terra',0,250),mud=roadGrime('terra',.8,250);
