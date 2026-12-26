@@ -7,6 +7,7 @@ import {cash} from './career';
 
 export type MapFilters=Record<string,Destination[]>;
 type Travel={
+ deliveries?:()=>{x:number;z:number;name:string;color:string}[];
  known:(site:Destination)=>boolean;
  visible:(site:Destination)=>boolean;
  home:(site:Destination)=>boolean;
@@ -16,6 +17,10 @@ export function worldMap(roads:Track[],filters:MapFilters,gps:Navigation,player:
  dialog.innerHTML='<header><h2>Mapa do Horizonte</h2><div class="map-legend"><span>Asfalto</span><span>Terra</span><span>Trilha</span></div><button data-close aria-label="Fechar mapa">Fechar</button></header><canvas aria-label="Mapa das estradas e localidades"></canvas><footer><label>Filtrar <select data-filter></select></label><label>Destino <select data-site><option value="">Selecione no mapa</option></select></label><label>Percurso <select data-preference><option value="curta">Mais curto</option><option value="rápida">Priorizar asfalto</option><option value="trilha">Priorizar trilhas</option></select></label><button data-go>Traçar rota</button><button data-clear>Cancelar GPS</button><button data-all>Mapa inteiro</button><button data-center>Centralizar</button><button data-out aria-label="Afastar">−</button><button data-in aria-label="Aproximar">+</button></footer><output aria-live="polite"></output>';
  document.body.append(dialog);
  const canvas=dialog.querySelector('canvas')!,ctx=canvas.getContext('2d')!,select=dialog.querySelector<HTMLSelectElement>('[data-site]')!,info=dialog.querySelector('output')!;
+ // Resolve the map fonts during loading, before the first modal paint.
+ for(const font of ['11px sans-serif','bold 11px sans-serif','bold 12px sans-serif']){
+  ctx.font=font;ctx.measureText('Vale do Horizonte');
+ }
  const preference=dialog.querySelector<HTMLSelectElement>('[data-preference]')!;
  const trip=document.createElement('div');
  trip.className='map-trip';
@@ -55,8 +60,7 @@ export function worldMap(roads:Track[],filters:MapFilters,gps:Navigation,player:
   const candidates=category.value===all?[...filters[all],...filters.Radares??[]]:filters[category.value];
   sites=candidates.filter(s=>travel.known(s)||category.value==='Casas e garagens'&&travel.home(s)||category.value==='Histórias');
   markers=candidates.filter(s=>travel.visible(s)&&!sites.includes(s));
-  select.replaceChildren(new Option('Selecione no mapa',''));
-  sites.forEach((s,i)=>select.add(new Option(s.name,String(i))));
+  select.replaceChildren(new Option('Selecione no mapa',''),...sites.map((s,i)=>new Option(s.name,String(i))));
  }
  function resetPreview(){
   selected=null;preview=null;select.value='';
@@ -76,7 +80,10 @@ export function worldMap(roads:Track[],filters:MapFilters,gps:Navigation,player:
  function draw(){
   if(!dialog.open)return;
   w=canvas.clientWidth;h=canvas.clientHeight;const ratio=Math.min(2,devicePixelRatio);
-  canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio);ctx.scale(ratio,ratio);
+  const width=Math.round(w*ratio),height=Math.round(h*ratio);
+  if(canvas.width!==width)canvas.width=width;
+  if(canvas.height!==height)canvas.height=height;
+  ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,w,h);
   scale=zoom*Math.min((w-36)/(bounds.right-bounds.left),(h-36)/(bounds.bottom-bounds.top));
   function stroke(points:MapPoint[],color:string,width:number,start=0,skip=1){
    ctx.beginPath();ctx.strokeStyle=color;ctx.lineWidth=width;
@@ -151,11 +158,18 @@ export function worldMap(roads:Track[],filters:MapFilters,gps:Navigation,player:
    }
    ctx.fillStyle=color;ctx.fillText(name,x,y);
   }
+  for(const rider of travel.deliveries?.()??[]){
+   dot(rider,'#10232b',6);dot(rider,rider.color,4);
+   const [x,y]=xy(rider);
+   ctx.font='bold 12px sans-serif';ctx.strokeStyle='#10232b';ctx.lineWidth=3;
+   ctx.strokeText(rider.name,x+8,y-6);ctx.fillStyle='#fff';ctx.fillText(rider.name,x+8,y-6);
+  }
   if(selected)dot(selected,'#ffa357',6);if(gps.goal)dot(gps.goal,'#55dfff',4);
   const [x,y]=xy(player());ctx.save();ctx.translate(x,y);ctx.rotate(-heading());ctx.fillStyle='white';ctx.beginPath();ctx.moveTo(0,8);ctx.lineTo(-5,-5);ctx.lineTo(5,-5);ctx.closePath();ctx.fill();ctx.restore();
  }
  function pick(s:Destination){selected=s;const i=sites.indexOf(s);select.value=i>=0?String(i):'';
-  const route=preview=roadPath(player(),s,preference.value as RoutePreference);info.textContent=route?s.name+' · '+(route.metres/1000).toFixed(1)+' km por estrada':s.name+' · sem acesso pela malha rodoviária';
+  const route=preview=s===gps.goal&&gps.path&&gps.index===0&&preference.value===gps.preference
+   ?gps.path:roadPath(player(),s,preference.value as RoutePreference);info.textContent=route?s.name+' · '+(route.metres/1000).toFixed(1)+' km por estrada':s.name+' · sem acesso pela malha rodoviária';
   dialog.querySelector<HTMLButtonElement>('[data-go]')!.disabled=!route;resetTrip();draw()}
  preference.onchange=()=>{if(selected)pick(selected)};
  select.onchange=()=>{if(select.value!=='')pick(sites[Number(select.value)]);else resetPreview()};
@@ -178,7 +192,9 @@ export function worldMap(roads:Track[],filters:MapFilters,gps:Navigation,player:
  action('center',()=>{center={x:player().x,z:player().z};zoom=Math.max(zoom,4);draw()});
  action('go',()=>{if(selected){gps.mark(selected,preference.value as RoutePreference);sync();dialog.close()}});
  action('clear',()=>{gps.cancel();sync();resetPreview();info.textContent='GPS cancelado'});
- new ResizeObserver(draw).observe(canvas);
+ new ResizeObserver(()=>{
+  if(dialog.open&&(canvas.clientWidth!==w||canvas.clientHeight!==h))draw();
+ }).observe(canvas);
  return {dialog,get filtered(){return category.value===all?null:filters[category.value]},clearDestination(site:Destination){
   if(selected?.x===site.x&&selected.z===site.z){
    resetPreview();info.textContent='Selecione um local ou toque perto de uma estrada.';

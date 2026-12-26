@@ -106,7 +106,7 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
   if(depot)button('Delegar',()=>dispatch?.({job:j,send:async (who,timing)=>{
    if(!dialog.open||!depotOffers.includes(j)||!await store.changeFreight(session,s=>delegate(s,who,j,Math.random(),timing),freightAvailable))
     throw Error('Oferta expirada.');
-   depotOffers.splice(0);render();notify('Frete delegado');
+   delete depotOffers[depotOffers.indexOf(j)];render();notify('Frete delegado');
   }}));
   b.disabled=!canLoad(store.state.job,j,gear())||!!store.state.expedition&&!store.state.expedition.paused;
  }

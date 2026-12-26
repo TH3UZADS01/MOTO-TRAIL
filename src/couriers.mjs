@@ -1,5 +1,4 @@
 import {validKit,finishes} from './custom-kit.mjs';
-import {isPatrol,TRUCK_TYPE} from '../server/traffic-vehicles.mjs';
 
 const color=x=>typeof x==='string'&&/^#[0-9a-f]{6}$/i.test(x);
 const fields=['bike','name','vest','kit','color','finish','rimColor','boxColor','mirrors'];
@@ -10,25 +9,19 @@ export function validCourier(v,validVehicle){
   (v.finish===undefined||finishes.includes(v.finish))&&(v.mirrors===undefined||v.mirrors==='r1200gs')&&
   (v.kit===undefined||validKit(v.kit));
 }
-// Keep a rider on the same traffic ID across packet sorting and pool reuse.
-export function dressTraffic(packet,players,slots){
- const used=new Set(),next=new Map();
- for(const p of players)for(const rider of p.couriers??[]){
-  const key=p.id+':'+rider.bike;
-  let distance=1150,best;
-  for(const [id,type,x,,z] of packet.cars){
-   if(type===TRUCK_TYPE||isPatrol(id,type)||used.has(id))continue;
-   const d=Math.hypot(x-p.state.x,z-p.state.z);
-   // Keep the visible rider stable, but replace a distant slot when a nearby one opens.
-   if(slots.get(key)===id&&d<450){best=id;break}
-   if(d<distance){distance=d;best=id}
-  }
-  if(best===undefined)continue;
-  used.add(best);next.set(key,best);
-  (packet.couriers??=[]).push({id:best,rider});
+
+// Only the owner needs to search the road graph. Peers interpolate the same poses
+// carried by the room traffic packets, independent of nearby NPC IDs.
+export function validDelivery(v,validVehicle){
+ return !!v&&Object.keys(v).every(k=>['id','rider','x','y','z','heading','speed'].includes(k))&&
+  typeof v.id==='string'&&/^[a-zA-Z0-9:-]{1,64}$/.test(v.id)&&validCourier(v.rider,validVehicle)&&
+  [v.x,v.y,v.z].every(n=>Number.isFinite(n)&&Math.abs(n)<=40000)&&
+  Number.isFinite(v.heading)&&Math.abs(v.heading)<=Math.PI&&Number.isFinite(v.speed)&&v.speed>=0&&v.speed<=60;
+}
+export function shareDeliveries(packet,players){
+ for(const p of players)for(const delivery of p.couriers??[]){
+  (packet.deliveries??=[]).push({owner:p.id,delivery});
  }
- slots.clear();
- for(const [key,id] of next)slots.set(key,id);
 }
 export function crossing(state,distance,speed){
  if(distance>22)state.near=false;

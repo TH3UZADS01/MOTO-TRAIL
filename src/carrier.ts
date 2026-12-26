@@ -17,7 +17,7 @@ export const candidates=[
  ['Rosa',5,'Levo sua carga com dez anos de experiência.']
 ] as const;
 export const costs=['Gasolina','Óleo','Junta','Vela','Bateria','Pneus','Freios','Motor','Suspensão'] as const;
-type Trip={id:string;due:number;km:number;gross:number;event:'normal'|'gorjeta'|'pneu'|'chuva'};
+export type Trip={id:string;due:number;km:number;gross:number;event:'normal'|'gorjeta'|'pneu'|'chuva'};
 export type Employee={who:number;bike:VehicleId;trip?:Trip};
 type Expense={who:number;bike:VehicleId;day:number;item:typeof costs[number];amount:number};
 type Account={month:string;expenses:Expense[];sales:number[];fees:number[];count:number[]};
@@ -86,11 +86,26 @@ export function free(s:Career,w:Employee){
  const c=s.carrier!;
  return !outstanding(c)&&!w.trip&&(today(s)!==c.day||c.used[w.who]<3&&c.used.reduce((a,b)=>a+b,0)<6);
 }
+// A dispatch is identified by its departure tick, depot, destination and offer.
+// Centimetre coordinates and the offer nonce fit the existing 64-character receipt ID.
+function offerNonce(j:Job){return j.id.replaceAll('-','').slice(0,16)}
+function dispatchId(j:Job,start:number){
+ const coords=[j.from.x,j.from.z,j.to.x,j.to.z].map(v=>Math.round(v*100).toString(36));
+ return ['r1',start.toString(36),...coords,offerNonce(j)].join(':');
+}
+export function tripRoute(t:Trip){
+ const parts=t.id.split(':');
+ if(parts.length!==7||parts[0]!=='r1'||!parts.slice(1,6).every(p=>/^-?[a-z0-9]+$/.test(p)))return;
+ const start=parseInt(parts[1],36);
+ const [x,z,tx,tz]=parts.slice(2,6).map(p=>parseInt(p,36)/100);
+ if(!Number.isSafeInteger(start)||start<0||start>=t.due||[x,z,tx,tz].some(v=>Math.abs(v)>40000))return;
+ return {start,from:{x,z},to:{x:tx,z:tz}};
+}
 export function delegate(s:Career,who:number,j:Job,roll=Math.random(),timing:1|2=2){
  const c=s.carrier!,w=c.crew.find(v=>v.who===who);
  const {km,lv,seconds,gross}=quote(c,who,j,timing);
  if(!w||!free(s,w)||!Number.isFinite(km)||km<=0||km>200||!Number.isSafeInteger(gross)||gross<=0||gross>5000000||
-    j.profession||c.crew.some(v=>v.trip?.id===j.id)||s.job?.id===j.id||s.job?.queued?.some(v=>v.id===j.id))
+    j.profession||c.crew.some(v=>v.trip?.id===j.id||v.trip?.id.endsWith(':'+offerNonce(j)))||s.job?.id===j.id||s.job?.queued?.some(v=>v.id===j.id))
   throw Error('Frete ou funcionário indisponível.');
  if(c.day!==today(s)){c.day=today(s);c.used=zero()}
  if(c.used.reduce((a,b)=>a+b,0)>=6)throw Error('Agenda da empresa cheia hoje.');
@@ -98,7 +113,7 @@ export function delegate(s:Career,who:number,j:Job,roll=Math.random(),timing:1|2
  const bad=.15-.025*(lv-1);
  const event=roll<bad/2?'pneu':roll<bad?'chuva':roll>1-.04*lv?'gorjeta':'normal';
  const due=ledger(s).time+seconds*1000+(['pneu','chuva'].includes(event)?30000:0);
- w.trip={id:j.id,due,km,gross,event};
+ w.trip={id:dispatchId(j,ledger(s).time),due,km,gross,event};
 }
 function service(s:Career,w:Employee,trip:Trip,lv:number){
  const {bike:id,who}=w,g=equipment(s,id),m=editMaintenance(s,id),km=trip.km*(1-.10*(lv-1));

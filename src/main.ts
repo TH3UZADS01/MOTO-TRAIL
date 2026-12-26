@@ -62,7 +62,8 @@ import { coastalBlend } from "./coast";
 import { loadColors, applyBikeColor } from "./paint";
 import { makeSky, configureShadows, enableShadows, configureWorldColors } from "./graphics";
 import "./phone.css";
-import {lent} from './carrier';
+import {candidates,lent} from './carrier';
+import {CourierRoutes} from './courier-route';
 import {forecast,mountPhone} from "./phone";
 import {bindRoomInvite} from "./room-invite";
 import * as T from "three";
@@ -2009,12 +2010,13 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     return {color:g?.color??bikeColors[id],cargo:g?.box,dirt:dirtLevels[id],
       finish:g?.finish,rimColor:g?.rimColor,boxColor:g?.boxColor,mirrors:g?.mirrors,kit:g?.kit};
   }
-  function couriers(){
-    const c=career.state.carrier;
-    return c?.crew.map(({bike})=>{
-      const {color,kit,finish,boxColor,rimColor,mirrors}=appearance(bike);
-      return {bike,name:c.name,vest:c.color,color,kit,finish,boxColor,rimColor,mirrors};
-    });
+  const deliveries=new CourierRoutes(bike=>{
+    const {color,kit,finish,boxColor,rimColor,mirrors}=appearance(bike);
+    return {bike,color,kit,finish,boxColor,rimColor,mirrors};
+  });
+  function prepareDeliveries(){
+    deliveries.update(career.state.carrier,(career.state.finance?.time??0)+needsSeconds*1000);
+    traffic.couriers.prepare(deliveries.poses);
   }
   function fleetPlayers():Fleet[]{
     if(network.active)return network.parking;
@@ -2793,6 +2795,10 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     () => (foot.riding ? ride.heading : foot.heading),
     syncGps,
     {
+      deliveries:()=>deliveries.poses.flatMap(p=>{
+        const w=career.state.carrier?.crew.find(w=>w.trip?.id===p.id);
+        return w?[{name:candidates[w.who][0],color:p.rider.vest,x:p.x,z:p.z}]:[];
+      }),
       known:site=>exploration.known(site),
       visible:site=>exploration.visible(site),
       home:site=>world.homes.some(h=>(h.entry===site||h.garage===site)&&ownsHome(career.state,h.index)),
@@ -2879,7 +2885,9 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     map:()=>chart.open(),tow:showTow,
   });
   roadLife.bindDispatch(offer=>phone.open({...offer,timing:cloudMenu.carrierTiming(),send:async (who,timing)=>{
-    await offer.send(who,timing);phone.dialog.close();
+    await offer.send(who,timing);
+    prepareDeliveries();
+    phone.dialog.close();
   }}));
   let resumeAfterPhone=false;
   function openPhone(){
@@ -3171,9 +3179,13 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     }else if(playing && soloTrafficEnabled && !network.active && !network.connecting){
       if(!soloTraffic)startSoloTraffic();
       else{
-        soloTraffic.update(dt,traffic,person(),ride,foot.riding,headlightOn && highBeam,roadEvents.notices,couriers());
+        soloTraffic.update(dt,traffic,person(),ride,foot.riding,headlightOn && highBeam,roadEvents.notices);
         traffic.render(soloTraffic.clock,camera.camera.position,trafficLights);
       }
+    }
+    if(playing){
+      deliveries.update(career.state.carrier,calendarTime);
+      traffic.couriers.render(deliveries.poses,network.session?.id,network.clock,dt,trafficLights,camera.camera.position);
     }
     const brightness=ride.engine.dimPanel?.4:1;
     bike.headlight.update(brightness, headlightOn&&!foot.stored&&activeBattery().batteryCharge>0, highBeam);
@@ -3936,7 +3948,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       {x:ride.x,y:ride.visualY,z:ride.z},peer);
     // Continue broadcasting the stationary player while reading a local conversation.
     function sendPlayerState(){
-    if(network.session?.trafficEnabled&&network.canSendState(now))network.couriers(couriers()??[]);
+    if(network.session?.trafficEnabled&&network.canSendState(now))network.couriers(deliveries.poses);
     if (network.canSendState(now)) network.send(
       {
         gaze: bike.riderRig.gaze,
@@ -4237,6 +4249,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   await npc.prepare(renderer, camera.camera);
   progress(85);
   await traffic.preload(renderer);
+  prepareDeliveries();
   progress(90);
   await renderer.compileAsync(scene, camera.camera);
   progress(97);

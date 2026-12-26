@@ -8,7 +8,10 @@ import {factory,sellVehicle,type Career,type Job} from '../src/career';
 import {validateCareer} from '../src/save-schema';
 import {dayMs} from '../src/world-clock';
 import {maintenanceFor} from '../src/maintenance';
-import {crossing,dressTraffic,validCourier} from '../src/couriers.mjs';
+import {CourierRoutes,deliveryRoute} from '../src/courier-route';
+import {villages} from '../src/map-layout';
+import {freightDistance} from '../src/navigation';
+import {crossing,validDelivery,validCourier} from '../src/couriers.mjs';
 
 function start():Career{
  return {owned:['pop','biz','cg150'],garage:{pop:factory(),biz:factory(),cg150:factory()},money:0,completedFreights:30,pet:false,cooldowns:[],job:null};
@@ -101,12 +104,38 @@ test('itemized bill survives dismissal, stops dispatch and settles once manually
   delegate(s,2,freight());assert.equal(s.owned.length,3);
  }
 });
-test('traffic selects a non-patrol car, keeps the kit and honks once per pass',()=>{
+test('dispatch follows road distance from origin to destination, including on reload',()=>{
+ const path=deliveryRoute({x:0,z:0},{points:[{x:0,z:10},{x:90,z:10}],metres:100});
+ assert.equal(path.at(0).z,0);
+ assert.equal(path.at(.5).x,40);
+ assert.equal(path.at(1).x,90);
+ assert.equal(path.at(1).z,10);
+ const s=company(),from=villages[0],to=villages[1],start=s.finance!.time;
+ const routes=new CourierRoutes(bike=>({bike}));
+ routes.update(s.carrier,start);assert.equal(routes.poses.length,0);
+ delegate(s,0,{...freight(),from,to,referenceKm:freightDistance(from,to)/1000},.5);
+ const trip=s.carrier!.crew[0].trip!;
+ routes.update(s.carrier,start);
+ const p=routes.poses[0];
+ assert.ok(Math.hypot(p.x-from.x,p.z-from.z)<.01);
+ const mid=(start+trip.due)/2;
+ routes.update(s.carrier,mid);
+ assert.equal(routes.poses[0],p);
+ const reload=new CourierRoutes(bike=>({bike}));
+ reload.update(validateCareer(JSON.parse(JSON.stringify(s))).carrier,mid);
+ assert.deepEqual(reload.poses,routes.poses);
+ routes.update(s.carrier,trip.due-1);
+ assert.ok(Math.hypot(p.x-to.x,p.z-to.z)<.05);
+ routes.update(s.carrier,trip.due);assert.equal(routes.poses.length,0);
+ trip.id=crypto.randomUUID();routes.update(s.carrier,mid);assert.equal(routes.poses.length,0);
+ done(s);assert.ok(s.money>0);
+});
+test('only valid delivery poses cross the wire and honk once per pass',()=>{
  const rider={bike:'biz' as const,name:'Vale',vest:'#ffee11',kit:{guards:'on' as const}};
  assert.ok(validCourier(rider,id=>id==='biz'));assert.ok(!validCourier({...rider,vest:'bad'},()=>true));
- const p:{cars:number[][];couriers?:unknown}={cars:[[1,0,0,0,0],[2,3,1,0,2],[3,0,3,0,0]]};
- dressTraffic(p,[{id:'solo',state:{x:0,z:0},couriers:[rider]}],new Map());
- assert.deepEqual(p.couriers,[{id:3,rider}]);
+ const p={rider,id:'r1:abc',x:10,y:0,z:14,heading:0,speed:22};
+ assert.ok(validDelivery(p,()=>true));
+ assert.ok(!validDelivery({...p,x:Infinity},()=>true));assert.ok(!validDelivery(rider,()=>true));
  const state={near:false};
  assert.deepEqual([25,8,3,7,24,8].map(d=>crossing(state,d,10)),[false,true,false,false,false,true]);
 });
@@ -116,15 +145,20 @@ test('courier renders the loaned bike, reuses it and removes it on release',()=>
  const prior=globalThis.document;
  Object.assign(globalThis,{document:{createElement:()=>({getContext:()=>ctx})}});
  try{
-  const group=new Group(),view=new CourierView();
-  const rider={bike:'biz',name:'Rota Vale',vest:'#ff4422',color:'#ff0099',kit:{guards:'on'}};
   let honks=0;
-  for(const x of [30,8,3,28]){
-   view.receive([{id:5,rider}]);
-   assert.ok(view.show(5,group,9,.016,0,false,()=>({x,z:0}),()=>honks++));
-   assert.equal(group.children.length,1);
+  const group=new Group(),eye={x:0,z:0},view=new CourierView(group,()=>honks++,()=>eye);
+  const rider={bike:'biz',name:'Rota Vale',vest:'#ff4422',color:'#ff0099',kit:{guards:'on'}} as const;
+  const poses=[{rider,id:'r1:abc',x:0,y:0,z:0,heading:0,speed:9}];
+  view.prepare(poses);
+  const model=group.children[0];
+  for(const x of [30,8,3,28,1000,60]){
+   eye.x=x;
+   view.receive([],x);
+   view.render(poses,undefined,0,.016,0,eye);
+   assert.equal(group.children[0],model);
+   assert.equal(model.visible,x<300);
   }
   assert.equal(honks,1);assert.equal(texts.filter(t=>t===rider.name).length,1);
-  view.receive([]);assert.equal(group.children.length,0);
+  view.render([],undefined,0,.016,0,eye);assert.equal(group.children.length,0);
  }finally{Object.assign(globalThis,{document:prior})}
 });

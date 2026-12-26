@@ -78,7 +78,21 @@ export function roadPath(from:MapPoint,to:MapPoint,preference:RoutePreference='c
  points.reverse();
  return {points,metres};
 }
-export const freightDistance=(a:MapPoint,b:MapPoint)=>roadPath(a,b)?.metres??Infinity;
+// A depot computes the same few paths for eligibility, pricing and dispatch.
+const freightPaths=new Map<string,RoadPath>();
+export function freightPath(a:MapPoint,b:MapPoint){
+ const key=[Math.round(a.x*100),Math.round(a.z*100),a.y,Math.round(b.x*100),Math.round(b.z*100),b.y].join('/');
+ const cached=freightPaths.get(key);
+ if(cached)return cached;
+ const path=roadPath(a,b);
+ if(path){
+  if(freightPaths.size>=8)freightPaths.delete(freightPaths.keys().next().value!);
+  path.points[path.points.length-1]={x:b.x,z:b.z,y:b.y};
+  freightPaths.set(key,path);
+ }
+ return path;
+}
+export const freightDistance=(a:MapPoint,b:MapPoint)=>freightPath(a,b)?.metres??Infinity;
 
 export class Navigation{
  manual:Destination|null=null;

@@ -643,13 +643,17 @@ test('distant riders share one traffic population on the original and expanded r
   assert.deepEqual(await a.wait(m=>m.type==='traffic'&&m.at===frame.at),frame);
   assert.equal(new Set(frame.cars.map(c=>c[0])).size,frame.cars.length);
   const rider={bike:'biz',name:'Vale',vest:'#00ff00',color:'#abcdef',kit:{guards:'on'}};
-  a.send({type:'couriers',list:[rider]});
-  const delivery=await b.wait(m=>m.type==='traffic'&&m.couriers?.length);
-  assert.deepEqual(delivery.couriers[0].rider,rider);
-  assert.ok(delivery.cars.some(c=>c[0]===delivery.couriers[0].id));
+  assert.equal(welcome.carrierVersion,2);
+  const pose={rider,id:'r1:test',x:2000,y:6,z:-2000,heading:1,speed:22};
+  a.send({type:'couriers',list:[pose]});
+  const delivery=await b.wait(m=>m.type==='traffic'&&m.deliveries?.length);
+  assert.deepEqual(delivery.deliveries,[{owner:welcome.id,delivery:pose}]);
   assert.deepEqual(await a.wait(m=>m.type==='traffic'&&m.at===delivery.at),delivery);
+  a.send({type:'couriers',list:[{...pose,x:2002}]});
+  const moved=await b.wait(m=>m.type==='traffic'&&m.deliveries?.[0].delivery.x===2002);
+  assert.equal(moved.deliveries[0].delivery.id,pose.id);
   a.send({type:'couriers',list:[]});
-  await b.wait(m=>m.type==='traffic'&&m.at>delivery.at&&!m.couriers);
+  await b.wait(m=>m.type==='traffic'&&m.at>moved.at&&!m.deliveries);
  }finally{for(const ws of sockets)ws.terminate();await game.close();rmSync(dir,{recursive:true,force:true})}
 });
 
