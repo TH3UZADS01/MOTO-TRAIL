@@ -1,5 +1,5 @@
 import {MathUtils} from 'three';
-import {dam,town,shoreRadius} from './alem-da-rodovia';
+import {dam,town,shoreRadius,forestFord,footbridge} from './alem-da-rodovia';
 import {interior} from './map-layout';
 import {abutmentHeight} from './reservoir-bridge';
 
@@ -89,6 +89,21 @@ export function interiorHeight(x:number,z:number,h:number,course:()=>{distance:n
   }
  }
  h=abutmentHeight(x,z,h);
+ if(x>-21000&&x<-16320&&z<-9930&&z>-12500){
+  const n=course();
+  if(n.track===interior.forest&&n.distance<24){
+   const fade=smoothstep(Math.min(n.index,interior.forest.points.length-2-n.index),6,24);
+   const rolls=2.4*Math.sin(x/75+z/98)+1.05*Math.cos(z/50-x/38);
+   h+=fade*smoothstep(Math.abs(x-footbridge.x),12,65)*(1-smoothstep(n.distance,6,24))*rolls;
+  }
+  if(Math.abs(x-forestFord.x)<40)
+   h-=.65*(1-smoothstep(Math.abs(x-forestFord.x),0,36))*(1-smoothstep(Math.abs(z-forestFord.z),14,30));
+  if(Math.abs(x-footbridge.x)<40){
+   const along=Math.abs(x-footbridge.x),side=Math.abs(z-footbridge.z);
+   h=lerp(h,footbridge.level,(1-smoothstep(along,10,40))*(1-smoothstep(side,8,32)));
+   h-=1.6*(1-smoothstep(along,0,8))*(1-smoothstep(side,8,24));
+  }
+ }
  if(Math.abs(x-ford.x)<65&&Math.abs(z-ford.z)<40)
   h-=1.15*(1-smoothstep(Math.abs(x-ford.x),3,64))*(1-smoothstep(Math.abs(z-ford.z),12,40));
  if(x>-14600&&x<-12200&&z>-8150&&z<-6020){

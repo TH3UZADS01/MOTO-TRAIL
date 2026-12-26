@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {inForestFord} from './alem-da-rodovia';
 import {CrashState,type CrashKind} from './crash';
 import {SimcadeHandling,leanLimit} from './simcade';
 import {SteeringInstability} from './steering-instability';
@@ -493,6 +494,8 @@ export class Ride {
         debugRequestedLongitudinalForce=serviceBrakeDeceleration*mass;
         debugAppliedLongitudinalForce=dt>0?appliedBrake/dt*mass:0;
     }
+    // Local water resistance, independent of tyre grip and surface tuning.
+    if(!this.airborne&&inForestFord(this.x,this.z))this.speed*=Math.exp(-.19*dt);
     speedAfterIntegration=this.speed;
     if(burnout||push||this.speed<=0){
      const weight=(baseMass+this.cargoLoad)*9.81,bias=this.spec.centerOfMassRearDistance/this.spec.wheelbase;

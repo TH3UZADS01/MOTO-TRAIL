@@ -8,6 +8,11 @@ export const inSaoBento=(p:{x:number;z:number})=>Math.abs(p.x-town.x)<650&&Math.
 export const dam = {x:-13500, z:-11950, halfLength:420, level:46};
 export function shoreRadius(angle:number){return 1+.084*Math.sin(3*angle+.4)+.064*Math.cos(5*angle)+.031*Math.sin(8*angle)}
 export type InteriorSite = Place & {feature:'square'|'farm'|'hamlet'|'camp'|'lookout'|'dam'|'beach'|'station'|'paddock'};
+export const forestFord={x:-18800,z:-11520};
+export const footbridge={x:-17800,z:-11840,level:43};
+export const inForestFord=(x:number,z:number)=>Math.abs(x-forestFord.x)<4&&Math.abs(z-forestFord.z)<14;
+export const onTimberDeck=(x:number,z:number)=>Math.abs(x-footbridge.x)<=8&&Math.abs(z-footbridge.z)<=1.8;
+export const mossWall=(x:number)=>x>-20400&&x<-20250||x>-18460&&x<-18280||x>-17210&&x<-17040;
 export const vector = (x:number,z:number)=>new Vector3(x,0,z);
 
 // Sample through every survey knot exactly, including intersections in the middle of a street.
@@ -65,6 +70,19 @@ export function makeInterior(ring:Track[],bypass:Track){
  const trail=add('aguias-crista','Trilha da Crista','trilha',3.8,[
   at(ridge,.34),[-22340,-11650],[-22450,-12600],[-23200,-13320],[-24150,-13540],at(ridge,.84)]);
  add('aguias-lajedo','Trilha do Lajedo','trilha',3.6,[at(trail,.33),[-22060,-12610],[-22400,-13250],[-23150,-13660],at(trail,.70)]);
+ // Straight, level approaches at the two crossings. Both ends share an existing survey knot.
+ const forest=add('mata-fechada','Trilha da Mata Fechada','trilha',3.1,[
+  nearest(ridge,-20950,-9910),[-20924,-9970],[-20953,-10052],[-20874,-10136],[-20820,-10304],
+  [-20645,-10420],[-20600,-10510],[-20420,-10570],[-20300,-10764],[-20120,-10780],
+  [-20022,-10928],[-19830,-10876],[-19705,-11000],[-19760,-11126],[-19618,-11270],
+  [-19450,-11226],[-19350,-11306],[-19250,-11278],[-19120,-11470],[-19014,-11544],
+  [-18890,forestFord.z],[-18840,forestFord.z],vector(forestFord.x,forestFord.z),[-18760,forestFord.z],
+  [-18690,-11520],[-18580,-11680],[-18495,-11646],[-18356,-11730],[-18210,-11680],
+  [-18100,-11790],[-18055,-11918],[-17900,footbridge.z],[-17840,footbridge.z],
+  vector(footbridge.x,footbridge.z),[-17760,footbridge.z],[-17710,footbridge.z],[-17530,-11952],
+  [-17420,-11924],[-17320,-12034],[-17165,-11980],[-17008,-12120],[-16910,-12068],
+  [-16820,-12165],[-16870,-12280],[-16709,-12406],[-16566,-12370],[-16450,-12402],
+  nearest(lakeshore,-16350,-12350)]);
  const gate=at(paddock,.58),fork=vector(-14100,-6130);
  add('enduro-acesso','Acesso ao parque','vicinal',7,[gate,[-14050,-5640],fork],{privateAccess:true});
  const mx=add('motocross-ida','Motocross · Costelas','trilha',5.6,[fork,[-13820,-6310],[-13500,-6250],[-13300,-6530],[-13450,-6760],[-13800,-6630],[-14060,-6840]]);
@@ -104,5 +122,7 @@ export function makeInterior(ring:Track[],bypass:Track){
  add('acesso-parque','Estacionamento do Parque','vicinal',6.2,[fork,[fork.x+34,fork.z+26],paddockLot],{privateAccess:true});
  site('Complexo Off-road','paddock','camp',paddockLot.x,paddockLot.z);
  const freight=sites.filter(p=>['square','farm','hamlet','station'].includes(p.feature));
- return {roads,sites,freight,rail,junctions,rows,columns};
+ // Optional map discovery, outside the 40 named places used by the Cub reward.
+ const forestSite:Place={name:'Pontilhão da Mata Fechada',kind:'lookout',x:footbridge.x,z:footbridge.z};
+ return {roads,sites,freight,rail,junctions,rows,columns,forest,forestSite};
 }

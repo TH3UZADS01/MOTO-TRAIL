@@ -1,7 +1,7 @@
 import {school,schoolDoor,schoolBuilding,lane,cones,path as course,edge,boundaries,edgeCones,boardStart,boardEnd,boardHalf,finish,straightX,start} from './driving-school';
 import * as T from 'three';
 import {interior,stations} from './map-layout';
-import {besideTrack,dam,town,inSaoBento,type InteriorSite} from './alem-da-rodovia';
+import {besideTrack,dam,town,inSaoBento,forestFord,footbridge,mossWall,type InteriorSite} from './alem-da-rodovia';
 import {basins,reservoir,tailwater,shoreDistance,shoreline,ford,railSpan} from './interior-terrain';
 import {flowingDrops} from './waterfall';
 import {height,nearRoute,deepWater,nearest,nearestRoute,roadBed,terrainPatch,pavementLift} from './terrain';
@@ -194,9 +194,10 @@ function townSquare(b:Batch,plaza:Geo){
 }
 
 export function interiorScenery(){
- const cells=new Map<string,Draw[]>(),reserved=new Map<string,(Geo&{r:number})[]>();
+ type CellDraw=(b:Batch,near:Batch)=>void;
+ const cells=new Map<string,CellDraw[]>(),reserved=new Map<string,(Geo&{r:number})[]>();
  const dealers:{name:string;x:number;z:number}[]=[],markets:typeof dealers=[],townStops:typeof dealers=[],lamps:T.Vector3[]=[];
- function add(p:Geo,draw:Draw,r=0){
+ function add(p:Geo,draw:CellDraw,r=0){
   const key=cell(p.x,p.z),list=cells.get(key)??[];list.push(draw);cells.set(key,list);
   if(!r)return;
   for(let gx=Math.round((p.x-r)/256);gx<=Math.round((p.x+r)/256);gx++)for(let gz=Math.round((p.z-r)/256);gz<=Math.round((p.z+r)/256);gz++){
@@ -382,6 +383,22 @@ export function interiorScenery(){
   }
  }
  reservoirCrossing(add);
+ add(footbridge,timberBridge);
+ add(forestFord,(_,near)=>{
+  for(let j=-13;j<=13;j+=2)for(const side of [-1,1]){
+   if(Math.abs(j)<3)continue;
+   const x=forestFord.x+side*(3.85+.55*Math.cos(j*7))+Math.sin(j*.47),z=forestFord.z+j;
+   const s=.32+.29*(1+Math.sin(j*12.7+side));
+   near.part('stone',x,height(x,z)+.12,z,s,s*.58,s*1.3,j%3?0x777564:0x575b48,j);
+   if(j%3===0)near.part('crown',x+side*.7,height(x,z)+.32,z,.72,.66,1.1,0x507735,j);
+  }
+ });
+ // The existing detail group limits the dense canopy and understory to nearby cells.
+ const forest=interior.forest;
+ for(let i=4;i<forest.points.length-4;i++){
+  const p=forest.points[i];
+  add(p,(_,near)=>forestVerge(near,i));
+ }
  for(const side of [-1,1])for(let dx=-dam.halfLength;dx<dam.halfLength;dx+=12){
   const x=dam.x+dx+6,z=dam.z+side*5.75,y=dam.level+5;
   add({x,z},b=>{
@@ -528,9 +545,9 @@ export function interiorScenery(){
  }
  return {cityHome,dealers,markets,townStops,lamps,entranceSigns,clear,build:function*(gx:number,gz:number,group:T.Group,hits:Obstacle[],details=group){
   const jobs=cells.get(gx+','+gz);if(!jobs)return;
-  const batch=new Batch(group,hits,details);
-  for(const [i,draw] of jobs.entries()){draw(batch);if(i%6===0)yield}
-  batch.finish();
+  const batch=new Batch(group,hits,details),near=new Batch(details,hits);
+  for(const [i,draw] of jobs.entries()){draw(batch,near);if(i%6===0)yield}
+  batch.finish();near.finish();
  }};
 }
 
@@ -581,6 +598,61 @@ function reservoirCrossing(add:(p:Geo,draw:Draw,r?:number)=>void){
     b.part('box',p.x,top+.71,p.z,.65,1.42,.48,0x373c3c,p.angle,true);
     for(let j=0;j<3;j++)b.part('box',p.x,top+.21+j*.45,p.z,.68,.20,.50,yellow,p.angle);
    });
+  }
+ }
+}
+
+function timberBridge(b:Batch){
+ const {x,z,level}=footbridge,y=level+pavementLift;
+ for(let i=0;i<40;i++){
+  const tone=[0x83644b,0x775c49,0x9b7956,0x70594b,0x94765c][i%5];
+  b.part('box',x-7.8+i*.4,y-.063,z, .394,.126,3.54+.06*Math.sin(i),tone);
+ }
+ for(const side of [-1,1]){
+  const edge=z+side*1.68;
+  b.part('box',x,y-.25,edge,.28,.34,16,0x513b30,Math.PI/2);
+  for(let i=-8;i<=8;i+=2){
+   b.part('box',x+i,y-.26,edge,.15,2.3,.16,0x57443a,0,true);
+   b.part('box',x+i,y+.92,edge,.17,.075,.18,0x55613d);
+   if(i<8){
+    b.part('box',x+i+1,y+.8,edge,2,.1,.12,0x90775a);
+    if(i!==side*4)b.part('box',x+i+1,y+.43,edge,2,.09,.09,0x705640);
+   }
+  }
+ }
+}
+
+function forestVerge(b:Batch,i:number){
+ const t=interior.forest,p=t.points[i];
+ const stream=Math.abs(p.x-forestFord.x)<6,bridge=Math.abs(p.x-footbridge.x)<11;
+ if(stream||bridge)return;
+ for(const side of [-1,1]){
+  // Stagger the two banks so gaps in the canopy let daylight reach the ford.
+  const bank=Math.abs(p.x-forestFord.x)<300;
+  if(bank&&(i+side)%3===0)continue;
+  const wave=Math.sin(i*18.3+side*7),s=1+.16*wave;
+  const wall=mossWall(p.x)&&side===(p.x<-19000||p.x>-18000?1:-1);
+  const q=besideTrack(t,i,side*(wall?4.9:3.65+.75*wave)),a=q.angle;
+  const y=height(q.x,q.z);
+  if(wall){
+   b.part('stone',q.x,y+1.2,q.z,2.35,4.8*s,3.9,0x5d5b50,a,true);
+   const moss=local(q,a,-side*1.6,.6);
+   b.part('stone',moss.x,y+3*s,moss.z,.85,1.6*s,2.4,0x526b33,a);
+  }else{
+   b.part('pole',q.x,y+2.9,q.z,.52*s,6.55,.52*s,0x503e2c,a,true);
+  }
+  const crown=local(q,a,-side*1.65,side*1.2);
+  b.part('crown',crown.x,y+6.5*s,crown.z,3.8*s,2.45*s,3.75,wave>0?0x356630:0x214d31,a+i);
+  const outer=local(q,a,side*3.8,-1.5);
+  if(i%2===0)b.part('crown',outer.x,y+4*s,outer.z,4,4.5*s,5.8,side>0?0x396331:0x477539,i);
+  const fern=besideTrack(t,i,side*(2.72+.16*wave));
+  b.part('crown',fern.x,height(fern.x,fern.z)+.38,fern.z,.92,.84*s,1.9,wave>0?0x658e3c:0x376a36,a);
+  if(i%5===side+1){
+   const root=besideTrack(t,i,side*1.16);
+   b.part('box',root.x,roadBed(root.x,root.z)+pavementLift,root.z,1.55,.065,.115,0x654529,a+wave*.45);
+  }else if(i%3===0){
+   const pebble=besideTrack(t,i,side*(1+.42*wave));
+   b.part('stone',pebble.x,roadBed(pebble.x,pebble.z)+pavementLift,pebble.z,.18,.055,.12,0x847970,a);
   }
  }
 }
@@ -677,6 +749,17 @@ export function interiorWaters(scene:T.Scene,mat:T.Material){
  const pos=g.attributes.position;
  for(let i=0;i<pos.count;i++)pos.setY(i,height(pos.getX(i),pos.getZ(i))+.14);
  g.computeVertexNormals();worldUV(g,4);scene.add(new T.Mesh(g,mat));
+ const stream=new T.PlaneGeometry(8,28,8,28).rotateX(-Math.PI/2).translate(forestFord.x,0,forestFord.z);
+ const v=stream.attributes.position;
+ for(let i=0;i<v.count;i++){
+  const z=v.getZ(i),dz=z-forestFord.z,edge=(v.getX(i)-forestFord.x)/4;
+  // Keep the wheel crossing straight. Bend the banks and sink both ends into the land.
+  const bend=Math.sin(dz*.47)+edge*.4*Math.cos(dz*7);
+  const x=v.getX(i)+bend*T.MathUtils.smoothstep(Math.abs(dz),2,5);
+  const depth=pavementLift+.075-.24*T.MathUtils.smoothstep(Math.abs(dz),11,14);
+  v.setXYZ(i,x,height(x,z)+depth,z);
+ }
+ stream.computeVertexNormals();worldUV(stream,4);scene.add(new T.Mesh(stream,mat));
  const spillway=new T.Group();
  spillway.name='Vertedouro da Barragem do Horizonte';
  spillway.position.set(dam.x,tailwater.level,dam.z);

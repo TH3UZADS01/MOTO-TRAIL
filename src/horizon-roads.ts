@@ -1,4 +1,6 @@
 import * as T from 'three';
+import {footbridge} from './alem-da-rodovia';
+import {interior} from './map-layout';
 import {places,horizons,creekWidth,creekHalfLength,type Track} from './map-layout';
 import {streamedTracks,clipRoad,junctions,roadQuad,shoulderWidth} from './road-junctions';
 import {surfaceMaterial,worldUV} from './graphics';
@@ -123,7 +125,9 @@ export function horizonRoads(water=inlandWater().river){
    }
    for(let i=start;i<end;i++){
     if((i-start)%8===0)yield;
-    const half=width/2;
+    const half=width/2,forest=track===interior.forest;
+    // The planks replace the dirt ribbon across the ravine.
+    if(forest&&Math.abs((points[i].x+points[i+1].x)/2-footbridge.x)<8)continue;
     if(track.roadClass){
      const p=points[i],q=points[i+1];
      uneven=track.roadClass==='trilha'||Math.abs(side(i,half,0).y+side(i,-half,0).y-2*roadBed(p.x,p.z))>.06
@@ -132,8 +136,9 @@ export function horizonRoads(water=inlandWater().river){
     const bridge=track===reservoirBridge.track&&i>=reservoirBridge.first&&i<reservoirBridge.last;
     approach=track===reservoirBridge.track&&!bridge&&i>=reservoirBridge.first-32&&i<reservoirBridge.last+32;
     const join=joins.get(i),verge=bridge?0x8b8b82:dirt?0xb87d52:0xab9076;
-    strip(i,-half-shoulderWidth,-half,verge,pavementLift,false,join?.shoulder);
-    strip(i,half,half+shoulderWidth,verge,pavementLift,false,join?.shoulder);
+    const shoulder=forest?.23:shoulderWidth;
+    strip(i,-half-shoulder,-half,forest?0x716341:verge,pavementLift,false,join?.shoulder);
+    strip(i,half,half+shoulder,forest?0x716341:verge,pavementLift,false,join?.shoulder);
     const center=points[i],soil=dirt?trailMaterial(center.x,center.z,track.id):'asfalto';
     strip(i,-half,half,onCreekDeck(center.x,center.z)?0xabaa9e:dirt?(soil==='cascalho'?0xa39176:soil==='lama'?0x92694c:soil==='areia'?0xc19768:0xb67e51):track.cobbles?0xa89d8e:track.id==='estrada-capela'?0x69665c:0x515655,pavementLift,track.cobbles,join?.pavement);
     if(bridge){
@@ -146,7 +151,7 @@ export function horizonRoads(water=inlandWater().river){
     if(join?.crosswalk){
      for(let offset=1-half;offset<half-.5;offset++)strip(i,offset-.28,offset+.28,0xf3ecd7,.119);
     }
-    if(join)continue;
+    if(forest||join)continue;
     if(dirt&&!onCreekDeck(center.x,center.z)){for(const sign of [-1,1])strip(i,sign*1.2-.32,sign*1.2+.32,0xad754d,.12)}
     else if(!track.cobbles){
      if(i%3===0)strip(i,-.085,.085,0xf4e4b6,.14);

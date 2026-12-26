@@ -1,4 +1,5 @@
 import {inSchool} from './driving-school';
+import {onTimberDeck,footbridge,forestFord,mossWall} from './alem-da-rodovia';
 import {basins,basinNear,tailwater,shoreDistance,interiorHeight,onFord,railCut,onRailBridge} from './interior-terrain';
 import {onCobbles} from './pavement';
 import {floors} from './floors';
@@ -163,7 +164,7 @@ function gridHeight(x:number,z:number){
 export function height(x:number,z:number):number{const a=Math.floor(x/STEP)*STEP,b=Math.floor(z/STEP)*STEP,u=(x-a)/STEP,v=(z-b)/STEP,h00=gridHeight(a,b),h10=gridHeight(a+STEP,b),h01=gridHeight(a,b+STEP),h11=gridHeight(a+STEP,b+STEP);return u+v<=1?h00+(h10-h00)*u+(h01-h00)*v:h11+(h01-h11)*(1-u)+(h10-h11)*(1-v)}
 export function bridgeAt(x:number,z:number){return bridges.find(b=>Math.abs((x-b.x)*b.dx+(z-b.z)*b.dz)<=b.halfLength&&Math.abs((x-b.x)*b.dz-(z-b.z)*b.dx)<=b.width/2)}
 export function onCreekDeck(x:number,z:number){return Math.abs(x-creek.x)<=30&&Math.abs(z-creek.z)<=4.4}
-export function roadBed(x:number,z:number){return onReservoirBridge(x,z)?reservoirBridge.level:onCreekDeck(x,z)?44:bridgeAt(x,z)?waterY(z)+7:onRailBridge(x,z)?plateau(x,z):height(x,z)}
+export function roadBed(x:number,z:number){return onTimberDeck(x,z)?footbridge.level:onReservoirBridge(x,z)?reservoirBridge.level:onCreekDeck(x,z)?44:bridgeAt(x,z)?waterY(z)+7:onRailBridge(x,z)?plateau(x,z):height(x,z)}
 function viaductPosition(x:number,z:number){
  if(x<viaductBounds.min.x||x>viaductBounds.max.x||z<viaductBounds.min.z||z>viaductBounds.max.z)return;
  const n=query(x,z,viaductIndex,viaduct.width/2+1);
@@ -196,6 +197,10 @@ export function surface(x:number,z:number){
 export function trailMaterial(x:number,z:number,road?:string){
  // Compacted motocross jump faces. Rain still softens the packed dirt.
  if(road?.startsWith('motocross')&&Math.cos(x/42-z/59)>-.3)return 'terra';
+ if(road===interior.forest.id){
+  if(Math.abs(x-forestFord.x)<20)return 'lama';
+  return mossWall(x)?'cascalho':'terra';
+ }
  if(onFord(x,z))return 'lama';
  const band=Math.sin(x/54+z/83)+.55*Math.sin(z/34-x/128);
  return band>1?'areia':band<-.98?'lama':band>.32?'cascalho':'terra';

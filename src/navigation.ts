@@ -1,5 +1,6 @@
 import {routes,nearestTravelRoute,deepWater,cliffAt} from './terrain';
 import type {Vector3} from 'three';
+import {interior} from './map-layout';
 
 export type MapPoint={x:number;z:number;y?:number};
 export type Destination=MapPoint&{name:string};
@@ -31,7 +32,7 @@ function makeGraph(){
  return {nodes,edges,starts,fast,trail};
 }
 let graph:ReturnType<typeof makeGraph>;
-export function roadPath(from:MapPoint,to:MapPoint,preference:RoutePreference='curta'):RoadPath|null{
+export function roadPath(from:MapPoint,to:MapPoint,preference:RoutePreference='curta',forestKnown=true):RoadPath|null{
  const a=nearestTravelRoute(from.x,from.z,from.y,220),b=nearestTravelRoute(to.x,to.z,to.y,220);
  if(a.distance>=220||b.distance>=220||deepWater(to.x,to.z)||cliffAt(to.x,to.z))return null;
  // Check the short approach from pavement to the selected point as well.
@@ -44,6 +45,9 @@ export function roadPath(from:MapPoint,to:MapPoint,preference:RoutePreference='c
  const weights=preference==='rápida'?fast:preference==='trilha'?trail:undefined;
  const snap=(s:typeof a)=>starts.get(s.track.id)!+s.index+(distance(s,s.track.points[s.index+1])<distance(s,s.track.points[s.index])?1:0);
  const start=snap(a),goal=snap(b);
+ // Keep the optional shortcut out of freight quotes and undiscovered GPS routes.
+ const forestStart=starts.get(interior.forest.id)!,forestEnd=forestStart+interior.forest.points.length;
+ const hidden=!forestKnown&&a.track.id!==interior.forest.id&&b.track.id!==interior.forest.id;
  const costs=new Float64Array(nodes.length).fill(Infinity),prev=new Int32Array(nodes.length).fill(-1);
  // A* with a binary min-heap. Entries superseded by a shorter path are skipped.
  const heap:{id:number;score:number}[]=[];
@@ -66,6 +70,7 @@ export function roadPath(from:MapPoint,to:MapPoint,preference:RoutePreference='c
   const {id,score}=pop();if(id===goal)break;
   if(score>costs[id]+distance(nodes[id],nodes[goal])+.001)continue;
   for(const next of edges[id]){
+   if(hidden&&next>=forestStart&&next<forestEnd)continue;
    const cost=costs[id]+nodes[id].distanceTo(nodes[next])*(weights?(weights[id]+weights[next])/2:1);
    if(cost>=costs[next])continue;
    costs[next]=cost;prev[next]=id;push(next,cost+distance(nodes[next],nodes[goal]));
@@ -84,7 +89,7 @@ export function freightPath(a:MapPoint,b:MapPoint){
  const key=[Math.round(a.x*100),Math.round(a.z*100),a.y,Math.round(b.x*100),Math.round(b.z*100),b.y].join('/');
  const cached=freightPaths.get(key);
  if(cached)return cached;
- const path=roadPath(a,b);
+ const path=roadPath(a,b,'curta',false);
  if(path){
   if(freightPaths.size>=8)freightPaths.delete(freightPaths.keys().next().value!);
   path.points[path.points.length-1]={x:b.x,z:b.z,y:b.y};
@@ -95,6 +100,7 @@ export function freightPath(a:MapPoint,b:MapPoint){
 export const freightDistance=(a:MapPoint,b:MapPoint)=>freightPath(a,b)?.metres??Infinity;
 
 export class Navigation{
+ constructor(readonly forestKnown=()=>true){}
  manual:Destination|null=null;
  goal:Destination|null=null;
  path:RoadPath|null=null;
@@ -123,7 +129,7 @@ export class Navigation{
    }
   }
   if(changed||onOtherLevel||best>35&&(!this.lastSearch||distance(here,this.lastSearch)>22)){
-   this.goal=dest;this.path=roadPath(here,dest,this.manual?this.preference:'curta');this.lastSearch={x:here.x,z:here.z};
+   this.goal=dest;this.path=roadPath(here,dest,this.manual?this.preference:'curta',this.forestKnown());this.lastSearch={x:here.x,z:here.z};
    this.suffix=[];nearest=0;
    if(this.path){const p=this.path.points;this.suffix[p.length-1]=0;
     for(let i=p.length-2;i>=0;i--)this.suffix[i]=this.suffix[i+1]+distance(p[i],p[i+1]);}

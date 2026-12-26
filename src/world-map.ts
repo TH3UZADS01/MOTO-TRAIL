@@ -126,6 +126,7 @@ export function worldMap(roads:Track[],filters:MapFilters,gps:Navigation,player:
   }
   ctx.font='11px sans-serif';
   for(const road of roads){
+   if(road.id===interior.forest.id&&!travel.known(interior.forestSite))continue;
    const trail=road.roadClass==='trilha';ctx.setLineDash(trail?[3,3]:[]);
    stroke(road.points,trail?'#e3af69':road.surface==='terra'?'#bc895e':'#adc7ad',road.roadClass==='central'||road.id==='main'?2:1.35,0,zoom<3?3:1);
    ctx.setLineDash([]);
@@ -169,7 +170,7 @@ export function worldMap(roads:Track[],filters:MapFilters,gps:Navigation,player:
  }
  function pick(s:Destination){selected=s;const i=sites.indexOf(s);select.value=i>=0?String(i):'';
   const route=preview=s===gps.goal&&gps.path&&gps.index===0&&preference.value===gps.preference
-   ?gps.path:roadPath(player(),s,preference.value as RoutePreference);info.textContent=route?s.name+' · '+(route.metres/1000).toFixed(1)+' km por estrada':s.name+' · sem acesso pela malha rodoviária';
+   ?gps.path:roadPath(player(),s,preference.value as RoutePreference,gps.forestKnown());info.textContent=route?s.name+' · '+(route.metres/1000).toFixed(1)+' km por estrada':s.name+' · sem acesso pela malha rodoviária';
   dialog.querySelector<HTMLButtonElement>('[data-go]')!.disabled=!route;resetTrip();draw()}
  preference.onchange=()=>{if(selected)pick(selected)};
  select.onchange=()=>{if(select.value!=='')pick(sites[Number(select.value)]);else resetPreview()};

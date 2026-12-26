@@ -41,7 +41,7 @@ import { worldMap } from "./world-map";
 import { minimapView } from "./minimap";
 import {basins,railSpan,shoreline} from './interior-terrain';
 import {reservoirBridge} from './reservoir-bridge';
-import {besideTrack,dam} from './alem-da-rodovia';
+import {besideTrack,dam,inForestFord} from './alem-da-rodovia';
 import { CrashView } from "./crash-view";
 import { OnFoot } from "./on-foot";
 import { GAS_PRICE, capacities, formatLiters, fuelCents, pumpCents, pumpQuote } from "./fuel";
@@ -914,6 +914,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     }
   }
   void checkExplorationReward();
+  let lastSplash=-Infinity;
   let inspectHour: number | undefined;
   let inspectWeather: WeatherPreview | undefined;
   // Reproducible local-only inspection views for models, rider and new regions.
@@ -2595,7 +2596,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     bounds:new T.Box3().setFromPoints(r.points),
     points: r.points.filter((_, i) => i % 8 === 0 || i === r.points.length - 1),
   }));
-  const gps = new Navigation(),
+  const gps = new Navigation(()=>exploration.known(interior.forestSite)),
     updateRibbon = routeRibbon(scene);
   const syncGps = () => {
     gps.update(
@@ -2766,7 +2767,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       storyRoute=site;syncGps();
     },
   });
-  const mapSites=[...new Set([...pois,...workSites,...world.dealers,...world.townStops,...world.washBays,...world.convenienceStores,...properties,schoolDoor])];
+  const mapSites=[...new Set([...pois,interior.forestSite,...workSites,...world.dealers,...world.townStops,...world.washBays,...world.convenienceStores,...properties,schoolDoor])];
   const dealerSites=new Set<import('./navigation').Destination>(world.dealers);
   exploration.addServices([...mapSites,...radars]);
   const chart = worldMap(
@@ -2779,7 +2780,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       get 'Radares'(){return radars.filter(r=>activeRadar(r,radarDay()))},
       'DETRAN e autoescola':[schoolDoor],
       'Conveniências':world.convenienceStores,
-      'Pontos turísticos':pois.filter(p=>['lookout','camp','waterfall'].includes(p.kind)||p.name==='Ferrovia Abandonada'),
+      'Pontos turísticos':[...pois.filter(p=>['lookout','camp','waterfall'].includes(p.kind)||p.name==='Ferrovia Abandonada'),interior.forestSite],
       'Casas e garagens':properties,
       'Cidades e vilas':pois.filter(p=>p.kind==='village'),
       'Restaurantes':world.workplaces.filter(p=>p.profession==='food'),
@@ -2996,6 +2997,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     }
     line(river, "#78b8c7", 2);
     for (const route of chartRoutes){
+      if(route.id===interior.forest.id&&!exploration.known(interior.forestSite))continue;
       const {min,max}=route.bounds;
       if(min.x>here.x+radius||max.x<here.x-radius||min.z>here.z+radius||max.z<here.z-radius)continue;
       line(
@@ -3171,7 +3173,9 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     const weather=dayCycle.weather;
     ride.wetness=weather.wet;
     ride.windX=weather.windX;ride.windZ=weather.windZ;
-    bike.dirt.wet.value=bike.riderRig.clothingDirt.wet.value=weather.wet;
+    const fordContact=!ride.airborne&&inForestFord(ride.x,ride.z);
+    if(fordContact)lastSplash=now;
+    bike.dirt.wet.value=bike.riderRig.clothingDirt.wet.value=Math.max(weather.wet,1-(now-lastSplash)/18000);
     const trafficLights=Math.max(day.night,weather.visibility);
     renderer.toneMappingExposure = 0.95 + coast * 0.05 * day.daylight;
     if(network.session?.trafficEnabled){
@@ -3603,7 +3607,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         dirtLevels[settings.vehicle]=bike.dirt.value;
       }
       if (!schoolFrame&&(ride.distance > before || washSeconds)) {
-        const layer=roadGrime(ride.sampleContact(ride.x,ride.z),weather.wet,ride.distance-before);
+        const layer=roadGrime(ride.sampleContact(ride.x,ride.z),fordContact?1:weather.wet,ride.distance-before);
         const clothes=bike.riderRig.clothingDirt;
         washPass.update(bike.dirt,clothes,layer,washSeconds);
         dirtLevels[settings.vehicle]=bike.dirt.value;
@@ -3672,7 +3676,9 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
           });
       }
       const position=person();
+      const knewBridge=exploration.known(interior.forestSite);
       if(exploration.visit(position.x,position.z)){
+        if(!knewBridge&&exploration.known(interior.forestSite))notify('Local descoberto · '+interior.forestSite.name);
         explorationPanel.update();
         void checkExplorationReward();
         sound.playDiscovery();
