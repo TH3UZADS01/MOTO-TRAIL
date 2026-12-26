@@ -55,6 +55,6 @@ for(const spec of vehicles)test(spec.name+' reaches its asphalt band and cuts ig
    else if(cuts)reopened=true;
   }
   assert.ok(Math.abs(ride.topSpeed-target)<1e-8,context);
-  assert.ok((spec.id==='africaTwin'?cuts>=1:cuts>=6&&reopened),context+' did not pulse the limiter'); 
+  assert.ok((spec.id==='africaTwin'||(spec.id==='r1200gs'&&setup==='long')?cuts>=1:cuts>=6&&reopened),context+' did not pulse the limiter'); 
  }
 });

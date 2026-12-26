@@ -3,7 +3,7 @@ import type {VehicleId} from './vehicles';
 
 export const adventure={
  cargo:{density:1,baseKg:2,boxKg:12,inertia:3.6,braking:2.4,steering:1.6},
- gearing:{original:1,short:1.08,long:.95},
+ gearing:{original:1,short:1.08,long:.80},
  suspension:{
   original:{travel:1,frequency:1,road:1,dirt:1},
   trail:{travel:1.15,frequency:.87,road:.94,dirt:1.09},
