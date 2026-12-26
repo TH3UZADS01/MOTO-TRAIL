@@ -642,6 +642,14 @@ test('distant riders share one traffic population on the original and expanded r
    m.cars.some(c=>Math.hypot(c[2]+310,c[4])<1150));
   assert.deepEqual(await a.wait(m=>m.type==='traffic'&&m.at===frame.at),frame);
   assert.equal(new Set(frame.cars.map(c=>c[0])).size,frame.cars.length);
+  const rider={bike:'biz',name:'Vale',vest:'#00ff00',color:'#abcdef',kit:{guards:'on'}};
+  a.send({type:'couriers',list:[rider]});
+  const delivery=await b.wait(m=>m.type==='traffic'&&m.couriers?.length);
+  assert.deepEqual(delivery.couriers[0].rider,rider);
+  assert.ok(delivery.cars.some(c=>c[0]===delivery.couriers[0].id));
+  assert.deepEqual(await a.wait(m=>m.type==='traffic'&&m.at===delivery.at),delivery);
+  a.send({type:'couriers',list:[]});
+  await b.wait(m=>m.type==='traffic'&&m.at>delivery.at&&!m.couriers);
  }finally{for(const ws of sockets)ws.terminate();await game.close();rmSync(dir,{recursive:true,force:true})}
 });
 

@@ -1,3 +1,4 @@
+import {validCourier,dressTraffic} from '../src/couriers.mjs';
 import {finishes,validKit} from '../src/custom-kit.mjs';
 import {blockedBay,fleets,parkingCommand,restoreParking,releaseGuestBikes,validRegistration} from './parking.mjs';
 import {RoomTraffic} from './traffic.mjs';
@@ -277,7 +278,7 @@ export function createGameServer({
     res.end(
       JSON.stringify(
         req.url === "/health"
-          ? { ok: true, world: WORLD, assistanceVersion, cloudAssistance:!!assistanceCloud, motocrossVersion:1 }
+          ? { ok: true, world: WORLD, assistanceVersion, cloudAssistance:!!assistanceCloud, motocrossVersion:1,carrierVersion:1 }
           : { error: "Not found" },
       ),
     );
@@ -559,6 +560,7 @@ export function createGameServer({
           type: "welcome",
           appearanceVersion: 2,
           expeditionJacket: true,
+          carrierVersion:1,
           motocrossVersion: 1,
           motocrossTiming: motocrossTimingVersion,
           cloudMotocross: !!assistanceCloud?.registerMotocross,
@@ -744,6 +746,12 @@ export function createGameServer({
         for (const p of room.members.values())
           if (p.id !== member.id)
             send(p.socket, { type: "horn", id: member.id });
+        return;
+      }
+      if(message.type==='couriers'){
+        const list=message.list;
+        if(room.trafficEnabled&&Array.isArray(list)&&list.length<=2&&list.every(r=>validCourier(r,validVehicle))&&
+           new Set(list.map(r=>r.bike)).size===list.length)member.couriers=list;
         return;
       }
       if (message.type !== "state") {
@@ -934,6 +942,7 @@ export function createGameServer({
       room.traffic.step(players,now,undefined,players,roomRoads(room,now));
       room.contacts.record(room.traffic.cars,room.traffic.last);
       const packet=room.traffic.packet();
+      if(online.some(p=>p.couriers?.length))dressTraffic(packet,online,room.courierSlots??=new Map());
       for(const p of online)send(p.socket,packet);
     }
   }
