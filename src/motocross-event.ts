@@ -3,7 +3,7 @@ import {cash,type openCareer} from './career';
 import {dateLabel,today} from './finance';
 import {ground} from './terrain';
 import {MotocrossLap,motocrossGates,motocrossStart} from './motocross-lap';
-import {isMotocrossSunday,latestMotocrossSunday,leaderboard,validLapTime} from './motocross-results.mjs';
+import {isMotocrossSunday,latestMotocrossSunday,leaderboard,motocrossTimingVersion,validLapTime,type MotocrossTiming} from './motocross-results.mjs';
 import {enterMotocross,finishMotocross,raceFee,readRaceWinner,recordMotocrossLap,roomRaceDay,soloRaceResult,type RaceEntry} from './motocross';
 import type {RideNetwork} from './network';
 
@@ -87,7 +87,7 @@ function garageTrophy(scene:T.Scene,at:Point){
 }
 
 export function mountMotocross(scene:T.Scene,store:Store,network:RideNetwork,garage:Point,
- ready:()=>Promise<boolean>,onOpen:()=>void,onClose:()=>void){
+ accountTiming:()=>Promise<MotocrossTiming|0>,onOpen:()=>void,onClose:()=>void){
  const lap=new MotocrossLap(),sign=trackSign(scene),trophy=garageTrophy(scene,garage);
  const button=document.createElement('button');
  button.className='primary motocross-open';
@@ -104,13 +104,16 @@ export function mountMotocross(scene:T.Scene,store:Store,network:RideNetwork,gar
  title.textContent='Motocross de Domingo';
  const status=document.createElement('p'),ranking=document.createElement('ol');
  const enter=document.createElement('button'),close=document.createElement('button');
+ enter.className='motocross-enter';
  enter.type=close.type='button';close.textContent='Voltar para a pista';
  dialog.append(title,status,ranking,enter,close);
  document.body.append(dialog);
  close.onclick=()=>dialog.close();
  dialog.onclose=onClose;
 
- let day=-1,near=false,checked=false,access=false,busy=false,lastUi=0,nextResult=0;
+ let day=-1,near=false,checked=false,busy=false,lastUi=0,nextResult=0;
+ let access:MotocrossTiming|0=0;
+ const currentTiming=()=>network.active&&network.motocrossVersion?network.motocrossTiming:access||motocrossTimingVersion;
  let practiceMs:number|undefined;
  const activeEntry=()=>{
   const entry=store.state.motocross?.entry;
@@ -121,7 +124,7 @@ export function mountMotocross(scene:T.Scene,store:Store,network:RideNetwork,gar
   const entry=activeEntry(),localId='rider:'+(network.session?.id??'local');
   const others=online.filter(row=>row.id!==localId);
   const mine=entry?.ms?[{id:localId,name:'Você',ms:entry.ms}]:[];
-  return leaderboard(day,[...others,...mine]);
+  return leaderboard(day,[...others,...mine],currentTiming());
  };
  function render(error?:string){
   const sunday=isMotocrossSunday(day);
@@ -143,17 +146,18 @@ export function mountMotocross(scene:T.Scene,store:Store,network:RideNetwork,gar
    }
   }
   enter.hidden=!sunday||!!progress?.entry||alreadyEntered;
-  enter.disabled=busy||!near||!access||!!missingOnline;
+  enter.disabled=enter.hidden||busy||!near||!access||!!missingOnline;
   enter.textContent=raceFee(progress)?'Inscrever-se · '+cash(raceFee(progress)):'Primeira inscrição grátis';
  }
  button.onclick=()=>{
   if(document.querySelector('dialog[open]'))return;
   onOpen();dialog.showModal();render();
-  if(!checked)void ready().then(result=>{checked=true;access=result;if(dialog.open)render()}).catch(()=>{checked=true;access=false;render()});
+  if(!checked||access!==motocrossTimingVersion)void accountTiming().then(result=>{checked=true;access=result;if(dialog.open)render()}).catch(()=>{checked=true;access=0;render()});
  };
  enter.onclick=async()=>{
-  if(busy||!near||!access||!isMotocrossSunday(day))return;
+  if(enter.hidden||enter.disabled)return;
   const entry:RaceEntry={day};
+  let errorMessage:string|undefined;
   busy=true;
   render();
   try{
@@ -168,12 +172,11 @@ export function mountMotocross(scene:T.Scene,store:Store,network:RideNetwork,gar
    if(entry.day!==day)throw Error('O domingo terminou.');
    await store.change(s=>enterMotocross(s,entry));
    lap.reset();practiceMs=undefined;
-   render();
-  }catch(error){render(error instanceof Error?error.message:'Inscrição indisponível.')}
-  finally{busy=false;enter.disabled=!access||!near}
+  }catch(error){errorMessage=error instanceof Error?error.message:'Inscrição indisponível.'}
+  finally{busy=false;render(errorMessage)}
  };
 
- async function settle(entry:RaceEntry){
+ async function settle(entry:RaceEntry,timing:MotocrossTiming){
   if(entry.room){
    const result=await network.motocrossResult(entry);
    if(!result||!readRaceWinner(result.winner)||!Number.isInteger(result.rank)||result.rank<0||result.rank>22)return;
@@ -181,7 +184,7 @@ export function mountMotocross(scene:T.Scene,store:Store,network:RideNetwork,gar
    if(validLapTime(best)&&best<(store.state.motocross?.entry?.ms??Infinity))
     await store.change(s=>recordMotocrossLap(s,entry,best));
    await store.change(s=>finishMotocross(s,entry,result));
-  }else await store.change(s=>finishMotocross(s,entry,soloRaceResult(entry)));
+  }else await store.change(s=>finishMotocross(s,entry,soloRaceResult(entry,timing)));
  }
  return {
   update(now:number,position:Point,driving:boolean){
@@ -214,11 +217,11 @@ export function mountMotocross(scene:T.Scene,store:Store,network:RideNetwork,gar
    const expired=entry&&entry.day<(entry.room?roomRaceDay(network.clock):today(store.state));
    if(expired&&now>=nextResult){
     nextResult=now+12000;
-    void ready().then(enabled=>{if(enabled)return settle(entry)}).catch(()=>{});
+    void accountTiming().then(timing=>{if(timing)return settle(entry,timing)}).catch(()=>{});
    }
    const winner=network.active?network.motocross?.winner:progress?.winner;
    const latest=latestMotocrossSunday(day);
-   const last=latest>=0&&latest<day?(winner?.day===latest?winner:leaderboard(latest)[0]):undefined;
+   const last=latest>=0&&latest<day?(winner?.day===latest?winner:leaderboard(latest,[],currentTiming())[0]):undefined;
    sign(last?last.name+' · '+format(last.ms):isMotocrossSunday(day)?'DOMINGO · CONTRA O RELÓGIO':'TREINO LIVRE');
    trophy.visible=progress?.trophy===true;
    stopwatch.hidden=!lap.active&&!(near&&practiceMs!==undefined);

@@ -631,7 +631,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   });
   const homeGarage=world.homes[0].garage;
   const motocross=mountMotocross(scene,career,network,{x:homeGarage.x+1.55,z:homeGarage.z-1.25},
-    cloudMenu.motocrossReady,pause,()=>{if(!document.hidden&&!network.recovery)resume()});
+    cloudMenu.motocrossTiming,pause,()=>{if(!document.hidden&&!network.recovery)resume()});
   network.assistAccount=!!currentOwner();
   network.assistToken=cloudMenu.assistToken;
   network.assistNotice=notify;

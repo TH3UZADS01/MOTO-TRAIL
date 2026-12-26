@@ -3,6 +3,7 @@ import {bootProfile,WriterConflict,InitialLink,preferredProfile,roomProfile} fro
 import {currentOwner,setBootOwner,observeLocalCommits,profileKey} from './save-store';
 import {ProgressSync,syncText} from './cloud-sync';
 import type {ProgressSave} from './save-schema';
+import {motocrossTimingVersion} from './motocross-results.mjs';
 import type {User} from '@supabase/supabase-js';
 
 const client=cloudClient(import.meta.env.VITE_SUPABASE_URL,import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY);
@@ -370,6 +371,6 @@ export function mountCloudMenu(blocked:()=>string,flush:()=>void,onWriterLost?:(
    await sync.sync();if(sync.state==='clean')return await cloud.usedMarket();
   }
   throw new Error('Sincronize a conta para consultar as motos usadas.');
- },motocrossReady:async()=>!currentOwner()||!!(cloud&&await cloud.motocrossReady()),
+ },motocrossTiming:async()=>currentOwner()?(await cloud?.motocrossTiming())??0:motocrossTimingVersion,
  roomAccess:async()=>{flush();return await sync?.roomAccess()??''},saveSoon:()=>sync?.requestSoon()};
 }

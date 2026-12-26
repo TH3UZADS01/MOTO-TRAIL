@@ -92,9 +92,10 @@ export class CloudAccount implements InitialProgressBackend {
  async usedMarket(){
   return checked(await this.client.rpc('moto_used_market',{p_device:this.device})) as Market;
  }
- async motocrossReady(){
+ async motocrossTiming(){
   const result=await this.client.rpc('moto_motocross_version');
-  return !result.error&&result.data===1;
+  if(result.error)return 0;
+  return result.data===1?1:result.data===2?2:0;
  }
  async pix(expected:number,id:string,request:PixRequest){
   const result=await this.client.rpc('moto_pix',{p_device:this.device,p_operation:id,p_expected:expected,

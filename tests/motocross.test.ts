@@ -53,9 +53,11 @@ test('six local riders vary by Sunday with the same seeded times for each player
  assert.deepEqual(leaderboard(3),leaderboard(3));
  assert.notDeepEqual(leaderboard(3),leaderboard(10));
  assert.ok(sundayRiders(3).every((r,i)=>Math.abs(r.ms-sundayRiders(10)[i].ms)<=6000));
- const board=leaderboard(3,[{id:'rider:one',name:'Ana',ms:163000},{id:'rider:two',name:'Beto',ms:193000}]);
+ const board=leaderboard(3,[{id:'rider:one',name:'Ana',ms:111950},{id:'rider:two',name:'Beto',ms:144000}]);
  assert.equal(board[0].name,'Ana');
- assert.ok(board.findIndex(r=>r.name==='Beto')>0);
+ assert.equal(board[1].ms,112110);
+ assert.ok(board.findIndex(r=>r.name==='Beto')>1);
+ assert.equal(leaderboard(3,[],1)[0].ms,172110);
 });
 
 test('the first entry is free, only the best lap counts, and the prize survives reload without paying twice',()=>{
@@ -65,7 +67,7 @@ test('the first entry is free, only the best lap counts, and the prize survives 
  assert.equal(career.money,100);
  assert.ok(recordMotocrossLap(career,sunday,194000));
  assert.ok(!recordMotocrossLap(career,sunday,210000));
- assert.ok(recordMotocrossLap(career,sunday,167000));
+ assert.ok(recordMotocrossLap(career,sunday,111950));
  const result=soloRaceResult(career.motocross!.entry!);
  assert.equal(result.rank,1);
  assert.equal(finishMotocross(career,sunday,result),800);

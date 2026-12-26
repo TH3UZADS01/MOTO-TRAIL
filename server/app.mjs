@@ -3,6 +3,7 @@ import {blockedBay,fleets,parkingCommand,restoreParking,releaseGuestBikes,validR
 import {RoomTraffic} from './traffic.mjs';
 import {reservationMs, trackReturnPoint, parkedState, checkpoint} from './ride-reservation.mjs';
 import {roomMotocross} from './motocross.mjs';
+import {motocrossTimingVersion} from '../src/motocross-results.mjs';
 import {trafficDensities,defaultTrafficDensity,isTrafficDensity,maxRoomTraffic} from '../src/traffic-density.mjs';
 import {TrafficContacts} from './traffic-contacts.mjs';
 import {roomAssistance} from './assistance.mjs';
@@ -559,6 +560,7 @@ export function createGameServer({
           appearanceVersion: 2,
           expeditionJacket: true,
           motocrossVersion: 1,
+          motocrossTiming: motocrossTimingVersion,
           cloudMotocross: !!assistanceCloud?.registerMotocross,
           assistanceVersion,
           cloudAssistance:!!assistanceCloud,

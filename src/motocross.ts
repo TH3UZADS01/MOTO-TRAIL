@@ -1,7 +1,7 @@
 import type {Career} from './career';
 import {purchase} from './career';
 import {sharedDay} from './world-time.mjs';
-import {entryFee,isMotocrossSunday,leaderboard,prizeFor,validLapTime} from './motocross-results.mjs';
+import {entryFee,isMotocrossSunday,leaderboard,prizeFor,validLapTime,type MotocrossTiming} from './motocross-results.mjs';
 
 export type RaceEntry={day:number;room?:string;key?:string;ms?:number};
 export type RaceWinner={day:number;name:string;ms:number};
@@ -51,7 +51,11 @@ export function enterMotocross(career:Career,entry:RaceEntry){
  if(previous?.entry||!safeDay(entry.day))throw Error('Inscrição indisponível.');
  const field=entry.room?'onlineDay':'soloDay';
  if(entry.day<=(previous?.[field]??-1))throw Error('Você já correu neste domingo.');
- purchase(career,raceFee(previous),()=>{career.motocross={...previous,[field]:entry.day,entry}});
+ purchase(career,raceFee(previous),()=>{
+  const progress:MotocrossProgress={...previous,[field]:entry.day,entry};
+  if(field==='soloDay')delete progress.winner;
+  career.motocross=progress;
+ });
 }
 
 export function recordMotocrossLap(career:Career,entry:RaceEntry,ms:number){
@@ -62,8 +66,8 @@ export function recordMotocrossLap(career:Career,entry:RaceEntry,ms:number){
  return true;
 }
 
-export function soloRaceResult(entry:RaceEntry):RaceResult{
- const id='rider:local',list=leaderboard(entry.day,entry.ms?[{id,name:'Você',ms:entry.ms}]:[]);
+export function soloRaceResult(entry:RaceEntry,timing?:MotocrossTiming):RaceResult{
+ const id='rider:local',list=leaderboard(entry.day,entry.ms?[{id,name:'Você',ms:entry.ms}]:[],timing);
  return {rank:list.findIndex(row=>row.id===id)+1,winner:{day:entry.day,name:list[0].name,ms:list[0].ms}};
 }
 

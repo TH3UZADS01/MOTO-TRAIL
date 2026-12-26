@@ -75,15 +75,16 @@ test('Sunday room shares the two personal records and retains them after reconne
  b.send(hello('join','Beto',{code:host.code}));
  const guest=await b.wait(m=>m.type==='welcome');
  assert.equal(host.motocrossVersion,1);
+ assert.equal(host.motocrossTiming,2);
  const aKey=crypto.randomUUID(),bKey=crypto.randomUUID();
  a.send({type:'motocrossEnter',key:aKey});
  b.send({type:'motocrossEnter',key:bKey});
  assert.ok((await a.wait(m=>m.type==='motocrossEntered')).accepted);
  assert.ok((await b.wait(m=>m.type==='motocrossEntered')).accepted);
  now+=190000;
- a.send({type:'motocrossLap',ms:165000});
- b.send({type:'motocrossLap',ms:168000});
- const board=m=>m.type==='snapshot'&&m.motocross?.list.map(r=>r.ms).join(',')==='165000,168000';
+ a.send({type:'motocrossLap',ms:109000});
+ b.send({type:'motocrossLap',ms:111950});
+ const board=m=>m.type==='snapshot'&&m.motocross?.list.map(r=>r.ms).join(',')==='109000,111950';
  const visible=await a.wait(board);
  assert.ok(!JSON.stringify(visible).includes(aKey)&&!JSON.stringify(visible).includes(bKey));
  await b.wait(board);
@@ -98,7 +99,7 @@ test('Sunday room shares the two personal records and retains them after reconne
  claim.send({type:'motocrossResult',room:host.instance,day:3,key:bKey});
  const settled=await claim.wait(m=>m.type==='motocrossResult');
  assert.equal(settled.result.rank,2);
- assert.deepEqual(settled.result.winner,{day:3,name:'Ana',ms:165000});
+ assert.deepEqual(settled.result.winner,{day:3,name:'Ana',ms:109000});
 });
 
 test('leather jacket replicates the outfit ID, with a fallback for an old client',async t=>{

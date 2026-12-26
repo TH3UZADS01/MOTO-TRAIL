@@ -858,7 +858,7 @@ async function migrate031(pg:PGlite){
  await pg.exec(await readFile(new URL('../supabase/migrations/031_motorcycle_maintenance.sql',import.meta.url),'utf8'));
 }
 
-test('037 validates the Sunday fee, winning payout and a repeated or legacy write',async t=>{
+test('037 and 038 validate the Sunday fee, payouts across timing versions and a repeated or legacy write',async t=>{
  const seed=profileStore(storage(),null).read();
  seed.data.career.money=1000;
  seed.data.career.finance!.time=3*dayMs+60000;
@@ -879,9 +879,9 @@ test('037 validates the Sunday fee, winning payout and a repeated or legacy writ
  await change(d=>enterMotocross(d.career as Career,entry));
  assert.equal(head.document.data.career.money,1000);
  await change(d=>recordMotocrossLap(d.career as Career,entry,160000));
- await assert.rejects(change(d=>finishMotocross(d.career as Career,entry,soloRaceResult(d.career.motocross!.entry!))),RejectedProgress);
+ await assert.rejects(change(d=>finishMotocross(d.career as Career,entry,soloRaceResult(d.career.motocross!.entry!,1))),RejectedProgress);
  await change(d=>{d.career.finance!.time=4*dayMs});
- await change(d=>finishMotocross(d.career as Career,entry,soloRaceResult(d.career.motocross!.entry!)));
+ await change(d=>finishMotocross(d.career as Career,entry,soloRaceResult(d.career.motocross!.entry!,1)));
  assert.equal(head.document.data.career.money,1800);
  assert.ok(head.document.data.career.motocross?.trophy);
  await assert.rejects(change(d=>{d.career.money+=800}),RejectedProgress);
@@ -904,9 +904,18 @@ test('037 validates the Sunday fee, winning payout and a repeated or legacy writ
  await pg.exec('reset role');
  assert.ok((await register()).rows[0].ok);
  assert.ok((await register()).rows[0].ok);
+ await pg.exec(await readFile(new URL('../supabase/migrations/038_motocross_timing.sql',import.meta.url),'utf8'));
  await pg.exec('set role authenticated');
+ assert.equal((await pg.query<{version:number}>('select public.moto_motocross_version() version')).rows[0].version,2);
  await claim();
  assert.equal(head.document.data.career.money,2150);
+ const newer={day:10};
+ await change(d=>{d.career.finance!.time=10*dayMs});
+ await change(d=>enterMotocross(d.career as Career,newer));
+ await change(d=>recordMotocrossLap(d.career as Career,newer,111950));
+ await change(d=>{d.career.finance!.time=11*dayMs});
+ await change(d=>finishMotocross(d.career as Career,newer,soloRaceResult(d.career.motocross!.entry!)));
+ assert.equal(head.document.data.career.money,2900);
 });
 
 test('035: map markers sync, only the 40 real places unlock the Cub and previous awards survive',async t=>{

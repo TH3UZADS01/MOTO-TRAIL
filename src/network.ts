@@ -5,6 +5,7 @@ import {defaultTrafficDensity,isTrafficDensity,trafficDensities,type TrafficDens
 import type {VehicleId} from './vehicles';
 import {assistanceVersion,receiptId,type MechanicalSymptoms} from './assistance-rules.mjs';
 import type {RaceEntry,RaceResult,RoomTimes} from './motocross';
+import type {MotocrossTiming} from './motocross-results.mjs';
 export const WORLD='vale-horizonte-v11';
 export const multiplayerUrl=import.meta.env?.VITE_MULTIPLAYER_URL||(import.meta.env?.DEV?'ws://127.0.0.1:8787/ws':'');
 export type WalkerPose={x:number;y:number;z:number;heading:number;blend:number;side:number;phase:number;stride:number;hold:number};
@@ -38,6 +39,7 @@ interface Session {trafficEnabled:boolean;trafficDensity:TrafficDensity;code:str
 interface Events {bayBlocked?:(x:number,z:number)=>void;haul?:(r:{key:string;amount:number})=>boolean;recovery?:(value:Recovery|null)=>void;checkpoint?:()=>RideCheckpoint;sessionChanged?:(scope:string)=>void;roomPlayers?:(connectedCount:number|undefined)=>void;carpool?:(driverId:string|undefined,walker?:WalkerPose)=>void;carpoolNotice?:(message:string)=>void;impact?:(event:TrafficImpact)=>void;traffic?:(packet:{at?:unknown;cars?:unknown})=>void;clearTraffic?:()=>void;roads?:(notices:RoadNotice[])=>void;horn:(id:string)=>void;status:(text:string)=>void;welcome:(state:RiderState,code:string,id:string,checkpoint?:RideCheckpoint,resumed?:boolean)=>void;players:(players:RemotePlayer[])=>void;ended:()=>void}
 export class RideNetwork {
  motocrossVersion=0;
+ motocrossTiming:MotocrossTiming=1;
  cloudMotocross=false;
  motocross?:RoomTimes;
  private replyToRaceEntry?: (accepted:boolean)=>void;
@@ -190,6 +192,7 @@ export class RideNetwork {
     this.modernAppearance=m.appearanceVersion>=2;
     this.expeditionJacket=m.expeditionJacket===true;
     this.motocrossVersion=m.motocrossVersion===1?1:0;
+    this.motocrossTiming=m.motocrossTiming===2?2:1;
     this.cloudMotocross=m.cloudMotocross===true;
     this.supportsAssistance=m.assistanceVersion===assistanceVersion;
     this.cloudAssistance=this.supportsAssistance&&m.cloudAssistance===true;
@@ -328,6 +331,7 @@ export class RideNetwork {
   this.replyToRaceEntry?.(false);
   this.motocross=undefined;
   this.motocrossVersion=0;
+  this.motocrossTiming=1;
   this.cloudMotocross=false;
   const reservation=this.session;
   if(this.connected)this.socket!.send(JSON.stringify({type:'leave'}));
