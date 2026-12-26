@@ -9,7 +9,7 @@ type Setup=Prep['gearing'];
 const targets:Record<VehicleId,[number,number,number,number]>={
  sahara:[143.2,154.7,165,172],cg150:[121.7,131.4,145,155],pop:[88.7,95.8,115,132],
  cub:[95.1,98.5,112,125],urban:[70.7,74.4,82.9,88],caloi:[53.3,57.5,64.7,68],
- gsx750:[249.9,269.8,280,285],twister:[138.3,145.2,158,167],r1200gs:[190.2,205.1,218,225],
+ gsx750:[277,299,310,316],twister:[138.3,145.2,158,167],r1200gs:[190.2,205.1,218,225],
  xt660r:[162,175,186,192],tiger800:[195,211,224,232],africaTwin:[194,209.7,220,228],ktm450:[155.7,167.9,180,190],harley:[166.6,178.8,190,197],
  xj6:[197.1,211.6,222,230],r15:[139.1,150.1,160,168],biz:[96.2,100.6,115,130]
 };
@@ -162,6 +162,29 @@ const baseline:Record<VehicleId,number[]>={
  xt660r:[1.17,1.80,3.75],tiger800:[1.48,2.17,3.42],africaTwin:[1.2,1.73,2.97],ktm450:[1.22,1.78,3.4],harley:[1.37,2.02,3.98],
  xj6:[2.28,3.17,5.3],r15:[1.67,2.7,5.95],biz:[2.78,4.98,13.92]
 };
+
+test('GSX-R 750 | escala as seis marchas em cada relação final',()=>{
+ const spec=vehicles.find(v=>v.id==='gsx750')!;
+ const stock=[150,195,232,261,286,299.2];
+ for(const setup of setups){
+  const r=bike(spec,setup);
+  tick(r,false);
+  const scale=gearingScale(spec.id,setup);
+  for(let gear=1;gear<=6;gear++){
+   const expected=stock[gear-1]/scale;
+   assert.ok(Math.abs(r.engine.speedAtRedline(spec,gear)*3.6-expected)<.01,setup+' '+gear);
+  }
+ }
+});
+
+test('GSX-R 750 | original chega a 299 reais e no painel sem preparação ou vácuo',()=>{
+ const spec=vehicles.find(v=>v.id==='gsx750')!;
+ for(const tuck of [0,1]){
+  const result=measure(spec,'original',tuck);
+  assert.deepEqual(result.shifts,[1,2,3,4,5,6]);
+  assert.ok(result.peak>=299&&Math.round(result.peak)===299,JSON.stringify(result));
+ }
+});
 
 test('Africa Twin | curta com postura neutra sem capotar',()=>{
  const row=measure(vehicles.find(v=>v.id==='africaTwin')!,'short',0);

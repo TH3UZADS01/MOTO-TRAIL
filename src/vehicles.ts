@@ -336,19 +336,22 @@ vehicles.push(
     id: "gsx750",
     name: "Suzuki GSX-R 750 2010",
     note: "750 cc · 4 cilindros · 6 marchas",
-    maxSpeed: 270 / 3.6,
-    aerodynamicDrag: .00064,
+    maxSpeed: 299 / 3.6,
+    aerodynamicDrag: .00047,
     mass: 190,
     power: 5.4,
     accelerationScale: 0.53,
     accelerationProfile: {
-      low: 1.4,
+      // Compensate for the taller first gear while preserving the launch.
+      low: 1.63,
       high: 0.812,
       transitionKmh: [100, 160],
     },
     braking: 1.12,
     wheelbase: 1.4,
-    gearRatios: [2.58034952, 1.99055535, 1.65879612, 1.45144661, 1.387, 1.291],
+    // 150 / 195 / 232 / 261 / 286 / 299.2 km/h at 14,500 rpm.
+    // The small sixth-gear margin accounts for the pulsed rev limiter.
+    gearRatios: [2.32231457, 1.78639582, 1.50149649, 1.33466355, 1.21799715, 1.16426198],
     finalDrive: 5.1,
     idleRpm: 1300,
     peakPowerRpm: 12500,
@@ -538,5 +541,5 @@ export const frontAbsModels:ReadonlySet<VehicleId>=new Set(['tiger800','sahara',
 
 // Fuel and freight use the original reference speeds shared with the database.
 export function economySpeed(spec:VehicleSpec){
- return spec.id==='gsx750'?299/3.6:spec.id==='urban'?92/3.6:spec.id==='pop'?91.53/3.6:spec.maxSpeed;
+ return spec.id==='urban'?92/3.6:spec.id==='pop'?91.53/3.6:spec.maxSpeed;
 }
