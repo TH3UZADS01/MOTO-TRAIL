@@ -112,6 +112,8 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
  }
  let dispatch:((offer:import('./carrier-ui').Dispatch)=>void)|undefined;
  const depotOffers:Job[]=[];
+ type DepotTarget=(typeof villages)[number]|(typeof specials)[number]|(typeof depots)[number];
+ let spares:DepotTarget[]=[];
  function canOpen(){
   if(mode==='Autoescola')return !!training?.nearby(position())&&(player.walking()||parked());
   if(mode==='Conveniência')return !!site&&distance(site,position())<2.5&&(player.walking()||parked());
@@ -120,6 +122,7 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
  function open(){
   if(!site||!mode||!canOpen()||dialog.open)return;
   depotOffers.length=0;
+  spares=[];
   pause();dialog.showModal();render();
  }
  function backpack(){
@@ -421,12 +424,22 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
      for(const [i,load] of [1,2,8].entries()){
       const previous=depotOffers[i];
       if(previous&&!jobs(current).some(v=>v.id===previous.id)){showJob(previous);continue}
-      const dest=destinations.find(d=>!depotOffers.some(v=>v?.to===d)&&Number.isFinite(freightDistance(site!,d)));
+      const dest=spares.shift()??destinations.find(d=>!depotOffers.some(v=>v?.to===d)&&Number.isFinite(freightDistance(site!,d)));
       if(!dest)continue;
       const rural='kind' in dest&&(dest.kind==='farm'||dest.kind==='camp'||dest.kind==='waterfall');
       depotOffers[i]=offer(['Documentos','Ferramentas','Caixa de mantimentos'][i],site,dest,load,id(),false,rural);
       showJob(depotOffers[i]);
      }
+     // Prime one replacement route per idle turn while the depot is paused.
+     const reserve=spares,origin=site;
+     const count=store.state.carrier?.crew.filter(w=>!w.trip).length??0;
+     function prime(){
+      if(!dialog.open||mode!=='Fretes'||site!==origin||reserve!==spares||reserve.length>=count)return;
+      const d=destinations.find(d=>!reserve.includes(d)&&!depotOffers.some(v=>v?.to===d)&&Number.isFinite(freightDistance(origin!,d)));
+      if(d)reserve.push(d);
+      if(d&&reserve.length<count)requestIdleCallback(prime);
+     }
+     if(count>reserve.length&&typeof requestIdleCallback==='function')requestIdleCallback(prime);
     }
    }
   }else{

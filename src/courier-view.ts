@@ -1,19 +1,11 @@
 import * as T from 'three';
-import {createBike,disposeBike} from './vehicle-models';
-import {applyBikeColor,DEFAULT_COLORS} from './paint';
+import {courierModel} from './courier-model';
 import {crossing,validDelivery,type Delivery,type Courier} from './couriers.mjs';
 import {vehicles} from './vehicles';
 import {groundWithSpeedHumps} from './speed-humps';
 
-function build(r:Courier){
- const bike=createBike(r.bike);
- bike.applyStyle(r);
- applyBikeColor(bike,r.color||DEFAULT_COLORS[r.bike]);
- bike.riderRig.setOutfit({top:'motoboy'},{top:parseInt(r.vest.slice(1),16)});
- bike.cargo.visible=true;
- // Light counts are part of every lit shader's cache key, even at intensity zero.
- // Keep the emissive lenses, but never add a spotlight or brake light to the world.
- bike.root.traverse(o=>{if(o instanceof T.Light)o.visible=false});
+function build(r:Courier,preparing=false){
+ const bike=courierModel(r,preparing);
  const canvas=document.createElement('canvas');canvas.width=512;canvas.height=128;
  const ctx=canvas.getContext('2d')!;
  ctx.fillStyle='#11232b';ctx.fillRect(0,0,512,128);
@@ -67,11 +59,11 @@ export class CourierView{
   const wanted=new Map(riders.map(r=>[JSON.stringify(r),r]));
   for(const [key,model] of this.loans)if(!wanted.has(key)){
    this.loans.delete(key);
-   if(![...this.models.values()].includes(model))disposeBike(model.bike);
+   if(![...this.models.values()].includes(model))model.bike.dispose();
   }
   for(const [key,rider] of wanted){
    if(this.loans.has(key))continue;
-   const model=build(rider);
+   const model=build(rider,true);
    this.loans.set(key,model);
    await compile(model.bike.root);
   }
@@ -79,7 +71,7 @@ export class CourierView{
  private release(model:Model){
   model.bike.root.removeFromParent();
   model.near=false;
-  if(![...this.loans.values()].includes(model))disposeBike(model.bike);
+  if(![...this.loans.values()].includes(model))model.bike.dispose();
  }
  private pending=new Set<string>();
  constructor(private scene:T.Object3D,private horn:()=>void,private listener:()=>{x:number;z:number}){}
@@ -131,9 +123,7 @@ export class CourierView{
   const front=groundWithSpeedHumps(x+dx,z+dz,y),rear=groundWithSpeedHumps(x-dx,z-dz,y);
   bike.root.position.set(x,(front+rear)/2,z);
   bike.root.rotation.set(-Math.atan2(front-rear,1.4),yaw,0,'YXZ');
-  bike.roll(p.speed*dt,false);
-  bike.riderRig.update(p.speed,0,dt,false,0,0,false,0,0,false);
-  bike.headlight.update(night,true,false);
+  bike.update(p.speed,dt,night);
   const pos=this.listener();
   if(crossing(v,Math.hypot(pos.x-x,pos.z-z),p.speed))this.horn();
  }
@@ -153,7 +143,7 @@ export class CourierView{
  }
  clear(keepLoans=false){
   if(!keepLoans){
-   for(const model of this.loans.values())if(![...this.models.values()].includes(model))disposeBike(model.bike);
+   for(const model of this.loans.values())if(![...this.models.values()].includes(model))model.bike.dispose();
    this.loans.clear();
   }
   this.remote.clear();this.pending.clear();

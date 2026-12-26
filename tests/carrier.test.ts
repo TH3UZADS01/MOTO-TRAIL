@@ -1,4 +1,4 @@
-import {Group,Light} from 'three';
+import {Group,Light,Mesh} from 'three';
 import {CourierView} from '../src/courier-view';
 import {context} from './canvas-stub';
 import {test} from 'node:test';
@@ -173,5 +173,40 @@ test('loaned bikes stay detached until dispatch and never change scene light cou
   assert.equal(group.children[0],model);
   view.clear();
   assert.equal(group.children.length,0);
+ }finally{Object.assign(globalThis,{document:prior})}
+});
+
+test('two simultaneous dispatches reuse both prepared bikes within the mesh budget',async()=>{
+ const prior=globalThis.document;
+ Object.assign(globalThis,{document:{createElement:()=>({getContext:()=>context}),createElementNS:()=>new EventTarget()}});
+ try{
+  const scene=new Group(),eye={x:0,z:0};
+  const view=new CourierView(scene,()=>{},()=>eye);
+  const riders=(['biz','r15'] as const).map(bike=>({bike,name:'Vale',vest:'#665544'}));
+  const compiled:Group[]=[];
+  await view.prepareLoans(riders,async root=>compiled.push(root));
+  assert.equal(scene.children.length,0);
+  for(let n=0;n<3;n++){
+   const poses=riders.map((rider,i)=>({id:'run'+n+i,rider:{...rider},x:i*3,y:0,z:0,heading:0,speed:8}));
+   view.prepare(poses);
+   view.render(poses,undefined,0,.016,1,eye);
+   assert.equal(scene.children.length,2);
+   scene.children.forEach((bike,i)=>{
+    assert.equal(bike,compiled[i]);
+    let meshes=0,triangles=0;
+    bike.traverseVisible(o=>{
+     assert.ok(!(o instanceof Light));
+     if(o instanceof Mesh){
+      meshes++;
+      triangles+=(o.geometry.index?.count??o.geometry.attributes.position.count)/3;
+     }
+    });
+    assert.equal(meshes,5);
+    assert.ok(triangles>500&&triangles<30000,String(triangles));
+   });
+   view.render([],undefined,0,.016,0,eye);
+   assert.equal(scene.children.length,0);
+  }
+  view.clear();
  }finally{Object.assign(globalThis,{document:prior})}
 });
