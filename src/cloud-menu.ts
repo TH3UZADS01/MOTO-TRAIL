@@ -191,6 +191,7 @@ export function mountCloudMenu(blocked:()=>string,flush:()=>void,onWriterLost?:(
     const choose=async(kind:'local'|'cloud'|'backup',copy?:{key:string;document:ProgressSave})=>{
      const question=kind==='cloud'?'Carregar a versão da nuvem neste dispositivo?':
       kind==='backup'?'Substituir o progresso local e da nuvem pelo backup de '+new Date(copy!.document.updatedAt).toLocaleString('pt-BR')+'?':
+      active.pendingMirrorRefund?'Manter o progresso deste dispositivo e corrigir o valor da remoção dos retrovisores?':
       'Substituir todo o progresso da nuvem pelo deste dispositivo?';
      if(!window.confirm(question+' Só a versão escolhida ficará ativa, incluindo saldos, motos e fretes. Um backup será guardado antes da troca.'))return;
      await verifyOwner(user.id);flush();
@@ -199,6 +200,12 @@ export function mountCloudMenu(blocked:()=>string,flush:()=>void,onWriterLost?:(
     };
     if(active.state==='conflict'||active.state==='incoming'){
      compare(details);
+     const refund=active.pendingMirrorRefund;
+     if(refund){
+      const notice=document.createElement('p');
+      notice.textContent='A remoção dos retrovisores foi cobrada pela tabela antiga. Mantenha o progresso deste dispositivo para recuperar '+refund.toLocaleString('pt-BR',{style:'currency',currency:'BRL'})+' e sincronizar as alterações pendentes.';
+      details.append(notice);
+     }
      button('Manter progresso deste dispositivo',()=>choose('local'),details);
      button('Carregar progresso da nuvem',()=>choose('cloud'),details);
      const download=(name:string,json:string)=>{

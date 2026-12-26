@@ -5,6 +5,7 @@ import type {Snapshot} from './cloud-progress';
 import {preservesSunday} from './sunday';
 import {maintenanceSnapshot,operationBetween,sameBalance,stable,type PendingOperation,type CloudAction} from './cloud-operations';
 import {RejectedProgress,WriterConflict,ExpiredAccount} from './cloud-progress';
+import workshopPrices from './workshop-prices.json';
 
 type Disk=Pick<Storage,'getItem'|'setItem'|'removeItem'> & Partial<Pick<Storage,'key'|'length'>>;
 type Branch={local:ProgressSave;ops:PendingOperation[];base?:Snapshot|null;request?:PendingOperation|null;overflow?:boolean;damagedJournal?:string|null};
@@ -39,6 +40,19 @@ function same(a:unknown,b:unknown){
 export function preferencesOnly(a:ProgressSave,b:ProgressSave){
  const protectedData=({settings,nickname,...rest}:ProgressSave['data'])=>rest;
  return a.progressId===b.progressId && same(protectedData(a.data),protectedData(b.data));
+}
+// Before migration 043 a mirror removal was journalled at the flat paint rate.
+// Only repair the first unconfirmed receipt against the exact confirmed branch.
+function mirrorRefund(head:Snapshot,branch:Branch){
+ const first=branch.ops[0],bike=first?.action.bike;
+ if(!bike||first.action.kind!=='paint'||branch.overflow||
+    head.cloudRevision!==branch.base?.cloudRevision||!same(head.document,branch.base?.document))return 0;
+ const before=head.document.data.career,after=first.document.data.career;
+ const gear=before.garage[bike],next=after.garage[bike];
+ if(!gear||gear.mirrors==='none'||next?.mirrors!=='none'||
+    !sameBalance(before.money-after.money,53.10)||
+    !same({...gear,mirrors:'none'},next))return 0;
+ return (5310-workshopPrices.mirrors.none)/100;
 }
 // Two devices can ride independently after the last common checkpoint.
 // Never turn an older reading into free repairs, fuel or extra delivery distance.
@@ -245,6 +259,10 @@ export class ProgressSync {
  private key(name:string){return profileKey(name,this.owner)}
  get local(){return decodeSave(this.disk.getItem(this.key(progressKey)))}
  get confirmed(){return readJson<Snapshot>(this.disk,this.key('cloud-confirmed'))}
+ get pendingMirrorRefund(){
+  const local=this.local;
+  return local&&this.remote?mirrorRefund(this.remote,this.branch(local)):0;
+ }
  get canRestore(){
   const local=this.local,base=this.confirmed;
   if(!local||!this.remote)return false;
@@ -444,7 +462,7 @@ export class ProgressSync {
    const expected=head.cloudRevision;
    let target:ProgressSave,revision:number,send:()=>Promise<Snapshot|null>;
    // New story receipts must go through the validated operation chain, even on recovery.
-   if(this.db.replace&&maintenanceSnapshot(head.document)===maintenanceSnapshot(source.local)&&head.document.data.career.sunday?.step===source.local.data.career.sunday?.step){
+   if(this.db.replace&&!mirrorRefund(head,source)&&maintenanceSnapshot(head.document)===maintenanceSnapshot(source.local)&&head.document.data.career.sunday?.step===source.local.data.career.sunday?.step){
     target={...source.local,revision:Math.max(head.document.revision+1,source.local.revision)};
     revision=expected+1;
     send=()=>this.db.replace!(this.owner,expected,target);
@@ -483,6 +501,7 @@ export class ProgressSync {
  }
  private recoverySteps(head:Snapshot,branch:Branch){
   const {local,request}=branch;
+  const refund=mirrorRefund(head,branch);
   const fork=branch.base?.cloudRevision!==head.cloudRevision&&branch.base?.document?.progressId===head.document.progressId;
   let ops=[...branch.ops];
   const seen=ops.findIndex(op=>same(op.document,head.document));
@@ -499,6 +518,9 @@ export class ProgressSync {
       (i>0&&op.document.revision<=ops[i-1].document.revision))
     throw new RejectedProgress('Sequência de revisões inválida. O backup foi preservado.');
    const document={...op.document,revision:Math.max(previous.revision+1,op.document.revision)};
+   // Preserve subsequent deltas and the original backup. The server validates
+   // every step atomically before the corrected save can be installed.
+   if(refund)document.data={...document.data,career:{...document.data.career,money:document.data.career.money+refund}};
    if(fork)document.data=reconcileRide(previous,op.document,op.action,i?ops[i-1].document:branch.base?.document);
    // Pre-022 clients added radar points to the old license. Keep the server's
    // inactive record through the replay, including checkpoints after a ticket.

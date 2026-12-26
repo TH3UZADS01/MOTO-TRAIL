@@ -387,6 +387,45 @@ test('043: cloud charges only changed parts and rejects the old flat rate',async
  assert.equal(last?.document.data.career.money,2216.90);
 });
 
+test('043: legacy mirror removal is repriced once through recovery even after a lost reply',async t=>{
+ const seed=profileStore(storage(),null).read();
+ seed.data.career.money=1000;
+ seed.data.career.garage.pop!.color='#ffffff';
+ const {pg,a,owner,loseNextReply}=await cloudFixture(t,seed,true);
+ await pg.exec('reset role');
+ for(const file of ['023_replace_progress','024_workshop_mirrors','025_stored_box','026_sunday','027_workshop_kit','042_workshop_mirror_choices','043_workshop_prices'])
+  await pg.exec(await readFile(new URL('../supabase/migrations/'+file+'.sql',import.meta.url),'utf8'));
+ await pg.exec('set role authenticated');
+ a.replace=async()=>{throw Error('Must validate each receipt')};
+ const disk=storage(),store=profileStore(disk,owner);
+ const open=()=>{const s=new ProgressSync(owner,disk,a,()=>true);t.after(()=>s.stop());return s};
+ const sync=open();await sync.sync({boot:true});
+ const head=(await a.read(owner))!;
+ const before=store.read();
+ const removal=store.update(d=>{
+  d.career.garage.pop!.mirrors='none';
+  d.career.money-=53.10;
+ });
+ sync.record(before,removal);
+ const local=store.update(d=>{d.career.garage.pop!.km=1});
+ sync.record(removal,local);
+ await sync.sync();
+ assert.equal(sync.state,'conflict');
+ assert.equal(sync.pendingMirrorRefund,38.10);
+ loseNextReply();
+ await assert.rejects(sync.resolve('local',local,head),/Conexão interrompida/);
+ assert.equal(store.read().data.career.money,946.90);
+ sync.stop();
+ const resumed=open();await resumed.sync({boot:true});
+ assert.equal(resumed.state,'clean',resumed.message);
+ assert.equal(resumed.pendingMirrorRefund,0);
+ const restored=store.read();
+ assert.equal(restored.data.career.money,985);
+ assert.equal(restored.data.career.garage.pop!.mirrors,'none');
+ assert.equal(restored.data.career.garage.pop!.km,1);
+ assert.deepEqual((await a.read(owner))!.document,restored);
+});
+
 test('042: cloud workshop accepts donor pairs, removal and factory restoration',async t=>{
  const seed=profileStore(storage(),null).read();
  seed.data.career.money=10000;
