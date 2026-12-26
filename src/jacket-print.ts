@@ -2,7 +2,8 @@ import * as T from 'three';
 import {profileKey} from './save-store';
 
 const key='moto-trail-jacket-print';
-let custom:{key:string;url:string;texture:T.Texture}|undefined;
+const maxPrintSize=512;
+let custom:{key:string;url:string;texture:T.CanvasTexture;pending?:Set<()=>void>}|undefined;
 let standard:T.CanvasTexture|undefined;
 
 export function readJacketPrint(){
@@ -15,7 +16,7 @@ export function readJacketPrint(){
 export async function saveJacketPrint(file:File){
  const image=await createImageBitmap(file);
  try {
-  const scale=Math.min(1,512/Math.max(image.width,image.height));
+  const scale=Math.min(1,maxPrintSize/Math.max(image.width,image.height));
   const canvas=document.createElement('canvas');
   canvas.width=Math.max(1,Math.round(image.width*scale));
   canvas.height=Math.max(1,Math.round(image.height*scale));
@@ -34,14 +35,37 @@ export function clearJacketPrint(){
 
 export function localJacketTexture(onLoad?:()=>void){
  const storageKey=profileKey(key),url=readJacketPrint();
- if(custom?.key===storageKey&&custom.url===url)return custom.texture;
+ if(custom?.key===storageKey&&custom.url===url){
+  if(onLoad)custom.pending?.add(onLoad);
+  return custom.texture;
+ }
  custom?.texture.dispose();
  custom=undefined;
  if(!url)return;
- const texture=new T.TextureLoader().load(url,onLoad);
+ // The jacket mesh has square UVs. Fit the stored JPEG inside them and
+ // leave the surrounding leather visible through the transparent margins.
+ const canvas=document.createElement('canvas');
+ canvas.width=canvas.height=maxPrintSize;
+ const texture=new T.CanvasTexture(canvas);
  texture.colorSpace=T.SRGBColorSpace;
  texture.userData.sharedAsset=true;
- custom={key:storageKey,url,texture};
+ const pending=new Set<()=>void>();
+ if(onLoad)pending.add(onLoad);
+ custom={key:storageKey,url,texture,pending};
+ const photo=new Image();
+ photo.src=url;
+ const paint=(image:HTMLImageElement|HTMLCanvasElement)=>{
+  if(custom?.texture!==texture)return;
+  const sourceWidth=image instanceof HTMLImageElement?image.naturalWidth:image.width;
+  const sourceHeight=image instanceof HTMLImageElement?image.naturalHeight:image.height;
+  const scale=maxPrintSize/Math.max(sourceWidth,sourceHeight);
+  const width=Math.max(1,Math.round(sourceWidth*scale)),height=Math.max(1,Math.round(sourceHeight*scale));
+  canvas.getContext('2d')!.drawImage(image,Math.floor((maxPrintSize-width)/2),Math.floor((maxPrintSize-height)/2),width,height);
+  texture.needsUpdate=true;
+  custom.pending=undefined;
+  for(const redraw of pending)redraw();
+ };
+ void photo.decode().then(()=>paint(photo),()=>paint(defaultJacketTexture()!.image));
  return texture;
 }
 

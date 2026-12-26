@@ -230,7 +230,7 @@ export function wardrobe(chest:T.Group,material:T.Material,scale:number,referenc
  }
  function jacketPatch(mesh:T.Mesh){
    const geometry=new T.PlaneGeometry(.18*scale,.18*scale,12,12).rotateY(Math.PI);
-   const patch=new T.Mesh(geometry,new T.MeshStandardMaterial({roughness:.85,side:T.DoubleSide}));
+   const patch=new T.Mesh(geometry,new T.MeshStandardMaterial({roughness:.85,side:T.DoubleSide,alphaTest:.5}));
    patch.name='Estampa da jaqueta de couro';
    patch.layers.mask=mesh.layers.mask;
    patch.userData.cosmetic=true;
