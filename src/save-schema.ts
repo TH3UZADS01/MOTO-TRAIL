@@ -201,12 +201,18 @@ export function validateSoloPosition(value:unknown):SoloPosition|undefined {
   ...(finite(by)?{by}:{}),...(finite(y)?{y}:{}),...(typeof engineRunning==='boolean'?{engineRunning}:{})};
 }
 
+// Keep legacy place names intact. A discovery supersedes an anonymous marker.
+export function mergeExplored(previous:string[],incoming:string[]){
+ const records=new Set([...previous,...incoming]);
+ return [...records].filter(id=>!id.startsWith('@seen:')||!records.has(id.slice(6)));
+}
+
 export function validateProgress(value:unknown):ProgressData {
  const saved=object(value),caramelos=object(saved.caramelos),career=validateCareer(saved.career);
  const found=ids(Array.isArray(saved.caramelos)?saved.caramelos:caramelos.found);
  const data:ProgressData={
   career,colors:byVehicle(saved.colors,value=>validColor(value)?value:undefined),
-  dirt:byVehicle(saved.dirt,value=>bounded(value,0,1)),explored:ids(saved.explored),
+  dirt:byVehicle(saved.dirt,value=>bounded(value,0,1)),explored:mergeExplored([],ids(saved.explored)),
   caramelos:{found,discovered:[...new Set([...ids(caramelos.discovered),...found])]},
  };
  const assists=[...new Set(list(saved.batteryAssists).filter(receiptId))].slice(-32);

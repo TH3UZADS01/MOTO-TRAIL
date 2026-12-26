@@ -1,5 +1,5 @@
 import {decodeSave,profileKey,progressKey} from './save-store';
-import type {ProgressSave} from './save-schema';
+import {mergeExplored,type ProgressSave} from './save-schema';
 import type {Job} from './career';
 import type {Snapshot} from './cloud-progress';
 import {preservesSunday} from './sunday';
@@ -44,6 +44,7 @@ export function preferencesOnly(a:ProgressSave,b:ProgressSave){
 // Never turn an older reading into free repairs, fuel or extra delivery distance.
 export function reconcileRide(previous:ProgressSave,local:ProgressSave,action:CloudAction,ancestor?:ProgressSave){
  const data=structuredClone(local.data);
+ data.explored=mergeExplored(previous.data.explored,data.explored);
  const before=previous.data.career,after=data.career;
  if(ancestor&&maintenanceSnapshot(previous)!==maintenanceSnapshot(ancestor)){
   // Do not replay a stale service against another bike state or recreate spent stock.

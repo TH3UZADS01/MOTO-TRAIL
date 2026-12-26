@@ -19,7 +19,7 @@ import {createRider} from './rider';
 import {hideVehicle,ParkedBikes} from './parked-bikes';
 import {move,inBay,lots,onProperty,type Fleet,type Request as ParkingRequest} from './parking.mjs';
 import {openTow,towOffer,towArrival,towBlock} from './towing';
-import {payTravel,travelArrival,travelBlock,travelFare} from './fast-travel';
+import {payTravel,requireTravelDestination,travelArrival,travelBlock,travelFare} from './fast-travel';
 import {chargeTransport,insured,graceDays,ledger,overdueBikes,advanceCalendar,dateLabel,initial,nextDue,today} from './finance';
 import {dayMs,startTime,worldTimeAt} from './world-clock';
 import {ownsHome} from "./real-estate";
@@ -2744,10 +2744,13 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       storyRoute=site;syncGps();
     },
   });
+  const mapSites=[...new Set([...pois,...workSites,...world.dealers,...world.townStops,...world.washBays,...world.convenienceStores,...properties,schoolDoor])];
+  const dealerSites=new Set<import('./navigation').Destination>(world.dealers);
+  exploration.addServices([...mapSites,...radars]);
   const chart = worldMap(
     chartRoutes,
     {
-      'Todos':[...new Set([...pois,...workSites,...world.dealers,...world.townStops,...world.washBays,...world.convenienceStores,...properties])],
+      'Todos':mapSites,
       get 'Histórias'(){const goal=story.marker();return goal?[goal]:[]},
       'Trabalhos':workSites,
       'Postos':stations,
@@ -2770,9 +2773,13 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     () => (foot.riding ? ride.heading : foot.heading),
     syncGps,
     {
+      known:site=>exploration.known(site),
+      visible:site=>exploration.visible(site),
+      home:site=>world.homes.some(h=>(h.entry===site||h.garage===site)&&ownsHome(career.state,h.index)),
       blocked:travelUnavailable,
       balance:()=>career.state.money,
       go(site,route){
+        requireTravelDestination(exploration,site);
         const reason=travelUnavailable();
         if(reason)throw Error(reason);
         const dest=travelArrival(site,transportObstacles());
@@ -2963,7 +2970,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     }
     c.setLineDash([]);
     for(const r of radars){
-      if(!activeRadar(r,radarDay())||Math.abs(r.x-here.x)>radius||Math.abs(r.z-here.z)>radius)continue;
+      if(!exploration.known(r)||!activeRadar(r,radarDay())||Math.abs(r.x-here.x)>radius||Math.abs(r.z-here.z)>radius)continue;
       const [x,z]=point(r.x,r.z);
       c.beginPath();c.arc(x,z,3,0,Math.PI*2);c.fillStyle='#fff';c.fill();
       c.strokeStyle=r.mobile?'#ff941d':'#d83224';c.lineWidth=1.5;c.stroke();
@@ -2984,6 +2991,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       }
     }
     if(!chart.filtered)for (const dealer of world.dealers) {
+      if(!exploration.known(dealer))continue;
       const [x, z] = point(dealer.x, dealer.z);
       c.fillStyle = "#7fe4ea";
       c.beginPath();
@@ -2994,7 +3002,17 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       c.closePath();
       c.fill();
     }
-    for (const s of chart.filtered??stations) {
+    for (const s of chart.filtered??mapSites) {
+      if(Math.abs(s.x-here.x)>radius||Math.abs(s.z-here.z)>radius)continue;
+      if(!exploration.known(s)){
+        if(exploration.visible(s)){
+          const [x,z]=point(s.x,s.z);
+          c.fillStyle='#dce7e4';
+          c.beginPath();c.arc(x,z,2,0,2*Math.PI);c.fill();
+        }
+        continue;
+      }
+      if(!chart.filtered&&dealerSites.has(s))continue;
       if('limit' in s)continue;
       const [x, z] = point(s.x, s.z);
       c.fillStyle = "#f1cc82";
@@ -3611,16 +3629,12 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
             engineBrakeStrength: ride.engine.engineBrakeStrength,
           });
       }
-      for (const p of pois)
-        if (
-          Math.hypot(person().x - p.x, person().z - p.z) < 24 &&
-          exploration.discover(p.name)
-        ) {
-          explorationPanel.update();
-          void checkExplorationReward();
-          notify(`Novo lugar descoberto · ${p.name}`);
-          sound.playDiscovery();
-        }
+      const position=person();
+      if(exploration.visit(position.x,position.z)){
+        explorationPanel.update();
+        void checkExplorationReward();
+        sound.playDiscovery();
+      }
       for (const spot of caramelosMission.discoverNear(
         person().x,
         person().z,
@@ -4032,7 +4046,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
           ? a
           : b,
       );
-      el("place").textContent = near.name;
+      el("place").textContent = exploration.known(near)?near.name:"Vale do Horizonte";
       el("trip").textContent =
         `${(ride.distance / 1000).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} km · ${contact}`;
       const ratio = ride.fuel.ratio(ride.spec.id),
@@ -4062,7 +4076,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
                 : cash(GAS_PRICE)+"/L · pare e escolha o valor"
           : fuel <= 0
             ? "Tanque vazio · desça com V e empurre com P"
-            : `${next.s.name}: ${(next.d / 1000).toFixed(1)} km em linha reta`;
+            : exploration.known(next.s)?`${next.s.name}: ${(next.d / 1000).toFixed(1)} km em linha reta`:"";
       footButton.hidden =
         !playing ||
         crashView.active ||

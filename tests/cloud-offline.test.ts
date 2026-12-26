@@ -856,6 +856,34 @@ async function migrate031(pg:PGlite){
  await pg.exec(await readFile(new URL('../supabase/migrations/031_motorcycle_maintenance.sql',import.meta.url),'utf8'));
 }
 
+test('035: map markers sync, only the 40 real places unlock the Cub and previous awards survive',async t=>{
+ const seed=profileStore(storage(),null).read();
+ const coast='Costa da Brisa';
+ seed.data.explored=places.map(p=>p.name).filter(name=>name!==coast);
+ assert.equal(seed.data.explored.length,39);
+ const {pg,a,owner}=await cloudFixture(t,seed,true,true);
+ await pg.exec('reset role; create role service_role');
+ for(const file of ['032_multiplayer_assistance','033_speed_limits','034_extra_long_gearing','035_exploration_cub'])
+  await pg.exec(await readFile(new URL('../supabase/migrations/'+file+'.sql',import.meta.url),'utf8'));
+ await pg.exec('set role authenticated');
+ let prev=(await a.read(owner))!.document;
+ const send=async(rev:number,edit:(d:ProgressData)=>void)=>{
+  const next=structuredClone(prev);
+  next.revision++;
+  edit(next.data);
+  const saved=await a.commit(owner,rev,next,false,crypto.randomUUID(),operationBetween(prev,next));
+  prev=saved!.document;
+ };
+ await send(1,d=>d.explored.push('@map:1','@seen:'+coast,'@site:123,456'));
+ const reward=(d:ProgressData)=>awardCub(d.career as Career);
+ await assert.rejects(send(2,reward),RejectedProgress);
+ await send(2,d=>{d.explored=d.explored.filter(n=>n!=='@seen:'+coast);d.explored.push(coast)});
+ await send(3,reward);
+ assert.ok(prev.data.career.cubUnlocked);
+ assert.equal(prev.data.career.money,seed.data.career.money);
+ assert.ok(prev.data.explored.includes('@site:123,456'));
+});
+
 test('034: extra long gearing is charged once, can be reinstalled and rejects a forged price',async t=>{
  const seed=profileStore(storage(),null).read();
  seed.data.career.money=1000;

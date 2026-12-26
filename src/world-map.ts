@@ -6,7 +6,11 @@ import {travelFare,travelRate} from './fast-travel';
 import {cash} from './career';
 
 export type MapFilters=Record<string,Destination[]>;
-type Travel={blocked:()=>string|undefined;balance:()=>number;go:(site:Destination,route:RoadPath)=>void};
+type Travel={
+ known:(site:Destination)=>boolean;
+ visible:(site:Destination)=>boolean;
+ home:(site:Destination)=>boolean;
+ blocked:()=>string|undefined;balance:()=>number;go:(site:Destination,route:RoadPath)=>void};
 export function worldMap(roads:Track[],filters:MapFilters,gps:Navigation,player:()=>MapPoint,heading:()=>number,sync:()=>void,travel:Travel){
  const dialog=document.createElement('dialog');dialog.className='world-chart';
  dialog.innerHTML='<header><h2>Mapa do Horizonte</h2><div class="map-legend"><span>Asfalto</span><span>Terra</span><span>Trilha</span></div><button data-close aria-label="Fechar mapa">Fechar</button></header><canvas aria-label="Mapa das estradas e localidades"></canvas><footer><label>Filtrar <select data-filter></select></label><label>Destino <select data-site><option value="">Selecione no mapa</option></select></label><label>Percurso <select data-preference><option value="curta">Mais curto</option><option value="rápida">Priorizar asfalto</option><option value="trilha">Priorizar trilhas</option></select></label><button data-go>Traçar rota</button><button data-clear>Cancelar GPS</button><button data-all>Mapa inteiro</button><button data-center>Centralizar</button><button data-out aria-label="Afastar">−</button><button data-in aria-label="Aproximar">+</button></footer><output aria-live="polite"></output>';
@@ -20,8 +24,8 @@ export function worldMap(roads:Track[],filters:MapFilters,gps:Navigation,player:
  trip.append(summary,back,button);dialog.append(trip);
  let confirming=false,timer=0;
  function refreshTrip(){
-  trip.hidden=!selected||!preview;
-  if(!selected||!preview)return;
+  trip.hidden=!selected||!preview||!travel.known(selected);
+  if(!selected||!preview||!travel.known(selected))return;
   const price=preview.metres>0?travelFare(preview.metres):0;
   const reason=travel.blocked()||(!price?'Você já está aqui.':travel.balance()<price?'Saldo insuficiente na carteira.':'');
   if(reason)confirming=false;
@@ -35,7 +39,7 @@ export function worldMap(roads:Track[],filters:MapFilters,gps:Navigation,player:
  function resetTrip(){confirming=false;refreshTrip()}
  back.onclick=resetTrip;
  button.onclick=()=>{
-  if(!selected||!preview)return;
+  if(!selected||!preview||!travel.known(selected))return;
   if(!confirming){confirming=true;refreshTrip();return}
   try{travel.go(selected,preview);dialog.close()}
   catch(error){resetTrip();info.textContent=error instanceof Error?error.message:'Viagem indisponível.'}
@@ -46,16 +50,18 @@ export function worldMap(roads:Track[],filters:MapFilters,gps:Navigation,player:
  const category=dialog.querySelector<HTMLSelectElement>('[data-filter]')!;
  const all=Object.keys(filters)[0];
  for(const name of Object.keys(filters))category.add(new Option(name,name));
- let sites=filters[all];
+ let sites:Destination[]=[],markers:Destination[]=[];
  function refreshList(){
-  sites=category.value===all?[...filters[all],...filters.Radares??[]]:filters[category.value];
+  const candidates=category.value===all?[...filters[all],...filters.Radares??[]]:filters[category.value];
+  sites=candidates.filter(s=>travel.known(s)||category.value==='Casas e garagens'&&travel.home(s)||category.value==='Histórias');
+  markers=candidates.filter(s=>travel.visible(s)&&!sites.includes(s));
   select.replaceChildren(new Option('Selecione no mapa',''));
   sites.forEach((s,i)=>select.add(new Option(s.name,String(i))));
  }
  function resetPreview(){
   selected=null;preview=null;select.value='';
   resetTrip();
-  info.textContent=sites.length+' destinos · selecione na lista ou no mapa';
+  info.textContent=sites.length+' destinos · '+(markers.length?'Aproxime-se dos pontos cinza para descobrir novos locais.':'Explore o vale para descobrir novos locais.');
   dialog.querySelector<HTMLButtonElement>('[data-go]')!.disabled=true;
   draw();
  }
@@ -122,12 +128,17 @@ export function worldMap(roads:Track[],filters:MapFilters,gps:Navigation,player:
   if(gps.path)stroke(gps.path.points,'#55dfff',3,gps.index,zoom>6?1:6);
   if(preview&&(selected!==gps.goal||preference.value!==gps.preference))stroke(preview.points,'#90e9e3',2.5,0,zoom>6?1:4);
   function dot(p:MapPoint,color:string,r:number){const [x,y]=xy(p);ctx.fillStyle=color;ctx.beginPath();ctx.arc(x,y,r,0,2*Math.PI);ctx.fill()}
+  for(const s of markers){
+   dot(s,'#173d40',5);
+   dot(s,'#c3d7d1',3);
+  }
   for(const s of sites){dot(s,'profession' in s?'#ffcf65':s.name.startsWith('Casa ·')?'#a4e49a':s.name.startsWith('Garagem ·')?'#f2ac60':s.name.startsWith('Lava-jato')?'#5ce2ef':s.name.startsWith('Oficina')?'#a4c8ed':s.name.startsWith('Posto')?'#f6cd75':'#d9a982',category.value!==all?4:zoom>2?3:2);if(zoom>3&&!regions.some(r=>r.name===s.name)){const [x,y]=xy(s);label(s.name,x+5,y+10,'#fff2d8')}}
   for(const story of filters['Histórias']??[]){
    const [x,y]=xy(story);dot(story,'#45285e',8);dot(story,'#ffbd59',5);
    label(story.name,x+10,y-8,'#ffdc91');
   }
   for(const radar of filters.Radares??[]){
+   if(!travel.known(radar))continue;
    dot(radar,'mobile' in radar&&radar.mobile?'#ff941d':'#d83224',zoom>3?6:4);
    dot(radar,'white',zoom>3?3.5:2);
   }
@@ -155,7 +166,7 @@ export function worldMap(roads:Track[],filters:MapFilters,gps:Navigation,player:
  canvas.onpointercancel=()=>{drag=null};
  canvas.onpointerup=e=>{if(!drag)return;const click=!drag.moved;drag=null;if(!click)return;
   const rect=canvas.getBoundingClientRect(),p={x:center.x+(e.clientX-rect.left-w/2)/scale,z:center.z+(e.clientY-rect.top-h/2)/scale};
-  if(!sites.length)return;
+  if(!sites.length){if(category.value===all)pick({...p,name:'Ponto marcado'});return}
   const nearest=sites.reduce((a,b)=>Math.hypot(a.x-p.x,a.z-p.z)<Math.hypot(b.x-p.x,b.z-p.z)?a:b);
   if(Math.hypot(nearest.x-p.x,nearest.z-p.z)*scale<12)pick(nearest);
   else if(category.value===all)pick({...p,name:'Ponto marcado'})};
@@ -168,7 +179,7 @@ export function worldMap(roads:Track[],filters:MapFilters,gps:Navigation,player:
  action('go',()=>{if(selected){gps.mark(selected,preference.value as RoutePreference);sync();dialog.close()}});
  action('clear',()=>{gps.cancel();sync();resetPreview();info.textContent='GPS cancelado'});
  new ResizeObserver(draw).observe(canvas);
- return {dialog,get filtered(){return category.value===all?null:sites},clearDestination(site:Destination){
+ return {dialog,get filtered(){return category.value===all?null:filters[category.value]},clearDestination(site:Destination){
   if(selected?.x===site.x&&selected.z===site.z){
    resetPreview();info.textContent='Selecione um local ou toque perto de uma estrada.';
   }

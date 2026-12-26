@@ -65,8 +65,10 @@ try{
   const save={id:'pop',bx:x,bz:z,bh:heading,x,z,side:1,walking:false};
   const settings=tour?{quality:'medio',adaptiveQuality:false,rearMirror:false,thirdPersonFov:61,cameraTilt:9}
    :{quality:'baixo',adaptiveQuality:false};
+  const known=process.argv.includes('--check-map')
+    ? "localStorage.setItem('explored-places-v2',JSON.stringify(['São Bento do Horizonte']));" : '';
   const script=await send('Page.addScriptToEvaluateOnNewDocument',{source:
-   "const clock=Date.now.bind(Date),epoch=clock();Date.now=()=>epoch-epoch%3600000+2850000+clock()-epoch;localStorage.clear();localStorage.setItem('moto-trail-travel-v1',"+JSON.stringify(JSON.stringify(save))+");localStorage.setItem('pe-na-estrada',"+JSON.stringify(JSON.stringify(settings))+");"});
+   "const clock=Date.now.bind(Date),epoch=clock();Date.now=()=>epoch-epoch%3600000+2850000+clock()-epoch;localStorage.clear();"+known+"localStorage.setItem('moto-trail-travel-v1',"+JSON.stringify(JSON.stringify(save))+");localStorage.setItem('pe-na-estrada',"+JSON.stringify(JSON.stringify(settings))+");"});
   await send('Page.navigate',{url:'http://127.0.0.1:'+server.address().port+'/?fps='+result.length});
   await delay(1000);
   let ready=false;
@@ -91,14 +93,15 @@ try{
   const toggle=async()=>{for(const type of ['keyDown','keyUp'])await send('Input.dispatchKeyEvent',{type,code:'KeyM',key:'m'});await delay(250)};
   await toggle();
   const route=await evaluate(`(()=>{
-   const dialog=document.querySelector('.world-chart'),destination=dialog.querySelector('select');
+   const dialog=document.querySelector('.world-chart'),destination=dialog.querySelector('[data-site]');
+   if([...destination.options].some(o=>o.text==='Costa da Brisa'))throw Error('Destino não descoberto na lista');
    const option=[...destination.options].find(o=>o.text==='São Bento do Horizonte');
    if(!dialog.open||!option)throw Error('Mapa ou destino indisponível');
    destination.value=option.value;destination.dispatchEvent(new Event('change'));
    const preference=dialog.querySelector('[data-preference]');preference.value='trilha';preference.dispatchEvent(new Event('change'));
    for(const action of ['in','out','center','all'])dialog.querySelector('[data-'+action+']').click();
    const text=dialog.querySelector('output').textContent;
-   if(dialog.querySelector('[data-go]').disabled||!text.includes('km por estrada'))throw Error(text);
+   if(dialog.querySelector('[data-go]').disabled||dialog.querySelector('.map-trip').hidden||!text.includes('km por estrada'))throw Error(text);
    return text;
   })()`);
   const shot=await send('Page.captureScreenshot',{format:'png'});

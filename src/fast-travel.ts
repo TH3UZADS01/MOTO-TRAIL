@@ -1,10 +1,15 @@
 import type {Career} from './career';
+import type {ExplorationProgress} from './exploration';
+import type {Destination} from './navigation';
 import {chargeTransport} from './finance';
 import type {MapPoint} from './navigation';
 import {blocked,overlapsHeight,type Obstacle} from './obstacle';
 import {deepWater,groundOnRoute,nearestTravelRoute} from './terrain';
 
 export const travelRate=8;
+export function requireTravelDestination(progress:ExplorationProgress,site:Destination){
+ if(!progress.known(site))throw Error('Descubra o destino antes de viajar.');
+}
 export function travelFare(metres:number){
  if(!Number.isFinite(metres)||metres<=0)throw Error('Percurso inválido.');
  // Transport receipts are whole reais, with two or three digits.
