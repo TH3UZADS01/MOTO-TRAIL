@@ -370,5 +370,6 @@ export function mountCloudMenu(blocked:()=>string,flush:()=>void,onWriterLost?:(
    await sync.sync();if(sync.state==='clean')return await cloud.usedMarket();
   }
   throw new Error('Sincronize a conta para consultar as motos usadas.');
-  },roomAccess:async()=>{flush();return await sync?.roomAccess()??''},saveSoon:()=>sync?.requestSoon()};
+ },motocrossReady:async()=>!currentOwner()||!!(cloud&&await cloud.motocrossReady()),
+ roomAccess:async()=>{flush();return await sync?.roomAccess()??''},saveSoon:()=>sync?.requestSoon()};
 }

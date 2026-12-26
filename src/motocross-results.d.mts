@@ -1,0 +1,10 @@
+export type TimingRow={id:string;name:string;ms:number};
+export function isMotocrossSunday(day:unknown):day is number;
+export function latestMotocrossSunday(day:number):number;
+export const entryFee:number;
+export const minimumLapMs:number;
+export const maximumLapMs:number;
+export function validLapTime(ms:unknown):ms is number;
+export function prizeFor(rank:number):number;
+export function sundayRiders(day:number):TimingRow[];
+export function leaderboard(day:number,riders?:readonly TimingRow[]):TimingRow[];

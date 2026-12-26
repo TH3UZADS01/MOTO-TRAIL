@@ -22,6 +22,8 @@ import {passExam,recordPoints} from '../src/license';
 import {payFine} from '../src/fines';
 import {operationBetween} from '../src/cloud-operations';
 import {initial} from '../src/finance';
+import {dayMs} from '../src/world-clock';
+import {enterMotocross,finishMotocross,recordMotocrossLap,soloRaceResult} from '../src/motocross';
 
 import {stages,sundayAction} from '../src/sunday';
 
@@ -855,6 +857,57 @@ async function migrate031(pg:PGlite){
  await upgradeWorkshopAndXj6(pg);
  await pg.exec(await readFile(new URL('../supabase/migrations/031_motorcycle_maintenance.sql',import.meta.url),'utf8'));
 }
+
+test('037 validates the Sunday fee, winning payout and a repeated or legacy write',async t=>{
+ const seed=profileStore(storage(),null).read();
+ seed.data.career.money=1000;
+ seed.data.career.finance!.time=3*dayMs+60000;
+ const {pg,a,owner}=await cloudFixture(t,seed,true,true);
+ await pg.exec('reset role; create role service_role');
+ for(const file of ['032_multiplayer_assistance','033_speed_limits','034_extra_long_gearing','035_exploration_cub','036_expedition_rewards','037_sunday_motocross'])
+  await pg.exec(await readFile(new URL('../supabase/migrations/'+file+'.sql',import.meta.url),'utf8'));
+ await pg.exec('set role authenticated');
+ let head=(await a.read(owner))!;
+ const change=async(edit:(data:ProgressData)=>void)=>{
+  const next=structuredClone(head.document);
+  next.revision++;
+  edit(next.data);
+  const row=await a.commit(owner,head.cloudRevision!,next,false,crypto.randomUUID(),operationBetween(head.document,next));
+  head=row!;
+ };
+ const entry={day:3};
+ await change(d=>enterMotocross(d.career as Career,entry));
+ assert.equal(head.document.data.career.money,1000);
+ await change(d=>recordMotocrossLap(d.career as Career,entry,160000));
+ await assert.rejects(change(d=>finishMotocross(d.career as Career,entry,soloRaceResult(d.career.motocross!.entry!))),RejectedProgress);
+ await change(d=>{d.career.finance!.time=4*dayMs});
+ await change(d=>finishMotocross(d.career as Career,entry,soloRaceResult(d.career.motocross!.entry!)));
+ assert.equal(head.document.data.career.money,1800);
+ assert.ok(head.document.data.career.motocross?.trophy);
+ await assert.rejects(change(d=>{d.career.money+=800}),RejectedProgress);
+ const legacy=structuredClone(head.document);
+ legacy.revision++;
+ delete legacy.data.career.motocross;
+ const saved=await a.commit(owner,head.cloudRevision!,legacy,false,crypto.randomUUID(),{kind:'checkpoint'});
+ assert.ok(saved?.document.data.career.motocross?.trophy);
+ assert.equal(saved?.document.data.career.money,1800);
+ head=saved!;
+ const online={day:3,room:'a'.repeat(32),key:crypto.randomUUID()};
+ await change(d=>enterMotocross(d.career as Career,online));
+ assert.equal(head.document.data.career.money,1750);
+ await change(d=>recordMotocrossLap(d.career as Career,online,161000));
+ const result={rank:2,winner:{day:3,name:'Ana',ms:160000}};
+ const claim=()=>change(d=>finishMotocross(d.career as Career,online,result));
+ await assert.rejects(claim,RejectedProgress);
+ const register=()=>pg.query<{ok:boolean}>('select public.moto_register_motocross_result($1,$2,$3,3,161000,2) ok',[online.key,owner,online.room]);
+ await assert.rejects(register,{code:'42501'});
+ await pg.exec('reset role');
+ assert.ok((await register()).rows[0].ok);
+ assert.ok((await register()).rows[0].ok);
+ await pg.exec('set role authenticated');
+ await claim();
+ assert.equal(head.document.data.career.money,2150);
+});
 
 test('035: map markers sync, only the 40 real places unlock the Cub and previous awards survive',async t=>{
  const seed=profileStore(storage(),null).read();

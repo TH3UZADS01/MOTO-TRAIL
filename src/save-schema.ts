@@ -12,6 +12,7 @@ import {hasExpeditionJacket} from './expedition-rewards';
 import {isVehicleId,vehicles,type VehicleId} from './vehicles';
 
 import {readSunday} from './sunday';
+import {readMotocross} from './motocross';
 import {receiptId} from './assistance-rules.mjs';
 export const SAVE_VERSION=1;
 export type SoloPosition={id:VehicleId;bx:number;by?:number;bz:number;bh:number;x:number;y?:number;z:number;side:1|-1;walking:boolean;engineRunning?:boolean};
@@ -168,6 +169,8 @@ export function validateCareer(value:unknown):PersistentCareer {
  };
  const sunday=readSunday(saved.sunday);
  if(sunday)career.sunday=sunday;
+ const motocross=readMotocross(saved.motocross);
+ if(motocross)career.motocross=motocross;
  if(saved.needs!==undefined)career.needs=normalizeNeeds(saved.needs);
  if(saved.partsStock!==undefined){
   const stock=byVehicle(saved.partsStock,validateParts);

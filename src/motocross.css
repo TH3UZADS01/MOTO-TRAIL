@@ -1,0 +1,17 @@
+.motocross-open,.motocross-clock{
+ position:fixed;
+ left:50%;
+ translate:-50% 0;
+ z-index:4;
+}
+.motocross-open{bottom:4.8rem;pointer-events:auto}
+.motocross-open[hidden],.motocross-clock[hidden]{display:none}
+.motocross-clock{
+ top:10rem;
+ padding:.45rem .75rem;
+ border:1px solid #b99554;
+ border-radius:.5rem;
+ color:#fff2d2;
+ background:#162c27eb;
+ font-variant-numeric:tabular-nums;
+}

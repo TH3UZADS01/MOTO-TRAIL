@@ -2,6 +2,8 @@ import {portrait} from './license-portrait';
 import {recordPoints,license} from './license';
 import {blocked as storyBlocked,overlapsHeight as storyHeight} from './obstacle';
 import {createStory} from './sunday-story';
+import {mountMotocross} from './motocross-event';
+import './motocross.css';
 import {destinations} from './sunday-world';
 import {timeOfDay} from './world-clock';
 import {schoolDoor} from './driving-school';
@@ -627,6 +629,9 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     if(network.active||network.connecting)network.leave();
     notify(message);
   });
+  const homeGarage=world.homes[0].garage;
+  const motocross=mountMotocross(scene,career,network,{x:homeGarage.x+1.55,z:homeGarage.z-1.25},
+    cloudMenu.motocrossReady,pause,()=>{if(!document.hidden&&!network.recovery)resume()});
   network.assistAccount=!!currentOwner();
   network.assistToken=cloudMenu.assistToken;
   network.assistNotice=notify;
@@ -3092,6 +3097,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     updateHomeAccess();
     checkParking(now);
     const avatar = person();
+    if(started)motocross.update(now,avatar,playing&&!personal&&!foot.stored&&driving()&&!network.recovery);
     const presetFar=qualityPresets[settings.quality==='personalizado'?'medio':settings.quality].viewDistance;
     const far =
       avatar.x < -1800 ? 5200 : Math.round(presetFar*(settings.adaptiveQuality?.65+.35*adaptiveResolution.scale:1));

@@ -4,6 +4,7 @@ import type {RoadNotice} from './road-events';
 import {defaultTrafficDensity,isTrafficDensity,trafficDensities,type TrafficDensity} from './traffic-density.mjs';
 import type {VehicleId} from './vehicles';
 import {assistanceVersion,receiptId,type MechanicalSymptoms} from './assistance-rules.mjs';
+import type {RaceEntry,RaceResult,RoomTimes} from './motocross';
 export const WORLD='vale-horizonte-v11';
 export const multiplayerUrl=import.meta.env?.VITE_MULTIPLAYER_URL||(import.meta.env?.DEV?'ws://127.0.0.1:8787/ws':'');
 export type WalkerPose={x:number;y:number;z:number;heading:number;blend:number;side:number;phase:number;stride:number;hold:number};
@@ -36,6 +37,10 @@ function legacyAppearance(state:Omit<RiderState,'sequence'>){
 interface Session {trafficEnabled:boolean;trafficDensity:TrafficDensity;code:string;instance:string;id:string;token:string;name:string;vehicleId:VehicleId;url:string;deadline?:number;serverDeadline?:number;reservationMs:number}
 interface Events {bayBlocked?:(x:number,z:number)=>void;haul?:(r:{key:string;amount:number})=>boolean;recovery?:(value:Recovery|null)=>void;checkpoint?:()=>RideCheckpoint;sessionChanged?:(scope:string)=>void;roomPlayers?:(connectedCount:number|undefined)=>void;carpool?:(driverId:string|undefined,walker?:WalkerPose)=>void;carpoolNotice?:(message:string)=>void;impact?:(event:TrafficImpact)=>void;traffic?:(packet:{at?:unknown;cars?:unknown})=>void;clearTraffic?:()=>void;roads?:(notices:RoadNotice[])=>void;horn:(id:string)=>void;status:(text:string)=>void;welcome:(state:RiderState,code:string,id:string,checkpoint?:RideCheckpoint,resumed?:boolean)=>void;players:(players:RemotePlayer[])=>void;ended:()=>void}
 export class RideNetwork {
+ motocrossVersion=0;
+ cloudMotocross=false;
+ motocross?:RoomTimes;
+ private replyToRaceEntry?: (accepted:boolean)=>void;
  assistance?:AssistanceView;
  supportsAssistance=false;
  cloudAssistance=false;
@@ -184,6 +189,8 @@ export class RideNetwork {
     if(type==='resume'&&(this.session?.instance!==m.instance||this.session?.id!==m.id||this.session?.code!==m.code)){this.finishRecovery('closed');return}
     this.modernAppearance=m.appearanceVersion>=2;
     this.expeditionJacket=m.expeditionJacket===true;
+    this.motocrossVersion=m.motocrossVersion===1?1:0;
+    this.cloudMotocross=m.cloudMotocross===true;
     this.supportsAssistance=m.assistanceVersion===assistanceVersion;
     this.cloudAssistance=this.supportsAssistance&&m.cloudAssistance===true;
     const density=m.trafficDensity??'low';
@@ -206,7 +213,12 @@ export class RideNetwork {
    if((m.type==='trafficImpact'||m.type==='trafficCorrection') && this.session?.trafficEnabled && m.playerId===this.session.id && m.id>lastImpact){
     lastImpact=m.id;this.events.impact?.(m);return;
    }
+   if(m.type==='motocrossEntered'){
+    this.replyToRaceEntry?.(m.accepted===true);
+    return;
+   }
    if(m.type==='snapshot'&&Array.isArray(m.players)&&m.world===WORLD){
+    if(this.motocrossVersion===1)this.motocross=m.motocross;
     if(Number.isFinite(m.at))this.clockOffset=m.at-Date.now();
     const players:RemotePlayer[]=m.players;
     const local=players.find(p=>p.id===this.session?.id);
@@ -257,6 +269,44 @@ export class RideNetwork {
  }
  proposeRoad(e:RoadNotice){if(this.connected)this.socket!.send(JSON.stringify({type:'roadEvent',event:e}))}
  syncCheckpoint(){if(this.connected)this.socket!.send(JSON.stringify({type:'rideCheckpoint',checkpoint:this.events.checkpoint?.()}))}
+ async enterMotocross(key:string){
+  if(!this.connected||!this.motocrossVersion||this.replyToRaceEntry)return Promise.resolve(false);
+  if(this.assistAccount&&!this.cloudMotocross)return false;
+  const token=this.assistAccount?await this.assistToken?.():undefined;
+  if(this.assistAccount&&!token||!this.connected||this.replyToRaceEntry)return false;
+  return new Promise<boolean>(resolve=>{
+   const timer=setTimeout(()=>this.replyToRaceEntry?.(false),4500);
+   this.replyToRaceEntry=accepted=>{
+    clearTimeout(timer);
+    this.replyToRaceEntry=undefined;
+    resolve(accepted);
+   };
+   this.socket!.send(JSON.stringify({type:'motocrossEnter',key,account:this.assistAccount,token}));
+  });
+ }
+ sendMotocrossLap(ms:number){
+  if(this.connected&&this.motocrossVersion)this.socket!.send(JSON.stringify({type:'motocrossLap',ms}));
+ }
+ async motocrossResult(entry:RaceEntry){
+  if(!this.url||!entry.room||!entry.key||!navigator.onLine)return;
+  return new Promise<(RaceResult&{ms?:number})|undefined>(resolve=>{
+   let socket:WebSocket;
+   try{socket=new WebSocket(this.url)}catch{resolve(undefined);return}
+   const timer=setTimeout(finish,5000);
+   function finish(value?:RaceResult&{ms?:number}){
+    clearTimeout(timer);
+    resolve(value);
+    if(socket.readyState<WebSocket.CLOSING)socket.close();
+   }
+   socket.onopen=()=>socket.send(JSON.stringify({type:'motocrossResult',room:entry.room,key:entry.key,day:entry.day}));
+   socket.onmessage=event=>{
+    try{const message=JSON.parse(event.data);if(message.type==='motocrossResult')finish(message.result)}
+    catch{finish()}
+   };
+   socket.onclose=()=>finish();
+   socket.onerror=()=>finish();
+  });
+ }
  horn(active:boolean){if(this.connected)this.socket!.send(JSON.stringify({type:'horn',active}))}
  private modernAppearance=false;
  private expeditionJacket=false;
@@ -275,6 +325,10 @@ export class RideNetwork {
    assistance:this.supportsAssistance?assistance:undefined,state:{...rest,...update,mechanical:this.supportsAssistance?mechanical:undefined}}));
  }
  leave(){
+  this.replyToRaceEntry?.(false);
+  this.motocross=undefined;
+  this.motocrossVersion=0;
+  this.cloudMotocross=false;
   const reservation=this.session;
   if(this.connected)this.socket!.send(JSON.stringify({type:'leave'}));
   else if(reservation?.token&&navigator.onLine!==false){

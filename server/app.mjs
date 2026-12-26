@@ -2,6 +2,7 @@ import {finishes,validKit} from '../src/custom-kit.mjs';
 import {blockedBay,fleets,parkingCommand,restoreParking,releaseGuestBikes,validRegistration} from './parking.mjs';
 import {RoomTraffic} from './traffic.mjs';
 import {reservationMs, trackReturnPoint, parkedState, checkpoint} from './ride-reservation.mjs';
+import {roomMotocross} from './motocross.mjs';
 import {trafficDensities,defaultTrafficDensity,isTrafficDensity,maxRoomTraffic} from '../src/traffic-density.mjs';
 import {TrafficContacts} from './traffic-contacts.mjs';
 import {roomAssistance} from './assistance.mjs';
@@ -227,8 +228,10 @@ export function createGameServer({
     rooms = new Map();
   const expiredTokens=new Map();
   let dirty = false;
+  let motocross=roomMotocross();
   if (existsSync(file)) {
     const saved = JSON.parse(readFileSync(file, "utf8"));
+    motocross=roomMotocross(saved.motocross);
     if (saved.world === WORLD || saved.world === "vale-horizonte-v9")
       for (const room of saved.rooms) {
         const members = new Map(
@@ -246,6 +249,7 @@ export function createGameServer({
     if (!dirty) return;
     const data = {
       world: WORLD,
+      motocross:motocross.persist(),
       rooms: [...rooms.values()].map((r) => ({
         code: r.code,
         instance: r.instance,
@@ -272,7 +276,7 @@ export function createGameServer({
     res.end(
       JSON.stringify(
         req.url === "/health"
-          ? { ok: true, world: WORLD, assistanceVersion, cloudAssistance:!!assistanceCloud }
+          ? { ok: true, world: WORLD, assistanceVersion, cloudAssistance:!!assistanceCloud, motocrossVersion:1 }
           : { error: "Not found" },
       ),
     );
@@ -323,6 +327,7 @@ export function createGameServer({
       at: Date.now(),
       roadEvents: roomRoads(r, Date.now()),
       parking:fleets(r),
+      motocross:motocross.snapshot(r,Date.now()),
       players: [...r.members.values()].map(player=>({
         ...publicMember(player),assistVersion:assistance.supports(player)?assistanceVersion:undefined,
       })),
@@ -391,6 +396,21 @@ export function createGameServer({
       if (!message || typeof message !== "object")
         return fail("Mensagem inválida.", true);
       if (!joined) {
+        if(message.type==='motocrossResult'){
+          const {room,day,key}=message;
+          const report=async()=>{
+            const settled=motocross.result(room,day,key,Date.now());
+            if(!settled)return;
+            const {user,...result}=settled;
+            if(user){
+              if(!assistanceCloud?.registerMotocross)return;
+              await assistanceCloud.registerMotocross(key,user,room,result);
+            }
+            return result;
+          };
+          void report().catch(()=>undefined).then(result=>{send(ws,{type:'motocrossResult',result});ws.close()});
+          return;
+        }
         const confirming = message.type === "resumeConfirm" && pendingResume;
         if(confirming) message = pendingResume;
         if (
@@ -538,6 +558,8 @@ export function createGameServer({
           type: "welcome",
           appearanceVersion: 2,
           expeditionJacket: true,
+          motocrossVersion: 1,
+          cloudMotocross: !!assistanceCloud?.registerMotocross,
           assistanceVersion,
           cloudAssistance:!!assistanceCloud,
           code: room.code,
@@ -580,6 +602,27 @@ export function createGameServer({
           return fail("Não foi possível confirmar a reconexão. Tente novamente.",true,"busy");
         }
         send(ws,{type:"resumed",parking:fleets(room),haul:member.haul,state:compatibleJacket(member.state,member.supportsJacket)});broadcast(room);assistance.redeliver(member);return;
+      }
+      if(message.type==='motocrossEnter'){
+        const {key,token,account}=message;
+        const register=async()=>{
+          let user;
+          if(account===true){
+            if(!assistanceCloud?.registerMotocross||typeof token!=='string'||token.length>3072)return false;
+            user=await assistanceCloud.authorize(token);
+            if(!user)return false;
+          }
+          if(member.socket!==ws||member.offlineAt)return false;
+          const accepted=motocross.enter(room,member,key,Date.now(),user);
+          if(accepted)persistDeparture();
+          return accepted;
+        };
+        void register().catch(()=>false).then(accepted=>send(ws,{type:'motocrossEntered',accepted}));
+        return;
+      }
+      if(message.type==='motocrossLap'){
+        if(motocross.lap(room,member,message.ms,Date.now())){persistDeparture();broadcast(room)}
+        return;
       }
       if(message.type==='assist'){assistance.command(room,member,message,now);return}
       if(message.type==='parkingAck'){

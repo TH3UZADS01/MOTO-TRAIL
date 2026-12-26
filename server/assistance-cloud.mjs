@@ -22,5 +22,13 @@ export function assistanceCloud(url,key){
    });
    if(!response.ok||await response.json()!==true)throw Error('Recibo da assistência recusado.');
   },
+  async registerMotocross(claim,owner,room,result){
+   const response=await request('/rest/v1/rpc/moto_register_motocross_result',{
+    method:'POST',headers:{apikey:key,...(key.startsWith('sb_secret_')?{}:{authorization:'Bearer '+key}),
+     'content-type':'application/json'},
+    body:JSON.stringify({p_claim:claim,p_owner:owner,p_room:room,p_day:result.winner.day,p_ms:result.ms??null,p_rank:result.rank}),
+   });
+   if(!response.ok||await response.json()!==true)throw Error('Resultado do motocross recusado.');
+  },
  };
 }

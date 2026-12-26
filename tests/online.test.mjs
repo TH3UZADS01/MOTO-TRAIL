@@ -6,6 +6,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createGameServer,WORLD,validState} from '../server/app.mjs';
 import {roomAssistance} from '../server/assistance.mjs';
+import {dayMs,startTime} from '../src/world-time.mjs';
 import {buildTrafficRoute,TrafficSimulation} from '../server/traffic-core.mjs';
 const origin='http://127.0.0.1:5173';
 const state=(x,sequence=0)=>({vehicleId:'cub',x,y:12,z:0,heading:1,speed:9,pitch:.05,lean:.1,steer:.2,sequence});
@@ -53,6 +54,52 @@ test('network accepts each engine at its own cutoff',()=>{
 });
 async function client(port, autoConfirm=true){const ws=new WebSocket(`ws://127.0.0.1:${port}/ws`,{origin});const messages=[];let resuming=false;ws.on('message',data=>{const m=JSON.parse(data.toString());if(autoConfirm&&m.type==='reservation'){resuming=true;ws.send(JSON.stringify({type:'resumeConfirm'}))}if(autoConfirm&&resuming&&m.type==='welcome')ws.send(JSON.stringify({type:'resumeReady'}));messages.push(m)});await new Promise((resolve,reject)=>{ws.once('open',resolve);ws.once('error',reject)});return {ws,messages,send:m=>ws.send(JSON.stringify(m)),wait:async predicate=>{const deadline=Date.now()+5000;while(Date.now()<deadline){const index=messages.findIndex(predicate);if(index>=0)return messages.splice(index,1)[0];await new Promise(r=>setTimeout(r,10))}throw new Error('Timed out waiting for server message')}}}
 const hello=(type,name,extra={})=>({type,name,world:WORLD,vehicleId:'pop',...extra});
+
+test('Sunday room shares the two personal records and retains them after reconnect and closure',async t=>{
+ const dir=mkdtempSync(join(tmpdir(),'mototrail-motocross-'));
+ const game=createGameServer({dataDir:dir,origins:[origin]});
+ const clients=[];
+ let now=3*dayMs-startTime+60_000;
+ t.mock.method(Date,'now',()=>now);
+ t.after(async()=>{
+  for(const c of clients)c.ws.terminate();
+  await game.close();
+  rmSync(dir,{recursive:true,force:true});
+ });
+ const {port}=await game.listen(0);
+ const open=async()=>{const c=await client(port);clients.push(c);return c};
+ const a=await open();
+ a.send(hello('create','Ana',{trafficEnabled:false}));
+ const host=await a.wait(m=>m.type==='welcome');
+ const b=await open();
+ b.send(hello('join','Beto',{code:host.code}));
+ const guest=await b.wait(m=>m.type==='welcome');
+ assert.equal(host.motocrossVersion,1);
+ const aKey=crypto.randomUUID(),bKey=crypto.randomUUID();
+ a.send({type:'motocrossEnter',key:aKey});
+ b.send({type:'motocrossEnter',key:bKey});
+ assert.ok((await a.wait(m=>m.type==='motocrossEntered')).accepted);
+ assert.ok((await b.wait(m=>m.type==='motocrossEntered')).accepted);
+ now+=190000;
+ a.send({type:'motocrossLap',ms:165000});
+ b.send({type:'motocrossLap',ms:168000});
+ const board=m=>m.type==='snapshot'&&m.motocross?.list.map(r=>r.ms).join(',')==='165000,168000';
+ const visible=await a.wait(board);
+ assert.ok(!JSON.stringify(visible).includes(aKey)&&!JSON.stringify(visible).includes(bKey));
+ await b.wait(board);
+ b.ws.terminate();
+ await a.wait(m=>board(m)&&m.players.some(p=>p.id===guest.id&&!p.connected));
+ const back=await open();
+ back.send(hello('resume','Beto',{code:guest.code,id:guest.id,instance:guest.instance,token:guest.token}));
+ await back.wait(m=>m.type==='resumed');
+ await back.wait(board);
+ now=4*dayMs-startTime;
+ const claim=await open();
+ claim.send({type:'motocrossResult',room:host.instance,day:3,key:bKey});
+ const settled=await claim.wait(m=>m.type==='motocrossResult');
+ assert.equal(settled.result.rank,2);
+ assert.deepEqual(settled.result.winner,{day:3,name:'Ana',ms:165000});
+});
 
 test('leather jacket replicates the outfit ID, with a fallback for an old client',async t=>{
  const dir=mkdtempSync(join(tmpdir(),'mototrail-jacket-'));
@@ -137,13 +184,14 @@ test('two sockets consent to jump and push, cancel on reconnect and keep old cli
  const bike=(x,rpm=0,walker)=>({...state(x),vehicleId:'r15',speed:0,heading:1,rpm,walker});
  const walk=x=>({x,y:12,z:0,heading:1,blend:1,side:1,phase:0,stride:1,hold:1});
  let seq=0,mode='jump',receiverVehicle='r15';
+ let donorReady=true;
  const sendFrames=()=>{
   const sequence=++seq;
   if(a.ws.readyState===1)a.send({type:'state',
    state:{...bike(-310,0,mode==='push'?walk(-309.4):undefined),sequence,vehicleId:receiverVehicle,
     mechanical:{crank:.4,roughness:.6,misfire:.8,lightStrength:.25}},
    assistance:{battery:'low',forward:mode==='push',move:false,pushing:mode==='push'}});
-  if(b.ws.readyState===1)b.send({type:'state',state:{...bike(-308,mode==='jump'?1500:0,mode==='push'?walk(-311):undefined),sequence},
+  if(donorReady&&b.ws.readyState===1)b.send({type:'state',state:{...bike(-308,mode==='jump'?1500:0,mode==='push'?walk(-311):undefined),sequence},
    assistance:{battery:'donor',forward:mode==='push',move:false,pushing:false}});
  };
  const timer=setInterval(sendFrames,140);t.after(()=>clearInterval(timer));
@@ -157,11 +205,12 @@ test('two sockets consent to jump and push, cancel on reconnect and keep old cli
  action(a,{action:'request',kind:'jump',peer:v.id});
  let request=await assist(b,'pending');await assist(a,'pending');
  action(b,{action:'accept',id:request.id});await assist(a,'active');await assist(b,'active');
+ donorReady=false;
  b.ws.terminate();
  assert.match((await assist(a,'end')).message,/saiu/);
  b=await open();
  b.send(hello('resume','Beto',{assistVersion:1,vehicleId:'r15',code:w.code,id:v.id,instance:v.instance,token:v.token}));
- await b.wait(m=>m.type==='resumed');sendFrames();
+ await b.wait(m=>m.type==='resumed');donorReady=true;sendFrames();
  const resumedSequence=seq;
  await a.wait(m=>m.type==='snapshot'&&m.players.some(p=>p.id===v.id&&p.connected&&p.state.sequence>=resumedSequence));
  action(a,{action:'request',kind:'jump',peer:v.id});request=await assist(b,'pending');await assist(a,'pending');
