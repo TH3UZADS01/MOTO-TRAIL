@@ -16,7 +16,7 @@ const measured:Record<string,Record<string,number>>={};
 for(const spec of vehicles)test(spec.name+' reaches its asphalt band and cuts ignition under forced overrun',()=>{
  assert.equal(spec.gearRatios.length,spec.gears);
  measured[spec.id]={};
- for(const setup of ['automatic','original','short','long'] as const){
+ for(const setup of ['automatic','original','short','long','xlong'] as const){
   const automatic=setup==='automatic',gearing=automatic?'original':setup;
   const context=[spec.id,setup].join(' / ');
   const ride=new Ride(()=>0);
@@ -40,7 +40,7 @@ for(const spec of vehicles)test(spec.name+' reaches its asphalt band and cuts ig
    const [min,max]=bands[spec.id],speed=ride.speed*3.6;
    measured[spec.id][setup]=Math.round(speed*10)/10;
    if(automatic)assert.ok(speed>=min&&speed<=max,context+' reached '+speed+' km/h');
-   if(setup==='long'){const m=measured[spec.id];console.log(spec.id,'curta',m.short,'original',m.original,'longa',m.long);assert.ok(m.short<m.original+1,spec.id+' curta nao encurtou '+JSON.stringify(m));assert.ok(m.long>m.short,spec.id+' longa nao alongou '+JSON.stringify(m));assert.ok(m.long>=m.original+1,spec.id+' longa nao ganhou final '+JSON.stringify(m))}
+   if(setup==='xlong'){const m=measured[spec.id];console.log(spec.id,'curta',m.short,'original',m.original,'longa',m.long,'extra',m.xlong);assert.ok(m.short<m.original+1,spec.id+' curta nao encurtou '+JSON.stringify(m));assert.ok(m.long>m.short,spec.id+' longa nao alongou '+JSON.stringify(m));assert.ok(m.long>=m.original+1,spec.id+' longa nao ganhou final '+JSON.stringify(m));assert.ok(m.xlong>m.long,spec.id+' extra longa nao ganhou da longa '+JSON.stringify(m))}
   }
   // A long ratio can run out of power before redline. Drive the wheel
   // externally to test ignition cut independently of level-road drag.
@@ -55,6 +55,6 @@ for(const spec of vehicles)test(spec.name+' reaches its asphalt band and cuts ig
    else if(cuts)reopened=true;
   }
   assert.ok(Math.abs(ride.topSpeed-target)<1e-8,context);
-  assert.ok((spec.id==='africaTwin'||(spec.id==='r1200gs'&&setup==='long')?cuts>=1:cuts>=6&&reopened),context+' did not pulse the limiter'); 
+  assert.ok((spec.id==='africaTwin'||setup==='xlong'||(spec.id==='r1200gs'&&setup==='long')?cuts>=1:cuts>=6&&reopened),context+' did not pulse the limiter'); 
  }
 });
