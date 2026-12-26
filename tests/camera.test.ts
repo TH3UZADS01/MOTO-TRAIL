@@ -6,6 +6,41 @@ import {FIRST_PERSON_CAMERA_HEIGHT_OFFSET} from '../src/rider';
 import {Group,Vector3} from 'three';
 import {cameraControlNames,cameraControls,type CameraPreferences} from '../src/camera-preferences';
 import {load,save} from '../src/persistence';
+import {interior} from '../src/map-layout';
+
+test('forest bumps move the bike more than the first-person horizon',()=>{
+ const ride=new Ride(),view=new FollowCamera(),dir=new Vector3(),path=interior.forest.points;
+ view.toggle();
+ ride.x=path[180].x;ride.z=path[180].z;
+ ride.heading=Math.atan2(path[181].x-ride.x,path[181].z-ride.z);ride.contact();
+ let bikeMotion=0,gazeMotion=0,lastPitch=ride.pitch,lastGaze=ride.pitch;
+ for(const p of path.slice(181,221)){
+  for(let i=0;Math.hypot(p.x-ride.x,p.z-ride.z)>.25;i++){
+   assert.ok(i<75);
+   ride.heading=Math.atan2(p.x-ride.x,p.z-ride.z);ride.speed=8;
+   ride.step(1/60,0,0,0,[]);view.update(ride,1/60);
+   const gaze=Math.asin(view.camera.getWorldDirection(dir).y)+CAMERA_TUNING.lookDown;
+   bikeMotion+=Math.abs(ride.pitch-lastPitch);gazeMotion+=Math.abs(gaze-lastGaze);
+   lastPitch=ride.pitch;lastGaze=gaze;
+  }
+ }
+ assert.ok(bikeMotion>1&&gazeMotion<bikeMotion*.4,JSON.stringify({bikeMotion,gazeMotion}));
+});
+
+test('stabilization follows long hills and responds immediately to manual look and resets',()=>{
+ for(const fps of [30,60,120]){
+  const ride=new Ride(),view=new FollowCamera(),dir=new Vector3();
+  const gaze=()=>Math.asin(view.camera.getWorldDirection(dir).y)+CAMERA_TUNING.lookDown;
+  view.toggle();view.update(ride,1/fps);
+  ride.pitch=.17;
+  for(let i=0;i<fps;i++)view.update(ride,1/fps);
+  assert.ok(Math.abs(gaze()-.17)<.002);
+  view.pitch=.3;view.update(ride,1/fps);
+  assert.ok(Math.abs(gaze()-.47)<.002);
+  view.initialized=false;ride.pitch=-.1;view.update(ride,1/fps);
+  assert.ok(Math.abs(gaze()-.2)<1e-6);
+ }
+});
 
 test('mount and dismount meet the riding camera at the saddle without a jump',()=>{
  const view=new FollowCamera(),ride=new Ride(),head=new Group();
