@@ -856,6 +856,51 @@ async function migrate031(pg:PGlite){
  await pg.exec(await readFile(new URL('../supabase/migrations/031_motorcycle_maintenance.sql',import.meta.url),'utf8'));
 }
 
+test('034: extra long gearing is charged once, can be reinstalled and rejects a forged price',async t=>{
+ const seed=profileStore(storage(),null).read();
+ seed.data.career.money=1000;
+ const {pg,a,owner}=await cloudFixture(t,seed,true,true);
+ await pg.exec('reset role; create role service_role');
+ for(const name of ['032_multiplayer_assistance','033_speed_limits'])
+  await pg.exec(await readFile(new URL('../supabase/migrations/'+name+'.sql',import.meta.url),'utf8'));
+ await pg.exec('set role authenticated');
+ let prev=(await a.read(owner))!.document;
+ function install(part:'xlong'|'original'){
+  const next=structuredClone(prev);
+  next.revision++;
+  installPart(next.data.career as Career,'pop','gearing',part);
+  return next;
+ }
+ const purchase=install('xlong');
+ const action=operationBetween(prev,purchase);
+ assert.deepEqual(action,{kind:'part',bike:'pop',field:'gearing'});
+ const receipt=crypto.randomUUID();
+ await assert.rejects(a.commit(owner,1,purchase,false,receipt,action),RejectedProgress);
+ await pg.exec('reset role');
+ const migration=await readFile(new URL('../supabase/migrations/034_extra_long_gearing.sql',import.meta.url),'utf8');
+ await pg.exec(migration);
+ await pg.exec(migration);
+ await pg.exec('set role authenticated');
+ const forged=structuredClone(purchase);
+ forged.data.career.money+=.01;
+ await assert.rejects(a.commit(owner,1,forged,false,crypto.randomUUID(),action),RejectedProgress);
+ for(let i=0;i<2;i++){
+  const saved=await a.commit(owner,1,purchase,false,receipt,action);
+  assert.equal(saved?.cloudRevision,2);
+  prev=saved!.document;
+  assert.equal(prev.data.career.money,545.7);
+ }
+ let rev=2;
+ for(const part of ['original','xlong'] as const){
+  const next=install(part);
+  const saved=await a.commit(owner,rev++,next,false,crypto.randomUUID(),operationBetween(prev,next));
+  prev=saved!.document;
+  assert.equal(prev.data.career.money,545.7);
+  assert.equal(prev.data.career.garage.pop!.prep!.gearing,part);
+  assert.deepEqual(prev.data.career.garage.pop!.prep!.bought,['xlong']);
+ }
+});
+
 test('032: a partial jump survives a lost response and its receipt cannot be spent again',async t=>{
  const seed=profileStore(storage(),null).read();
  seed.data.career.garage.pop={...factory(),km:0,maintenance:{...maintenanceFor('pop'),batteryCharge:9}};

@@ -1111,7 +1111,8 @@ export class Sound {
     // Sem WAV exclusivo, mantem o ronco antigo ao inves de criar silencio.
     const idleMix = idleLayer ? (1 - smooth) * (1 - Math.min(1, gas * 3)) : 0;
     const idleFactor = Math.sin((idleMix * Math.PI) / 2);
-    const runningFactor = Math.cos((idleMix * Math.PI) / 2);
+    // cos(π/2) leaves a tiny residual gain even at full idle.
+    const runningFactor = idleMix === 1 ? 0 : Math.cos((idleMix * Math.PI) / 2);
 
     const gsxAvailable=(load:boolean)=>mix.layers
       .filter(layer=>layer.bank==="gsx750"&&!layer.idle&&layer.load===load)
