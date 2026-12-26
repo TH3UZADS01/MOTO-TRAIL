@@ -22,6 +22,7 @@ import {adventureMenu} from './adventure-menu';
 import {delegate,lent} from './carrier';
 import {jobs,canLoad,depotJob,eligibleFreight,acceptJob,weightLimit,jobKg,carriedKg,buyVehicle,bikePrices,arrive,cash,DELIVERY_RADIUS,distance,equipment,factory,offer,prices,repairPrice,repairComponent,purchase,resaleAssessment,sellVehicle,target,type Job,type Site,type Condition,type Career,type ResaleAssessment,type openCareer} from './career';
 import {workshop,bikePreview} from './workshop';
+import {installVisual} from './workshop-pricing';
 import {DEFAULT_COLORS} from './paint';
 import {freightDistance,villages,specials,stations} from './terrain';
 import {getVehicle,type VehicleId} from './vehicles';
@@ -384,8 +385,8 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
   }else if(mode==='Oficina'&&tab==='visual'){
    const vehicle=id();
    line('h3',getVehicle(vehicle).name);
-   releasePreview=workshop(dialog,renderer,vehicle,gear(),currentColor(),store.state.money,style=>{
-    void transaction(s=>purchase(s,prices.paint,()=>Object.assign(equipment(s,vehicle),style)),'Visual atualizado');
+   releasePreview=workshop(dialog,renderer,vehicle,gear(),currentColor(),store.state.money,(style,total)=>{
+    void transaction(s=>installVisual(s,equipment(s,vehicle),style,total),'Visual atualizado · '+cash(total));
    });
   }
   else if(mode==='Oficina'){

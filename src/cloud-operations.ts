@@ -4,7 +4,7 @@ import type {ProgressSave} from './save-schema';
 import type {VehicleId} from './vehicles';
 import type {Job} from './career';
 import {capacities,GAS_PRICE} from './fuel';
-import {originalPrep,prices} from './adventure-tuning';
+import {originalPrep} from './adventure-tuning';
 import {oilPrices} from './oil-services';
 
 export type CloudAction={kind:string;bike?:VehicleId;field?:string;liters?:number;listing?:string;assist?:string;
@@ -134,8 +134,6 @@ export function operationBetween(before:ProgressSave,after:ProgressSave):CloudAc
  const cost=Math.round((a.money-b.money)*100);
  if(cost>0){
   const selected=after.data.settings?.vehicle??'pop';
-  if(sameBalance(a.money-b.money,prices.paint) && b.garage[selected]?.color &&
-     b.owned.every(id=>a.tanks?.[id]===b.tanks?.[id]))return {kind:'paint',bike:selected};
   const bike=b.owned.find(id=>(b.tanks?.[id]??0)>(a.tanks?.[id]??Infinity))??selected;
   return {kind:'fuel',bike,liters:Math.min(capacities[bike],cost/(GAS_PRICE*100))};
  }

@@ -1,9 +1,10 @@
 import * as T from 'three';
 import {createBike,disposeBike} from './vehicle-models';
 import {DEFAULT_COLORS,PALETTE,applyBikeColor} from './paint';
-import {cash,prices,type Equipment} from './career';
+import {cash,type Equipment} from './career';
 import {getVehicle,type VehicleId} from './vehicles';
-import {stable} from './cloud-operations';
+import {itemCents,workshopQuote,type Appearance} from './workshop-pricing';
+import catalog from './workshop-prices.json';
 import {mirrorDonors,validMirror,type Kit} from './custom-kit.mjs';
 import type {BikeStyle} from './bike-style';
 import {plate} from './license';
@@ -13,7 +14,7 @@ type Design=BikeStyle & {color:string};
 
 // A separate clean bike lets the player try changes without mutating the
 // parked bike, its dirt, or the saved equipment before payment.
-export function workshop(dialog:HTMLElement,renderer:T.WebGLRenderer,id:VehicleId,gear:Equipment,color:string,money:number,buy:(v:Design)=>void){
+export function workshop(dialog:HTMLElement,renderer:T.WebGLRenderer,id:VehicleId,gear:Equipment,color:string,money:number,buy:(v:Appearance,total:number)=>void){
  const initial:Design={color,finish:gear.finish,rimColor:gear.rimColor,boxColor:gear.boxColor,mirrors:gear.mirrors,kit:gear.kit};
  let draft={...initial},angle=1.18,closeUp=false;
  const panel=document.createElement('div');
@@ -21,17 +22,27 @@ export function workshop(dialog:HTMLElement,renderer:T.WebGLRenderer,id:VehicleI
  panel.innerHTML=`
  <canvas width="680" height="340" aria-label="Prévia da moto"></canvas>
  <div class="turn-bike"><button type="button">↶ Girar</button><button type="button" class="detail">Ver guidão</button><button type="button">Girar ↷</button></div>
- <label>Carroceria<input type="color"></label><div class="paint-palette"></div>
+ <label>Carroceria · ${cash(catalog.color/100)}<input type="color"></label><div class="paint-palette"></div>
  <label>Acabamento<select><option value="">Original</option><option value="fosco">Fosco</option><option value="brilho">Brilhante</option><option value="metalico">Metálico</option><option value="perolizado">Perolizado</option><option value="cromado">Cromado</option></select></label>
- <label><span><input type="checkbox"> Frisos nas rodas</span><input type="color" aria-label="Cor dos frisos"></label>
+ <label><span><input type="checkbox"> Frisos nas rodas · ${cash(catalog.rimColor/100)}</span><input type="color" aria-label="Cor dos frisos"></label>
  <label>Retrovisores<select class="mirrors"></select></label>
- <label>Baú<input type="color"></label>
+ <label>Cor do baú · ${cash(catalog.boxColor/100)}<input type="color"></label>
  <div class="kits"></div>
- <small></small><button class="factory">Restaurar visual original</button><button class="buy"></button>`;
+ <small class="hint"></small><button class="factory">Restaurar visual original</button>
+ <div class="estimate" aria-live="polite"></div><button class="buy"></button>`;
  dialog.append(panel);
  const canvas=panel.querySelector('canvas')!,ctx=canvas.getContext('2d')!;
  const [body,toggle,rims,box]=Array.from(panel.querySelectorAll('input'));
  const finish=panel.querySelector('select')!,buyButton=panel.querySelector<HTMLButtonElement>('.buy')!;
+ const estimate=panel.querySelector<HTMLElement>('.estimate')!;
+ function priceOptions(select:HTMLSelectElement,key:'finish'|'mirrors'|keyof Kit,installed?:string){
+  for(const option of Array.from(select.options)){
+   const value=option.value||undefined;
+   if(value===installed)option.text+=' · atual';
+   else option.text+=' · '+cash(itemCents(key,value)/100);
+  }
+ }
+ priceOptions(finish,'finish',gear.finish);
  const preview=createBike(id,plate(localProgress().read().progressId,id));
  const mirrors=panel.querySelector<HTMLSelectElement>('.mirrors')!;
  const stockMirrors=mirrorDonors.some(model=>model===id);
@@ -40,6 +51,7 @@ export function workshop(dialog:HTMLElement,renderer:T.WebGLRenderer,id:VehicleI
  for(const model of mirrorDonors){
   if(model!==id)mirrors.add(new Option(getVehicle(model).name,model));
  }
+ priceOptions(mirrors,'mirrors',gear.mirrors);
  mirrors.onchange=()=>{
   draft.mirrors=validMirror(mirrors.value)?mirrors.value:undefined;
   draw();
@@ -73,7 +85,17 @@ export function workshop(dialog:HTMLElement,renderer:T.WebGLRenderer,id:VehicleI
   const row=width*4;
   for(let y=0;y<height;y++)frame.data.set(pixels.subarray(y*row,(y+1)*row),(height-y-1)*row);
   ctx.putImageData(frame,0,0);
-  buyButton.disabled=money<prices.paint||stable(draft)===stable(initial);
+  const {lines,total}=workshopQuote(initial,draft);
+  estimate.replaceChildren();
+  function priceRow(name:string,value:number){
+   const line=document.createElement('div'),amount=document.createElement('b');
+   amount.textContent=cash(value);line.append(name,amount);estimate.append(line);
+  }
+  for(const line of lines)priceRow(line.label,line.price);
+  priceRow('Saldo disponível',money);
+  if(money<total)priceRow('Faltam',total-money);
+  buyButton.textContent='Aplicar visual · '+cash(total);
+  buyButton.disabled=money<total||!total;
  }
  const refresh:(()=>void)[]=[];
  function setPart(key:keyof Kit,value:string){
@@ -92,6 +114,7 @@ export function workshop(dialog:HTMLElement,renderer:T.WebGLRenderer,id:VehicleI
   row.append(title,select);group.append(row);
   select.add(new Option('Original',''));
   for(const [value,text] of Object.entries(options))select.add(new Option(text,value));
+  priceOptions(select,key,gear.kit?.[key]);
   select.onchange=()=>setPart(key,select.value);
   refresh.push(()=>select.value=draft.kit?.[key]??'');
  }
@@ -99,7 +122,7 @@ export function workshop(dialog:HTMLElement,renderer:T.WebGLRenderer,id:VehicleI
   const row=document.createElement('label'),span=document.createElement('span');
   const enabled=document.createElement('input'),input=document.createElement('input');
   enabled.type='checkbox';input.type='color';input.setAttribute('aria-label',title);
-  span.append(enabled,' '+title);row.append(span,input);group.append(row);
+  span.append(enabled,' '+title+' · '+cash(itemCents(key,base)/100));row.append(span,input);group.append(row);
   enabled.onchange=()=>setPart(key,enabled.checked?input.value:'');
   input.oninput=()=>setPart(key,input.value);
   refresh.push(()=>{
@@ -140,7 +163,8 @@ export function workshop(dialog:HTMLElement,renderer:T.WebGLRenderer,id:VehicleI
   draw();
  }
  box.parentElement!.hidden=!gear.box;
- panel.querySelector('small')!.textContent=money<prices.paint?'Saldo insuficiente':gear.box?'A pintura inclui o baú.':'Instale um baú em Serviços para escolher o modelo e a cor.';
+ panel.querySelector('.hint')!.textContent='Remover ou voltar ao original custa '+cash(catalog.remove/100)+' por peça. A pintura da carroceria é cobrada à parte.'+
+  (gear.box?'':' Instale um baú em Serviços para escolher o modelo e a cor.');
  const detail=panel.querySelector<HTMLButtonElement>('.detail')!;
  detail.onclick=()=>{closeUp=!closeUp;detail.textContent=closeUp?'Ver moto':'Ver guidão';draw()};
  const turns=panel.querySelectorAll<HTMLButtonElement>('.turn-bike button:not(.detail)');
@@ -155,8 +179,12 @@ export function workshop(dialog:HTMLElement,renderer:T.WebGLRenderer,id:VehicleI
  box.oninput=()=>{draft.boxColor=box.value;draw()};
  finish.onchange=()=>{draft.finish=(finish.value||undefined) as BikeStyle['finish'];draw()};
  panel.querySelector<HTMLButtonElement>('.factory')!.onclick=()=>{draft={color:DEFAULT_COLORS[id],rimColor:undefined,finish:undefined,boxColor:undefined,mirrors:undefined,kit:undefined};sync()};
- buyButton.textContent='Aplicar visual · '+cash(prices.paint);
- buyButton.onclick=()=>buy({...draft});
+ buyButton.onclick=()=>{
+  const {total}=workshopQuote(initial,draft);
+  // A factory colour may come from the model rather than saved equipment.
+  const changed=draft.color.toLowerCase()!==initial.color.toLowerCase();
+  if(total&&total<=money)buy({...draft,color:changed?draft.color:gear.color},total);
+ };
  // Donor textures can start loading after the initial preview is ready.
  let timer:number|undefined;
  function watchTextures(){

@@ -1,0 +1,17 @@
+{
+ "remove":1500,
+ "color":5310, "rimColor":3500, "boxColor":4500,
+ "finish":{"fosco":7500,"brilho":6500,"metalico":12500,"perolizado":18000,"cromado":32000},
+ "mirrors":{"none":1500,"pop":5500,"cub":6000,"urban":4500,"caloi":4000,"biz":7000,"twister":9500,"xj6":14500,"harley":22000,"gsx750":25000,"r15":16000,"africaTwin":23000,"r1200gs":28000,"xt660r":13500,"tiger800":21000},
+ "tank":8500, "fairing":11000, "frame":13500, "wheel":9000,
+ "seat":7500, "thread":2500, "spring":3500, "ink":3000,
+ "screen":{"clear":12000,"smoke":15500,"high":23000,"sport":19000},
+ "guards":14500, "barEnds":6500, "gps":35000,
+ "graphics":{"race":8500,"rally":9000,"number":4500,"bolt":6000},
+ "carbon":{"tank":21000,"fairing":29000,"both":45000},
+ "lamp":{"white":8500,"yellow":7000,"ice":11500},
+ "wheels":{"spokes":62000,"alloy":85000},
+ "saddles":49000, "tankBag":17500,
+ "topCase":{"plastic":18000,"aluminium":42000},
+ "baggage":{"pack":11000,"roll":9500}, "can":6500
+}

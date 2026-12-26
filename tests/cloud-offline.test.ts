@@ -360,6 +360,33 @@ test('027: custom kit pays one paint fee and validates each part',async t=>{
  assert.equal(restored?.document.data.career.garage.pop?.kit,undefined);
 });
 
+test('043: cloud charges only changed parts and rejects the old flat rate',async t=>{
+ const seed=profileStore(storage(),null).read();
+ seed.data.career.money=3000;
+ delete seed.data.career.garage.pop!.color;
+ const {pg,a,owner}=await cloudFixture(t,seed,true);
+ await pg.exec('reset role');
+ for(const file of ['023_replace_progress','024_workshop_mirrors','025_stored_box','026_sunday','027_workshop_kit','042_workshop_mirror_choices','043_workshop_prices'])
+  await pg.exec(await readFile(new URL('../supabase/migrations/'+file+'.sql',import.meta.url),'utf8'));
+ await pg.exec('set role authenticated');
+ const next=structuredClone(seed);next.revision++;
+ next.data.career.garage.pop!.kit={gps:'on',screen:'smoke'};
+ next.data.career.garage.pop!.mirrors='tiger800';
+ const action=operationBetween(seed,next);
+ assert.equal(action.kind,'paint');
+ next.data.career.money-=prices.paint;
+ await assert.rejects(a.commit(owner,1,next,false,crypto.randomUUID(),action),RejectedProgress);
+ next.data.career.money=3000-350-155-210;
+ const first=await a.commit(owner,1,next,false,crypto.randomUUID(),action);
+ assert.equal(first?.document.data.career.money,2285);
+ const repaint=structuredClone(next);repaint.revision++;
+ repaint.data.career.garage.pop!.color='#223344';
+ repaint.data.career.garage.pop!.kit={gps:'on'};
+ repaint.data.career.money-=53.10+15;
+ const last=await a.commit(owner,2,repaint,false,crypto.randomUUID(),operationBetween(next,repaint));
+ assert.equal(last?.document.data.career.money,2216.90);
+});
+
 test('042: cloud workshop accepts donor pairs, removal and factory restoration',async t=>{
  const seed=profileStore(storage(),null).read();
  seed.data.career.money=10000;

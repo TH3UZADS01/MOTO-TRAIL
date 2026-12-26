@@ -2078,7 +2078,11 @@ body {
 .workshop canvas {position:sticky;top:0;z-index:1;max-height:36vh;object-fit:contain;width:100%; display:block; background:radial-gradient(ellipse at 50% 74%,#a3b7aa,#496961 65%,#254941);border-radius:12px}
 .workshop details {border-top:1px solid #fff3;padding:.55rem 0}
 .workshop summary {cursor:pointer;font-weight:700;color:#ffdc94}
-.workshop .kits select {max-width:54%}
+.workshop select {max-width:62%;min-width:0}
+.workshop .estimate {margin:12px 0;padding:10px 0;border-block:1px solid #fff3;font-size:.9rem}
+.workshop .estimate div {display:flex;justify-content:space-between;gap:8px;padding:4px 0}
+.workshop .estimate b {white-space:nowrap;font-variant-numeric:tabular-nums}
+.workshop .estimate div:last-child {color:var(--gold)}
 .workshop .turn-bike {display:flex;justify-content:space-between}
 .workshop label:not([hidden]) {display:flex;align-items:center;justify-content:space-between;margin:10px 0;gap:8px}
 .workshop input[type=color] {width:64px;height:34px;background:#173b34;border:1px solid #fff6;border-radius:6px;cursor:pointer}
