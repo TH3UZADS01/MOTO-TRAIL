@@ -169,3 +169,37 @@ test('neutral seated riders use their seat position with bent elbows and connect
   disposeBike(bike);
  }
 });
+
+for(const id of ['xt660r','tiger800'] as const)test(id+' grips stay centred on the handlebars while steering and accelerating',()=>{
+ const bike=createBike(id),rig=bike.riderRig;
+ try{
+  for(const firstPerson of [true,false])for(const angle of [0,-.45,.45])for(const throttle of [0,1]){
+   bike.setSteering(angle);
+   for(let i=0;i<60;i++)rig.update(10,angle,1/60,firstPerson,0,throttle);
+   bike.root.updateMatrixWorld(true);
+   for(const {hand,glove,side} of rig.limbs){
+    const centre=id==='xt660r'?new T.Vector3(side*.305,.201,-.1865):
+     side<0?new T.Vector3(-.398,.2433,-.2013):new T.Vector3(.398,.2446,-.208);
+    const axis=id==='xt660r'?new T.Vector3(1,-side*.048,-side*.345):new T.Vector3(1,side*.065,-side*.436);
+    for(const object of [hand,glove]){
+     const actual=bike.steering.worldToLocal(object.getWorldPosition(new T.Vector3()));
+     assert.ok(actual.distanceTo(centre)<.002,object.name+' '+actual.toArray());
+    }
+    const grip=new T.Vector3(1,0,0).applyQuaternion(hand.quaternion).applyQuaternion(bike.steering.quaternion.clone().invert());
+    assert.ok(grip.angleTo(axis)<.01);
+   }
+  }
+ }finally{disposeBike(bike)}
+});
+
+test('Tiger windscreen is transparent across the road sightline and separate from the black trim',()=>{
+ const bike=createBike('tiger800');
+ try{
+  const glass=bike.body.getObjectByName('Body_Glass') as T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>;
+  assert.ok(glass.geometry.boundingBox!.max.y>1.49);
+  assert.ok(glass.material.transparent&&glass.material.opacity<=.1&&!glass.material.depthWrite);
+  assert.ok(!glass.castShadow);
+  const trim=bike.body.getObjectByName('Body_ID12') as T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>;
+  assert.ok(!trim.material.transparent&&trim.geometry.boundingBox!.max.y<1.4);
+ }finally{disposeBike(bike)}
+});

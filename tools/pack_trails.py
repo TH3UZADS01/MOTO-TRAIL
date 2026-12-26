@@ -35,6 +35,13 @@ for name,file in [('xt660r','xt660r'),('tiger800','TRIUMPH+TIGER+800')]:
  steer=np.array([0,1,.40])
  pivots=dict(Body=np.zeros(3),Steering=steer,UpperFork=steer,FrontSuspension=steer,RearWheel=np.array([0,.32,-base/2]),FrontWheel=np.array([0,.35,base/2]))
  parents=dict(Body=None,Steering='Body',UpperFork='Steering',FrontSuspension='Steering',RearWheel='Body',FrontWheel='Steering')
+ if xt:
+  pivots['RearSuspension']=np.zeros(3)
+  parents['RearSuspension']='Body'
+  # X extents in SketchUp inches of the chain pins, side plates and rollers.
+  # The sprocket occupies the same radial band, but has different face planes.
+  chain_planes={(-3.33,-2.55),(-3.33,-3.33),(-2.55,-2.55),
+                (-2.77,-2.68),(-2.68,-2.68),(-3.20,-3.11),(-3.20,-3.20),(-3.11,-2.77)}
  groups=collections.defaultdict(list)
  data=dict(materials={},textures={},parts=[])
  seen=set()
@@ -58,17 +65,23 @@ for name,file in [('xt660r','xt660r'),('tiger800','TRIUMPH+TIGER+800')]:
    elif xt and ((Y>43 and H>30) or (H>42 and Y>33 and (side>5 or H>45)) or (abs(fork)<3 and H>32)):part='Steering'
    elif not xt and ((H>44 and Y<-26 and Y>-41) or (abs(fork)<2.8 and H<40 and side<5)):part='Steering'
   color=colors[mat]
-  if mat==('ID11810' if xt else 'ID4186'):mat='Paint'
+  if xt and mat=='ID20' and (round(float(x.min()),2),round(float(x.max()),2)) in chain_planes:
+   part,mat='RearSuspension','Chain'
+  elif not xt and side<2.5 and -41<Y<-36 and 44<H<45.6 and mat in ('ID3814','ID4128'):
+   # The filler cap is behind the ignition barrel, fixed to the tank.
+   part,mat='Body',('FuelCap' if mat=='ID4128' else 'FuelCapRing')
+  elif mat==('ID11810' if xt else 'ID4186'):mat='Paint'
   elif mat==('ID26184' if xt else 'ID8496') and Y<rear:mat='TailLens'
   elif (xt and mat=='ID15088' and Y>46) or (not xt and mat=='ID7930'):mat='Headlamp'
-  elif (xt and mat=='ID14518') or (not xt and mat=='ID6014' and H>46):mat='Glass'
+  # Tiger's actual windscreen shares ID12 with opaque parts, including the tyres.
+  elif (xt and mat=='ID14518') or (not xt and mat=='ID12' and h.max()>58 and Y>-30):mat='Glass'
   elif H>50 and side>8:mat='Mirror'
   elif mat==('ID8' if xt else 'ID12') and rear<Y<mid and H>30 and side<3:mat='Seat'
   elif mat==('ID20' if xt else 'ID10282'):mat='Metal'
   c=np.maximum(np.array(color),32)/255
   if mat=='Paint' and xt:c=np.array([.04,.35,.85])
   if mat=='Headlamp':c=np.array([.9,.94,.98])
-  data['materials'].setdefault(mat,dict(color=list(c**2.2),roughness=.32 if c.mean()>.4 else .65,metalness=.65 if mat=='Metal' else .12))
+  data['materials'].setdefault(mat,dict(color=list(c**2.2),roughness=.32 if c.mean()>.4 else .65,metalness=.65 if mat in ('Metal','Chain') else .12))
   pos=np.stack([x-(.65 if xt else -20.08),h+(.22 if xt else -.72)+(y-rear)/(front-rear)*(.69 if xt else .72),y-mid],1)*scale
   pos[:,0]*=-1
   if part.endswith('Wheel'):

@@ -62,7 +62,11 @@ export function createImportedBike(id:'xt660r'|'tiger800'|'gsx750'|'twister'|'r1
  const materials=new Map(Object.entries(model.materials).map(([name,p])=>{
   const material=new T.MeshStandardMaterial({color:new T.Color().fromArray(p.color),roughness:p.roughness,metalness:p.metalness,side:T.DoubleSide});
   material.name=name;
-  if((id==='xt660r'||id==='tiger800'||id==='r15'||id==='biz')&&(name==='Windshield'||name==='Glass')){
+  if(id==='tiger800'&&name==='Glass'){
+   material.color.setHex(0xbad9e5);
+   Object.assign(material,{transparent:true,opacity:.08,depthWrite:false,roughness:.15,metalness:0});
+  }
+  if((id==='xt660r'||id==='r15'||id==='biz')&&(name==='Windshield'||name==='Glass')){
    Object.assign(material,{transparent:true,opacity:name==='Glass'?.22:.38,depthWrite:false,roughness:.16});
   }
   if(id==='r1200gs'&&name==='object_6')material.color.setHex(0xd5d5cb);
@@ -139,7 +143,7 @@ export function createImportedBike(id:'xt660r'|'tiger800'|'gsx750'|'twister'|'r1
    if(id==='africaTwin'&&m.material==='tailLens')mesh.name='Body_TailLens';
    if(id==='twister'&&m.material==='FarolCB')mesh.name='Steering_Headlamp';
    if(p.name==='Body'&&((id==='twister'&&m.material==='LanternaCB')))mesh.name='Body_TailLens';mesh.castShadow=mesh.receiveShadow=true;group.add(mesh);
-   if(id==='harley'&&m.material==='spdglass')mesh.castShadow=false;
+   if((id==='harley'&&m.material==='spdglass')||(id==='tiger800'&&m.material==='Glass'))mesh.castShadow=false;
   }
  }
  const body=groups.get('Body')!,steering=groups.get('Steering')!;
@@ -175,9 +179,9 @@ export function createImportedBike(id:'xt660r'|'tiger800'|'gsx750'|'twister'|'r1
   cover.material=cover.material.clone();
   Object.assign(cover.material,{transparent:true,opacity:.16,metalness:0,depthWrite:false});
  }
- // R15 and GSX clip-ons: centre and outward slope of the rubber grips in Steering space.
- const riderRig=id==='xt660r'?createRider(steering,1.6,.13,0x526b72,.25,.09,-.19,.35):
- id==='tiger800'?createRider(steering,1.6,.20,0x526b72,.25,.12,-.17,.38):
+ // Centres and outward slopes measured across the rubber grips in Steering space.
+ const riderRig=id==='xt660r'?createRider(steering,1.6,.201,0x526b72,.25,.09,-.1865,.305,0,-.05,{drop:.048,sweep:.345}):
+ id==='tiger800'?createRider(steering,1.6,.244,0x526b72,.25,.12,-.20465,.398,0,-.05,{drop:-.065,sweep:.436,sideOffsetZ:-.00335}):
  id==='biz'?createRider(steering,1.46,.127,0x526b72,.205,-.012,-.104,.249,0,-.027):
  id==='r15'?createRider(steering,1.39,.038,0x526b72,.235,.012,-.053,.270,.31,-.13,{drop:.41,sweep:.66}):
  id==='r1200gs'?createRider(steering,1.6,.153,0x526b72,.25,.14,-.163,.38,0,-.05,{drop:.066,sweep:.5}):

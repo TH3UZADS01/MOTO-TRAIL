@@ -46,7 +46,7 @@ function travellerGeometry(name:keyof typeof traveller,shape?:typeof openFace,fa
 // Radians, metres and response tuning shared by local and remote riders.
 export const RIDER_TUNING={bodyScale:.85,seatSetback:.15,intensity:.30,response:7,maxLean:.28,fullEffectSpeed:12,counterweightLean:.39,steerSpeedScale:5.8,hipShift:.22,kneeOpening:.10,upperArmLength:.335,forearmLength:.305,wristOffset:.045,throttleWrist:.85,throttleElbowDrop:.08,throttleElbowBack:.10,wheelieSideShift:.34,wheelieSideLean:.18,wheelieSideResponse:6,wheelieResponse:7,wheelieHipShift:.14,wheelieTorsoLean:.60,wheelieKneeExtension:.9,headRollFactor:.4,headRollMax:20*Math.PI/180,headRollDeadZone:3*Math.PI/180,headRollTimeConstant:.15};
 export type RiderRig=ReturnType<typeof createRider>;
-export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacketColor=0xc88b48,kneeWidth=.22,seatLift=0,gripLocalZ=-.12,gripHalfWidth=.31,seatedForwardLean=0,pegZ=-.05,gripSlope?:{drop:number;sweep:number}){
+export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacketColor=0xc88b48,kneeWidth=.22,seatLift=0,gripLocalZ=-.12,gripHalfWidth=.31,seatedForwardLean=0,pegZ=-.05,gripSlope?:{drop:number;sweep:number;sideOffsetZ?:number}){
  const root=new T.Group(),head=new T.Group(),headRollPivot=new T.Group(),headModel=new T.Group();root.name='animated-rider';
  // Scale anatomy around the saddle, not the rig: grip and ground targets stay in bike space.
  const size=RIDER_TUNING.bodyScale;
@@ -305,8 +305,12 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
  const neckTop=new T.Vector3();
  const eye=new T.Vector3(),neckPivot=new T.Vector3();let fallBlend=0,wheelieSide=0,wheelieWeight=0,leftSupport=1,reverseBlend=0,reversePhase=0,landingFlex=0;
  const reverseFoot=new T.Vector3(),reverseKnee=new T.Vector3(),reverseHand=new T.Vector3(),reverseWrist=new T.Quaternion();
+ function gripInBike(target:T.Vector3,side:number){
+  const z=gripLocalZ+side*(gripSlope?.sideOffsetZ??0);
+  target.set(side*gripHalfWidth,handleY,z).applyQuaternion(steering.quaternion).add(steering.position);
+ }
  function gripPosition(side:number){
-  hand.set(side*gripHalfWidth,handleY,gripLocalZ).applyQuaternion(steering.quaternion).add(steering.position);
+  gripInBike(hand,side);
   hand.y-=seatLift;
  }
  const armReach=Math.sqrt(RIDER_TUNING.upperArmLength**2+RIDER_TUNING.forearmLength**2+
@@ -575,7 +579,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
    // Stand back far enough to open the elbows while the farther grip stays reachable.
    let setback=-Infinity;
    for(const l of limbs){
-    grip.set(l.side*gripHalfWidth,handleY,gripLocalZ).applyQuaternion(steering.quaternion).add(steering.position);
+    gripInBike(grip,l.side);
     root.parent.localToWorld(grip);root.worldToLocal(grip);
     wristTurn.copy(root.quaternion).invert().multiply(steering.quaternion);
     grip.add(a.set(0,0,-RIDER_TUNING.wristOffset).applyQuaternion(wristTurn));
@@ -645,7 +649,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
     ankle.y+=.045*Math.sin(Math.PI*settle);
    }else ankle.copy(a);
    placeLeg(l,bootTurn);
-   if(holding>0)grip.set(sign*gripHalfWidth,handleY,gripLocalZ).applyQuaternion(steering.quaternion).add(steering.position);
+   if(holding>0)gripInBike(grip,sign);
    else grip.copy(l.hand.position).add(rootStart);
    root.parent.localToWorld(grip);root.worldToLocal(grip);
    const release=T.MathUtils.smoothstep(mix,sign===side?.68:.45,sign===side?.97:.82)*(1-holding);
