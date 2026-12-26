@@ -1,3 +1,4 @@
+import {roadsideRelief} from './roadside-relief';
 import {inSchool} from './driving-school';
 import {onTimberDeck,footbridge,forestFord,mossWall} from './alem-da-rodovia';
 import {basins,basinNear,tailwater,shoreDistance,interiorHeight,onFord,railCut,onRailBridge} from './interior-terrain';
@@ -139,12 +140,24 @@ for(const p of terraces){const r=p.r+65;
   const key=gx+','+gz,list=terraceCells.get(key)??[];list.push(p);terraceCells.set(key,list);
  }
 }
+export function terrainRelief(x:number,z:number){
+ const relief=roadsideRelief(x,z,STEP);
+ if(!relief)return 0;
+ const basin=basinNear(x,z,165);
+ let fade=basin?smooth(shoreDistance(basin,x,z),45,155):1;
+ if(z>riverStart-160&&z<riverEnd+160)fade*=smooth(Math.max(Math.abs(x-riverX(z)),riverStart-z,z-riverEnd),55,155);
+ if(Math.abs(z-creek.z)<creekHalfLength+170)fade*=smooth(Math.max(Math.abs(x-creekX(z)),Math.abs(z-creek.z)-creekHalfLength),62,160);
+ for(const l of lakes)if(Math.abs(x-l.x)<l.r+175&&Math.abs(z-l.z)<l.r+175)
+  fade*=smooth(Math.hypot(x-l.x,z-l.z)-l.r,70,165);
+ return relief*fade;
+}
 function raw(x:number,z:number){let h=interiorHeight(x,z,baseHeight(x,z),()=>nearestRoute(x,z,24));for(const p of terraceCells.get(Math.floor(x/256)+','+Math.floor(z/256))??[]){const d=Math.hypot(x-p.x,z-p.z);if(d<p.r+65)h=T.MathUtils.lerp(p.level,h,T.MathUtils.smoothstep(d,p.r,p.r+65))}
  for(const l of lakes){const dx=x-l.x,dz=z-l.z;if(Math.abs(dx)>l.r+70||Math.abs(dz)>l.r+70)continue;
   const d=Math.hypot(dx,dz)-lakeRadius(l.r,Math.atan2(dz,dx));
   if(d<65)h=d<=0?12+Math.max(-5,d*.14):T.MathUtils.lerp(12,h,T.MathUtils.smoothstep(d,0,65));
  }
  if(z>=riverStart&&z<=riverEnd){const d=Math.abs(x-riverX(z));if(d<42)h=T.MathUtils.lerp(waterY(z)-3,h,T.MathUtils.smoothstep(d,riverBedWidth/2,42))}
+ h+=terrainRelief(x,z);
  const cut=railCut(x,z);
  if(!cut)return h;
  // Protect every lattice vertex that can contribute to the adjacent road
@@ -164,7 +177,18 @@ function gridHeight(x:number,z:number){
 export function height(x:number,z:number):number{const a=Math.floor(x/STEP)*STEP,b=Math.floor(z/STEP)*STEP,u=(x-a)/STEP,v=(z-b)/STEP,h00=gridHeight(a,b),h10=gridHeight(a+STEP,b),h01=gridHeight(a,b+STEP),h11=gridHeight(a+STEP,b+STEP);return u+v<=1?h00+(h10-h00)*u+(h01-h00)*v:h11+(h01-h11)*(1-u)+(h10-h11)*(1-v)}
 export function bridgeAt(x:number,z:number){return bridges.find(b=>Math.abs((x-b.x)*b.dx+(z-b.z)*b.dz)<=b.halfLength&&Math.abs((x-b.x)*b.dz-(z-b.z)*b.dx)<=b.width/2)}
 export function onCreekDeck(x:number,z:number){return Math.abs(x-creek.x)<=30&&Math.abs(z-creek.z)<=4.4}
-export function roadBed(x:number,z:number){return onTimberDeck(x,z)?footbridge.level:onReservoirBridge(x,z)?reservoirBridge.level:onCreekDeck(x,z)?44:bridgeAt(x,z)?waterY(z)+7:onRailBridge(x,z)?plateau(x,z):height(x,z)}
+// Small ridges and worn wheel lines are sampled by both the dirt ribbon and the tyres.
+export function forestBed(x:number,z:number){
+ if(x<-21000||x>-16320||z<-12500||z>-9900)return 0;
+ const n=nearestRoute(x,z,2);
+ if(n.track!==interior.forest)return 0;
+ const fade=smooth(Math.min(n.index,n.track.points.length-2-n.index),9,23)
+  *smooth(Math.min(Math.abs(x-footbridge.x),Math.abs(x-forestFord.x)),16,46);
+ const ribs=.045*Math.sin(x*.84+z*.52)+.032*Math.cos(z*1.31-x*.83);
+ const rut=.043*Math.exp(-(((n.distance-.59)/.26)**2));
+ return fade*(1-smooth(n.distance,1.05,1.78))*(.096+ribs-rut);
+}
+export function roadBed(x:number,z:number){return onTimberDeck(x,z)?footbridge.level:onReservoirBridge(x,z)?reservoirBridge.level:onCreekDeck(x,z)?44:bridgeAt(x,z)?waterY(z)+7:onRailBridge(x,z)?plateau(x,z):height(x,z)+forestBed(x,z)}
 function viaductPosition(x:number,z:number){
  if(x<viaductBounds.min.x||x>viaductBounds.max.x||z<viaductBounds.min.z||z>viaductBounds.max.z)return;
  const n=query(x,z,viaductIndex,viaduct.width/2+1);
@@ -216,7 +240,11 @@ export function contactSurface(x:number,z:number){
  if(pads.some(p=>Math.hypot(x-p.x,z-p.z)<p.r))return 'terra';
  return x>shoreline(z)-28?'areia':'grama';
 }
-export function cliffAt(x:number,z:number){return highlands(x)>.2&&Math.hypot(height(x+1,z)-height(x-1,z),height(x,z+1)-height(x,z-1))>2.4}
+export function cliffAt(x:number,z:number){
+ if(Math.hypot(height(x+1,z)-height(x-1,z),height(x,z+1)-height(x,z-1))<=2.4)return false;
+ // A steep bank under a bridge must not stop traffic on its deck.
+ return !(onTimberDeck(x,z)||onReservoirBridge(x,z)||onCreekDeck(x,z)||bridgeAt(x,z)||onRailBridge(x,z));
+}
 export function ground(x:number,z:number,referenceY?:number){
  return floors.at(x,z,terrainGround(x,z,referenceY));
 }
@@ -226,7 +254,7 @@ function terrainGround(x:number,z:number,referenceY?:number){
   // Blend the two pavement heights across the streaming boundary.
   const blend=smooth(origin.x-x,800,900);
   if(streamedIds.has(n.track.id)){
-   const edge=n.track.width/2+shoulderWidth;
+   const edge=n.track.width/2+(n.track===interior.forest?.23:shoulderWidth);
    return roadBed(x,z)+T.MathUtils.lerp(.06,pavementLift*(1-smooth(n.distance,edge,edge+1.5)),blend);
   }
   if(n.distance===12&&!onRailBridge(x,z))return height(x,z)+.06*(1-blend);
@@ -247,7 +275,36 @@ export function deepWater(x:number,z:number){
  if(lakes.some(l=>Math.abs(x-l.x)<l.r+10&&Math.abs(z-l.z)<l.r+10&&height(x,z)<12))return true;
  return z>=riverStart&&z<=riverEnd&&Math.abs(x-riverX(z))<riverWidth/2&&height(x,z)<waterY(z);
 }
-export function* terrainSteps(cx=0,cz=0,size=256){const g=new T.PlaneGeometry(size,size,size/STEP,size/STEP);g.rotateX(-Math.PI/2);g.translate(cx,0,cz);let complete=false;try{const p=g.attributes.position,colors=[];for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i),h=height(x,z);p.setY(i,h);const c=biomeColor(x,z);const basin=basinNear(x,z,25);if(basin&&shoreDistance(basin,x,z)<25)c.setHex(0xcbb782);else if(lakes.some(l=>Math.abs(x-l.x)<l.r+35&&Math.abs(z-l.z)<l.r+35)&&h<17)c.setHex(0xc8b782);else if(highlands(x)>.2&&Math.abs(height(x+8,z)-h)+Math.abs(height(x,z+8)-h)>3)c.setHex(0xaa735a);else if(h>145)c.lerp(new T.Color(0x898982),.53);colors.push(c.r,c.g,c.b);if(i%64===63)yield}g.setAttribute('color',new T.Float32BufferAttribute(colors,3));g.computeVertexNormals();worldUV(g,6);const mesh=new T.Mesh(g,surfaceMaterial('grass',0xffffff,true));mesh.receiveShadow=true;complete=true;return mesh}finally{if(!complete)g.dispose()}}
+export function* terrainSteps(cx=0,cz=0,size=256){
+ const g=new T.PlaneGeometry(size,size,size/STEP,size/STEP);
+ g.rotateX(-Math.PI/2);g.translate(cx,0,cz);
+ let complete=false;
+ try{
+  const p=g.attributes.position,colors=[];
+  const aligned=(cx-size/2)%STEP===0&&(cz-size/2)%STEP===0&&size%STEP===0;
+  const clay=new T.Color(0xaa735a),stone=new T.Color(0x766b59),peak=new T.Color(0x898982);
+  for(let i=0;i<p.count;i++){
+   const x=aligned?Math.round(p.getX(i)):p.getX(i),z=aligned?Math.round(p.getZ(i)):p.getZ(i);
+   const sample=aligned?gridHeight:height,h=sample(x,z);
+   p.setY(i,h);
+   const c=biomeColor(x,z),basin=basinNear(x,z,25);
+   if(basin&&shoreDistance(basin,x,z)<25)c.setHex(0xcbb782);
+   else if(lakes.some(l=>Math.abs(x-l.x)<l.r+35&&Math.abs(z-l.z)<l.r+35)&&h<17)c.setHex(0xc8b782);
+   else{
+    const slope=Math.abs(sample(x+STEP,z)-h)+Math.abs(sample(x,z+STEP)-h);
+    if(h>145)c.lerp(peak,.53);
+    if(slope>3)c.lerp(highlands(x)>.2?clay:stone,smooth(slope,3,15));
+   }
+   colors.push(c.r,c.g,c.b);
+   if(i%64===63)yield;
+  }
+  g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  g.computeVertexNormals();worldUV(g,6);
+  const mesh=new T.Mesh(g,surfaceMaterial('grass',0xffffff,true));
+  mesh.receiveShadow=true;complete=true;
+  return mesh;
+ }finally{if(!complete)g.dispose()}
+}
 export function terrain(cx=0,cz=0,size=256){const work=terrainSteps(cx,cz,size);let step=work.next();while(!step.done)step=work.next();return step.value}
 export function ribbon(points:T.Vector3[],width:number,color:number,offset=.055,bed=roadBed){
   points=points.filter((p,i)=>i===0||p.distanceToSquared(points[i-1])>1e-10);

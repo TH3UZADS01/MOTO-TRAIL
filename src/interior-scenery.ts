@@ -10,7 +10,7 @@ import {crossings,eastBridge,reservoirBridge,onReservoirBridge} from './reservoi
 import {surfaceMaterial,worldUV} from './graphics';
 import type {Obstacle} from './obstacle';
 
-type Shape='box'|'roof'|'stone'|'pole'|'crown';
+type Shape='box'|'roof'|'stone'|'pole'|'crown'|'log';
 type Geo={x:number;z:number};
 type Draw=(b:Batch)=>void;
 const cell=(x:number,z:number)=>Math.round(x/256)+','+Math.round(z/256);
@@ -18,6 +18,7 @@ const palettes=[0xe6c591,0x8dc9bb,0xf1d9b0,0xdf9073,0x81b6d2,0xada1d7];
 const tile=[0xc75239,0x9f4638,0xc96940,0xb4433c];
 const wood=0x79523a,iron=0x696d63;
 const shapes:Record<Shape,T.BufferGeometry>={
+ log:new T.CylinderGeometry(.5,.5,1,10).rotateZ(Math.PI/2),
  box:new T.BoxGeometry(),roof:new T.ConeGeometry(.71,1,4).rotateY(Math.PI/4),
  stone:new T.DodecahedronGeometry(1,0),pole:new T.CylinderGeometry(.5,.55,1,8),crown:new T.IcosahedronGeometry(1,0)
 };
@@ -39,7 +40,7 @@ class Batch{
  parts=new Map<Shape,{matrix:T.Matrix4;color:number}[]>();
  constructor(public group:T.Group,public hits:Obstacle[],public details=group){}
  part(type:Shape,x:number,y:number,z:number,w:number,h:number,d:number,color:number,yaw=0,solid=false,tilt=0){
-  const q=new T.Quaternion().setFromEuler(new T.Euler(tilt,yaw,0,'YXZ'));
+  const q=new T.Quaternion().setFromEuler(type==='log'?new T.Euler(0,yaw,tilt,'YXZ'):new T.Euler(tilt,yaw,0,'YXZ'));
   const list=this.parts.get(type)??[];
   list.push({matrix:new T.Matrix4().compose(new T.Vector3(x,y,z),q,new T.Vector3(w,h,d)),color});
   this.parts.set(type,list);
@@ -397,7 +398,31 @@ export function interiorScenery(){
  const forest=interior.forest;
  for(let i=4;i<forest.points.length-4;i++){
   const p=forest.points[i];
-  add(p,(_,near)=>forestVerge(near,i));
+  // Register each hillside grove in its own streaming cell, even across a bend.
+  if(i%4===0&&i>30&&i<forest.points.length-30)for(const side of [-1,1]){
+   const seed=i*17.38+side*4.7;
+   const base=besideTrack(forest,i,side*(53+32*Math.sin(seed)));
+   if(Math.min(Math.abs(base.x-forestFord.x),Math.abs(base.x-footbridge.x))<55)continue;
+   add(base,b=>{
+    for(let k=0;k<5;k++){
+     const a=seed+k*2.4,r=7*Math.sqrt(k);
+     const x=base.x+r*Math.cos(a),z=base.z+r*Math.sin(a);
+     if(nearRoute(x,z,16)||deepWater(x,z))continue;
+     const y=height(x,z),s=1+.35*Math.sin(a*3);
+     if(k===0||Math.sin(seed)>.68){
+      b.part('stone',x,y,z,3*s,4*s,3.6*s,k%2?0x71695c:0x898476,a,true);
+     }else{
+      b.part('pole',x,y+1.7*s,z,.6*s,7*s,.6*s,0x513922,a,true);
+      b.part('crown',x,y+5*s,z,3.3*s,3.9*s,3.3*s,k%2?0x315c30:0x487339,a);
+     }
+    }
+   });
+  }
+  add(p,(batch,near)=>{
+   forestVerge(near,i);
+   if(i>23&&i<forest.points.length-24&&Math.min(Math.abs(p.x-forestFord.x),Math.abs(p.x-footbridge.x))>46)
+    trailDebris(batch,i);
+  });
  }
  for(const side of [-1,1])for(let dx=-dam.halfLength;dx<dam.halfLength;dx+=12){
   const x=dam.x+dx+6,z=dam.z+side*5.75,y=dam.level+5;
@@ -636,6 +661,41 @@ function timberBridge(b:Batch){
  }
 }
 
+// Keep solid debris in the main batch: its visibility and collision lifetime
+// must match. All obstacles end short of the continuous central riding line.
+function trailDebris(b:Batch,i:number){
+ const track=interior.forest;
+ const wave=Math.sin(i*37.17),side=Math.sin(i*3.74)>0?1:-1;
+ const bed=(p:Geo)=>roadBed(p.x,p.z)+pavementLift;
+ if(i%13===6){
+  const length=2.35+.55*wave,r=.17+.035*wave;
+  const centre=besideTrack(track,i,side*(.91+length/2));
+  const yaw=centre.angle+wave*.48;
+  const end=(along:number)=>local(centre,yaw,along,0);
+  const a=end(-length/2),c=end(length/2);
+  const left=bed(a),right=bed(c),tilt=Math.atan2(right-left,length);
+  const y=(left+right)/2+r*.78;
+  b.part('log',centre.x,y,centre.z,Math.hypot(length,right-left),2*r,2*r,0x553320,yaw,false,tilt);
+  b.hits.push({x:centre.x,z:centre.z,angle:yaw,r:Math.hypot(length/2,r),halfX:length/2,halfZ:r,
+   floor:Math.min(left,right)-.1,roof:Math.max(left,right)+2*r});
+  for(const sign of [-1,1]){
+   const tip=end(sign*length/2),h=bed(tip)+r*.78;
+   b.part('log',tip.x,h,tip.z,.016,1.66*r,1.66*r,0xc69355,yaw,false,tilt);
+   b.part('log',tip.x,h,tip.z,.019,.87*r,.87*r,0x976334,yaw,false,tilt);
+  }
+  const stub=end(-side*length*.19);
+  b.part('pole',stub.x,y+r,stub.z,.12,.34,.12,0x513322,yaw,false,.54);
+ }else if(i%7===4||i%17===0){
+  const r=.43+.16*wave,q=besideTrack(track,i,side*(.87+r));
+  b.part('stone',q.x,bed(q)+r*.19,q.z,r,r*.85,r*1.18,wave>0?0x82766a:0x615d55,q.angle,true);
+  for(let j=0;j<5;j++){
+   const a=local(q,q.angle,.28*Math.sin(j*3.5),.75*Math.cos(j*2.4));
+   const s=.08+.022*j;
+   b.part('stone',a.x,bed(a),a.z,s,s*.66,s*.88,j%2?0x98836a:0x706758,j);
+  }
+ }
+}
+
 function forestVerge(b:Batch,i:number){
  const t=interior.forest,p=t.points[i];
  const stream=Math.abs(p.x-forestFord.x)<6,bridge=Math.abs(p.x-footbridge.x)<11;
@@ -646,21 +706,26 @@ function forestVerge(b:Batch,i:number){
   if(bank&&(i+side)%3===0)continue;
   const wave=Math.sin(i*18.3+side*7),s=1+.16*wave;
   const wall=mossWall(p.x)&&side===(p.x<-19000||p.x>-18000?1:-1);
-  const q=besideTrack(t,i,side*(wall?4.9:3.65+.75*wave)),a=q.angle;
+  const clearing=T.MathUtils.smoothstep(Math.sin(i*.096)+.42*Math.sin(i*.219+side),-.6,.75);
+  const q=besideTrack(t,i,side*(wall?4.9:3.65+.75*wave+clearing*(6+3*wave))),a=q.angle;
   const y=height(q.x,q.z);
   if(wall){
    b.part('stone',q.x,y+1.2,q.z,2.35,4.8*s,3.9,0x5d5b50,a,true);
    const moss=local(q,a,-side*1.6,.6);
    b.part('stone',moss.x,y+3*s,moss.z,.85,1.6*s,2.4,0x526b33,a);
-  }else{
+  }else if(clearing<.55||wave>.1){
    b.part('pole',q.x,y+2.9,q.z,.52*s,6.55,.52*s,0x503e2c,a,true);
+   const crown=local(q,a,-side*.65,side*1.2);
+   b.part('crown',crown.x,y+6.5*s,crown.z,3.5*s,2.55*s,3.35,wave>0?0x356630:0x214d31,a+i);
   }
-  const crown=local(q,a,-side*1.65,side*1.2);
-  b.part('crown',crown.x,y+6.5*s,crown.z,3.8*s,2.45*s,3.75,wave>0?0x356630:0x214d31,a+i);
   const outer=local(q,a,side*3.8,-1.5);
-  if(i%2===0)b.part('crown',outer.x,y+4*s,outer.z,4,4.5*s,5.8,side>0?0x396331:0x477539,i);
-  const fern=besideTrack(t,i,side*(2.72+.16*wave));
-  b.part('crown',fern.x,height(fern.x,fern.z)+.38,fern.z,.92,.84*s,1.9,wave>0?0x658e3c:0x376a36,a);
+  if(i%2===0&&clearing<.46)b.part('crown',outer.x,height(outer.x,outer.z)+2*s,outer.z,3,3.3*s,3.8,side>0?0x396331:0x477539,i);
+  const patch=Math.sin(i*1.38+side*5);
+  if(patch>-.48){
+   const fern=besideTrack(t,i,side*(2.95+.4*wave+clearing));
+   const scale=.72+.28*patch;
+   b.part('crown',fern.x,height(fern.x,fern.z)+.25*scale,fern.z,.78*scale,.71*scale,1.4*scale,wave>0?0x658e3c:0x376a36,a);
+  }
   if(i%5===side+1){
    const root=besideTrack(t,i,side*1.16);
    b.part('box',root.x,roadBed(root.x,root.z)+pavementLift,root.z,1.55,.065,.115,0x654529,a+wave*.45);

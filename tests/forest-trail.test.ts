@@ -39,6 +39,11 @@ test('forest route follows adjacent chunk seams and has a clear lane in both dir
   tile.geometry.dispose();tile.material.dispose();
  }
  assert.ok(repeated>500);
+ // Check actual colliders at the verge as well as clearance down the centre.
+ const debris=hits.filter(o=>o.halfZ!==undefined&&o.halfZ<.72&&
+  points.some(p=>(p.x-o.x)**2+(p.z-o.z)**2<2.5**2)&&blocked(o,o.x,o.z,.1));
+ assert.ok(debris.filter(({halfX=0,halfZ=0})=>halfX>=.89&&halfZ<.22).length>20,'fallen logs');
+ assert.ok(debris.filter(({halfX=0,halfZ=0})=>halfX>.26&&halfX<.6&&halfZ>.31).length>50,'rocks');
  const surfaces=new Set<string>();
  for(const path of [points,points.slice().reverse()]){
   let previous=ground(path[0].x,path[0].z);

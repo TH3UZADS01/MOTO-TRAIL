@@ -106,13 +106,16 @@ export function horizonRoads(water=inlandWater().river){
     // Across a jump or a bank, a quad from verge to verge can cut through the
     // eight-metre ground triangles. Resample the ribbon on the contact surface.
     if(uneven&&(track.roadClass==='trilha'||Math.abs(right-left)>4)){
-     const columns=Math.ceil(Math.abs(right-left)/2),rows=track.roadClass==='trilha'?3:2;
+     const forest=track===interior.forest;
+     const columns=Math.ceil(Math.abs(right-left)/(forest?.32:2)),rows=forest?8:track.roadClass==='trilha'?3:2;
      const dest=stone?stoneIndices:indices;
      for(let k=0;k<=columns;k++){
       const offset=left+(right-left)*k/columns,a=side(i,offset,lift),b=side(i+1,offset,lift);
       for(let j=0;j<=rows;j++){
        const t=j/rows,x=a.x+(b.x-a.x)*t,z=a.z+(b.z-a.z)*t;
-       xyz.push(x,j===0?a.y:j===rows?b.y:roadBed(x,z)+lift,z);rgb.push(tint.r,tint.g,tint.b);
+       xyz.push(x,j===0?a.y:j===rows?b.y:roadBed(x,z)+lift,z);
+       const wear=forest?1-.31*Math.exp(-(((Math.abs(offset)-.59)/.25)**2))+.07*Math.sin(x*2+z):1;
+       rgb.push(tint.r*wear,tint.g*wear,tint.b*wear);
        if(k<columns&&j<rows){const n=base+k*(rows+1)+j;dest.push(n,n+1,n+rows+1,n+rows+1,n+1,n+rows+2)}
       }
      }
