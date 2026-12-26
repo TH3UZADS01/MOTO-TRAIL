@@ -55,7 +55,7 @@ test('sofa skips four solo hours across sunset and midnight, preserving minutes 
  const saved=validateCareer(s);
  assert.equal(today(saved),1);
  assert.equal(sampleDay(saved.finance!.time-startTime).hour,1.5);
- assert.equal(saved.needs!.energy,70);
+ assert.equal(saved.needs!.energy,66);
  needs(s).energy=15;
  sleepSixHours(s,0,true);
  assert.equal(sampleDay(s.finance!.time-startTime).hour,7.5);
@@ -84,17 +84,17 @@ test('rest advances the solo clock across midnight, never the network clock',()=
 test('rest requires low energy and consumes food and water in proportion to hours slept',()=>{
  for(const [action,hours] of [[restOnSofa,4],[sleepSixHours,6]] as const){
   const s=profile(),n=needs(s);
-  n.energy=15.01;
+  n.energy=25.01;
   const before=structuredClone(s);
-  assert.throws(()=>action(s,0,true),/15%/);
+  assert.throws(()=>action(s,0,true),/25%/);
   assert.deepEqual(s,before);
-  n.energy=15;
+  n.energy=25;
   action(s,0,true);
-  assert.equal(n.energy,hours===4?70:100);
+  assert.equal(n.energy,hours===4?81:100);
   assert.equal(n.food,100-hours*150/36);
   assert.equal(n.water,100-hours*150/24);
   const after=structuredClone(s);
-  assert.throws(()=>action(s,0,true),/15%/);
+  assert.throws(()=>action(s,0,true),/25%/);
   assert.deepEqual(s,after);
   n.energy=5;n.water=2;n.food=1;
   action(s,0,true);

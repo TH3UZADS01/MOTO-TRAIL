@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {seatedCornerLean,sportBankRelief,RiderPosture} from '../src/rider-posture';
-import {SimcadeHandling} from '../src/simcade';
+import {cornerWeight,seatedCornerLean,sportBankRelief,RiderPosture} from '../src/rider-posture';
+import {SimcadeHandling,leanLimit} from '../src/simcade';
 import {vehicles} from '../src/vehicles';
 import {createBike,disposeBike} from '../src/vehicle-models';
 import {applyBikePose} from '../src/bike-pose';
@@ -37,7 +37,10 @@ test('only a high-speed tank tuck tightens a paved turn and increases bank',()=>
    return {yaw:ride.heading*side,bank:-ride.lean*side,lock:ride.handlebarAngle*side};
   }
   const normal=turn(34,0),sport=turn(34,1);
-  assert.ok(sport.yaw>normal.yaw*1.05&&sport.bank>normal.bank+.025,spec.id);
+  // Cruisers and commuters hit their own lean limit before the global one.
+  const headroom=leanLimit(spec)-normal.bank;
+  assert.ok(headroom>0&&sport.bank<=leanLimit(spec),spec.id);
+  assert.ok(sport.yaw>normal.yaw*1.05&&sport.bank>normal.bank+headroom*.5,spec.id);
   assert.ok(Math.abs(turn(12,1).lock-turn(12,0).lock)<.001,spec.id);
   assert.ok(Math.abs(turn(34,.5).lock-normal.lock)<.001,spec.id);
  }
@@ -63,7 +66,8 @@ test('inside leg and boot clear the road on compressed suspension on both sides'
 test('inward lean in fast bends requires a tank tuck',()=>{
  for(const side of [-1,1]){
   const slow=seatedCornerLean(2.5,side,-side*.15);
-  const normal=seatedCornerLean(10,side,-side*.48);
+  const normal=seatedCornerLean(50/3.6,side,-side*.48);
+  assert.ok(seatedCornerLean(10,side,-side*.48)*side>normal*side);
   assert.ok(slow*side>0&&normal*side>0);
   assert.ok(Math.abs(normal/slow-.5)<1e-9);
   assert.ok(seatedCornerLean(45,side,-side*.48)*side>0);
@@ -106,8 +110,10 @@ test('fast turns progressively bank the bike and shift the inside hip and knee w
    };
    upright();
    holdTurn(1);
-   assert.ok(rig.hips.position.x*side>.08&&rig.torso.rotation.z*side<-.2,spec.id);
-   assert.ok(inner.knee.y<outer.knee.y-.07&&Math.abs(inner.knee.x)>Math.abs(outer.knee.x)+.15,spec.id);
+   const follow=Math.min(1,Math.abs(rig.torso.rotation.z)/.2);
+   const weight=cornerWeight(32,bank,1)*follow*follow*(3-2*follow);
+   assert.ok(weight>0&&Math.abs(rig.hips.position.x*side-.105*weight)<.001&&rig.torso.rotation.z*side<-.2*weight,spec.id);
+   assert.ok(inner.knee.y<outer.knee.y-.07*weight&&Math.abs(inner.knee.x)>Math.abs(outer.knee.x)+.15*weight,spec.id);
    rig.limbs.forEach((l,i)=>{
     assert.ok(l.hand.position.distanceTo(anchors[i][0])<1e-6,spec.id);
     assert.ok(l.foot.position.distanceTo(anchors[i][1])<1e-6,spec.id);

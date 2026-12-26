@@ -9,7 +9,7 @@ import {HUMP_HEIGHT} from '../src/speed-hump-profile.mjs';
 import {isPatrol,TRUCK_TYPE,trafficShape} from '../server/traffic-vehicles.mjs';
 import {works} from '../src/road-scenes';
 
-test('patrol density drops 40 percent over the full truck and patrol cycle',()=>{
+test('patrol density drops 80 percent over the full truck and patrol cycle',()=>{
  let previous=0,current=0;
  for(let id=0;id<175;id++){
   const type=id%7===3?TRUCK_TYPE:id%3;
@@ -17,7 +17,7 @@ test('patrol density drops 40 percent over the full truck and patrol cycle',()=>
   if(isPatrol(id,type))current++;
   assert.ok(!isPatrol(id,TRUCK_TYPE));
  }
- assert.equal(current,previous*.6);
+ assert.equal(current,previous*.2);
 });
 
 test('only the responding patrol brakes, holds during inspection and resumes without pursuit',()=>{
@@ -161,6 +161,9 @@ test('distant headlight glows respect the graphics setting, facing and flash mod
  assert.ok(!scene.children[0].visible);
  view.setQuality('alto');
  view.render(1120,eye,1);
+ assert.ok(!scene.children[0].visible);
+ eye.z=1000;
+ view.render(1120,eye,1);
  assert.ok(glows.every(glow=>glow.visible));
  view.render(1120,eye.negate(),1);
  assert.ok(glows.every(glow=>!glow.visible));
@@ -215,9 +218,9 @@ test('multiple NPCs project independent beams and respect the quality budget',()
  const lights=()=>scene.children.filter((node):node is SpotLight=>node instanceof SpotLight&&node.visible);
  const lit=()=>lights().filter(beam=>beam.intensity>0);
  view.setQuality('alto');view.render(1120,eye,1);
- assert.equal(lights().length,10);
- assert.equal(lit().length,7);
- assert.equal(new Set(lit().map(beam=>beam.position.x)).size,7);
+ assert.equal(lights().length,6);
+ assert.equal(lit().length,6);
+ assert.equal(new Set(lit().map(beam=>beam.position.x)).size,6);
  assert.ok(lit().every(beam=>beam.intensity>0));
  view.setQuality('ultra-baixo');view.render(1120,eye,1);
  const pool=lights();

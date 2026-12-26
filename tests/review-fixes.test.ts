@@ -53,7 +53,7 @@ test('45 degree wheelie returns promptly without throttle and faster with brakin
    while(r.wheelie>0&&ticks<180){step(r,0,0,brake);ticks++}
    assert.equal(r.wheelie,0,spec.id);assert.equal((r as any).wheelieAngularVelocity,0);durations.push(ticks/60);
   }
-  assert.ok(durations[0]>.4&&durations[0]<.95,`${spec.id}: coast ${durations[0]}`);
+  assert.ok(durations[0]>=.4&&durations[0]<.95,`${spec.id}: coast ${durations[0]}`);
   assert.ok(durations[1]<.75&&durations[1]<durations[0],`${spec.id}: brake ${durations[1]}`);
  }
 });

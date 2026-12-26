@@ -522,8 +522,10 @@ export class Ride {
     this.heading+=burnout?BODY_TUNING.burnoutYawRate*this.steer*throttle*dt:moving?this.drift.chassisTurn(yaw*dt,previousSlip):yaw*dt;
     // Turn around the rear contact patch, not the bike centre: the rear tyre
     // rolls along its own line and the front describes the arc around it.
-    if(moving&&!burnout){
-     const dHeading=this.heading-previousHeading,half=this.spec.wheelbase/2;
+    if(moving&&!burnout&&this.speed<10){
+     // Fade the low-speed pivot before the rear tyre starts steering a slide.
+     const pivot=1-T.MathUtils.smoothstep(this.speed,4,10);
+     const dHeading=this.heading-previousHeading,half=this.spec.wheelbase/2*pivot;
      const rearX=this.x-Math.sin(previousHeading)*half,rearZ=this.z-Math.cos(previousHeading)*half;
      const vx=this.x-rearX,vz=this.z-rearZ,cos=Math.cos(dHeading),sin=Math.sin(dHeading);
      this.x=rearX+vx*cos+vz*sin;this.z=rearZ+vz*cos-vx*sin;

@@ -5,6 +5,7 @@ import {vehicles} from '../src/vehicles';
 import {Ride,steeringAngle} from '../src/riding';
 import {createBike,disposeBike} from '../src/vehicle-models';
 import {applyBikePose} from '../src/bike-pose';
+import {leanLimit,simcadeTuning} from '../src/simcade';
 
 test('steering turns about a raked axis and returns each front assembly to its rest pose',()=>{
  for(const {id} of vehicles){
@@ -31,7 +32,7 @@ test('tight slow turns bank the chassis in and the torso out in both directions'
   for(let i=0;i<150;i++){
    ride.speed=2.5;ride.step(1/60,0,0,side,[]);
    bike.setSteering(steeringAngle(ride.speed,ride.steer));
-   bike.riderRig.update(ride.speed,ride.steer,1/60);
+   bike.riderRig.update(ride.speed,ride.steer,1/60,false,0,0,false,0,ride.lean);
   }
   applyBikePose(bike,0,ride.lean,0);
   assert.ok(ride.lean*side<0);
@@ -60,8 +61,8 @@ test('seated rider keeps relative counterweight above manoeuvring speed',()=>{
    const up=new T.Vector3(0,1,0).applyQuaternion(bike.riderRig.torso.getWorldQuaternion(new T.Quaternion()));
    assert.ok(bike.riderRig.lean*side>0,`relative counterweight at ${kmh} km/h`);
    if(kmh>=30){
-    assert.ok(bike.riderRig.lean*side>0);
-    assert.ok(-ride.lean*side>.30&&-ride.lean*side<=.46);
+    const limit=Math.min(simcadeTuning.lowSpeedLean+.14,leanLimit(ride.spec)*.88);
+    assert.ok(-ride.lean*side>.30&&-ride.lean*side<=limit);
    }
   }
  }

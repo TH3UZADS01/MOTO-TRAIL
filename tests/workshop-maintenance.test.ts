@@ -17,15 +17,18 @@ test('every existing vehicle has higher, individual component repair prices and 
  assert.equal(repairPrice(0,'pop','motor'),900);
  assert.equal(repairPrice(0,'r1200gs','motor'),6750);
 });
-test('quoted price equals charge, partial and full repairs preserve upgrades and reject stale quotes atomically',()=>{
+test('repairs recompute stale estimates, preserve upgrades and reject insufficient funds atomically',()=>{
  const s=state(),old=structuredClone(s.garage.pop!);
  const cost=repairPrice(20,'pop','motor',45);
  assert.equal(repairComponent(s,'pop','motor',45,cost),cost);
  assert.equal(s.money,20000-cost);assert.equal(s.garage.pop!.motor,45);
  assert.deepEqual({...s.garage.pop,motor:20},old);
- const before=structuredClone(s);
- assert.throws(()=>repairComponent(s,'pop','motor',100,cost));assert.deepEqual(s,before);
- repairComponent(s,'pop','motor');assert.equal(s.garage.pop!.motor,100);
+ const balance=s.money;
+ const actual=repairPrice(45,'pop','motor',100);
+ assert.notEqual(cost,actual);
+ assert.equal(repairComponent(s,'pop','motor',100,cost),actual);
+ assert.equal(s.money,balance-actual);
+ assert.equal(s.garage.pop!.motor,100);
  assert.equal(s.money,20000-repairPrice(20,'pop','motor'));
  s.money=0;const unpaid=structuredClone(s);assert.throws(()=>repairComponent(s,'pop','forkCondition'));assert.deepEqual(s,unpaid);
 });

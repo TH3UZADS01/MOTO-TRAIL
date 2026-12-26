@@ -37,7 +37,9 @@ test('the same road relief compresses motorcycle suspension more at higher speed
   ride.speed=speed;ride.contact();
   let peak=0,progress=-11;
   for(let i=0;i<360&&progress<8;i++){
-   ride.step(1/60,0,0,0,[]);
+   // Isolate suspension travel from engine braking on the approach.
+   ride.speed=speed;
+   ride.step(1/60,0,0,0,[],false,0,false,false,1);
    peak=Math.max(peak,Math.abs(ride.suspension.front.compression),Math.abs(ride.suspension.rear.compression));
    progress=(ride.x-hump.x)*s+(ride.z-hump.z)*c;
    assert.equal(ride.fallen,false);
