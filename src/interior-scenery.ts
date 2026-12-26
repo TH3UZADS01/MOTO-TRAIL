@@ -677,7 +677,8 @@ function trailDebris(b:Batch,i:number){
   const y=(left+right)/2+r*.78;
   b.part('log',centre.x,y,centre.z,Math.hypot(length,right-left),2*r,2*r,0x553320,yaw,false,tilt);
   b.hits.push({x:centre.x,z:centre.z,angle:yaw,r:Math.hypot(length/2,r),halfX:length/2,halfZ:r,
-   floor:Math.min(left,right)-.1,roof:Math.max(left,right)+2*r});
+   floor:Math.min(left,right)-.1,roof:Math.max(left,right)+2*r,
+   trail:{kind:'log',y,radius:r,slope:(right-left)/length}});
   for(const sign of [-1,1]){
    const tip=end(sign*length/2),h=bed(tip)+r*.78;
    b.part('log',tip.x,h,tip.z,.016,1.66*r,1.66*r,0xc69355,yaw,false,tilt);
@@ -687,7 +688,10 @@ function trailDebris(b:Batch,i:number){
   b.part('pole',stub.x,y+r,stub.z,.12,.34,.12,0x513322,yaw,false,.54);
  }else if(i%7===4||i%17===0){
   const r=.43+.16*wave,q=besideTrack(track,i,side*(.87+r));
-  b.part('stone',q.x,bed(q)+r*.19,q.z,r,r*.85,r*1.18,wave>0?0x82766a:0x615d55,q.angle,true);
+  const y=bed(q)+r*.19;
+  b.part('stone',q.x,y,q.z,r,r*.85,r*1.18,wave>0?0x82766a:0x615d55,q.angle);
+  b.hits.push({x:q.x,z:q.z,r:r*1.18,halfX:r,halfZ:r*1.18,angle:q.angle,
+   floor:y-r*.85,roof:y+r*.85,trail:{kind:'rock',y,radius:r}});
   for(let j=0;j<5;j++){
    const a=local(q,q.angle,.28*Math.sin(j*3.5),.75*Math.cos(j*2.4));
    const s=.08+.022*j;

@@ -1,6 +1,7 @@
 import {clamp} from './body-control';
 import {ground} from './terrain';
 import {floors} from './floors';
+import type {BikeContact} from './bike-contact';
 
 // A raised pavement edge moves the contact point up, but its vertical
 // face is not an uphill grade. Preserve velocity on continuous inclines.
@@ -50,7 +51,7 @@ export class VerticalPhysics {
   this.verticalVelocity-=(rearDistance-wheelbase*.5)*Math.cos(this.pitch)*(rate-this.pitchAngularVelocity);
   this.pitchAngularVelocity=rate;
  }
- step(dt:number,x0:number,z0:number,x1:number,z1:number,heading:number,wheelbase:number,wheelie:number,sampleGround:(x:number,z:number)=>number=ground,rearDistance=wheelbase*.5):number{
+ step(dt:number,x0:number,z0:number,x1:number,z1:number,heading:number,wheelbase:number,wheelie:number,sampleGround:(x:number,z:number)=>number=ground,rearDistance=wheelbase*.5,contacts?:BikeContact):number{
   this.frontImpact=this.rearImpact=this.frontLandingAngle=0;
   if(dt<=0)return 0;
   const steps=Math.ceil(dt/VERTICAL_TUNING.substep),h=dt/steps,half=wheelbase*.5;
@@ -68,6 +69,10 @@ export class VerticalPhysics {
   // or correcting a network position between frames is not a vertical force.
   const reach0=half*Math.cos(this.pitch);
   let lastFront=sampleGround(x0+sx*reach0,z0+sz*reach0),lastRear=sampleGround(x0-sx*reach0,z0-sz*reach0);
+  if(contacts){
+   lastFront=contacts.surface(x0+sx*reach0,z0+sz*reach0,lastFront,true);
+   lastRear=contacts.surface(x0-sx*reach0,z0-sz*reach0,lastRear,false);
+  }
   for(let i=1;i<=steps;i++){
    const t=i/steps,x=x0+(x1-x0)*t,z=z0+(z1-z0)*t;
    const wasFront=this.frontWheelContact,wasRear=this.rearWheelContact;
@@ -81,12 +86,17 @@ export class VerticalPhysics {
    const freeY=this.y+offset*Math.sin(this.pitch)+(initialV-.5*gravity*h)*h;
    let v=initialV-gravity*h;
    let fy=freeY+frontDistance*sin,ry=freeY-rearDistance*sin;
-   const front=sampleGround(x+sx*reach,z+sz*reach),rear=sampleGround(x-sx*reach,z-sz*reach);
+   const baseF=sampleGround(x+sx*reach,z+sz*reach),baseR=sampleGround(x-sx*reach,z-sz*reach);
+   const front=contacts?contacts.surface(x+sx*reach,z+sz*reach,baseF,true):baseF;
+   const rear=contacts?contacts.surface(x-sx*reach,z-sz*reach,baseR,false):baseR;
    // A discontinuity in the sample (spawn, step or sharp turn) is not a
    // launch ramp. Bound its upward impulse by the distance actually travelled.
    const dx=(x1-x0)/steps,dz=(z1-z0)/steps;
-   const vf=clamp(surfaceRise(x+sx*reach,z+sz*reach,front,lastFront,dx,dz,sampleGround)/h,-maxRise,maxRise);
-   const vr=clamp(surfaceRise(x-sx*reach,z-sz*reach,rear,lastRear,dx,dz,sampleGround)/h,-maxRise,maxRise);
+   // Short obstacles lift the tyre, but the suspension absorbs most of the
+   // upward impulse. Do not cap ordinary hills or jump ramps.
+   const rampLimit=Math.min(1.9,maxRise);
+   const vf=clamp(surfaceRise(x+sx*reach,z+sz*reach,front,lastFront,dx,dz,sampleGround)/h,-maxRise,front>baseF?rampLimit:maxRise);
+   const vr=clamp(surfaceRise(x-sx*reach,z-sz*reach,rear,lastRear,dx,dz,sampleGround)/h,-maxRise,rear>baseR?rampLimit:maxRise);
    lastFront=front;lastRear=rear;
    // Positive closing speed means the tyre is moving into its own surface.
    // Only a previously supported tyre gets the tolerance for road seams.

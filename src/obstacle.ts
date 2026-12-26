@@ -1,4 +1,5 @@
-export interface Obstacle{x:number;z:number;r:number;halfX?:number;halfZ?:number;angle?:number;floor?:number;roof?:number;moving?:{floor:number;roof:number;vx:number;vz:number}}
+export interface Obstacle{x:number;z:number;r:number;halfX?:number;halfZ?:number;angle?:number;floor?:number;roof?:number;moving?:{floor:number;roof:number;vx:number;vz:number};
+ trail?:{kind:'log'|'rock';y:number;radius:number;slope?:number}}
 export function overlapsHeight(o:Obstacle,bottom:number,top:number){
  return (o.floor===undefined||top>o.floor)&&(o.roof===undefined||bottom<o.roof);
 }

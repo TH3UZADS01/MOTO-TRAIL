@@ -6,7 +6,7 @@ import {SteeringInstability} from './steering-instability';
 import {RiderPosture,ergonomics,sportBankRelief,pivotCounterweight,tankTuckWeight} from './rider-posture';
 import {WheelContact,surfaces,touringAssist,rainGrip,looseGroundLoad} from './traction';
 import {pavementRelief} from './pavement';
-import {overlapsHeight,wallImpact} from './obstacle';
+import {BikeContact} from './bike-contact';
 import {Suspension,loadTuning,trailRelief,unload,underbodyStrike} from './suspension';
 import {adventure,gearingScale} from './adventure-tuning';
 import {idleFlutter,plugPulse,plugSymptoms} from './plug';
@@ -208,6 +208,7 @@ export class Ride {
     }
   }
   constructor(private readonly sampleGround:(x:number,z:number,y?:number)=>number=groundWithSpeedHumps){this.recover()}
+  private readonly contacts=new BikeContact();
   private groundAt=(x:number,z:number)=>this.sampleGround(x,z,this.y);
   contact(){const dx=Math.sin(this.heading),dz=Math.cos(this.heading),front=this.groundAt(this.x+dx*this.spec.wheelbase/2,this.z+dz*this.spec.wheelbase/2),rear=this.groundAt(this.x-dx*this.spec.wheelbase/2,this.z-dz*this.spec.wheelbase/2);this.vertical.align(front,rear,this.spec.wheelbase);this.updateBank(Infinity);this.frontWheelSpeed=this.rearWheelSpeed=this.speed;}
   recover(){const n=nearestTravelRoute(this.x,this.z,this.y),p=n.track.points[n.index],q=n.track.points[n.index+1];this.x=p.x;this.z=p.z;this.y=groundOnRoute(p.x,p.z,n.track.id);this.heading=Math.atan2(q.x-p.x,q.z-p.z);this.speed=0;this.lean=0;this.steer=0;this.fallen=false;this.crash=undefined;this.resetBody();this.engine.reset(this.spec.idleRpm);this.contact()}
@@ -544,40 +545,17 @@ export class Ride {
       x+=footX*dc+footZ*ds;
       z+=footZ*dc-footX*ds;
     }
-    const dx=x-this.x,dz=z-this.z,travelSq=dx*dx+dz*dz;
-    let hitObject=false,closingSpeed=0;const impactNormal=new T.Vector3();
-    const checkObstacle=(o:Obstacle)=>{
-      if(!overlapsHeight(o,this.y,this.y+1.6))return;
-      const ox=o.x-this.x,oz=o.z-this.z,radius=o.r+.35;
-      if(Math.abs(ox)>radius+Math.abs(dx)||Math.abs(oz)>radius+Math.abs(dz))return;
-      if(o.halfX!==undefined){
-       const normal=wallImpact(o,this.x,this.z,dx,dz,.35);
-       if(normal>0){hitObject=true;
-        if(Math.abs(this.speed)*normal>closingSpeed){
-         closingSpeed=Math.abs(this.speed)*normal;
-         const c=Math.cos(o.angle??0),s=Math.sin(o.angle??0),rx=this.x-o.x,rz=this.z-o.z;
-         const lx=rx*c-rz*s,lz=rx*s+rz*c;
-         if(Math.abs(lx)-o.halfX!>Math.abs(lz)-(o.halfZ??o.r))impactNormal.set(Math.sign(lx)*c,0,-Math.sign(lx)*s);
-         else impactNormal.set(Math.sign(lz)*s,0,Math.sign(lz)*c);
-        }
-       }
-       return;
-      }
-      const toward=ox*dx+oz*dz;
-      if(travelSq===0||toward<=0)return;
-      const t=Math.min(1,toward/travelSq);
-      if((ox-t*dx)**2+(oz-t*dz)**2>=radius*radius)return;
-      hitObject=true;
-      // The perpendicular offset from the path determines how directly the bike hits.
-      const cross=ox*dz-oz*dx;
-      const normalFraction=Math.sqrt(Math.max(0,1-cross*cross/(travelSq*radius*radius)));
-      if(Math.abs(this.speed)*normalFraction>closingSpeed){
-       closingSpeed=Math.abs(this.speed)*normalFraction;
-       const entry=Math.max(0,(toward-Math.sqrt(Math.max(0,toward*toward-travelSq*(ox*ox+oz*oz-radius*radius))))/travelSq);
-       impactNormal.set(this.x+dx*entry-o.x,0,this.z+dz*entry-o.z).normalize();
-      }
-    };
+    const dx=x-this.x,dz=z-this.z,contacts=this.contacts;
+    contacts.reset(this.heading,this.spec,this.handlebarAngle+this.instability.visualAngle);
+    const checkObstacle=(o:Obstacle)=>contacts.check(o,this.x,this.y,this.z,dx,dz,Math.abs(this.speed),this.spec,this.pitch,this.wheelie);
     obstacles.forEach(checkObstacle);this.eventObstacles.forEach(checkObstacle);
+    const hitObject=contacts.time<=1;
+    if(hitObject){
+     // Resolve at the first contact instead of stopping a full frame early.
+     this.x+=dx*contacts.time;this.z+=dz*contacts.time;
+     this.distance+=Math.hypot(dx,dz)*contacts.time;
+     x=this.x;z=this.z;
+    }
     // The riverbed can drop away faster than the tyres descend. Decks are
     // already excluded by deepWater, so don't use bed height as a bypass.
     const terrainObstacle=deepWater(x,z)||(cliffAt(x,z)&&this.y<=this.groundAt(x,z)+.35);
@@ -585,7 +563,8 @@ export class Ride {
     if(hit){
       if(burnout)this.heading=previousHeading;
       this.impact=Math.max(this.impact,Math.abs(this.speed));
-      if(closingSpeed>=CRASH_SPEED){
+      if(contacts.closing>=CRASH_SPEED){
+        const impactNormal=new T.Vector3(contacts.nx,0,contacts.nz);
         this.beginCrash('collision',travelHeading);
         // The obstacle resolves the motorcycle impulse; the rider inherits pre-impact speed.
         const velocity=this.crash!.bike.velocity;
@@ -663,7 +642,7 @@ export class Ride {
     this.fuel.consume(this.spec.id,this.distance-before,dt,this.engineThrottle,this.speed,this.pitch,push||!this.engine.running||servicing,this.engine.rpm,this.cargoLoad);
     if(dt>0){
      if(!this.airborne)this.flightHeading=travelHeading;
-     const verticalImpact=this.vertical.step(dt,verticalStartX,verticalStartZ,this.x,this.z,this.heading,this.spec.wheelbase,this.wheelie,this.groundAt,this.spec.centerOfMassRearDistance);
+     const verticalImpact=this.vertical.step(dt,verticalStartX,verticalStartZ,this.x,this.z,this.heading,this.spec.wheelbase,this.wheelie,this.groundAt,this.spec.centerOfMassRearDistance,contacts.ramps.length?contacts:undefined);
      if(this.vertical.frontLandingAngle>=VERTICAL_TUNING.noseDiveAngle){
       this.beginCrash('nose-dive',travelHeading);
       return;
@@ -690,7 +669,7 @@ export class Ride {
      const frontRelief=pavement+frontBump*.28;
      const suspensionLift=this.airborne?Math.max(this.wheelie,.20):this.wheelie;
      const climb=((this.x-verticalStartX)*Math.sin(this.heading)+(this.z-verticalStartZ)*Math.cos(this.heading))*Math.tan(this.pitch);
-     this.suspension.step(dt,this.spec,this.groundAt(fx,fz)+pavement,this.groundAt(rx,rz)+pavementRelief(rx,rz),
+     this.suspension.step(dt,this.spec,contacts.surface(fx,fz,this.groundAt(fx,fz),true)+pavement,contacts.surface(rx,rz,this.groundAt(rx,rz),false)+pavementRelief(rx,rz),
        dt>0?(this.speed-initialSpeed)/dt:0,this.cargoLoad,suspensionLift,suspension.travel,suspension.frequency,this.pitch,this.posture.rise,
        climb,this.frontWheelGrounded,this.rearWheelGrounded,frontBump,rearBump);
      this.groundStrike=this.frontWheelGrounded?underbodyStrike(this.spec.id,frontSurface,this.suspension.front.travel,frontBump,Math.abs(this.speed)):0;
