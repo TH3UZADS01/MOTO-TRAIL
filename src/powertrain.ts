@@ -435,9 +435,13 @@ export class Powertrain {
       }
     return curve[curve.length - 1].torqueNm;
   }
+  // The stock low-speed thresholds describe engine RPM, not fixed road speeds.
+  private minimumKmh(spec: VehicleSpec, gear: number) {
+    return (spec.gearMinSpeedKmh[gear - 1] ?? 0) / this.finalRatioScale;
+  }
   gearLugFactor(speed: number, spec: VehicleSpec, gear = this.gear) {
     if (gear <= 1) return 1;
-    const minimum = spec.gearMinSpeedKmh[gear - 1] ?? 0;
+    const minimum = this.minimumKmh(spec, gear);
     if (minimum <= 0) return 1;
     const ratio = clamp((speed * 3.6) / Math.max(minimum, 0.01), 0, 1);
     const floor = [0.42, 0.28, 0.2, 0.14, 0.1][gear - 2] ?? 0.08;
@@ -455,15 +459,8 @@ export class Powertrain {
       this.clutch *
       this.gearLugFactor(speed, spec, gear) *
       this.driveFactor*clamp(1-overrun/80,0,1);
-    // Simcade: a long final drive is drag-limited on small bikes, so pure
-    // physics gains no top speed. Compensate near redline only; cruising
-    // and roll-ons stay lazier, as a long ratio should feel.
-    const longBoost=this.finalRatioScale<1
-      ?1+(1-this.finalRatioScale)*3.6*smoothstep((this.torqueRpm/spec.redlineRpm-.5)/.5)
-      :1;
     return (
       this.torqueAtRpm(this.torqueRpm, spec) *
-      longBoost *
       this.torqueScale *
       this.getTotalRatio(spec, gear) *
       delivered *
@@ -670,7 +667,7 @@ export class Powertrain {
       } else if (
         this.gear > 1 &&
         (wheelRpm < spec.idleRpm + 850 ||
-          speedKmh < (spec.gearMinSpeedKmh[this.gear - 1] ?? 0) * 0.78)
+          speedKmh < this.minimumKmh(spec, this.gear) * 0.78)
       ) {
         const oldGear = this.gear;
         this.gear--;
@@ -681,7 +678,7 @@ export class Powertrain {
     }
     const idle = spec.idleRpm,
       redline = spec.redlineRpm,
-      gearMin = spec.gearMinSpeedKmh[this.gear - 1] ?? 0;
+      gearMin = this.minimumKmh(spec, this.gear);
     if (downshiftSteps)
       this.startRevMatch(clamp(wheelRpm, idle, redline), spec, downshiftSteps);
     // The blip opens the throttle briefly, including clutch engagement and delivered torque.*

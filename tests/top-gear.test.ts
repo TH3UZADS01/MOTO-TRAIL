@@ -1,60 +1,169 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {adventure,originalPrep} from '../src/adventure-tuning';
+import {gearingScale,originalPrep,type Prep} from '../src/adventure-tuning';
 import {Ride} from '../src/riding';
-import {routes} from '../src/terrain';
-import {vehicles} from '../src/vehicles';
+import {vehicles,type VehicleId,type VehicleSpec} from '../src/vehicles';
 
-const bands:Record<import('../src/vehicles').VehicleId,[number,number]>={
- caloi:[55,65],urban:[70,80],pop:[93,100],cub:[95,105],biz:[100,110],cg150:[125,135],
- r15:[145,155],twister:[140,150],sahara:[145,155],ktm450:[160,180],harley:[170,185],
- xj6:[200,215],africaTwin:[205,225],r1200gs:[200,208],gsx750:[265,275]
+const setups=['short','original','long','xlong'] as const;
+type Setup=Prep['gearing'];
+const targets:Record<VehicleId,[number,number,number,number]>={
+ sahara:[143.2,154.7,165,172],cg150:[121.7,131.4,145,155],pop:[88.7,95.8,115,132],
+ cub:[95.1,98.5,112,125],urban:[70.7,74.4,82.9,88],caloi:[53.3,57.5,64.7,68],
+ gsx750:[249.9,269.8,280,285],twister:[138.3,145.2,158,167],r1200gs:[190.2,205.1,218,225],
+ africaTwin:[194,209.7,220,228],ktm450:[155.7,167.9,180,190],harley:[166.6,178.8,190,197],
+ xj6:[197.1,211.6,222,230],r15:[139.1,150.1,160,168],biz:[96.2,100.6,115,130]
 };
-// Run the same flat stretch repeatedly so a bend or hill cannot affect a run.
-const {x,z}=routes.find(route=>route.id==='rodovia-poente')!.points[400];
-const measured:Record<string,Record<string,number>>={};
-for(const spec of vehicles)test(spec.name+' reaches its asphalt band and cuts ignition under forced overrun',()=>{
- assert.equal(spec.gearRatios.length,spec.gears);
- measured[spec.id]={};
- for(const setup of ['automatic','original','short','long','xlong'] as const){
-  const automatic=setup==='automatic',gearing=automatic?'original':setup;
-  const context=[spec.id,setup].join(' / ');
-  const ride=new Ride(()=>0);
-  ride.spec=spec;
 
-  ride.sampleContact=()=> 'asfalto';
-  ride.x=x;ride.z=z;ride.contact();
-  ride.equipment.prep={...originalPrep(),gearing};
-  const ratio=spec.gearRatios[spec.gears-1]*spec.finalDrive*adventure.gearing[gearing];
-  const target=spec.redlineRpm*2*Math.PI*spec.wheelRadius/(60*ratio);
-  {
-   let peak=0;
-   for(let i=0;i<60*45;i++){
-    ride.x=x;ride.z=z;ride.heading=0;
-    ride.step(1/60,1,0,0,[]);
-    if(ride.fallen)break;
-    peak=Math.max(peak,ride.speed);
-   }
-   if(automatic)assert.equal(ride.fallen,false,context);else ride.speed=peak;
-   if(automatic)assert.ok(ride.gear>=(spec.id==='africaTwin'?5:spec.gears),context+' gear '+ride.gear);
-   const [min,max]=bands[spec.id],speed=ride.speed*3.6;
-   measured[spec.id][setup]=Math.round(speed*10)/10;
-   if(automatic)assert.ok(speed>=min&&speed<=max,context+' reached '+speed+' km/h');
-   if(setup==='xlong'){const m=measured[spec.id];console.log(spec.id,'curta',m.short,'original',m.original,'longa',m.long,'extra',m.xlong);assert.ok(m.short<m.original+1,spec.id+' curta nao encurtou '+JSON.stringify(m));assert.ok(m.long>m.short,spec.id+' longa nao alongou '+JSON.stringify(m));assert.ok(m.long>=m.original+1,spec.id+' longa nao ganhou final '+JSON.stringify(m));assert.ok(m.xlong>m.long,spec.id+' extra longa nao ganhou da longa '+JSON.stringify(m))}
+// Stock, flat, dry, no payload or wind. Reuse one patch of asphalt without
+// resetting drivetrain, suspension, wheel slip or steering oscillations.
+function bike(spec:VehicleSpec,gearing:Setup,grade=0){
+ const r=new Ride((_x,z)=>grade*z);
+ r.spec=spec;
+ r.sampleContact=()=> 'asfalto';
+ r.x=-310;
+ r.z=r.heading=0;
+ r.contact();
+ r.equipment.prep={...originalPrep(),gearing};
+ return r;
+}
+const dt=1/60;
+function tick(r:Ride,auto:boolean,tuck=1){
+ r.x=-310;
+ r.z=r.heading=0;
+ r.step(dt,1,0,0,[],false,tuck,auto);
+}
+
+function measure(spec:VehicleSpec,setup:Setup,tuck=1){
+ const r=bike(spec,setup);
+ const theory=spec.redlineRpm*2*Math.PI*spec.wheelRadius*3.6/
+   (60*spec.gearRatios[spec.gears-1]*spec.finalDrive*gearingScale(spec.id,setup));
+ let peak=0,elapsed=0,reason='timeout',wobble=0,lift=0;
+ const times=[0,0,0],shifts=[r.gear];
+ let min=Infinity,max=-Infinity;
+ for(let frame=1;frame<=300*60;frame++){
+  tick(r,true,tuck);
+  elapsed=frame*dt;
+  const speed=r.speed*3.6;
+  peak=Math.max(peak,speed);
+  wobble=Math.max(wobble,Math.abs(r.instability.physicalAngle));
+  lift=Math.max(lift,r.wheelie);
+  if(r.gear!==shifts.at(-1))shifts.push(r.gear);
+  [40,60,100].forEach((v,i)=>{if(!times[i]&&speed>=v)times[i]=elapsed});
+  if(r.fallen){reason='queda';break}
+  if(r.gear===spec.gears&&r.engine.limiting&&r.engine.cutting){reason='corte';break}
+  min=Math.min(min,speed);
+  max=Math.max(max,speed);
+  if(frame%300===0){
+   if(r.gear===spec.gears&&max-min<.01){reason='estável';break}
+   min=Infinity;
+   max=-Infinity;
   }
-  // A long ratio can run out of power before redline. Drive the wheel
-  // externally to test ignition cut independently of level-road drag.
-  if(ride.fallen){ride.liftHere();ride.engine.ignition='running';ride.engine.rpm=spec.idleRpm}
-  ride.gear=spec.gears;
-  let cuts=0,reopened=false;
-  for(let i=0;i<120;i++){
-   ride.x=x;ride.z=z;ride.heading=0;ride.speed=target*1.02;
-   ride.step(1/60,1,0,0,[],false,0,false);
-   assert.ok(ride.speed>target,context+' clipped momentum');
-   if(ride.engine.cutting)cuts++;
-   else if(cuts)reopened=true;
-  }
-  assert.ok(Math.abs(ride.topSpeed-target)<1e-8,context);
-  assert.ok((spec.id==='africaTwin'||setup==='xlong'||(spec.id==='r1200gs'&&setup==='long')?cuts>=1:cuts>=6&&reopened),context+' did not pulse the limiter'); 
  }
+ return {peak,theory,elapsed,reason,wobble,lift,fallen:r.fallen,gear:r.gear,rpm:r.engine.rpm,times,shifts};
+}
+
+for(const spec of vehicles){
+ const rows=setups.map((setup,i)=>{
+  const label=spec.id+' / '+setup;
+  const target=targets[spec.id][i];
+  const row=measure(spec,setup);
+  const {peak,theory,elapsed,reason,wobble,lift,fallen,gear,rpm,times,shifts}=row;
+  console.log(label,'km/h',peak.toFixed(2),'meta',target,'delta',(peak-target).toFixed(2),
+    'teórica',theory.toFixed(2),'rpm',Math.round(rpm),'marcha',gear,'s',elapsed.toFixed(2),reason,
+    'queda',fallen,'oscilação rad',wobble.toFixed(5),'empinada rad',lift.toFixed(3),
+    '0–40/60/100 s',times.map(t=>t?t.toFixed(2):'-').join('/'));
+  test(label+' | velocidade terminal',()=>{
+   assert.ok(['corte','estável'].includes(reason),reason);
+   assert.ok(Math.abs(peak-target)<=3,label+' '+peak+' vs '+target);
+   if(spec.id==='pop'&&setup==='xlong')assert.ok(peak>130);
+   if(spec.id==='sahara')assert.ok(peak<180);
+  });
+  test(label+' | estabilidade',()=>{
+   assert.ok(!fallen&&wobble<.02&&lift<.2,JSON.stringify(row));
+  });
+  test(label+' | automático',()=>{
+   assert.deepEqual(shifts,Array.from({length:spec.gears},(_,i)=>i+1));
+  });
+  test(label+' | corte pulsado em sobre-rotação sem travar a velocidade',()=>{
+   const r=bike(spec,setup);
+   r.gear=spec.gears;
+   let cuts=0,reopened=false;
+   for(let frame=0;frame<120;frame++){
+    r.speed=theory*1.02/3.6;
+    tick(r,false);
+    assert.ok(r.speed*3.6>theory);
+    if(r.engine.cutting)cuts++;
+    else if(cuts)reopened=true;
+   }
+   assert.ok(Math.abs(r.topSpeed*3.6-theory)<1e-8);
+   assert.ok(cuts>=6&&reopened,cuts+' cortes');
+  });
+  return row;
+ });
+
+ test(spec.id+' | aceleração e escalonamento',()=>{
+  const [short,stock,long,extra]=rows;
+  assert.ok(short.peak<stock.peak&&stock.peak<long.peak&&long.peak<extra.peak);
+  assert.ok(short.times[0]<=stock.times[0]&&stock.times[0]<=long.times[0]&&long.times[0]<=extra.times[0]);
+  assert.ok(extra.elapsed>stock.elapsed);
+  baseline[spec.id].forEach((seconds,i)=>{
+   if(seconds)assert.ok(stock.times[i]>0&&Math.abs(stock.times[i]-seconds)<.1,stock.times.join('/'));
+   else assert.equal(stock.times[i],0);
+  });
+ });
+
+ test(spec.id+' | retomada em última e rampa de 5%',()=>{
+  for(const [fraction,grade] of [[.38,0],[.58,0],[.45,.05]]){
+   const start=rows[1].theory/3.6*fraction;
+   const gains=setups.map(setup=>{
+    const r=bike(spec,setup,grade);
+    r.gear=spec.gears;
+    r.speed=start;
+    for(let i=0;i<60;i++)r.step(dt,1,0,0,[],false,1,false);
+    assert.ok(!r.fallen&&r.gear===spec.gears);
+    return (r.speed-start)*3.6;
+   });
+   console.log(spec.id,'retomada 1s',Math.round(start*3.6),'km/h',grade*100+'%',gains.map(v=>v.toFixed(2)).join('/'));
+   assert.ok(gains.every((v,i)=>!i||v<gains[i-1]),gains.join('/'));
+  }
+ });
+
+ test(spec.id+' | força por redução, baixa rotação e troca manual',()=>{
+  const forces=setups.map(setup=>{
+   const r=bike(spec,setup);
+   tick(r,false);
+   const e=r.engine;
+   e.rpm=spec.peakPowerRpm;
+   e.clutch=1;
+   const speed=e.speedAtRpm(e.rpm,spec,1);
+   const force=e.wheelForce(spec,speed);
+   assert.ok(Math.abs(force-e.torqueAtRpm(e.rpm,spec)*e.getTotalRatio(spec,1)/spec.wheelRadius)<1e-6);
+   if(spec.gears>1){
+    const threshold=spec.gearMinSpeedKmh[1]/3.6/gearingScale(spec.id,setup);
+    assert.equal(e.gearLugFactor(threshold*1.01,spec,2),1);
+    assert.ok(e.gearLugFactor(threshold*.7,spec,2)<1);
+    r.speed=speed;
+    assert.ok(e.requestShift(1,speed,spec,r.topSpeed));
+    tick(r,false);
+    assert.equal(r.gear,2);
+   }
+   return force;
+  });
+  assert.ok(forces.every((v,i)=>!i||v<forces[i-1]));
+ });
+}
+
+// Reference run using the original drivetrain from d6d69a1, seconds to 40/60/100.
+// Zero denotes a milestone outside the reach of the stock transmission.
+const baseline:Record<VehicleId,number[]>={
+ sahara:[1.68,2.78,6.37],cg150:[2.47,4.2,10.05],pop:[3.55,6.92,0],
+ cub:[3.32,5.8,15.63],urban:[3.7,6.6,0],caloi:[6.18,0,0],
+ gsx750:[1.33,1.95,3.17],twister:[1.88,3,6.62],r1200gs:[1.28,1.87,3.05],
+ africaTwin:[1.2,1.73,2.97],ktm450:[1.22,1.78,3.4],harley:[1.37,2.02,3.98],
+ xj6:[2.28,3.17,5.3],r15:[1.67,2.7,5.95],biz:[2.78,4.98,13.92]
+};
+
+test('Africa Twin | curta com postura neutra sem capotar',()=>{
+ const row=measure(vehicles.find(v=>v.id==='africaTwin')!,'short',0);
+ assert.ok(!row.fallen&&row.lift<Math.PI/4&&row.gear===6&&row.reason==='corte',JSON.stringify(row));
 });

@@ -11,8 +11,8 @@ test('Super Cub C125 reproduces the Honda power and torque figures',()=>{
   const peakPower=engine.torqueAtRpm(7500,spec)*2*Math.PI*7500/60;
   assert.ok(Math.abs(peakPower-7200)<1);
   assert.equal(engine.torqueAtRpm(6250,spec),10.4);
-  assert.deepEqual(spec.gearRatios,[2.5,1.55,1.15,1.074]);
-  assert.ok(Math.abs(engine.speedAtRedline(spec,4)*3.6-102)<2);
+  assert.deepEqual(spec.gearRatios,[2.5,1.55,1.15,1.10]);
+  assert.ok(Math.abs(engine.speedAtRedline(spec,4)*3.6-100.28)<.05);
 });
 
 test('Super Cub C125 pulls past 95 km/h in fourth and gets there faster when tucked',()=>{

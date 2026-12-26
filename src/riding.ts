@@ -7,7 +7,7 @@ import {WheelContact,surfaces,touringAssist,rainGrip,looseGroundLoad} from './tr
 import {pavementRelief} from './pavement';
 import {overlapsHeight,wallImpact} from './obstacle';
 import {Suspension,loadTuning,trailRelief,unload,underbodyStrike} from './suspension';
-import {adventure} from './adventure-tuning';
+import {adventure,gearingScale} from './adventure-tuning';
 import {idleFlutter,plugPulse,plugSymptoms} from './plug';
 import {oilEffects} from './oil';
 import {conditionFactor,criticalCondition,factory} from './career';
@@ -250,7 +250,7 @@ export class Ride {
   step(dt:number,throttle:number,brake:number,turn:number,obstacles:Obstacle[],push=false,bodyInput=0,automatic=true,servicing=false,clutchLever=0,rearBrakeHeld=false,combinedBrakes=false,rearBrakeTuckContext=false){
     const prep=this.equipment.prep;
     this.engine.torqueScale=prep?.engine==='cam'?adventure.camTorqueGain:1;
-    this.engine.finalRatioScale=adventure.gearing[prep?.gearing??'original'];
+    this.engine.finalRatioScale=gearingScale(this.spec.id,prep?.gearing??'original');
     const suspension=adventure.suspension[prep?.suspension??'original'];
     const baseMass=(this.spec.mass??100)+this.spec.riderMass;
     const loadRatio=this.cargoLoad/baseMass;
