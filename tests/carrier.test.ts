@@ -59,6 +59,20 @@ test('five levels, cents, saved jobs and single receipt after reload',()=>{
   assert.ok(Math.abs(s.garage.biz!.pneus-(100-m.oilKm*.22))<1e-8);
  }
 });
+test('29 km dispatch uses the quoted road time and keeps the old cloud deadline on reload',()=>{
+ for(const [i,seconds] of [1358,1323,1288,1253,1218].entries()){
+  const s=company(i),j={...freight(),referenceKm:29};
+  assert.equal(quote(s.carrier!,i,j).seconds,seconds);
+  delegate(s,i,j,.5);
+  const due=s.finance!.time+seconds*1000;
+  assert.equal(s.carrier!.crew[0].trip!.due,due);
+  s.finance!.time=due-1;settle(s);assert.equal(s.money,0);
+  done(s);assert.ok(s.money>0);
+ }
+ const s=company(1),j={...freight(),referenceKm:29};
+ delegate(s,1,j,.5,1);
+ assert.equal(validateCareer(s).carrier!.crew[0].trip!.due,s.finance!.time+4886000);
+});
 test('daily cap survives rehiring, new day resets and XP promotes',()=>{
  const s=company();
  for(let day=0;day<3;day++){

@@ -73,19 +73,22 @@ export function dismiss(s:Career,who:number){
  if(!w||w.trip)throw Error('Aguarde o fim da entrega.');
  c.crew=c.crew.filter(v=>v!==w);
 }
-export function quote(c:Carrier,who:number,j:Job){
+export function quote(c:Carrier,who:number,j:Job,timing:1|2=2){
  const lv=level(c,who),percent=commission(lv),km=j.referenceKm!;
  const gross=Math.round(j.pay*100),fee=Math.round(gross*percent/100);
- const seconds=Math.ceil((90+km*180)*(1-.08*(lv-1)));
+ // 90 km/h over the road distance, plus 17/14/11/8/5% at levels 1–5.
+ // Keep the previous minimum for cloud profiles still validated by migration 039.
+ const seconds=timing===1?Math.ceil((90+km*180)*(1-.08*(lv-1))):
+  Math.ceil(km*40*(120-3*lv)/100);
  return {lv,percent,km,gross,fee,net:gross-fee,seconds};
 }
 export function free(s:Career,w:Employee){
  const c=s.carrier!;
  return !outstanding(c)&&!w.trip&&(today(s)!==c.day||c.used[w.who]<3&&c.used.reduce((a,b)=>a+b,0)<6);
 }
-export function delegate(s:Career,who:number,j:Job,roll=Math.random()){
+export function delegate(s:Career,who:number,j:Job,roll=Math.random(),timing:1|2=2){
  const c=s.carrier!,w=c.crew.find(v=>v.who===who);
- const {km,lv,seconds,gross}=quote(c,who,j);
+ const {km,lv,seconds,gross}=quote(c,who,j,timing);
  if(!w||!free(s,w)||!Number.isFinite(km)||km<=0||km>200||!Number.isSafeInteger(gross)||gross<=0||gross>5000000||
     j.profession||c.crew.some(v=>v.trip?.id===j.id)||s.job?.id===j.id||s.job?.queued?.some(v=>v.id===j.id))
   throw Error('Frete ou funcionário indisponível.');

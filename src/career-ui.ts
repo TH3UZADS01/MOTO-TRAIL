@@ -103,8 +103,8 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
    },'Trabalho aceito · consulte a rota no mapa (M) e pare no marcador dourado',mode!=='Fretes'||carriedKg(store.state.job,id())+jobKg(j)>=weightLimit(gear(),id()),session);
   });
   if(j.profession==='taxi'&&!player.seatFree()){line('p','A garupa precisa estar livre.');b.disabled=true;return}
-  if(depot)button('Delegar',()=>dispatch?.({job:j,send:async who=>{
-   if(!dialog.open||!depotOffers.includes(j)||!await store.changeFreight(session,s=>delegate(s,who,j),freightAvailable))
+  if(depot)button('Delegar',()=>dispatch?.({job:j,send:async (who,timing)=>{
+   if(!dialog.open||!depotOffers.includes(j)||!await store.changeFreight(session,s=>delegate(s,who,j,Math.random(),timing),freightAvailable))
     throw Error('Oferta expirada.');
    depotOffers.splice(0);render();notify('Frete delegado');
   }}));

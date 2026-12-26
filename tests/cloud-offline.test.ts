@@ -877,7 +877,17 @@ test('039 carrier validates dispatch and credits only one saved receipt',async t
  };
  await change(s=>openCarrier(s,'Vale','#ff1234'));
  await change(s=>assign(s,1,'biz','pop'));
- await change(s=>delegate(s,1,{id:crypto.randomUUID(),name:'Pacote',from:{x:0,z:0,name:'A'},to:{x:1000,z:0,name:'B'},vehicle:'pop',returning:false,pickup:false,load:1,referenceKm:1,pay:175},.5));
+ const job={id:crypto.randomUUID(),name:'Pacote',from:{x:0,z:0,name:'A'},to:{x:1000,z:0,name:'B'},vehicle:'pop' as const,returning:false,pickup:false,load:1,referenceKm:1,pay:175};
+ await assert.rejects(change(s=>delegate(s,1,job,.5)),RejectedProgress);
+ await pg.exec('reset role');
+ await pg.exec(await readFile(new URL('../supabase/migrations/040_carrier_timing.sql',import.meta.url),'utf8'));
+ await pg.exec('set role authenticated');
+ assert.equal((await pg.query('select public.moto_carrier_version() as version')).rows[0].version,2);
+ await assert.rejects(change(s=>{
+  delegate(s,1,job,.5);
+  s.carrier!.crew[0].trip!.due-=2000;
+ }),RejectedProgress);
+ await change(s=>delegate(s,1,job,.5));
  const before=head.document.data.career.money;
  await assert.rejects(change(s=>{s.carrier!.crew[0].trip=undefined;s.money+=105}),RejectedProgress);
  await change(s=>{s.finance!.time=s.carrier!.crew[0].trip!.due});

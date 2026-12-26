@@ -2878,8 +2878,8 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     bank:roadLife.bank,manage:roadLife.manage,market:roadLife.classifieds,
     map:()=>chart.open(),tow:showTow,
   });
-  roadLife.bindDispatch(offer=>phone.open({...offer,send:async who=>{
-    await offer.send(who);phone.dialog.close();
+  roadLife.bindDispatch(offer=>phone.open({...offer,timing:cloudMenu.carrierTiming(),send:async (who,timing)=>{
+    await offer.send(who,timing);phone.dialog.close();
   }}));
   let resumeAfterPhone=false;
   function openPhone(){

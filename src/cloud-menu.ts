@@ -353,10 +353,15 @@ export function mountCloudMenu(blocked:()=>string,flush:()=>void,onWriterLost?:(
   if(next||prev)fields[(index+fields.length+(next?1:-1))%fields.length]?.focus();
   else if(confirm)fields[index]?.click();
  }
+ let currentTiming=!currentOwner();
  async function supportsCarrier(){
-  return !!client&&(await client.rpc('moto_carrier_version')).data===1;
+  if(!client)return false;
+  const {data}=await client.rpc('moto_carrier_version');
+  if(data===2)currentTiming=true;
+  return data===1||data===2;
  }
- return {dialog,open,pad,carrierReady:async()=>!currentOwner()||await supportsCarrier(),pix:async(request:import('./cloud-sync').PixRequest)=>{
+ if(currentOwner())void supportsCarrier().catch(()=>{ /* Offline accounts retain the original minimum. */ });
+ return {dialog,open,pad,carrierTiming:()=>currentTiming?2 as const:1 as const,carrierReady:async()=>!currentOwner()||await supportsCarrier(),pix:async(request:import('./cloud-sync').PixRequest)=>{
   if(!sync)throw Error('Entre no Moto Trail Cloud para ter uma chave Pix.');
   flush();
   return sync.pix(request);
