@@ -1,7 +1,7 @@
 export type VehicleId =
   | "gsx750"
   | "twister"
-  | "africaTwin"
+  | "xt660r" | "tiger800" | "africaTwin"
   | "r1200gs"
   | "pop"
   | "cub"
@@ -64,7 +64,7 @@ export interface VehicleSpec {
     | "gsx750"
     | "twister"
     | "r1200gs"
-    | "africaTwin";
+    | "xt660r" | "tiger800" | "africaTwin";
   pitch: number;
   filter: number;
   mass?: number;
@@ -441,6 +441,32 @@ vehicles.push({
     {rpm:6250,torqueNm:105},{rpm:7500,torqueNm:75e3/(7500*Math.PI/30)},{rpm:8500,torqueNm:76}],
   centerOfMassHeight:.72,centerOfMassRearDistance:.79,audio:"africaTwin",pitch:1
 });
+// Trail bikes. Torque curves and final drives are tuned for gameplay.
+vehicles.push({
+  ...vehicles.find(v=>v.id==="sahara")!,
+  id:"xt660r",name:"Yamaha XT 660R",audio:"xt660r",
+  note:"660 cc · monocilíndrica · 5 marchas",
+  mass:181,wheelbase:1.505,wheelRadius:.319,maxSpeed:175/3.6,
+  power:2.7,stability:1.18,wheelieAssist:.55,aerodynamicDrag:.00185,
+  gears:5,gearRatios:[2.5,1.625,1.15,.91,.76],finalDrive:6.8,
+  gearMinSpeedKmh:[0,20,34,47,60],idleRpm:1400,peakPowerRpm:6000,redlineRpm:7500,
+  engineBrake:{peakNm:17,exponent:1.1,response:5},
+  torqueCurve:[{rpm:1400,torqueNm:25},{rpm:2500,torqueNm:46},{rpm:4000,torqueNm:56},
+    {rpm:5250,torqueNm:60},{rpm:6000,torqueNm:56},{rpm:7500,torqueNm:42}],
+  centerOfMassRearDistance:.75
+},{
+  ...vehicles.find(v=>v.id==="africaTwin")!,
+  id:"tiger800",name:"Triumph Tiger 800",audio:"tiger800",
+  note:"800 cc · tricilíndrica · 6 marchas",
+  mass:215,wheelbase:1.53,wheelRadius:.347,maxSpeed:210/3.6,
+  power:3.35,stability:1.27,aerodynamicDrag:.0021,
+  gearRatios:[2.31,1.86,1.59,1.38,1.24,1.14],finalDrive:5.45,
+  idleRpm:1250,peakPowerRpm:9300,redlineRpm:10000,
+  engineBrake:{peakNm:15,exponent:1.15,response:5},
+  torqueCurve:[{rpm:1250,torqueNm:31},{rpm:3000,torqueNm:55},{rpm:5500,torqueNm:70},
+    {rpm:7850,torqueNm:79},{rpm:9300,torqueNm:72},{rpm:10000,torqueNm:63}],
+  centerOfMassRearDistance:.76
+});
 // Enduro setup tuned for the game. Shares the Sahara's manual transmission logic.
 vehicles.push({
   ...vehicles.find(v=>v.id==="sahara")!,
@@ -508,7 +534,7 @@ export const getVehicle = (id: string) =>
   vehicles.find((v) => v.id === id) || vehicles.find((v) => v.id === "pop")!;
 
 // Twister and XJ6 use the available ABS versions in the game.
-export const frontAbsModels:ReadonlySet<VehicleId>=new Set(['sahara','africaTwin','r1200gs','twister','r15','xj6']);
+export const frontAbsModels:ReadonlySet<VehicleId>=new Set(['tiger800','sahara','africaTwin','r1200gs','twister','r15','xj6']);
 
 // Fuel and freight use the original reference speeds shared with the database.
 export function economySpeed(spec:VehicleSpec){

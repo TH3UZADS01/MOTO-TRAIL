@@ -133,7 +133,7 @@ test('day cycle wraps continuously, sunrise/sunset fade, night lights preserve v
  const scene=new T.Scene();scene.background=new T.Color();scene.fog=new T.Fog(0,150,700);const sun=new T.DirectionalLight(),ambient=new T.HemisphereLight(),cycle=new DayCycle(scene,sun,ambient,makeSky(scene));cycle.update(timeAt(0),0,20,0,0,700);assert.ok(sun.intensity>0&&ambient.intensity>0);assert.ok((scene.fog as T.Fog).far>400);
  for(const v of vehicles){
   const bike=createBike(v.id),{light,lens,update}=bike.headlight;
-  const fixed=['sahara','pop','r1200gs','gsx750','africaTwin','r15'].includes(v.id),mount=fixed?bike.body:bike.steering;
+  const fixed=['tiger800','sahara','pop','r1200gs','gsx750','africaTwin','r15'].includes(v.id),mount=fixed?bike.body:bike.steering;
   const expectedLens=mount.getObjectByName(fixed?'Body_Headlamp':v.id==='cg150'?'Steering_HeadlampGlass':'Steering_Headlamp');
   // Avoid dumping the entire Three.js scene on a failed identity check.
   assert.ok(lens===expectedLens,v.id+' headlamp lens');

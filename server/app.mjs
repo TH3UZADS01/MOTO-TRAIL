@@ -36,6 +36,8 @@ const validVehicle = (id) =>
     "xj6",
     "harley",
     "ktm450",
+    "xt660r",
+    "tiger800",
     "sahara",
     "twister",
     "africaTwin",
@@ -53,6 +55,8 @@ const rpmLimit = {
   xj6: 11500,
   harley: 6200,
   ktm450: 9500,
+  xt660r: 7500,
+  tiger800: 10000,
   sahara: 8500,
   cg150: 9500,
   pop: 8500,
@@ -175,11 +179,11 @@ export function validState(s) {
       -1.3,
       s.vehicleId === "gsx750"
         ? 90
-        : (s.vehicleId === "xj6" || s.vehicleId === "r1200gs" || s.vehicleId === "africaTwin")
+        : (s.vehicleId === "tiger800" || s.vehicleId === "xj6" || s.vehicleId === "r1200gs" || s.vehicleId === "africaTwin")
           ? 75
           : s.vehicleId === "twister" || s.vehicleId === "harley"
             ? 57
-            : s.vehicleId === "r15" || s.vehicleId === "sahara" || s.vehicleId === "ktm450"
+            : s.vehicleId === "xt660r" || s.vehicleId === "r15" || s.vehicleId === "sahara" || s.vehicleId === "ktm450"
               ? 51
               : s.vehicleId === "cg150"
                 ? 40

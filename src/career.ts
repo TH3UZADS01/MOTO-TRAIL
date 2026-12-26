@@ -21,7 +21,7 @@ export type Job={queued?:Job[];profession?:'taxi'|'food'|'mail'|'mechanic'|'guid
 export type RegionCooldown={x:number;z:number;until:number};
 export type Career={carrier?:Carrier;motocross?:import('./motocross').MotocrossProgress;partsStock?:import('./maintenance').PartsStock;sunday?:import('./sunday').Sunday;finance?:import('./finance').Finance;needs?:import("./needs").Needs;homes?:number[];sleepHours?:number;completedFreights?:number;market?:Market;expedition?:TripProgress;completedTrips?:string[];tanks?:Partial<Record<VehicleId,number>>;cubUnlocked?:boolean;money:number;owned:VehicleId[];garage:Partial<Record<VehicleId,Equipment>>;pet:boolean;job:Job|null;cooldowns:RegionCooldown[]};
 export const payment=(base:number)=>base*1365/100;
-export const baseBikePrices:Record<Exclude<VehicleId,'cub'>,number>={gsx750:42000,twister:18000,africaTwin:63000,r1200gs:65000,pop:0,caloi:100*21,urban:350*21,cg150:650*21,biz:10500/1.18,r15:19500/1.18,xj6:38000/1.18,harley:42000/1.18,ktm450:30000/1.18,sahara:1250*21};
+export const baseBikePrices:Record<Exclude<VehicleId,'cub'>,number>={gsx750:42000,twister:18000,xt660r:32000/1.18,tiger800:49000/1.18,africaTwin:63000,r1200gs:65000,pop:0,caloi:100*21,urban:350*21,cg150:650*21,biz:10500/1.18,r15:19500/1.18,xj6:38000/1.18,harley:42000/1.18,ktm450:30000/1.18,sahara:1250*21};
 export const cubBikePrice=12000;
 export const bikePrices={...Object.fromEntries(Object.entries(baseBikePrices).map(([id,base])=>[id,retailPrice(base)])),cub:cubBikePrice} as Record<VehicleId,number>;
 export function buyVehicle(state:Career,id:VehicleId,color?:string){
@@ -55,7 +55,7 @@ export const repairMultipliers:Record<VehicleId,Record<RepairComponent,number>>=
  ktm450:{motor:3,freios:2,pneus:2,forkCondition:2.5},
  sahara:{motor:2.2,freios:1.65,pneus:1.7,forkCondition:2.1},
  gsx750:{motor:5.5,freios:3.2,pneus:3.1,forkCondition:3.8},
- africaTwin:{motor:7,freios:4.5,pneus:3.6,forkCondition:5.5},
+ xt660r:{motor:4,freios:2,pneus:2,forkCondition:3},tiger800:{motor:5,freios:3,pneus:3,forkCondition:4},africaTwin:{motor:7,freios:4.5,pneus:3.6,forkCondition:5.5},
  r1200gs:{motor:7.5,freios:4.5,pneus:3.6,forkCondition:5.5},
 };
 const resaleComponents=['motor','freios','pneus','forkCondition'] as const;

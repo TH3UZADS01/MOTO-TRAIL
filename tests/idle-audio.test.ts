@@ -46,8 +46,10 @@ test('idle recordings after Firmino, bike changes, acceleration, stopping and re
  }
  assert.ok(urls.has('/audio/xj6-idle.mp3'));
  assert.ok(urls.has('/audio/r15-idle.m4a'));
- assert.equal(urls.size,12);
- assert.equal(sound.layers.length,12);
+ assert.ok(urls.has('/audio/xt-idle.wav'));
+ assert.ok(urls.has('/audio/tiger-idle.wav'));
+ assert.equal(urls.size,14);
+ assert.equal(sound.layers.length,14);
  sound.setRemotePlayers([{id:'peer',name:'Piloto',connected:true,state:{vehicleId:'pop',
   rpm:1400,x:0,y:0,z:1,speed:0,gear:1,heading:0,lean:0,pitch:0,steer:0,sequence:1}}]);
  sound.updateRemotes({x:0,y:0,z:0},[1,0,0],true,new Map());

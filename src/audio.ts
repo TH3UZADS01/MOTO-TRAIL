@@ -164,6 +164,10 @@ export const AUDIO_ASSETS = [
 
   { name: "cg150-off-high", bank: "cg150", load: false },
 
+  { name: "xt-on", bank: "xt660r", load: true },
+  { name: "xt-off", bank: "xt660r", load: false },
+  { name: "tiger-on", bank: "tiger800", load: true },
+  { name: "tiger-off", bank: "tiger800", load: false },
   { name: "ktm450-on-high", bank: "ktm450", load: true },
   { name: "ktm450-off-high", bank: "ktm450", load: false },
   { name: "sahara-on-high", bank: "sahara", load: true },
@@ -187,6 +191,8 @@ type AudioBank =
   | "moped"
   | "wind"
   | "cg150"
+  | "xt660r"
+  | "tiger800"
   | "ktm450"
   | "sahara"
   | "twister"
@@ -200,6 +206,8 @@ type IdleSoundName =
   | "pop-idle"
   | "cg150-idle"
   | "caloi-idle"
+  | "xt-idle"
+  | "tiger-idle"
   | "ktm450-idle"
   | "sahara-idle"
   | "twister-idle"
@@ -227,6 +235,8 @@ const IDLE_SOUND_BY_BANK: Partial<Record<AudioBank, IdleSoundName>> = {
   engine: "pop-idle",
   moped: "caloi-idle",
   cg150: "cg150-idle",
+  xt660r: "xt-idle",
+  tiger800: "tiger-idle",
   ktm450: "ktm450-idle",
   sahara: "sahara-idle",
   twister: "twister-idle",
@@ -740,7 +750,7 @@ export class Sound {
       filter.frequency.value =
         asset.bank === "r15" ? R15_AUDIO_TUNING.filter :
         asset.bank === "xj6" ? XJ6_AUDIO_TUNING.filter :
-        asset.bank === "harley" || asset.bank === "africaTwin"
+        asset.bank === "harley" || asset.bank === "tiger800" || asset.bank === "africaTwin"
           ? AFRICA_AUDIO_TUNING.filter
           : asset.bank === "wind"
           ? 700
@@ -748,7 +758,7 @@ export class Sound {
             ? CG_AUDIO_TUNING.filter
             : asset.bank === "gsx750"
           ? GSX_AUDIO_TUNING.filter
-          : asset.bank === "sahara" || asset.bank === "ktm450" || asset.bank === "r1200gs"
+          : asset.bank === "sahara" || asset.bank === "xt660r" || asset.bank === "ktm450" || asset.bank === "r1200gs"
             ? SAHARA_AUDIO_TUNING.filter
               : 1800;
       // Todos os arquivos da Sahara passam pelo mesmo filtro; ajuste se o seu projeto usa equalização própria.
@@ -842,11 +852,11 @@ export class Sound {
       filter.frequency.value =
         bank === "r15" ? R15_AUDIO_TUNING.filter :
         bank === "xj6" ? XJ6_AUDIO_TUNING.filter :
-        bank === "harley" || bank === "africaTwin"
+        bank === "harley" || bank === "tiger800" || bank === "africaTwin"
           ? AFRICA_AUDIO_TUNING.filter
           : bank === "gsx750"
           ? GSX_AUDIO_TUNING.filter
-          : bank === "sahara" || bank === "ktm450" || bank === "r1200gs"
+          : bank === "sahara" || bank === "xt660r" || bank === "ktm450" || bank === "r1200gs"
             ? SAHARA_AUDIO_TUNING.filter
           : bank === "cg150" || bank === "twister"
             ? CG_AUDIO_TUNING.filter
@@ -1081,11 +1091,11 @@ export class Sound {
     const vehicleTuning =
       spec.audio === "r15" ? R15_AUDIO_TUNING :
       spec.audio === "xj6" ? XJ6_AUDIO_TUNING :
-      spec.audio === "harley" || spec.audio === "africaTwin"
+      spec.audio === "harley" || spec.audio === "tiger800" || spec.audio === "africaTwin"
         ? AFRICA_AUDIO_TUNING
         : spec.audio === "gsx750"
           ? GSX_AUDIO_TUNING
-          : spec.audio === "sahara" || spec.audio === "ktm450" || spec.audio === "r1200gs"
+          : spec.audio === "sahara" || spec.audio === "xt660r" || spec.audio === "ktm450" || spec.audio === "r1200gs"
             ? SAHARA_AUDIO_TUNING
         : spec.audio === "cg150" || spec.audio === "twister"
           ? CG_AUDIO_TUNING

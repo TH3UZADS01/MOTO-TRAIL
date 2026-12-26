@@ -1262,10 +1262,17 @@ test('031: two devices share paid services and retry an offline service exactly 
  assert.deepEqual(guest.read(),guestSave);
 });
 
-test('031: matching server listings, resale, legacy and offline journal',async t=>{
+async function migrate041(pg:PGlite){
+ await migrate031(pg);
+ await pg.exec('create role service_role');
+ for(const file of ['032_multiplayer_assistance','033_speed_limits','034_extra_long_gearing','035_exploration_cub','036_expedition_rewards','037_sunday_motocross','038_motocross_timing','039_carrier','040_carrier_timing','041_trail_bikes'])
+  await pg.exec(await readFile(new URL('../supabase/migrations/'+file+'.sql',import.meta.url),'utf8'));
+}
+
+test('041: matching server listings, resale, legacy and offline journal',async t=>{
  const seed=profileStore(storage(),null).read();seed.data.career.money=200000;
  const {pg,a,owner,deviceA,loseNextReply}=await cloudFixture(t,seed,true);
- await migrate031(pg);
+ await migrate041(pg);
  for(const id of Object.keys(bikePrices) as VehicleId[]){
   const prices:Record<string,(number|null)[]>={plug:[plugPrice(id,false),plugPrice(id,true)],battery:[batteryPrice(id,false),batteryPrice(id,true)]};
   if(id==='caloi')prices['2t']=[15,15];
@@ -1329,10 +1336,10 @@ async function upgradeWorkshopAndXj6(pg:PGlite){
   await pg.exec(await readFile(new URL('../supabase/migrations/'+file+'.sql',import.meta.url),'utf8'));
 }
 
-test('030: all bike prices, maintenance, resale and freight match the current client',async t=>{
+test('041: all bike prices, maintenance, resale and freight match the current client',async t=>{
  const {pg}=await cloudFixture(t,profileStore(storage(),null).read(),true);
  await pg.exec('reset role');
- await upgradeWorkshopAndXj6(pg);
+ await migrate041(pg);
  // Compare the server catalog with actual in-game invoices, including model-specific workshop pricing.
  for(const bike of Object.keys(bikePrices) as VehicleId[]){
   const g={...factory(),km:825,motor:64.5,pneus:85,forkCondition:76};
@@ -1350,14 +1357,15 @@ test('030: all bike prices, maintenance, resale and freight match the current cl
  }
 });
 
-for(const [id,litres] of [['ktm450',8.4],['harley',7.8],['xj6',17.2],['r15',10.9],['biz',5.0]] as const)
+for(const [id,litres] of [['ktm450',8.4],['harley',7.8],['xj6',17.2],['r15',10.9],['biz',5.0],['xt660r',14.9],['tiger800',18.9]] as const)
 test(id+' purchase persists its tank and garage',async t=>{
  const seed=profileStore(storage(),null).read();
  seed.data.career.money=bikePrices[id]+123;
  if(id==='harley')seed.data.career.completedTrips=['travessia'];
  const {pg,owner,a}=await cloudFixture(t,seed,true);
  await pg.exec('reset role');
- await upgradeWorkshopAndXj6(pg);
+ if(id==='xt660r'||id==='tiger800')await migrate041(pg);
+ else await upgradeWorkshopAndXj6(pg);
  await pg.exec('set role authenticated');
  const disk=storage(),store=profileStore(disk,owner);
  const sync=new ProgressSync(owner,disk,a,()=>true);t.after(()=>sync.stop());
