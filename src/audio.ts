@@ -524,6 +524,11 @@ export class Sound {
     }
   }
 
+  courierHorn(){
+    if(!this.ready||!this.hornBuffer||!this.effectsOutput||document.hidden)return;
+    const stop=this.startHorn(this.effectsOutput,.18);
+    setTimeout(stop,145);
+  }
   remoteHorn(id: string) {
     if (!this.ready || !this.ctx || !this.hornBuffer) return;
     const v = this.voices.get(id);

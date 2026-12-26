@@ -1,3 +1,14 @@
+.carrier,.carrier article,.carrier label{display:grid;gap:9px;min-width:0;overflow-wrap:anywhere}
+.carrier h2{border-left:6px solid var(--vest,#ffbd26);padding-left:10px}
+.carrier article,.carrier details{background:#ffffff10;border-radius:14px;padding:12px}
+.carrier article b,.carrier article span{line-height:1.4}
+.carrier summary{cursor:pointer;font-weight:600}
+.carrier small{display:block;margin:5px 0;line-height:1.45}
+.carrier input,.carrier progress{box-sizing:border-box;width:100%;accent-color:#7be5c3}
+.carrier input{height:40px;padding:6px;border:0;border-radius:8px}
+.trail-phone .carrier button{background:#abead4;color:#123735;padding:11px;white-space:pre-line;line-height:1.45;width:100%}
+.carrier details button{margin-top:8px}
+.carrier output,.carrier strong{color:#ffda85}
 .cnh-card,.crlv {border-radius:14px;padding:14px;margin:12px 0}
 .cnh-card {display:grid;gap:9px;background:linear-gradient(125deg,#e4f4dc,#9fd5c4);color:#103b36}
 .cnh-card>div {display:flex;gap:12px;align-items:center;overflow-wrap:anywhere}

@@ -858,6 +858,37 @@ async function migrate031(pg:PGlite){
  await pg.exec(await readFile(new URL('../supabase/migrations/031_motorcycle_maintenance.sql',import.meta.url),'utf8'));
 }
 
+import {openCarrier,assign,delegate,settle,payBill} from '../src/carrier';
+test('039 carrier validates dispatch and credits only one saved receipt',async t=>{
+ const seed=profileStore(storage(),null).read();
+ Object.assign(seed.data.career,{completedFreights:30,owned:['pop','cg150','biz'],garage:{pop:factory(),cg150:factory(),biz:factory()},tanks:{biz:0}});
+ seed.data.career.finance!.bank=100000;
+ const {pg,a,owner}=await cloudFixture(t,seed,true,true);
+ await pg.exec('reset role; create role service_role');
+ for(const file of ['032_multiplayer_assistance','033_speed_limits','034_extra_long_gearing','035_exploration_cub','036_expedition_rewards','037_sunday_motocross','038_motocross_timing','039_carrier'])
+  await pg.exec(await readFile(new URL('../supabase/migrations/'+file+'.sql',import.meta.url),'utf8'));
+ await pg.exec('set role authenticated');
+ let head=(await a.read(owner))!;
+ const change=async(edit:(s:Career)=>void)=>{
+  const next=structuredClone(head.document);
+  next.revision++;
+  edit(next.data.career as Career);
+  head=(await a.commit(owner,head.cloudRevision!,next,false,crypto.randomUUID(),operationBetween(head.document,next)))!;
+ };
+ await change(s=>openCarrier(s,'Vale','#ff1234'));
+ await change(s=>assign(s,1,'biz','pop'));
+ await change(s=>delegate(s,1,{id:crypto.randomUUID(),name:'Pacote',from:{x:0,z:0,name:'A'},to:{x:1000,z:0,name:'B'},vehicle:'pop',returning:false,pickup:false,load:1,referenceKm:1,pay:175},.5));
+ const before=head.document.data.career.money;
+ await assert.rejects(change(s=>{s.carrier!.crew[0].trip=undefined;s.money+=105}),RejectedProgress);
+ await change(s=>{s.finance!.time=s.carrier!.crew[0].trip!.due});
+ await change(settle);
+ assert.equal(head.document.data.career.money,before+105);
+ await assert.rejects(change(s=>{s.money+=105;s.carrier!.xp[1]++}),RejectedProgress);
+ await change(s=>{s.finance!.time=31*dayMs});
+ await change(settle);
+ await change(payBill);
+ assert.equal(head.document.data.career.finance!.bank,100000-3570);
+});
 test('037 and 038 validate the Sunday fee, payouts across timing versions and a repeated or legacy write',async t=>{
  const seed=profileStore(storage(),null).read();
  seed.data.career.money=1000;

@@ -1,3 +1,4 @@
+import {lent,needsSettlement,settle,type Carrier} from './carrier';
 import {license} from './license';
 import {oilInterval} from './oil';
 import {maintenanceFor} from './maintenance';
@@ -18,7 +19,7 @@ export const factory=():Equipment=>({box:false,tyre:'original',motor:100,freios:
 export type Site={x:number;z:number;name:string};
 export type Job={queued?:Job[];profession?:'taxi'|'food'|'mail'|'mechanic'|'guide';stops?:Site[];stage?:number;fault?:number;id:string;name:string;from:Site;to:Site;returning:boolean;pickup:boolean;referenceKm?:number;kg?:number;load:number;pay:number;vehicle:VehicleId;difficultyBonus?:number;falls?:number;conditionAtStart?:Partial<Record<Condition,number>>;deadline?:number;session?:string};
 export type RegionCooldown={x:number;z:number;until:number};
-export type Career={motocross?:import('./motocross').MotocrossProgress;partsStock?:import('./maintenance').PartsStock;sunday?:import('./sunday').Sunday;finance?:import('./finance').Finance;needs?:import("./needs").Needs;homes?:number[];sleepHours?:number;completedFreights?:number;market?:Market;expedition?:TripProgress;completedTrips?:string[];tanks?:Partial<Record<VehicleId,number>>;cubUnlocked?:boolean;money:number;owned:VehicleId[];garage:Partial<Record<VehicleId,Equipment>>;pet:boolean;job:Job|null;cooldowns:RegionCooldown[]};
+export type Career={carrier?:Carrier;motocross?:import('./motocross').MotocrossProgress;partsStock?:import('./maintenance').PartsStock;sunday?:import('./sunday').Sunday;finance?:import('./finance').Finance;needs?:import("./needs").Needs;homes?:number[];sleepHours?:number;completedFreights?:number;market?:Market;expedition?:TripProgress;completedTrips?:string[];tanks?:Partial<Record<VehicleId,number>>;cubUnlocked?:boolean;money:number;owned:VehicleId[];garage:Partial<Record<VehicleId,Equipment>>;pet:boolean;job:Job|null;cooldowns:RegionCooldown[]};
 export const payment=(base:number)=>base*1365/100;
 export const baseBikePrices:Record<Exclude<VehicleId,'cub'>,number>={gsx750:42000,twister:18000,africaTwin:63000,r1200gs:65000,pop:0,caloi:100*21,urban:350*21,cg150:650*21,biz:10500/1.18,r15:19500/1.18,xj6:38000/1.18,harley:42000/1.18,ktm450:30000/1.18,sahara:1250*21};
 export const cubBikePrice=12000;
@@ -98,6 +99,7 @@ export function resaleAssessment(state:Career,id:VehicleId):ResaleAssessment{
  return {vehicle:id,km,newPrice,mileageDepreciation:mileageLoss,condition,conservationFactor,totalDepreciation:newPrice>0?1-value/newPrice:0,value};
 }
 export function sellVehicle(state:Career,id:VehicleId,current:VehicleId,quotedValue?:number){
+ if(lent(state,id))throw Error('Moto emprestada à transportadora.');
  if(!state.owned.includes(id))throw Error('Esta motocicleta não está na garagem');
  if(state.owned.length<=1)throw Error('Você precisa manter pelo menos uma motocicleta na garagem.');
  if(id===current)throw Error('Troque de motocicleta antes de vender este veículo.');
@@ -265,6 +267,10 @@ export function repossess(s:Career){
   if(s.job?.vehicle===id)s.job=null;
  }
  s.owned=s.owned.filter(id=>!ids.includes(id));
+ if(s.carrier){
+  s.carrier.crew=s.carrier.crew.filter(w=>!ids.includes(w.bike));
+  if(s.owned.length&&s.owned.every(id=>lent(s,id)))s.carrier.crew.pop();
+ }
  if(!s.owned.length){
   s.owned.push('pop');
   s.garage.pop={...factory(),km:0};
@@ -299,6 +305,7 @@ export function openCareer(){
     const key=id;
     changeNow(s=>payLoan(s,key));
    }
+   if(needsSettlement(current))changeNow(settle);
   }finally{collecting=false}
  }
  function changeNow(edit:(s:Career)=>void,done?:()=>void,travel?:import('./save-schema').SoloPosition){

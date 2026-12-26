@@ -14,6 +14,7 @@ import {isVehicleId,vehicles,type VehicleId} from './vehicles';
 import {readSunday} from './sunday';
 import {readMotocross} from './motocross';
 import {receiptId} from './assistance-rules.mjs';
+import {readCarrier} from './carrier';
 export const SAVE_VERSION=1;
 export type SoloPosition={id:VehicleId;bx:number;by?:number;bz:number;bh:number;x:number;y?:number;z:number;side:1|-1;walking:boolean;engineRunning?:boolean};
 export type PersistentCareer=Omit<Career,'job'|'cooldowns'>;
@@ -180,6 +181,8 @@ export function validateCareer(value:unknown):PersistentCareer {
  if(typeof saved.sleepHours==='number'&&[0,6,12,18].includes(saved.sleepHours))career.sleepHours=saved.sleepHours;
  const finance=readFinance(saved.finance,career);
  if(finance)career.finance=finance;
+ const carrier=readCarrier(saved.carrier,career);
+ if(carrier)career.carrier=carrier;
  if(saved.tanks!==undefined)career.tanks=byVehicle(saved.tanks,(litres,id)=>bounded(litres,0,capacities[id]));
  if(typeof saved.completedFreights==='number' && Number.isSafeInteger(saved.completedFreights) && saved.completedFreights>=0)
   career.completedFreights=saved.completedFreights;

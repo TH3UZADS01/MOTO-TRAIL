@@ -44,6 +44,15 @@ export class RideNetwork {
  motocross?:RoomTimes;
  private replyToRaceEntry?: (accepted:boolean)=>void;
  assistance?:AssistanceView;
+ private carrierEnabled=false;
+ private sentCouriers='[]';
+ couriers(list:import('./couriers.mjs').Courier[]){
+  if(!this.connected||!this.carrierEnabled||!this.session?.trafficEnabled)return;
+  const key=JSON.stringify(list);
+  if(key===this.sentCouriers)return;
+  this.sentCouriers=key;
+  this.socket!.send(JSON.stringify({type:'couriers',list}));
+ }
  supportsAssistance=false;
  cloudAssistance=false;
  assistAccount=false;
@@ -194,6 +203,8 @@ export class RideNetwork {
     this.motocrossVersion=m.motocrossVersion===1?1:0;
     this.motocrossTiming=m.motocrossTiming===2?2:1;
     this.cloudMotocross=m.cloudMotocross===true;
+    this.carrierEnabled=m.carrierVersion===1;
+    this.sentCouriers='';
     this.supportsAssistance=m.assistanceVersion===assistanceVersion;
     this.cloudAssistance=this.supportsAssistance&&m.cloudAssistance===true;
     const density=m.trafficDensity??'low';

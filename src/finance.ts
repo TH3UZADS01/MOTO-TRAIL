@@ -135,7 +135,7 @@ export function transfer(s:Career,cents:number){
  if(f.bank+cents<0||s.money*100+1e-6<cents)throw Error('Saldo insuficiente');
  f.bank+=cents;s.money=Math.max(0,s.money-cents/100);
 }
-function debit(f:Finance,cents:number){
+export function debit(f:Finance,cents:number){
  if(f.bank<cents)throw Error('Saldo bancário insuficiente. Faça um depósito.');
  f.bank-=cents;
 }

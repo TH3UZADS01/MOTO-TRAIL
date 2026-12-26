@@ -32,6 +32,7 @@ export function operationBetween(before:ProgressSave,after:ProgressSave):CloudAc
  const assist=after.data.batteryAssists?.at(-1);
  if(assist&&!before.data.batteryAssists?.includes(assist))return {kind:'checkpoint',assist};
  const a=before.data.career,b=after.data.career;
+ if(stable(a.carrier)!==stable(b.carrier)&&a.owned.length===b.owned.length)return {kind:'carrier'};
  if(stable(a.motocross)!==stable(b.motocross)){
   if(!a.motocross?.entry&&b.motocross?.entry)return {kind:'motocross_enter'};
   if(a.motocross?.entry&&!b.motocross?.entry)return {kind:'motocross_finish'};

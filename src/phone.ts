@@ -34,7 +34,10 @@ export function nearestWork(here:{x:number;z:number},sites:Site[]){
  return sites.map(site=>({site,meters:distance(site)})).sort((a,b)=>a.meters-b.meters)[0];
 }
 
+import {outstanding,unlocked} from './carrier';
+import {companyPage,type CompanyApi,type Dispatch} from './carrier-ui';
 const paths={
+ Transportadora:'M2 6h12v11H2zM14 10h5l3 4v3h-8M8 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0M20 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
  Câmera:'M3 7h4l2-3h6l2 3h4v13H3zM16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
  Monetra:'M3 20V4l9 11 9-11v16',
  GPS:'M3 10 21 3l-7 18-3-8-8-3Z',
@@ -47,6 +50,7 @@ const paths={
 };
 
 export function mountPhone(api:{
+ company:CompanyApi;
  capture:()=>string|undefined;
  stories:(parent:HTMLDialogElement)=>void;
  identity:()=>{id:string;name:string;photo:HTMLCanvasElement};
@@ -66,7 +70,8 @@ export function mountPhone(api:{
  function button(text:string,click:()=>void,parent:HTMLElement=dialog){
   const b=add('button',text,parent);b.onclick=click;return b;
  }
- let page:'home'|'jobs'|'weather'|'monetra'|'camera'|'detran'|'stories'='home';
+ let dispatch:Dispatch|undefined;
+ let page:'carrier'|'home'|'jobs'|'weather'|'monetra'|'camera'|'detran'|'stories'='home';
  function notebook(){
   const s=api.career();
   add('h2','Minhas motos');
@@ -163,6 +168,9 @@ export function mountPhone(api:{
  }
  function monetra(initialTab:number){
   const brand=add('h2','Monetra');brand.className='monetra-title';
+  const carrier=api.career().carrier;
+  if(carrier&&outstanding(carrier))
+   button('Transportadora · Fatura '+cash(outstanding(carrier)/100)+' →',()=>draw('carrier')).className='phone-row';
   const tabs=add('nav','');tabs.className='monetra-tabs';
   const content=add('div','');content.className='monetra-content';
   const sections=[['Conta',0],['Pix',3],['Multas',4],['Calendário',1],['Patrimônio',2]] as const;
@@ -265,8 +273,9 @@ export function mountPhone(api:{
    };
    add('small','Previsão local  ›',widget);
    const grid=add('div','');grid.className='phone-grid';
-   const apps={Câmera:()=>draw('camera'),Monetra:()=>draw('monetra'),GPS:api.map,Trabalhos:()=>draw('jobs'),Classificados:api.market,Tempo:()=>draw('weather'),Guincho:api.tow,DETRAN:()=>draw('detran'),Histórias:()=>draw('stories')};
+   const apps={Transportadora:()=>draw('carrier'),Câmera:()=>draw('camera'),Monetra:()=>draw('monetra'),GPS:api.map,Trabalhos:()=>draw('jobs'),Classificados:api.market,Tempo:()=>draw('weather'),Guincho:api.tow,DETRAN:()=>draw('detran'),Histórias:()=>draw('stories')};
    for(const name of Object.keys(paths) as (keyof typeof paths)[]){
+    if(name==='Transportadora'&&!unlocked(api.career()))continue;
     const b=button('',apps[name],grid);
     if(name==='Monetra')b.className='monetra-icon';
     b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+paths[name]+'"/></svg>';
@@ -274,7 +283,8 @@ export function mountPhone(api:{
    }
    const balance=button('',apps.Monetra);balance.className='phone-row';
    add('small','Monetra · Conta corrente',balance);add('b',api.balance(),balance);
-  }else if(page==='camera')cameraPage();
+  }else if(page==='carrier')companyPage(dialog,api.career(),api.company,()=>draw('carrier'),dispatch);
+  else if(page==='camera')cameraPage();
   else if(page==='monetra')monetra(tab);
   else if(page==='stories')api.stories(dialog);
   else if(page==='detran')detran(tab);
@@ -303,10 +313,10 @@ export function mountPhone(api:{
     add('span',(meters<1000?Math.round(meters)+' m':(meters/1000).toFixed(1)+' km')+' ↗',row);
    }
   }
-  if(page!=='home')button('‹ Início',()=>draw('home')).className='phone-back';
+  if(page!=='home')button(dispatch?'‹ Fretes':'‹ Início',()=>dispatch?dialog.close():draw('home')).className='phone-back';
   if(dialog.open)dialog.querySelector('button')?.focus();
  }
- dialog.oncancel=e=>{if(page!=='home'){e.preventDefault();draw('home')}};
+ dialog.oncancel=e=>{if(!dispatch&&page!=='home'){e.preventDefault();draw('home')}};
  return {dialog,get lens(){return dialog.open&&preview&&!frozen?lens:undefined},
   frame(source:HTMLCanvasElement){
    if(!preview||frozen)return;
@@ -315,10 +325,11 @@ export function mountPhone(api:{
    }
    preview.getContext('2d')!.drawImage(source,0,0);
    preview.dataset.ready='true';
-  },open(){
-   draw('home');dialog.showModal();
+  },open(offer?:Dispatch){
+   dispatch=offer;
+   draw(offer?'carrier':'home');dialog.showModal();
    const timer=setInterval(()=>updateClock(),1000);
-   dialog.addEventListener('close',()=>{clearInterval(timer);lens.reset();preview=undefined;dialog.replaceChildren()},{once:true});
+   dialog.addEventListener('close',()=>{clearInterval(timer);dispatch=undefined;lens.reset();preview=undefined;dialog.replaceChildren()},{once:true});
   },refresh(){if(dialog.open)draw(page)},
-  back(){if(page==='home')dialog.close();else draw('home')}};
+  back(){if(dispatch||page==='home')dialog.close();else draw('home')}};
 }

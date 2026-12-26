@@ -248,6 +248,7 @@ export function mountCloudMenu(blocked:()=>string,flush:()=>void,onWriterLost?:(
   if(!remote){
    line('Salvando o progresso na conta…');
    await verifyOwner(user.id);
+   if(local.document.data.career.carrier&&!await supportsCarrier())throw Error('A nuvem ainda não aceita transportadoras. Seu progresso permanece neste dispositivo.');
    const snapshot=await link.upload(user.id,local);
    await activate(snapshot);
    return;
@@ -352,7 +353,10 @@ export function mountCloudMenu(blocked:()=>string,flush:()=>void,onWriterLost?:(
   if(next||prev)fields[(index+fields.length+(next?1:-1))%fields.length]?.focus();
   else if(confirm)fields[index]?.click();
  }
- return {dialog,open,pad,pix:async(request:import('./cloud-sync').PixRequest)=>{
+ async function supportsCarrier(){
+  return !!client&&(await client.rpc('moto_carrier_version')).data===1;
+ }
+ return {dialog,open,pad,carrierReady:async()=>!currentOwner()||await supportsCarrier(),pix:async(request:import('./cloud-sync').PixRequest)=>{
   if(!sync)throw Error('Entre no Moto Trail Cloud para ter uma chave Pix.');
   flush();
   return sync.pix(request);

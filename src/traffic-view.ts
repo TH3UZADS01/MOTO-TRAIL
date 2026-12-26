@@ -1,3 +1,4 @@
+import {CourierView} from './courier-view';
 import {patrolKit} from './police-view';
 import type {Patrol} from './police';
 import * as T from 'three';
@@ -63,7 +64,8 @@ export class TrafficView {
  private toEye=new T.Vector3();
  private forward=new T.Vector3();
  private previousClock=0;
- constructor(private scene:T.Scene){}
+ private couriers=new CourierView();
+ constructor(private scene:T.Scene,private horn=()=>{},private listener=()=>({x:Infinity,z:Infinity})){}
  setQuality(quality:Quality){
   this.lightProfile=qualityPresets[quality==='personalizado'?'medio':quality].trafficLights;
   if(this.pool.length)this.configureBeams();
@@ -151,7 +153,7 @@ export class TrafficView {
   }
   this.configureBeams();
  }
- receive(packet:{at?:unknown;cars?:unknown;beams?:unknown;brakes?:unknown;steers?:unknown}){
+ receive(packet:{couriers?:unknown;at?:unknown;cars?:unknown;beams?:unknown;brakes?:unknown;steers?:unknown}){
   if(typeof packet.at!=='number'||!Number.isFinite(packet.at)||!Array.isArray(packet.cars)||packet.cars.length>maxRoomTraffic)return;
   const cars=packet.cars;
   if(!cars.every(c=>Array.isArray(c)&&c.every(Number.isFinite)&&Number.isSafeInteger(c[0])&&c[0]>0&&
@@ -161,6 +163,7 @@ export class TrafficView {
   if(this.frames.length&&packet.at<=this.frames[this.frames.length-1].at)return;
   if(!this.modelLoad)void this.preload();
   if(cars.length>this.pool.length)this.prepare(undefined,cars.length);
+  this.couriers.receive(packet.couriers);
   const {beams,brakes,steers}=packet;
   this.frames.push({at:packet.at,cars,
    steers:Array.isArray(steers)&&steers.length===cars.length&&steers.every(v=>Number.isFinite(v)&&Math.abs(v)<=.55)?steers:undefined,
@@ -183,6 +186,7 @@ export class TrafficView {
   const beamCars=this.beamCars;
   beamCars.length=0;
 
+  this.couriers.begin();
   this.pool.forEach((group,i)=>{
    const car=b.cars[i];
    const dx=car?car[2]-eye.x:0,dz=car?car[4]-eye.z:0;
@@ -215,8 +219,14 @@ export class TrafficView {
     this.patrols.push({id:car[0],x,y,z});
    }
    if(kit)kit.group.visible=patrol;
-   if(carVisual)carVisual.model.visible=!truck&&inRange;
+   const courier=inRange&&!truck&&!patrol&&this.couriers.show(car[0],group,speed,dt,night,!!b.brakes?.[i],this.listener,this.horn);
+   if(carVisual)carVisual.model.visible=!truck&&inRange&&!courier;
    if(truckVisual)truckVisual.model.visible=truck&&inRange;
+   if(courier){
+    for(const sprite of this.glows[i].sprites)sprite.visible=false;
+    this.glows[i].dazzle.visible=false;
+    return;
+   }
    const visual=truck?truckVisual:carVisual;
    if(inRange)visual?.settle(group,car[0],dt);
    const mode=b.beams?.[i]??0;
@@ -307,6 +317,7 @@ export class TrafficView {
   });
  }
  clear(){
+  this.couriers.receive([]);
   this.patrols.length=0;
   for(const group of this.pool)group.visible=false;
   for(const beam of this.beams)beam.intensity=0;

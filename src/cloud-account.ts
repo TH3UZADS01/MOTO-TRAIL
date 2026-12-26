@@ -193,6 +193,7 @@ export class CloudAccount implements InitialProgressBackend {
   if(result.error?.code==='23514'){
    if(result.error.message?.includes('Manutenção'))throw new RejectedProgress(result.error.message);
    const labels:Record<string,string>={
+    carrier:'Transportadora',
     maintenance_buy:'Compra de peça',oil_change:'Troca de óleo',oil_topup:'Completar óleo',leak_repair:'Junta',
     plug_clean:'Limpeza da vela',plug_replace:'Troca da vela',battery_charge:'Recarga',battery_replace:'Bateria',
     repossession:'Recolhimento por atraso',transfer:'Movimentação bancária',loans:'Parcela',insurance:'Seguro',leases:'Aluguel',parking:'Garagem',autopay:'Débito automático',

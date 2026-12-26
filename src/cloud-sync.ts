@@ -46,6 +46,11 @@ export function reconcileRide(previous:ProgressSave,local:ProgressSave,action:Cl
  const data=structuredClone(local.data);
  data.explored=mergeExplored(previous.data.explored,data.explored);
  const before=previous.data.career,after=data.career;
+ if(ancestor&&stable(before.carrier)!==stable(ancestor.data.career.carrier)){
+  if(stable(after.carrier)!==stable(ancestor.data.career.carrier)&&stable(after.carrier)!==stable(before.carrier))
+   throw new RejectedProgress('Transportadora divergente entre dispositivos. Cópias preservadas.');
+  after.carrier=structuredClone(before.carrier);
+ }
  if(ancestor&&maintenanceSnapshot(previous)!==maintenanceSnapshot(ancestor)){
   // Do not replay a stale service against another bike state or recreate spent stock.
   if(maintenanceSnapshot(local)!==maintenanceSnapshot(ancestor)&&maintenanceSnapshot(local)!==maintenanceSnapshot(previous))
@@ -61,6 +66,7 @@ export function reconcileRide(previous:ProgressSave,local:ProgressSave,action:Cl
  if(before.finance&&after.finance)after.finance.time=Math.max(before.finance.time,after.finance.time);
  for(const id of before.owned){
   if(!after.owned.includes(id))continue;
+  if(action.kind==='carrier'&&before.carrier?.crew.some(w=>w.bike===id&&w.trip))continue;
   const old=before.garage[id],bike=after.garage[id];
   if(old&&bike){
    if((old.km??0)>(bike.km??0))bike.km=old.km;

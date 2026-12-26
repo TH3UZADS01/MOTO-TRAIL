@@ -19,6 +19,7 @@ import {freightEconomy} from './economy-tuning';
 import {destination,renewMarket,tripById,visitStop,type Market} from './adventures';
 import {canBuyExpeditionBike,harleyUnlockHint} from './expedition-rewards';
 import {adventureMenu} from './adventure-menu';
+import {delegate,lent} from './carrier';
 import {jobs,canLoad,depotJob,eligibleFreight,acceptJob,weightLimit,jobKg,carriedKg,buyVehicle,bikePrices,arrive,cash,DELIVERY_RADIUS,distance,equipment,factory,offer,prices,repairPrice,repairComponent,purchase,resaleAssessment,sellVehicle,target,type Job,type Site,type Condition,type Career,type ResaleAssessment,type openCareer} from './career';
 import {workshop,bikePreview} from './workshop';
 import {DEFAULT_COLORS} from './paint';
@@ -93,7 +94,8 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
   else {line('h3',j.name);line('p',j.from.name+' → '+j.to.name+(j.returning?' → retorno':'')+' · '+(j.referenceKm??freightDistance(j.from,j.to)*(j.returning?2:1)/1000).toFixed(1)+' km aprox.');}
   const bonuses=freightEconomy.qualityBonuses;
   const maxBonus=Math.min(freightEconomy.maxQualityBonus,(j.difficultyBonus??0)+bonuses.noFalls+bonuses.noSignificantDamage+(j.profession==='food'?bonuses.onTime:0));
-  const b=button('Aceitar · '+(j.profession?'':jobKg(j)+' kg · ')+cash(j.pay)+' base + até '+Math.round(maxBonus*100)+'%',()=>{
+  const depot=mode==='Fretes'&&!!store.state.carrier;
+  const b=button((depot?'Eu faço · ':'Aceitar · ')+(j.profession?'':jobKg(j)+' kg · ')+cash(j.pay)+' base + até '+Math.round(maxBonus*100)+'%',()=>{
    void transaction(s=>{
     if(j.profession==='taxi'&&!player.seatFree())throw Error('Libere a garupa primeiro');
     if(j.profession==='food')j.deadline=Date.now()+foodTime(j)*60000;
@@ -101,8 +103,14 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
    },'Trabalho aceito · consulte a rota no mapa (M) e pare no marcador dourado',mode!=='Fretes'||carriedKg(store.state.job,id())+jobKg(j)>=weightLimit(gear(),id()),session);
   });
   if(j.profession==='taxi'&&!player.seatFree()){line('p','A garupa precisa estar livre.');b.disabled=true;return}
+  if(depot)button('Delegar',()=>dispatch?.({job:j,send:async who=>{
+   if(!dialog.open||!depotOffers.includes(j)||!await store.changeFreight(session,s=>delegate(s,who,j),freightAvailable))
+    throw Error('Oferta expirada.');
+   depotOffers.splice(0);render();notify('Frete delegado');
+  }}));
   b.disabled=!canLoad(store.state.job,j,gear())||!!store.state.expedition&&!store.state.expedition.paused;
  }
+ let dispatch:((offer:import('./carrier-ui').Dispatch)=>void)|undefined;
  const depotOffers:Job[]=[];
  function canOpen(){
   if(mode==='Autoescola')return !!training?.nearby(position())&&(player.walking()||parked());
@@ -325,6 +333,7 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
    const state=store.state;
    line('p','Avaliação calculada pelo odômetro e pelas condições atuais da motocicleta.');
    for(const vehicleId of state.owned){
+    if(lent(state,vehicleId)){line('p',getVehicle(vehicleId).name+' · Emprestada à transportadora');continue}
     const quote=resaleAssessment(state,vehicleId),gear=state.garage[vehicleId]??factory();
     const current=vehicleId===id(),last=state.owned.length<=1,working=state.job?.vehicle===vehicleId;
     line('h3',getVehicle(vehicleId).name+(current?' · EM USO':''));
@@ -361,6 +370,8 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
      button(v.name+' · '+cash(price)+' · Ver prévia',()=>{pendingPreview=v.id;pendingColor=DEFAULT_COLORS[v.id];render('preview')});
     }else if(vehicleId===id()){
      button(v.name+' · Em uso',()=>{}).disabled=true;
+    }else if(lent(store.state,vehicleId)){
+     button(v.name+' · Emprestada à transportadora',()=>{}).disabled=true;
     }else if(vehicleId===store.state.job?.vehicle){
      button(v.name+' · Em uso no trabalho',()=>{}).disabled=true;
     }else{
@@ -405,7 +416,7 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
    else{
     for(const j of jobs(current))line('p',jobKg(j)+' kg · '+j.name+' → '+target(j).name);
     if(current)button('Gerenciar entregas e GPS',()=>render('trips'));
-    if(used<limit){
+    if(used<limit||store.state.carrier){
      const destinations=[...villages,...specials,...depots].filter(p=>eligibleFreight(site!,p)).sort(()=>0.5-Math.random());
      for(const [i,load] of [1,2,8].entries()){
       const previous=depotOffers[i];
@@ -431,7 +442,7 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
  }
  prompt.onclick=open;
  window.addEventListener('keydown',e=>{if(e.code==='KeyG'&&!e.repeat&&!prompt.hidden&&document.querySelector('#hud')?.classList.contains('hidden')===false)open()});
- return {dialog,open,manage,bank,classifieds,backpack,bindSchool(view:NonNullable<typeof training>){training=view},endVisit(){if(dialog.open&&(mode==='Garagem'||mode==='Casa'||mode==='Descansar'))close()},roomChanged(){
+ return {bindDispatch(fn:NonNullable<typeof dispatch>){dispatch=fn},dialog,open,manage,bank,classifieds,backpack,bindSchool(view:NonNullable<typeof training>){training=view},endVisit(){if(dialog.open&&(mode==='Garagem'||mode==='Casa'||mode==='Descansar'))close()},roomChanged(){
   if(!dialog.open||(mode!=='Casa'&&mode!=='Descansar'))return;
   if(resting)close();else render();
  },refreshGarage(){if(dialog.open&&mode==='Garagem')render()},isGarageActive:()=>dialog.open&&mode==='Garagem',clearFreight(){
