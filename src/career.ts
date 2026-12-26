@@ -6,6 +6,7 @@ import {freightDistance} from './navigation';
 import {adventure,prices,retailPrice,type Prep} from './adventure-tuning';
 import {freightEconomy,resaleEconomy} from './economy-tuning';
 import type {TripProgress,Market} from './adventures';
+import {canBuyExpeditionBike,harleyUnlockHint} from './expedition-rewards';
 import {vehicles,economySpeed,type VehicleId} from './vehicles';
 import {CONSUMPTION_MULTIPLIER,GAS_PRICE,kmPerLiter} from './fuel';
 import {consumeFreightNotice,localProgress,profileKey,progressKey,readFreightCooldowns,rememberActiveFreight,saveFreightCooldowns} from './save-store';
@@ -24,6 +25,7 @@ export const cubBikePrice=12000;
 export const bikePrices={...Object.fromEntries(Object.entries(baseBikePrices).map(([id,base])=>[id,retailPrice(base)])),cub:cubBikePrice} as Record<VehicleId,number>;
 export function buyVehicle(state:Career,id:VehicleId,color?:string){
  if(id==='cub'&&!state.cubUnlocked)throw Error('Descubra todos os locais do mapa para desbloquear a Honda Cub');
+ if(!canBuyExpeditionBike(state,id))throw Error(harleyUnlockHint);
  if(state.owned.includes(id))throw Error('Esta moto já está na garagem');
  purchase(state,bikePrices[id],()=>{state.owned.push(id);state.garage[id]={...factory(),km:0,...(color?{color}:{})}});
 }

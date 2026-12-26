@@ -24,7 +24,8 @@ test('legacy saves migrate to individual pieces, preserve the skeleton and resto
   const snapshot=()=>initial.map(m=>Array.from(m.geometry.attributes.color?.array??[]));
   const original=snapshot();
   for(const outfit of Object.keys(outfits) as Outfit[]){
-   const parts=validateProgress({settings:{outfit}}).settings!.parts!;
+   const career=outfit==='couro'?{completedTrips:['vila']}:undefined;
+   const parts=validateProgress({career,settings:{outfit}}).settings!.parts!;
    assert.ok(Object.hasOwn(choices.top,parts.top!));
    rig.setOutfit(parts);
    if(outfit!=='original')assert.ok(snapshot().some((a,i)=>a.some((v,j)=>v!==original[i][j])));

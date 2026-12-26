@@ -17,6 +17,7 @@ type HomeAction={home:Home;mode:'Garagem'|'Casa à venda'|'Descansar'|'Casa'};
 import {adventure} from './adventure-tuning';
 import {freightEconomy} from './economy-tuning';
 import {destination,renewMarket,tripById,visitStop,type Market} from './adventures';
+import {canBuyExpeditionBike,harleyUnlockHint} from './expedition-rewards';
 import {adventureMenu} from './adventure-menu';
 import {jobs,canLoad,depotJob,eligibleFreight,acceptJob,weightLimit,jobKg,carriedKg,buyVehicle,bikePrices,arrive,cash,DELIVERY_RADIUS,distance,equipment,factory,offer,prices,repairPrice,repairComponent,purchase,resaleAssessment,sellVehicle,target,type Job,type Site,type Condition,type Career,type ResaleAssessment,type openCareer} from './career';
 import {workshop,bikePreview} from './workshop';
@@ -353,7 +354,10 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
    line('h3','Motos novas');line('p','A moto comprada vai para a garagem da sua casa.'); 
    for(const vehicleId of (Object.keys(bikePrices) as VehicleId[]).filter(vehicleId=>vehicleId!=='cub'||store.state.cubUnlocked).sort((a,b)=>bikePrices[a]-bikePrices[b])){
     const v=getVehicle(vehicleId),owned=store.state.owned.includes(vehicleId),price=bikePrices[vehicleId];
-    if(!owned){
+   if(!canBuyExpeditionBike(store.state,vehicleId)){
+    button(v.name+' · '+cash(price)+' · Bloqueada',()=>{}).disabled=true;
+    line('p',harleyUnlockHint);
+   }else if(!owned){
      button(v.name+' · '+cash(price)+' · Ver prévia',()=>{pendingPreview=v.id;pendingColor=DEFAULT_COLORS[v.id];render('preview')});
     }else if(vehicleId===id()){
      button(v.name+' · Em uso',()=>{}).disabled=true;

@@ -5,6 +5,7 @@ import {adventure,retailPrice,originalPrep,partPrice,parts,type Part,type Slot} 
 import {payment,baseBikePrices,bikePrices,cash,distance,equipment,factory,purchase,target,type Career,type Site} from './career';
 import {villages,specials,stations,viewpoints} from './map-layout';
 import {PALETTE} from './paint';
+import {canBuyExpeditionBike,harleyUnlockHint} from './expedition-rewards';
 import type {VehicleId} from './vehicles';
 
 export function installPart(s:Career,id:VehicleId,slot:Slot,part:Part|'original'){
@@ -31,7 +32,7 @@ export function renewMarket(s:Career,now=Date.now(),random=Math.random){
   }
   return;
  }
- const available=(Object.keys(baseBikePrices) as SaleId[]).filter(id=>bikePrices[id]>0&&!s.owned.includes(id));
+ const available=(Object.keys(baseBikePrices) as SaleId[]).filter(id=>bikePrices[id]>0&&!s.owned.includes(id)&&canBuyExpeditionBike(s,id));
  const list:Listing[]=[];
  const between=(a:number,b:number)=>Math.floor(a+random()*(b-a+1));
  while(list.length<market.count&&available.length){
@@ -47,6 +48,7 @@ export function buyUsed(s:Career,id:string,now=Date.now()){
  if(s.market&&s.market.until>now)renewMarket(s,now);
  const market=s.market,listing=market?.list.find(l=>l.id===id);
  if(!listing||!market||now>=market.until||s.owned.includes(listing.vehicle))throw Error('Anúncio indisponível');
+ if(!canBuyExpeditionBike(s,listing.vehicle))throw Error(harleyUnlockHint);
  purchase(s,listing.price,()=>{
   const {vehicle,km,motor,freios,pneus,color}=listing;
   s.owned.push(vehicle);s.garage[vehicle]={...factory(),km,motor,freios,pneus,color};

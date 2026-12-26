@@ -8,6 +8,7 @@ import type {Market,TripProgress} from './adventures';
 import {originalPrep,parts,type Part} from './adventure-tuning';
 import {capacities} from './fuel';
 import {normalizeSettings,type Settings} from './settings';
+import {hasExpeditionJacket} from './expedition-rewards';
 import {isVehicleId,vehicles,type VehicleId} from './vehicles';
 
 import {readSunday} from './sunday';
@@ -222,6 +223,7 @@ export function validateProgress(value:unknown):ProgressData {
  if(saved.settings&&typeof saved.settings==='object'&&!Array.isArray(saved.settings)){
   const savedSettings=object(saved.settings) as Partial<Settings>;
   const settings:Partial<Settings>=normalizeSettings(savedSettings,'medio');
+  if(settings.parts?.top==='couro'&&!hasExpeditionJacket(career))settings.parts.top='original';
   if(savedSettings.quality!==settings.quality)delete settings.quality;
   if(!career.owned.includes(settings.vehicle!))settings.vehicle=career.owned[0];
   data.settings=settings;

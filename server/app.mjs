@@ -138,7 +138,7 @@ export function validState(s) {
       Object.entries(s.parts).every(([k,id])=>
         (k==='hair'&&id==='loose')||
         (k==='backpack'&&['none','small','medium','large','motoboy','viajeiro'].includes(id))||
-        (k==='top'&&['moletom','redbull'].includes(id))||(k==='shoes'&&['airforce','jordan'].includes(id))||(k==='pants'&&id==='baggy')||(k==='pants'&&id==='curto'&&s.femaleRider===true)||(['top','pants','shoes','gloves'].includes(k)&&outfits.includes(id))))) &&
+        (k==='top'&&['moletom','redbull','couro'].includes(id))||(k==='shoes'&&['airforce','jordan'].includes(id))||(k==='pants'&&id==='baggy')||(k==='pants'&&id==='curto'&&s.femaleRider===true)||(['top','pants','shoes','gloves'].includes(k)&&outfits.includes(id))))) &&
     (s.outfit === undefined || outfits.includes(s.outfit)) &&
     validVehicle(s.vehicleId) &&
     (s.color === undefined ||
@@ -188,6 +188,10 @@ export function validState(s) {
 }
 // A loan bike is visible in the room but never becomes a garage or reconnect vehicle.
 const schoolBikes=new WeakMap();
+function compatibleJacket(state,supportsJacket){
+ if(supportsJacket||state.parts?.top!=='couro')return state;
+ return {...state,parts:{...state.parts,top:'original'}};
+}
 const publicMember = (p) => ({
   id: p.id,
   name: p.name,
@@ -323,7 +327,14 @@ export function createGameServer({
         ...publicMember(player),assistVersion:assistance.supports(player)?assistanceVersion:undefined,
       })),
     };
-    for (const p of r.members.values()) send(p.socket, message);
+    let legacy;
+    for (const p of r.members.values()) {
+      if(p.supportsJacket){send(p.socket,message);continue;}
+      legacy??={...message,players:message.players.map(player=>({
+        ...player,state:compatibleJacket(player.state,false),
+      }))};
+      send(p.socket,legacy);
+    }
   };
   function dropPassenger(passenger,driver){
     if(!passenger.passengerOf)return;
@@ -507,6 +518,7 @@ export function createGameServer({
         member.travelBudget = 22;
         member.walkBudget = 3;
         member.socket = ws;
+        member.supportsJacket=message.expeditionJacket===true;
         assistance.init(member,message);
         if(!confirming)member.offlineAt = 0;
         room.updated = now;
@@ -525,6 +537,7 @@ export function createGameServer({
         send(ws, {
           type: "welcome",
           appearanceVersion: 2,
+          expeditionJacket: true,
           assistanceVersion,
           cloudAssistance:!!assistanceCloud,
           code: room.code,
@@ -537,7 +550,7 @@ export function createGameServer({
           world: WORLD,
           trafficEnabled: room.trafficEnabled,
           trafficDensity: room.trafficDensity,
-          state: member.state,
+          state: compatibleJacket(member.state,member.supportsJacket),
           parking:fleets(room),
         });
         if(room.trafficEnabled){
@@ -566,7 +579,7 @@ export function createGameServer({
           member.offlineAt=offlineAt;
           return fail("Não foi possível confirmar a reconexão. Tente novamente.",true,"busy");
         }
-        send(ws,{type:"resumed",parking:fleets(room),haul:member.haul,state:member.state});broadcast(room);assistance.redeliver(member);return;
+        send(ws,{type:"resumed",parking:fleets(room),haul:member.haul,state:compatibleJacket(member.state,member.supportsJacket)});broadcast(room);assistance.redeliver(member);return;
       }
       if(message.type==='assist'){assistance.command(room,member,message,now);return}
       if(message.type==='parkingAck'){

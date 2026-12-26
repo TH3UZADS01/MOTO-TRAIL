@@ -1,5 +1,6 @@
 // Material palettes retain the old identifiers for saved colors and footwear.
 export const outfits = {
+ couro:{top:0x302726,trim:0x9d7955,pants:0x303643,shoes:0x27282c},
  baggy:{top:0x292931,trim:0x90929d,pants:0x505055,shoes:0x27282c},
  redbull:{top:0x414e60,trim:0x29323f,pants:0x303643,shoes:0x27282c},
  moletom:{top:0x26252a,trim:0xf3f5fc,pants:0x303643,shoes:0x27282c},
@@ -72,7 +73,7 @@ export function backpackFor(parts:Parts):Backpack{
  return typeof id==='string'&&Object.hasOwn(backpacks,id)?id:'none';
 }
 export const choices={
- top:{original:'Jaqueta normal',motoboy:'Jaqueta Motoboy',viajeiro:'Jaqueta Viajeiro',bobojaco:'Bobojaco',moletom:'Moletom esportivo',redbull:'Moletom Red Bull',casual:'Camisa casual',cria:'Camisa oversized',esportivo:'Camisa esportiva'},
+ top:{original:'Jaqueta normal',motoboy:'Jaqueta Motoboy',viajeiro:'Jaqueta Viajeiro',bobojaco:'Bobojaco',moletom:'Moletom esportivo',redbull:'Moletom Red Bull',casual:'Camisa casual',cria:'Camisa oversized',esportivo:'Camisa esportiva',couro:'Jaqueta de couro'},
  pants:{original:'Calça',baggy:'Calça baggy',cria:'Shorts longos',curto:'Shorts curtos'},
  shoes:{cria:'Chinelo',casual:'Tênis',airforce:'Air Force',jordan:'Air Jordan',original:'Botas'},
  gloves:{original:'Com luvas',casual:'Sem luvas'}

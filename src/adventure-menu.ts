@@ -6,6 +6,7 @@ import {parts,partPrice,originalPrep,type Part} from './adventure-tuning';
 import {buyLocalUsed,installPart,startTrip,pauseTrip,tripById,trips} from './adventures';
 import {jobs,jobKg,prioritizeJob,cancelJob,carriedKg,cash,equipment,weightLimit,target,type Career,type openCareer} from './career';
 import {getVehicle,type VehicleId} from './vehicles';
+import {canBuyExpeditionBike,harleyTrip,jacketTrip} from './expedition-rewards';
 
 export function adventureMenu(tab:string,store:ReturnType<typeof openCareer>,id:VehicleId,line:(tag:string,text:string)=>void,button:(label:string,click:()=>void)=>HTMLButtonElement,act:(fn:(s:Career)=>void,msg:string)=>void,onPreview?:(id:VehicleId,color:string)=>void){
  const s=store.state,g=equipment(s,id);
@@ -20,6 +21,8 @@ export function adventureMenu(tab:string,store:ReturnType<typeof openCareer>,id:
   for(const option of trips){
    const t=tripById(option.id,s.expedition)!;
    line('h3',t.name);line('p',t.description+' '+t.difficulty+' · '+t.km.toFixed(1)+' km entre pontos · '+cash(t.pay));
+   if(t.id===jacketTrip)line('p','Recompensa · Jaqueta de couro personalizável');
+   if(t.id===harleyTrip)line('p','Recompensa · Libera a compra da Harley-Davidson Seventy-Two');
    line('p',t.stops.map(p=>p.name).join(' → '));
    const e=s.expedition;
    if(e?.id===t.id){
@@ -40,7 +43,7 @@ export function adventureMenu(tab:string,store:ReturnType<typeof openCareer>,id:
    }
   }
  }else if(tab==='used'){
-  const listings=s.market?.list.filter(l=>!s.owned.includes(l.vehicle))??[];
+  const listings=s.market?.list.filter(l=>!s.owned.includes(l.vehicle)&&canBuyExpeditionBike(s,l.vehicle))??[];
   if(!listings.length)line('p','Nenhum anúncio disponível neste lote.');
   if(s.market)line('p','Renovação às '+new Date(s.market.until).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}));
   for(const l of listings){

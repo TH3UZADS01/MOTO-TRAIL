@@ -27,6 +27,7 @@ import {blocked} from './obstacle';
 import {WashJet,washStation} from './wash-jet';
 import {activeColors,helmetId,selectHelmet,outfits,helmets} from './outfits';
 import {mountOutfitMenu} from './outfit-menu';
+import {localJacketTexture} from './jacket-print';
 import {TrafficView} from './traffic-view';
 import {defaultTrafficDensity,isTrafficDensity} from './traffic-density.mjs';
 import {qualityPresets,pixelRatioFor,AdaptiveResolution} from './graphics-quality';
@@ -283,7 +284,11 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   bike.riderRig.clothingDirt.value=localProgress().read().data.clothingDirt??0;
   bike.riderRig.setFemale(settings.femaleRider);
   bike.riderRig.setFullFace(settings.fullFace,settings.trailHelmet,settings.jetHelmet,settings.stormHelmet);
-  bike.riderRig.setOutfit(settings.parts,activeColors(settings),settings.skinTone);
+  function dressLocalRider(rig=bike.riderRig) {
+    rig.setOutfit(settings.parts,activeColors(settings),settings.skinTone,
+      settings.parts.top==='couro'?localJacketTexture():undefined);
+  }
+  dressLocalRider();
   assignLocalBikeLayer(bike.root);
   applyBikeColor(bike, bikeColors[settings.vehicle]);
   enableShadows(bike.root);
@@ -852,16 +857,16 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   currentVehicle.id="vehicle-current";
   el("panel").querySelector(".sheet")?.prepend(currentVehicle);
   const previewOutfit=mountOutfitMenu(renderer,settings,()=>{
-    bike.riderRig.setOutfit(settings.parts,activeColors(settings),settings.skinTone);
+    dressLocalRider();
     save(settings);
-  });
+  },()=>dressLocalRider());
   const riderMenu = el("rider-pause") as HTMLSelectElement;
   riderMenu.value = settings.femaleRider ? "female" : "male";
   riderMenu.onchange = () => {
     settings.femaleRider = riderMenu.value === "female";
     if(!settings.femaleRider&&settings.parts.pants==='curto')settings.parts.pants='cria';
     bike.riderRig.setFemale(settings.femaleRider);
-    bike.riderRig.setOutfit(settings.parts,activeColors(settings),settings.skinTone);
+    dressLocalRider();
     previewOutfit();
     save(settings);
   };
@@ -869,7 +874,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   helmetMenu.value = helmetId(settings);
   helmetMenu.onchange = () => {
     selectHelmet(settings,helmetMenu.value);
-    bike.riderRig.setOutfit(settings.parts,activeColors(settings),settings.skinTone);
+    dressLocalRider();
     bike.riderRig.setFullFace(settings.fullFace,settings.trailHelmet,settings.jetHelmet,settings.stormHelmet);
     previewOutfit();
     save(settings);
@@ -1113,7 +1118,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     bike.pet.setUnlocked(career.state.pet && caramelosMission.petUnlocked);
     bike.riderRig.setFemale(settings.femaleRider);
     bike.riderRig.setFullFace(settings.fullFace,settings.trailHelmet,settings.jetHelmet,settings.stormHelmet);
-    bike.riderRig.setOutfit(settings.parts,activeColors(settings),settings.skinTone);
+    dressLocalRider();
     assignLocalBikeLayer(bike.root);
     applyBikeColor(bike, bikeColors[settings.vehicle]);
     enableShadows(bike.root);
@@ -2171,7 +2176,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     loan.riderRig.clothingDirt.value=bike.riderRig.clothingDirt.value;
     loan.riderRig.setFemale(settings.femaleRider);
     loan.riderRig.setFullFace(settings.fullFace,settings.trailHelmet,settings.jetHelmet,settings.stormHelmet);
-    loan.riderRig.setOutfit(settings.parts,activeColors(settings),settings.skinTone);
+    dressLocalRider(loan.riderRig);
     assignLocalBikeLayer(loan.root);enableShadows(loan.root);
     personal={bike,ride,stored:foot.stored};
     scene.remove(bike.root);
@@ -3683,7 +3688,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       // Edge-triggered on the ride starting; the job object is recreated often.
       const pick=<T,>(list:readonly T[])=>list[Math.floor(Math.random()*list.length)];
       const female=Math.random()<.5;
-      const outfit=pick(Object.keys(outfits) as (keyof typeof outfits)[]);
+      const outfit=pick((Object.keys(outfits) as (keyof typeof outfits)[]).filter(id=>id!=='couro'));
       const helmet=pick(Object.values(helmets));
       taxiPassenger.setFemale(female);
       taxiPassenger.setOutfit({top:outfit,pants:outfit,shoes:outfit,hair:female&&Math.random()<.5?'loose':undefined},

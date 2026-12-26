@@ -30,6 +30,8 @@ test('rider selection supports older clients and only accepts booleans',()=>{
  assert.ok(validState({...state(0),parts:{shoes:'airforce'},riderColors:{shoes:0xffffff,shoeTrim:0}}));
  assert.ok(!validState({...state(0),parts:{top:'airforce'}}));
  assert.ok(validState({...state(0),parts:{top:'moletom'}}));
+ assert.ok(validState({...state(0),parts:{top:'couro'}}));
+ assert.ok(!validState({...state(0),parts:{pants:'couro'}}));
  assert.ok(!validState({...state(0),parts:{pants:'moletom'}}));
  assert.ok(validState({...state(0),parts:{top:'redbull',pants:'baggy',shoes:'jordan'}}));
  assert.ok(!validState({...state(0),parts:{top:'jordan',shoes:'redbull'}}));
@@ -51,6 +53,32 @@ test('network accepts each engine at its own cutoff',()=>{
 });
 async function client(port, autoConfirm=true){const ws=new WebSocket(`ws://127.0.0.1:${port}/ws`,{origin});const messages=[];let resuming=false;ws.on('message',data=>{const m=JSON.parse(data.toString());if(autoConfirm&&m.type==='reservation'){resuming=true;ws.send(JSON.stringify({type:'resumeConfirm'}))}if(autoConfirm&&resuming&&m.type==='welcome')ws.send(JSON.stringify({type:'resumeReady'}));messages.push(m)});await new Promise((resolve,reject)=>{ws.once('open',resolve);ws.once('error',reject)});return {ws,messages,send:m=>ws.send(JSON.stringify(m)),wait:async predicate=>{const deadline=Date.now()+5000;while(Date.now()<deadline){const index=messages.findIndex(predicate);if(index>=0)return messages.splice(index,1)[0];await new Promise(r=>setTimeout(r,10))}throw new Error('Timed out waiting for server message')}}}
 const hello=(type,name,extra={})=>({type,name,world:WORLD,vehicleId:'pop',...extra});
+
+test('leather jacket replicates the outfit ID, with a fallback for an old client',async t=>{
+ const dir=mkdtempSync(join(tmpdir(),'mototrail-jacket-'));
+ const game=createGameServer({dataDir:dir,origins:[origin]});
+ const clients=[];
+ t.after(async()=>{
+  for(const c of clients)c.ws.terminate();
+  await game.close();
+  rmSync(dir,{recursive:true,force:true});
+ });
+ const {port}=await game.listen(0);
+ const open=async()=>{const c=await client(port);clients.push(c);return c};
+ const wearer=await open(),friend=await open(),legacy=await open();
+ wearer.send(hello('create','Ana',{expeditionJacket:true,trafficEnabled:false}));
+ const {id,code}=await wearer.wait(m=>m.type==='welcome');
+ friend.send(hello('join','Lua',{code,expeditionJacket:true}));
+ legacy.send(hello('join','Leo',{code,appearanceVersion:2}));
+ await friend.wait(m=>m.type==='welcome');
+ await legacy.wait(m=>m.type==='welcome');
+ wearer.send({type:'state',state:{...state(-310),vehicleId:'pop',parts:{top:'couro'},speed:0}});
+ const wearerState=m=>m.players?.find(p=>p.id===id)?.state;
+ const modern=await friend.wait(m=>wearerState(m)?.parts?.top==='couro');
+ const old=await legacy.wait(m=>wearerState(m)?.parts?.top==='original');
+ assert.deepEqual(wearerState(modern).parts,{top:'couro'});
+ assert.deepEqual(wearerState(old).parts,{top:'original'});
+});
 
 test('assistance enforces distance, engine, donor charge, expiration and rate limits',()=>{
  const events=[];

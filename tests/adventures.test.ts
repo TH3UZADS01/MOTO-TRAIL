@@ -1,5 +1,7 @@
 import {test} from 'node:test';
-import {changeBox,prices} from '../src/career';
+import {bikePrices,changeBox,prices} from '../src/career';
+import {canBuyExpeditionBike,hasExpeditionJacket,harleyTrip,jacketTrip} from '../src/expedition-rewards';
+import {validateProgress} from '../src/save-schema';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import {prioritizeJob,recordJobFall,acceptJob,cancelJob,arrive,buyVehicle,carriedKg,equipment,factory,offer,weightLimit,type Career} from '../src/career';
@@ -14,6 +16,43 @@ import {RoomTraffic} from '../server/traffic.mjs';
 
 const fresh=():Career=>({money:3000,owned:['pop','sahara'],garage:{},pet:true,job:null,cooldowns:[]});
 const saved=(s:Career):Career=>JSON.parse(JSON.stringify(s));
+
+test('Harley stays in legacy garages and purchases require the Travessia in either market',()=>{
+ const s=fresh();
+ s.money=90000;
+ const now=1000,listing={id:'cached',vehicle:'harley' as const,price:23000,km:5000,motor:90,freios:90,pneus:90,color:'#242932'};
+ s.market={until:2000,list:[listing],pricing:3};
+ assert.throws(()=>buyVehicle(s,'harley'),/Travessia do Horizonte/);
+ assert.throws(()=>buyUsed(s,listing.id,now),/Travessia do Horizonte/);
+ assert.equal(s.money,90000);
+ const legacy=validateProgress({career:{...s,owned:[...s.owned,'harley'],garage:{harley:{...factory(),km:500}}}});
+ assert.ok(canBuyExpeditionBike(legacy.career,'harley'));
+ assert.equal(legacy.career.garage.harley?.km,500);
+ const trip=trips.find(t=>t.id===harleyTrip)!;
+ startTrip(s,trip.id);
+ trip.stops.forEach((p,i)=>visitStop(s,trip.id,i,p));
+ const used=saved(s),before=s.money;
+ buyUsed(used,listing.id,now);
+ buyVehicle(s,'harley');
+ assert.equal(s.money,before-bikePrices.harley);
+ assert.equal(used.money,before-listing.price);
+ assert.ok(s.owned.includes('harley')&&used.owned.includes('harley'));
+});
+
+test('Passeio da vila grants a single leather jacket selection and the save retains no personal image',()=>{
+ const s=fresh(),trip=trips.find(t=>t.id===jacketTrip)!;
+ assert.equal(validateProgress({career:s,settings:{parts:{top:'couro'}}}).settings?.parts?.top,'original');
+ startTrip(s,trip.id);
+ trip.stops.forEach((p,i)=>visitStop(s,trip.id,i,p));
+ assert.ok(hasExpeditionJacket(s));
+ assert.throws(()=>startTrip(s,trip.id),/indisponível/);
+ trip.stops.forEach((p,i)=>visitStop(s,trip.id,i,p));
+ assert.deepEqual(s.completedTrips,[trip.id]);
+ assert.equal(s.money,3000+trip.pay);
+ const restored=validateProgress({career:s,settings:{parts:{top:'couro'},jacketPrint:'data:image/jpeg;base64,private'}});
+ assert.equal(restored.settings?.parts?.top,'couro');
+ assert.ok(!JSON.stringify(restored).includes('data:image'));
+});
 
 test('stored boxes retain paint and ownership without granting extra capacity',()=>{
  const s=fresh(),[a,b]=trips[1].stops;

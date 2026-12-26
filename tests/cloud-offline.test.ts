@@ -884,6 +884,50 @@ test('035: map markers sync, only the 40 real places unlock the Cub and previous
  assert.ok(prev.data.explored.includes('@site:123,456'));
 });
 
+test('036: Harley purchases require an accepted Travessia and an old save still syncs',async t=>{
+ const seed=profileStore(storage(),null).read();
+ seed.data.career.money=100000;
+ const {pg,a,owner,deviceA}=await cloudFixture(t,seed,true,true);
+ await pg.exec('reset role; create role service_role');
+ for(const file of ['032_multiplayer_assistance','033_speed_limits','034_extra_long_gearing','035_exploration_cub','036_expedition_rewards'])
+  await pg.exec(await readFile(new URL('../supabase/migrations/'+file+'.sql',import.meta.url),'utf8'));
+ const listing={id:crypto.randomUUID(),vehicle:'harley',price:23000,km:5000,motor:90,freios:90,pneus:90,color:'#242932'};
+ await pg.query("insert into moto_private.used_market values($1,now()+interval '30 minutes',$2)",[owner,JSON.stringify([listing])]);
+ await pg.exec('set role authenticated');
+ const market=async()=>(await pg.query<{m:Market}>('select public.moto_used_market($1) m',[deviceA])).rows[0].m;
+ assert.deepEqual((await market()).list,[]);
+ const locked=(await a.read(owner))!;
+ const next=structuredClone(locked.document);
+ next.revision++;
+ next.data.career.money-=bikePrices.harley;
+ next.data.career.owned.push('harley');
+ next.data.career.garage.harley={...factory(),km:0};
+ await assert.rejects(a.commit(owner,locked.cloudRevision!,next,false,crypto.randomUUID(),{kind:'buy',bike:'harley'}),RejectedProgress);
+ // Old clients have the same JSON shape and may still commit checkpoints.
+ const checkpoint=structuredClone(locked.document);
+ checkpoint.revision++;
+ const old=await a.commit(owner,locked.cloudRevision!,checkpoint,false,crypto.randomUUID(),{kind:'checkpoint'});
+ assert.ok(old);
+
+ // Seed a genuine prior completion as stored by the expedition settlement.
+ await pg.exec('reset role');
+ await pg.query("update public.moto_progress set document=jsonb_set(document,'{data,career,completedTrips}','[\"vila\",\"travessia\"]') where owner_id=$1",[owner]);
+ await pg.exec('set role authenticated');
+ assert.deepEqual((await market()).list,[listing]);
+ const unlocked=(await a.read(owner))!;
+ const equipped=structuredClone(unlocked.document);
+ equipped.revision++;
+ equipped.data.settings={...equipped.data.settings,parts:{top:'couro'}};
+ const clothed=await a.commit(owner,unlocked.cloudRevision!,equipped,true,crypto.randomUUID(),{kind:'checkpoint'});
+ assert.equal(clothed?.document.data.settings?.parts?.top,'couro');
+ const purchase=structuredClone(clothed!.document);
+ purchase.revision++;
+ buyVehicle(purchase.data.career as Career,'harley');
+ const bought=await a.commit(owner,clothed!.cloudRevision!,purchase,false,crypto.randomUUID(),{kind:'buy',bike:'harley'});
+ assert.ok(bought?.document.data.career.owned.includes('harley'));
+ assert.equal(bought?.document.data.career.money,100000-bikePrices.harley);
+});
+
 test('034: extra long gearing is charged once, can be reinstalled and rejects a forged price',async t=>{
  const seed=profileStore(storage(),null).read();
  seed.data.career.money=1000;
@@ -1207,6 +1251,7 @@ for(const [id,litres] of [['ktm450',8.4],['harley',7.8],['xj6',17.2],['r15',10.9
 test(id+' purchase persists its tank and garage',async t=>{
  const seed=profileStore(storage(),null).read();
  seed.data.career.money=bikePrices[id]+123;
+ if(id==='harley')seed.data.career.completedTrips=['travessia'];
  const {pg,owner,a}=await cloudFixture(t,seed,true);
  await pg.exec('reset role');
  await upgradeWorkshopAndXj6(pg);

@@ -4,6 +4,7 @@ import {cloudSlide} from './cloud-slide';
 import {sneaker} from './air-force';
 import {quilted} from './bobojaco';
 import {hoodie} from './hoodie';
+import {defaultJacketTexture} from './jacket-print';
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { isSneaker,backpackFor,backpacks,skinTones,skinToneIndex,partKeys,type Parts,clothingKeys, helmetKeys, type RiderColors, outfits, type PieceId } from './outfits';
@@ -104,7 +105,7 @@ function garment(mesh:T.Mesh, piece:Piece,side:number){
       if(short && y>0)hex=skin;
       else if(!short && y>0)hex=sport?p.trim:black;
       break;
-     case 'forearm': hex=short?skin:y>.3?p.trim:sport?p.top:black;break;
+     case 'forearm': hex=short?skin:y>.3?p.trim:sport||id==='couro'?p.top:black;break;
      case 'glove': hex=skin;break;
      case 'hips': case 'thigh': hex=p.pants;break;
      case 'shin': hex=id==='cria'?skin:p.pants;break;
@@ -154,6 +155,7 @@ function accessory(parent:T.Object3D,material:T.Material,scale:number,mask:numbe
 
 export function wardrobe(chest:T.Group,material:T.Material,scale:number,reference:T.Mesh){
  const clothes:(()=>void)[]=[];
+ const jacketTorsos:{mesh:T.Mesh;patch?:T.Mesh<T.PlaneGeometry,T.MeshStandardMaterial>}[]=[];
  let parts:Parts={},hood:T.Mesh|undefined,lift=0,phase=0,tiedHair=false;
  function updateHood(speed:number,dt:number,lean:number,tuck=0){
   if(!hood)return;
@@ -218,22 +220,69 @@ export function wardrobe(chest:T.Group,material:T.Material,scale:number,referenc
    }
    shaft.userData.color=color;
   };
+  if(piece==='torso'){
+   jacketTorsos.push({mesh});
+   if(parts.top==='couro')updateJacketPatches(parts);
+  }
   clothes.push(dress);
   if(piece==='boot'||piece==='shin'||(parts[slot]??'original')!=='original'||clothingKeys.some(k=>paint[k]!==undefined))dress();
   return mesh;
  }
- function setOutfit(mix:Parts={},colors:RiderColors={},skinTone=1){
+ function jacketPatch(mesh:T.Mesh){
+   const geometry=new T.PlaneGeometry(.18*scale,.18*scale,12,12).rotateY(Math.PI);
+   const patch=new T.Mesh(geometry,new T.MeshStandardMaterial({roughness:.85,side:T.DoubleSide}));
+   patch.name='Estampa da jaqueta de couro';
+   patch.layers.mask=mesh.layers.mask;
+   patch.userData.cosmetic=true;
+   patch.visible=false;
+   mesh.add(patch);
+   // Project the patch onto each torso silhouette in its local coordinates.
+   const surface=new T.MeshBasicMaterial({side:T.DoubleSide});
+   const ray=new T.Raycaster(),probe=new T.Mesh(mesh.geometry,surface);
+   const position=geometry.getAttribute('position');
+   for(let i=0;i<position.count;i++){
+    const x=position.getX(i)/mesh.scale.x,y=(position.getY(i)+.055*scale)/mesh.scale.y;
+    ray.ray.origin.set(x,y,-4);
+    ray.ray.direction.set(0,0,1);
+    position.setXYZ(i,x,y,(ray.intersectObject(probe,false)[0]?.point.z??-.10*scale/mesh.scale.z)-.0025*scale/mesh.scale.z);
+   }
+   surface.dispose();
+   geometry.computeVertexNormals();
+   return patch;
+ }
+ let print:T.Texture|undefined;
+ function updateJacketPatches(mix:Parts){
+  for(const torso of jacketTorsos){
+   if(mix.top==='couro')torso.patch??=jacketPatch(torso.mesh);
+   const patch=torso.patch;
+   if(!patch)continue;
+   patch.visible=mix.top==='couro';
+   if(!patch.visible)continue;
+   const texture=print??defaultJacketTexture()??null;
+   if(patch.material.map!==texture){
+    patch.material.map=texture;
+    patch.material.needsUpdate=true;
+   }
+  }
+ }
+ function setOutfit(mix:Parts={},colors:RiderColors={},skinTone=1,jacketPrint?:T.Texture){
+  const printChanged=print!==jacketPrint;
+  print=jacketPrint;
   const next=skinToneIndex(skinTone),skinChanged=tone!==next;
   tone=next;
   const clothingChanged=skinChanged||parts.backpack!==mix.backpack||partKeys.some(k=>parts[k]!==mix[k])||clothingKeys.some(k=>colors[k]!==paint[k]);
   const helmetChanged=skinChanged||helmetKeys.some(k=>colors[k]!==paint[k]);
-  if(!clothingChanged&&!helmetChanged)return;
+  if(!clothingChanged&&!helmetChanged){
+   if(printChanged)updateJacketPatches(mix);
+   return;
+  }
   paint={...colors};
   if(helmetChanged)for(const apply of helmets)apply(paint);
   if(!clothingChanged)return;
   parts={...mix};
   const id=parts.top==='curto'||isSneaker(parts.top)?'original':parts.top??'original';
   for(const dress of clothes)dress();
+  updateJacketPatches(mix);
   for(const mesh of extras){mesh.removeFromParent();mesh.geometry.dispose()}
   extras.length=0;
   hood=undefined;

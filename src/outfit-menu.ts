@@ -2,10 +2,13 @@ import * as T from 'three';
 import {createRider} from './rider';
 import {isSneaker,jordanColors,airForceColors,backpacks,backpackFor,type Backpack,skinTones,partKeys,sourceFor,type PieceId,choices,outfits,activeColors,helmetId,helmets,type RiderColors} from './outfits';
 import type {Settings} from './settings';
+import {hasExpeditionJacket,jacketUnlockHint} from './expedition-rewards';
+import {localProgress} from './save-store';
+import {clearJacketPrint,localJacketTexture,readJacketPrint,saveJacketPrint} from './jacket-print';
 
 // Render a still only on opening the panel or changing the outfit. Reuse
 // the game's WebGL context, with a separate rig so the ride stays untouched.
-export function mountOutfitMenu(renderer:T.WebGLRenderer, settings:Settings, changed:()=>void){
+export function mountOutfitMenu(renderer:T.WebGLRenderer, settings:Settings, changed:()=>void, printChanged=()=>{}){
  const canvas=document.querySelector<HTMLCanvasElement>('#outfit-view')!;
  const scene=new T.Scene();
  const camera=new T.OrthographicCamera(-.64,.64,.96,-.96,.1,10);
@@ -20,6 +23,7 @@ export function mountOutfitMenu(renderer:T.WebGLRenderer, settings:Settings, cha
  const pixels=new Uint8Array(canvas.width*canvas.height*4);
  const frame=ctx.createImageData(canvas.width,canvas.height);
  let rider:ReturnType<typeof createRider>|undefined;
+ let disposed=false;
  let angle=-.49;
  const palette=document.getElementById('rider-colors')!;
  const mix=document.getElementById('mix-parts')!;
@@ -79,11 +83,52 @@ export function mountOutfitMenu(renderer:T.WebGLRenderer, settings:Settings, cha
  };
  packLabel.append('Mochila',pack);
  mix.append(packLabel);
+ const printControls=document.createElement('div');
+ const printLabel=document.createElement('label');
+ const printFile=document.createElement('input');
+ printFile.type='file';
+ printFile.accept='image/jpeg,image/png,image/webp,image/avif,image/gif';
+ printFile.id='jacket-print';
+ printLabel.append('Imagem nas costas',printFile);
+ const restore=document.createElement('button'),feedback=document.createElement('p');
+ restore.type='button';
+ restore.textContent='Usar estampa padrão';
+ feedback.setAttribute('role','status');
+ printControls.append(printLabel,restore,feedback);
+ mix.after(printControls);
+ const refreshPrint=()=>{
+  if(disposed)return;
+  angle=Math.PI-.49;
+  draw();
+  printChanged();
+ };
+ printFile.onchange=async()=>{
+  const file=printFile.files?.[0];
+  if(!file)return;
+  printFile.disabled=restore.disabled=true;
+  try {
+   await saveJacketPrint(file);
+   feedback.textContent='Estampa salva neste navegador.';
+   refreshPrint();
+  } catch { feedback.textContent='Não foi possível ler ou salvar esta imagem.' }
+  finally {
+   printFile.value='';
+   printFile.disabled=false;
+   restore.disabled=!readJacketPrint();
+  }
+ };
+ restore.onclick=()=>{
+  try {
+   clearJacketPrint();
+   feedback.textContent='';
+   refreshPrint();
+  } catch { feedback.textContent='Não foi possível apagar a imagem.' }
+ };
  function previewAngle(){
   const packed=backpackFor(settings.parts)!=='none';
   if(settings.femaleRider&&settings.parts.hair==='loose')
    return packed||['moletom','redbull','bobojaco'].includes(settings.parts.top??'')?-.49:Math.PI-.49;
-  return packed||settings.parts.top==='bobojaco'?Math.PI-.49:-.49;
+  return packed||settings.parts.top==='bobojaco'||settings.parts.top==='couro'?Math.PI-.49:-.49;
  }
  angle=previewAngle();
  let shown='';
@@ -92,7 +137,10 @@ export function mountOutfitMenu(renderer:T.WebGLRenderer, settings:Settings, cha
   hair.value=settings.parts.hair??'tied';
   pack.value=backpackFor(settings.parts);
   const [id,pants,shoes,gloves]=partKeys.map(k=>sourceFor(settings,k));
-  const helmet=helmetId(settings),signature=[settings.femaleRider,id,pants,shoes,gloves,helmet].join('/');
+  const jacketUnlocked=hasExpeditionJacket(localProgress().read().data.career);
+  printControls.hidden=id!=='couro'||!jacketUnlocked;
+  if(!printFile.disabled)restore.disabled=!readJacketPrint();
+  const helmet=helmetId(settings),signature=[settings.femaleRider,id,pants,shoes,gloves,helmet,jacketUnlocked].join('/');
   if(shown===signature)return;
   shown=signature;
   partKeys.forEach((slot,i)=>{
@@ -100,7 +148,10 @@ export function mountOutfitMenu(renderer:T.WebGLRenderer, settings:Settings, cha
    select.replaceChildren();
    for(const [key,name] of Object.entries(choices[slot])){
     if(key==='curto'&&!settings.femaleRider)continue;
-    select.add(new Option(slot==='pants'&&key==='cria'&&!settings.femaleRider?'Shorts':name,key));
+    const locked=key==='couro'&&!jacketUnlocked;
+    const option=new Option(locked?name+' · '+jacketUnlockHint:slot==='pants'&&key==='cria'&&!settings.femaleRider?'Shorts':name,key);
+    option.disabled=locked;
+    select.add(option);
    }
    select.value=sourceFor(settings,slot);
   });
@@ -159,6 +210,7 @@ export function mountOutfitMenu(renderer:T.WebGLRenderer, settings:Settings, cha
   paint('decal','Faixas',helmets[helmet].decal);
  }
  function draw(){
+  if(disposed)return;
   controls();
   if(!canvas.clientWidth)return;
   if(!rider){
@@ -167,7 +219,8 @@ export function mountOutfitMenu(renderer:T.WebGLRenderer, settings:Settings, cha
   }
   rider.setFemale(settings.femaleRider);
   rider.setFullFace(settings.fullFace,settings.trailHelmet,settings.jetHelmet,settings.stormHelmet);
-  rider.setOutfit(settings.parts,activeColors(settings),settings.skinTone);
+  rider.setOutfit(settings.parts,activeColors(settings),settings.skinTone,
+   settings.parts.top==='couro'?localJacketTexture(draw):undefined);
   rider.onFoot(0,0,0,angle,1,1,0,0,0);
   const oldTarget=renderer.getRenderTarget(),color=renderer.getClearColor(new T.Color()),alpha=renderer.getClearAlpha();
   try{
@@ -187,5 +240,15 @@ export function mountOutfitMenu(renderer:T.WebGLRenderer, settings:Settings, cha
  controls();
  const observer=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting))draw()});
  observer.observe(canvas);
- return Object.assign(draw,{dispose(){observer.disconnect();target.dispose()}});
+ return Object.assign(draw,{dispose(){
+  disposed=true;
+  observer.disconnect();target.dispose();
+  for(const control of [tones,hairLabel,packLabel,printControls,...selectors.map(s=>s.parentElement)])control?.remove();
+  rider?.root.traverse(node=>{
+   if(node instanceof T.Mesh&&node.name==='Estampa da jaqueta de couro'){
+    node.geometry.dispose();
+    node.material.dispose();
+   }
+  });
+ }});
 }

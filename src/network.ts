@@ -128,7 +128,7 @@ export class RideNetwork {
   if(this.recovery){this.recovery.attemptFailed=false;this.events.recovery?.(this.recovery)}
   let ws:WebSocket;try{const url=new URL(this.url);if(!['ws:','wss:'].includes(url.protocol)||(location.protocol==='https:'&&url.protocol!=='wss:'))throw new Error();ws=new WebSocket(url)}catch{this.fail('Endereço do servidor inválido. HTTPS exige wss://.');return}this.socket=ws;
   this.timer=setTimeout(()=>{if(type==='resume')this.interrupt('timeout');else this.fail('O servidor não respondeu a tempo.')},type==='resume'?10000:60000);
-  ws.onopen=()=>{if(generation===this.generation)ws.send(JSON.stringify({type,assistVersion:assistanceVersion,assistAccount:this.assistAccount,trafficEnabled:type==='create'?trafficEnabled:undefined,trafficDensity:type==='create'?trafficDensity:undefined,world:WORLD,name:this.name,vehicleId:this.vehicleId,code,token:type==='resume'?this.session?.token:undefined,instance:this.session?.instance,id:this.session?.id}))};
+  ws.onopen=()=>{if(generation===this.generation)ws.send(JSON.stringify({type,expeditionJacket:true,assistVersion:assistanceVersion,assistAccount:this.assistAccount,trafficEnabled:type==='create'?trafficEnabled:undefined,trafficDensity:type==='create'?trafficDensity:undefined,world:WORLD,name:this.name,vehicleId:this.vehicleId,code,token:type==='resume'?this.session?.token:undefined,instance:this.session?.instance,id:this.session?.id}))};
   let lastImpact=0;
   let welcomeAfterConfirm:Record<string,any>|undefined;
   ws.onmessage=event=>{if(generation!==this.generation)return;let m;try{m=JSON.parse(event.data)}catch{return}
@@ -183,6 +183,7 @@ export class RideNetwork {
     clearTimeout(this.timer);if(m.world!==WORLD||!m.instance||m.reservationMs!==300000){this.fail('Versão diferente do servidor. Recarregue o jogo.');return}
     if(type==='resume'&&(this.session?.instance!==m.instance||this.session?.id!==m.id||this.session?.code!==m.code)){this.finishRecovery('closed');return}
     this.modernAppearance=m.appearanceVersion>=2;
+    this.expeditionJacket=m.expeditionJacket===true;
     this.supportsAssistance=m.assistanceVersion===assistanceVersion;
     this.cloudAssistance=this.supportsAssistance&&m.cloudAssistance===true;
     const density=m.trafficDensity??'low';
@@ -258,13 +259,16 @@ export class RideNetwork {
  syncCheckpoint(){if(this.connected)this.socket!.send(JSON.stringify({type:'rideCheckpoint',checkpoint:this.events.checkpoint?.()}))}
  horn(active:boolean){if(this.connected)this.socket!.send(JSON.stringify({type:'horn',active}))}
  private modernAppearance=false;
+ private expeditionJacket=false;
  canSendState(now:number,force=false){
   return this.connected && (force||now-this.lastSent>=100) && (this.socket!.bufferedAmount??0)<=16384;
  }
  send(state:Omit<RiderState,'sequence'>,now:number,force=false,assistance?:AssistanceFrame){
   if(!this.canSendState(now,force))return;
   this.lastSent=now;
-  const {braking,mechanical,...rest}=this.modernAppearance?state:legacyAppearance(state);
+  const appearance=this.modernAppearance?state:legacyAppearance(state);
+  const {braking,mechanical,...rest}=appearance;
+  if(!this.expeditionJacket&&rest.parts?.top==='couro')rest.parts={...rest.parts,top:'original'};
   const update:{sequence:number;braking?:boolean}={sequence:this.sequence++};
   if(braking!==undefined&&braking!==this.lastBraking){update.braking=braking;this.lastBraking=braking}
   this.socket!.send(JSON.stringify({type:'state',at:this.session?.trafficEnabled?this.clock:undefined,checkpoint:this.events.checkpoint?.(),
