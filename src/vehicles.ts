@@ -39,6 +39,7 @@ export interface VehicleSpec {
   clutchEngagementRpm: number;
   peakPowerRpm: number;
   redlineRpm: number;
+  topGearLimitRpm?: number;
   // Frequência das interrupções do limitador (ciclos por segundo), independente do RPM máximo.
   cutFrequencyHz: number;
   accelerationScale?: number;
@@ -342,27 +343,26 @@ vehicles.push(
     power: 5.4,
     accelerationScale: 0.53,
     accelerationProfile: {
-      // Compensate for the taller first gear while preserving the launch.
-      low: 1.63,
-      high: 0.812,
+      low: 1.4,
+      high: 0.761,
       transitionKmh: [100, 160],
     },
     braking: 1.12,
     wheelbase: 1.4,
-    // 150 / 195 / 232 / 261 / 286 / 299.2 km/h at 14,500 rpm.
-    // The small sixth-gear margin accounts for the pulsed rev limiter.
-    gearRatios: [2.32231457, 1.78639582, 1.50149649, 1.33466355, 1.21799715, 1.16426198],
-    finalDrive: 5.1,
+    gearRatios: [2.79, 2.05, 1.71, 1.5, 1.35, 1.2],
+    finalDrive: 4.62347598,
     idleRpm: 1300,
-    peakPowerRpm: 12500,
-    redlineRpm: 14500,
+    peakPowerRpm: 12800,
+    redlineRpm: 14000,
+    // Stock sixth would reach 309 at redline. Limit it to 299 indicated.
+    topGearLimitRpm: 13549,
     torqueCurve: [
       { rpm: 1300, torqueNm: 18 },
       { rpm: 5000, torqueNm: 42 },
       { rpm: 9000, torqueNm: 70 },
-      { rpm: 11000, torqueNm: 85 },
-      { rpm: 12500, torqueNm: 82 },
-      { rpm: 14500, torqueNm: 65 },
+      { rpm: 11200, torqueNm: 85 },
+      { rpm: 12800, torqueNm: 82 },
+      { rpm: 14000, torqueNm: 65 },
     ],
     audio: "gsx750",
     pitch: 0.8,

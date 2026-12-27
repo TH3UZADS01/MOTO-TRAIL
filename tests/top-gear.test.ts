@@ -35,7 +35,7 @@ function tick(r:Ride,auto:boolean,tuck=1){
 
 function measure(spec:VehicleSpec,setup:Setup,tuck=1){
  const r=bike(spec,setup);
- const theory=spec.redlineRpm*2*Math.PI*spec.wheelRadius*3.6/
+ const theory=(spec.topGearLimitRpm??spec.redlineRpm)*2*Math.PI*spec.wheelRadius*3.6/
    (60*spec.gearRatios[spec.gears-1]*spec.finalDrive*gearingScale(spec.id,setup));
  let peak=0,elapsed=0,reason='timeout',wobble=0,lift=0;
  const times=[0,0,0],shifts=[r.gear];
@@ -165,14 +165,21 @@ const baseline:Record<VehicleId,number[]>={
 
 test('GSX-R 750 | escala as seis marchas em cada relação final',()=>{
  const spec=vehicles.find(v=>v.id==='gsx750')!;
- const stock=[150,195,232,261,286,299.2];
+ const stock=[133,181,217,247,275,299];
+ const ratios=[2.79,2.05,1.71,1.50,1.35,1.20];
  for(const setup of setups){
   const r=bike(spec,setup);
   tick(r,false);
   const scale=gearingScale(spec.id,setup);
   for(let gear=1;gear<=6;gear++){
    const expected=stock[gear-1]/scale;
-   assert.ok(Math.abs(r.engine.speedAtRedline(spec,gear)*3.6-expected)<.01,setup+' '+gear);
+   assert.ok(Math.abs(r.engine.speedAtRedline(spec,gear)*3.6-expected)<.5,setup+' '+gear);
+   if(gear===6)continue;
+   for(const rpm of [7000,13500,14000]){
+    const speed=r.engine.speedAtRpm(rpm,spec,gear);
+    const after=r.engine.wheelRpmFromSpeed(speed,spec,gear+1);
+    assert.ok(Math.abs(after-rpm*ratios[gear]/ratios[gear-1])<.01,setup+' '+gear+' '+rpm);
+   }
   }
  }
 });

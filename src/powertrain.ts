@@ -349,7 +349,7 @@ export class Powertrain {
     // In top gear only allow for roundoff in the speed → RPM conversion.
     const entryRpm=this.gear===spec.gears?1e-8:LIMITER_TUNING.entryRpm;
     const threshold =
-      spec.redlineRpm -
+      this.gearLimitRpm(spec) -
       (this.limiting ? LIMITER_TUNING.releaseRpm : entryRpm);
     this.limiting =
       !push &&
@@ -420,8 +420,11 @@ export class Powertrain {
       (60 * this.getTotalRatio(spec, gear))
     );
   }
+  private gearLimitRpm(spec: VehicleSpec, gear = this.gear) {
+    return gear === spec.gears ? spec.topGearLimitRpm ?? spec.redlineRpm : spec.redlineRpm;
+  }
   speedAtRedline(spec: VehicleSpec, gear = this.gear) {
-    return this.speedAtRpm(spec.redlineRpm, spec, gear);
+    return this.speedAtRpm(this.gearLimitRpm(spec, gear), spec, gear);
   }
   torqueAtRpm(rpm: number, spec: VehicleSpec) {
     const curve = spec.torqueCurve,
@@ -453,7 +456,7 @@ export class Powertrain {
     throttle = 1,
     gear = this.gear,
   ) {
-    const overrun=Math.max(0,this.wheelRpmFromSpeed(speed,spec,gear)-spec.redlineRpm);
+    const overrun=Math.max(0,this.wheelRpmFromSpeed(speed,spec,gear)-this.gearLimitRpm(spec,gear));
     const delivered =
       clamp(throttle, 0, 1) *
       this.clutch *
