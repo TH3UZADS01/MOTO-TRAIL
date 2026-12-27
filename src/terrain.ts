@@ -290,7 +290,8 @@ export function deepWater(x:number,z:number){
  if(lakes.some(l=>Math.abs(x-l.x)<l.r+10&&Math.abs(z-l.z)<l.r+10&&height(x,z)<12))return true;
  return z>=riverStart&&z<=riverEnd&&Math.abs(x-riverX(z))<riverWidth/2&&height(x,z)<waterY(z);
 }
-export function* terrainSteps(cx=0,cz=0,size=256){
+export const terrainSurface=(cx:number,cz:number)=>cx>shoreline(cz)-200?'sand':'grass';
+export function* terrainSteps(cx=0,cz=0,size=256,material?:T.MeshStandardMaterial){
  const g=new T.PlaneGeometry(size,size,size/STEP,size/STEP);
  g.rotateX(-Math.PI/2);g.translate(cx,0,cz);
  let complete=false;
@@ -315,7 +316,7 @@ export function* terrainSteps(cx=0,cz=0,size=256){
   }
   g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
   g.computeVertexNormals();worldUV(g,6);
-  const mesh=new T.Mesh(g,surfaceMaterial('grass',0xffffff,true));
+  const mesh=new T.Mesh(g,material??surfaceMaterial(terrainSurface(cx,cz),0xffffff,true));
   mesh.receiveShadow=true;complete=true;
   return mesh;
  }finally{if(!complete)g.dispose()}

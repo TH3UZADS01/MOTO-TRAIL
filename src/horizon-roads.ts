@@ -3,7 +3,7 @@ import {footbridge} from './alem-da-rodovia';
 import {interior} from './map-layout';
 import {places,horizons,creekWidth,creekHalfLength,type Track} from './map-layout';
 import {streamedTracks,clipRoad,junctions,roadQuad,shoulderWidth} from './road-junctions';
-import {surfaceMaterial,worldUV} from './graphics';
+import {surfaceMaterial,worldUV,type SurfaceKind} from './graphics';
 import {onCreekDeck,trailMaterial,height,roadBed,nearRoute,creekX,pavementLift,STEP} from './terrain';
 import {crossings,reservoirBridge} from './reservoir-bridge';
 import {channelGeometry,inlandWater} from './inland-water';
@@ -65,14 +65,23 @@ export function horizonRoads(water=inlandWater().river){
    sections.push({track,start,end});cells.set(key,sections);start=end;
   }
  }
- const cobble=surfaceMaterial('cobble',0xffffff,true);
- const cube=new T.BoxGeometry(),paint=surfaceMaterial('dirt',0xffffff,true);
+ const cube=new T.BoxGeometry(),materials=new Map<SurfaceKind,T.MeshStandardMaterial>();
+ function roadMaterial(kind:SurfaceKind){
+  let mat=materials.get(kind);
+  if(!mat){mat=surfaceMaterial(kind,0xffffff,true);materials.set(kind,mat)}
+  return mat;
+ }
  const timber=new T.MeshStandardMaterial({roughness:1});
  const up=new T.Vector3(0,1,0);
  return function* build(gx:number,gz:number,group:T.Group,hits:Obstacle[]){
   const sections=cells.get(gx+','+gz)??[];
-  const stoneIndices:number[]=[];
-  const xyz:number[]=[],rgb:number[]=[],indices:number[]=[],matrix:T.Matrix4[]=[],colors:T.Color[]=[];
+  const batches=new Map<SurfaceKind,number[]>();
+  function batch(kind:SurfaceKind){
+   let indices=batches.get(kind);
+   if(!indices){indices=[];batches.set(kind,indices)}
+   return indices;
+  }
+  const xyz:number[]=[],rgb:number[]=[],matrix:T.Matrix4[]=[],colors:T.Color[]=[];
   function beam(a:T.Vector3,b:T.Vector3,w:number,d:number,color:number,solid=false){
    const delta=b.clone().sub(a),length=delta.length(),mid=a.clone().lerp(b,.5);
    matrix.push(new T.Matrix4().compose(mid,new T.Quaternion().setFromUnitVectors(up,delta.normalize()),new T.Vector3(w,length,d)));
@@ -88,10 +97,9 @@ export function horizonRoads(water=inlandWater().river){
     const x=p.x+dz/l*offset,z=p.z-dx/l*offset;return new T.Vector3(x,roadBed(x,z)+lift,z);
    }
    let uneven=false,approach=false;
-   function strip(i:number,left:number,right:number,color:number,lift:number,stone=false,masks?:{x:number;z:number}[][]){
-    const base=xyz.length/3,tint=new T.Color(color);
+   function strip(i:number,left:number,right:number,color:number,lift:number,kind:SurfaceKind=dirt?'dirt':'asphalt',masks?:{x:number;z:number}[][]){
+    const base=xyz.length/3,tint=new T.Color(color),dest=batch(kind);
     if(approach||masks?.length){
-     const dest=stone?stoneIndices:indices;
      const parts=clipRoad(roadQuad(track,i,left,right),masks??[]);
      for(const poly of approach?fitTerrain(parts):parts){
       const start=xyz.length/3;
@@ -108,7 +116,6 @@ export function horizonRoads(water=inlandWater().river){
     if(uneven&&(track.roadClass==='trilha'||Math.abs(right-left)>4)){
      const forest=track===interior.forest;
      const columns=Math.ceil(Math.abs(right-left)/(forest?.32:2)),rows=forest?8:track.roadClass==='trilha'?3:2;
-     const dest=stone?stoneIndices:indices;
      for(let k=0;k<=columns;k++){
       const offset=left+(right-left)*k/columns,a=side(i,offset,lift),b=side(i+1,offset,lift);
       for(let j=0;j<=rows;j++){
@@ -124,7 +131,7 @@ export function horizonRoads(water=inlandWater().river){
     for(const j of [i,i+1])for(const offset of [left,right]){
      const v=side(j,offset,lift);xyz.push(v.x,v.y,v.z);rgb.push(tint.r,tint.g,tint.b);
     }
-    (stone?stoneIndices:indices).push(base,base+2,base+1,base+1,base+2,base+3);
+    dest.push(base,base+2,base+1,base+1,base+2,base+3);
    }
    for(let i=start;i<end;i++){
     if((i-start)%8===0)yield;
@@ -141,10 +148,11 @@ export function horizonRoads(water=inlandWater().river){
     approach=!!span&&!bridge;
     const join=joins.get(i),verge=bridge?0x8b8b82:dirt?0xb87d52:0xab9076;
     const shoulder=forest?.23:shoulderWidth;
-    strip(i,-half-shoulder,-half,forest?0x716341:verge,pavementLift,false,join?.shoulder);
-    strip(i,half,half+shoulder,forest?0x716341:verge,pavementLift,false,join?.shoulder);
+    strip(i,-half-shoulder,-half,forest?0x716341:verge,pavementLift,bridge?'stone':'dirt',join?.shoulder);
+    strip(i,half,half+shoulder,forest?0x716341:verge,pavementLift,bridge?'stone':'dirt',join?.shoulder);
     const center=points[i],soil=dirt?trailMaterial(center.x,center.z,track.id):'asfalto';
-    strip(i,-half,half,onCreekDeck(center.x,center.z)?0xabaa9e:dirt?(soil==='cascalho'?0xa39176:soil==='lama'?0x92694c:soil==='areia'?0xc19768:0xb67e51):track.cobbles?0xa89d8e:track.id==='estrada-capela'?0x69665c:0x515655,pavementLift,track.cobbles,join?.pavement);
+    const kind=track.cobbles?'cobble':soil==='cascalho'?'gravel':soil==='lama'?'mud':soil==='areia'?'sand':dirt?'dirt':'asphalt';
+    strip(i,-half,half,onCreekDeck(center.x,center.z)?0xabaa9e:dirt?(soil==='cascalho'?0xa39176:soil==='lama'?0x92694c:soil==='areia'?0xc19768:0xb67e51):track.cobbles?0xa89d8e:track.id==='estrada-capela'?0x69665c:0x515655,pavementLift,kind,join?.pavement);
     if(bridge){
      for(const sign of [-1,1]){
       strip(i,sign*.15-.065,sign*.15+.065,0xffc345,pavementLift+.014);
@@ -200,7 +208,20 @@ export function horizonRoads(water=inlandWater().river){
     beam(new T.Vector3(creek.x-30,43.68,creek.z),new T.Vector3(creek.x+30,43.68,creek.z),.6,8.45,0xa59b84);
    }
   }
-  if(xyz.length){const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(xyz,3));g.setAttribute('color',new T.Float32BufferAttribute(rgb,3));g.setIndex([...indices,...stoneIndices]);if(stoneIndices.length){g.addGroup(0,indices.length,0);g.addGroup(indices.length,stoneIndices.length,1)}g.computeVertexNormals();worldUV(g,2.5);g.computeBoundingSphere();const mesh=new T.Mesh(g,stoneIndices.length?[paint,cobble]:paint);mesh.userData.sharedMaterial=true;mesh.receiveShadow=true;group.add(mesh)}
+  if(xyz.length){
+   const g=new T.BufferGeometry(),indices:number[]=[],used:T.MeshStandardMaterial[]=[];
+   g.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
+   g.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
+   for(const [kind,faces] of batches){
+    if(!faces.length)continue;
+    g.addGroup(indices.length,faces.length,used.length);
+    for(const index of faces)indices.push(index);
+    used.push(roadMaterial(kind));
+   }
+   g.setIndex(indices);g.computeVertexNormals();worldUV(g,2.5);g.computeBoundingSphere();
+   const mesh=new T.Mesh(g,used.length===1?used[0]:used);
+   mesh.userData.sharedMaterial=true;mesh.receiveShadow=true;group.add(mesh);
+  }
   if(matrix.length){const m=new T.InstancedMesh(cube,timber,matrix.length);matrix.forEach((v,i)=>{m.setMatrixAt(i,v);m.setColorAt(i,colors[i])});m.computeBoundingSphere();m.castShadow=m.receiveShadow=true;group.add(m)}
  };
 }

@@ -1,0 +1,144 @@
+import * as T from 'three';
+
+// Linear tint multiplies the biome / road colour already stored on the mesh.
+// The two packed channels follow Three's AO (R) and roughness (G) convention.
+const profiles={
+ asphalt:{rough:.78,grain:.17,relief:.21,pebbles:4300},
+ dirt:   {rough:.9,grain:.19,relief:.26,pebbles:680},
+ gravel: {rough:.85,grain:.24,relief:.39,pebbles:2600},
+ mud:    {rough:.58,grain:.11,relief:.15,pebbles:170},
+ sand:   {rough:.93,grain:.14,relief:.12,pebbles:75},
+ grass:  {rough:.95,grain:.18,relief:.24,pebbles:0},
+ stone:  {rough:.81,grain:.14,relief:.17,pebbles:280},
+ cobble: {rough:.79,grain:.13,relief:.17,pebbles:0},
+};
+export type SurfaceKind=keyof typeof profiles;
+const size=256,mask=size-1,count=size*size;
+const at=(x:number,y:number)=>(y&mask)*size+(x&mask);
+const byte=(v:number)=>Math.round(255*Math.max(0,Math.min(1,v)));
+let anisotropy=1;
+
+function tile(name:string,data:Uint8Array){
+ const texture=new T.DataTexture(data,size,size);
+ texture.name=name;
+ texture.wrapS=texture.wrapT=T.RepeatWrapping;
+ texture.magFilter=T.LinearFilter;
+ texture.minFilter=T.LinearMipmapLinearFilter;
+ texture.generateMipmaps=true;
+ texture.anisotropy=anisotropy;
+ texture.needsUpdate=true;
+ return texture;
+}
+
+function* generate(kind:SurfaceKind){
+ const profile=profiles[kind];
+ let seed=7919;
+ for(const c of kind)seed=Math.imul(seed,31)+c.charCodeAt(0);
+ const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+ const height=new Float32Array(count),tone=new Float32Array(count);
+ const base=new Uint8Array(count*4),normal=new Uint8Array(count*4),arm=new Uint8Array(count*4);
+
+ // Periodic noise at three scales. Interpolate back to cell zero at both edges.
+ const field=new Float32Array(count);
+ for(const period of [64,16,4]){
+  const n=size/period,grid=Float32Array.from({length:n*n},()=>random()-.5);
+  for(let y=0;y<size;y++){
+   if(y%32===0)yield;
+   const row=Math.floor(y/period),j=row*n,k=((row+1)%n)*n;
+   const v=y%period/period,b=v*v*(3-2*v);
+   for(let x=0;x<size;x++){
+    const i=Math.floor(x/period),m=(i+1)%n,u=x%period/period,a=u*u*(3-2*u);
+    field[y*size+x]+=((1-a)*grid[j+i]+a*grid[j+m])*(1-b)+((1-a)*grid[k+i]+a*grid[k+m])*b;
+   }
+  }
+ }
+ const blocks=Float32Array.from({length:8*16},()=>random()-.5);
+ for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+  if(x===0&&y%16===0)yield;
+  const i=y*size+x,f=field[i],grain=random()-.5;
+  let h=grain*profile.relief+f*.48,c=.89+grain*profile.grain+f*.1;
+  if(kind==='cobble'){
+   const row=y>>4,s=(x+(row%2)*16)&mask;
+   const edge=Math.min(s%32+.5,31.5-s%32,y%16+.5,15.5-y%16);
+   const bevel=T.MathUtils.smoothstep(edge+f*.55,.4,3.3);
+   const block=blocks[row*8+(s>>5)];
+   h+=bevel*(1.55+block*.38);
+   c*=.42+bevel*(.58+block*.24);
+  }else if(kind==='asphalt'){
+   h*=.65;c-=Math.max(0,f-.35)*.12;
+  }else if(kind==='sand'||kind==='mud'){
+   const ridge=Math.sin(y*Math.PI/8+f*2+Math.sin(x*Math.PI/32));
+   h+=ridge*.21;c+=ridge*.04;
+  }
+  height[i]=h;tone[i]=c;
+ }
+
+ // Embedded aggregate wraps across tile edges, including the normal gradients.
+ for(let j=0;j<profile.pebbles;j++){
+  if(j%256===0)yield;
+  const cx=random()*size,cy=random()*size;
+  const r=kind==='asphalt'?.6+random()*1.15:.85+random()**2*3.3;
+  const tint=(random()-.56)*(kind==='asphalt'?.52:.76);
+  const stretch=1+random()*.8,skew=random()-.5;
+  for(let y=Math.floor(cy-r);y<=cy+r;y++)for(let x=Math.floor(cx-r);x<=cx+r;x++){
+   const dome=1-((x-cx+skew*(y-cy))**2+(y-cy)**2*stretch)/(r*r);
+   if(dome<=0)continue;
+   const i=at(x,y);
+   height[i]+=dome*r*(kind==='asphalt'?.12:.29);
+   tone[i]+=dome*tint;
+  }
+ }
+ if(kind==='grass'){
+  for(let blade=0;blade<5500;blade++){
+   if(blade%512===0)yield;
+   const x=random()*size,y=random()*size,lean=random()*2-1,tint=random()*.36-.18;
+   for(let k=0;k<4;k++){
+    const i=at(Math.floor(x+k*lean),Math.floor(y+k));
+    height[i]+=.14;tone[i]+=tint;
+   }
+  }
+ }
+ for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+  if(x===0&&y%16===0)yield;
+  const i=y*size+x,p=i*4;
+  const l=height[at(x-1,y)],r=height[at(x+1,y)],d=height[at(x,y-1)],u=height[at(x,y+1)];
+  const dx=(l-r)*.5,dy=(d-u)*.5,scale=.5/Math.sqrt(1+dx*dx+dy*dy);
+  normal[p]=byte(.5+dx*scale);normal[p+1]=byte(.5+dy*scale);normal[p+2]=byte(.5+scale);
+  const cavity=Math.max(0,(l+r+d+u)*.25-height[i]);
+  arm[p]=byte(1-Math.min(.54,cavity*1.15));
+  arm[p+1]=byte(profile.rough+field[i]*.12+(.88-tone[i])*.32);
+  const warmth=field[i]*(kind==='asphalt'?.01:.045);
+  base[p]=byte(tone[i]+warmth);base[p+1]=byte(tone[i]);base[p+2]=byte(tone[i]-warmth);
+  base[p+3]=normal[p+3]=arm[p+3]=255;
+ }
+ const packed=tile(kind+' AO + roughness',arm);
+ return {map:tile(kind+' albedo',base),normalMap:tile(kind+' normal',normal),aoMap:packed,roughnessMap:packed};
+}
+
+type Maps=Record<'map'|'normalMap'|'aoMap'|'roughnessMap',T.DataTexture>;
+const cache=new Map<SurfaceKind,Maps>();
+// Prepare once during the progressive loading screen, never on a new road tile.
+export function* prepareSurfaceTextures(){
+ for(const kind of Object.keys(profiles) as SurfaceKind[]){
+  if(!cache.has(kind))cache.set(kind,yield* generate(kind));
+ }
+}
+export function surfaceTextures(kind:SurfaceKind){
+ let maps=cache.get(kind);
+ if(!maps){
+  const work=generate(kind);
+  let step=work.next();
+  while(!step.done)step=work.next();
+  maps=step.value;
+  cache.set(kind,maps);
+ }
+ return maps;
+}
+export function textureQuality(value:number){
+ anisotropy=value;
+ for(const maps of cache.values())for(const texture of [maps.map,maps.normalMap,maps.aoMap]){
+  if(texture.anisotropy===value)continue;
+  texture.anisotropy=value;
+  texture.needsUpdate=true;
+ }
+}

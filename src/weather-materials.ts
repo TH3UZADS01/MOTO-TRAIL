@@ -90,8 +90,12 @@ export function wetRoad(material: T.MeshStandardMaterial, dirt: boolean) {
       }
     `).replace('#include <roughnessmap_fragment>', `
       #include <roughnessmap_fragment>
-      roughnessFactor = mix(roughnessFactor, .41 + earth * .21, wetness);
+      roughnessFactor *= mix(1., .52 + earth * .2, wetness);
       roughnessFactor = mix(roughnessFactor, .17, puddle);
+    `).replace('#include <normal_fragment_maps>', `
+      vec3 dryPlaneNormal = normal;
+      #include <normal_fragment_maps>
+      normal = normalize(mix(normal, dryPlaneNormal, puddle * .9));
     `).replace('#include <opaque_fragment>', `
       // Schlick approximation for reflected skylight. Three's specular
       // lighting above also responds to real headlamps at the new roughness.

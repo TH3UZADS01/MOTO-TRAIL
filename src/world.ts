@@ -6,7 +6,7 @@ import {interiorScenery,interiorWaters} from './interior-scenery';
 import {horizonRoads} from './horizon-roads';
 import {speedHumpMeshes} from './speed-hump-meshes';
 import {WorkQueue,STREAMING_TUNING,type ChunkState} from './streaming';
-import {terrainSteps} from './terrain';
+import {terrainSteps,terrainSurface} from './terrain';
 import {interior,horizons} from './map-layout';
 import {scars} from './pavement';
 import {makePlaceLights} from './place-lights';
@@ -18,6 +18,7 @@ import {channelGeometry,inlandWater} from './inland-water';
 import {vegetationFactory} from './vegetation';
 import {BIOME_TUNING} from './biomes';
 import {enableShadows,surfaceMaterial,worldUV} from './graphics';
+import {prepareSurfaceTextures} from './surface-textures';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import * as T from 'three';
 import {height,terrain,trailMaterial,ribbon,terrainPatch,road,nearest,pois,stations,villages,viewpoints,lakes,routes,nearestRoute,nearRoute,bridges,specials,deepWater,lakeRadius,viaductRoadBed} from './terrain';
@@ -27,6 +28,7 @@ export type {Obstacle} from './obstacle';
 export const obstacles:Obstacle[]=[];
 const fixed:Obstacle[]=[];
 export function* makeWorldSteps(scene:T.Scene){
+ yield* prepareSurfaceTextures();
  floors.clear();
  function addPavement(mesh:ReturnType<typeof ribbon>){
   floors.mesh(mesh.geometry);scene.add(mesh);
@@ -382,12 +384,13 @@ export function* makeWorldSteps(scene:T.Scene){
  const chunks=new Map<string,Chunk>();const dummy=new T.Object3D();
  const queue=new WorkQueue(),states=new Map<string,ChunkState>();
  let activeChunks=0,lastUpdateTime=0,colliderMs=0,viewDistance=700;
- const landMaterial=surfaceMaterial('grass',0xffffff,true);
+ const landMaterial=surfaceMaterial('grass',0xffffff,true),sandMaterial=surfaceMaterial('sand',0xffffff,true);
  function release(group:T.Group){group.traverse(o=>{if(o instanceof T.InstancedMesh)o.dispose();else if(o instanceof T.Mesh){if(!o.userData.sharedGeometry)o.geometry.dispose();if(!o.userData.sharedMaterial)(o.material as T.Material).dispose()}});group.removeFromParent()}
 
  function* chunk(gx:number,gz:number){const group=new T.Group(),hits:Obstacle[]=[],cx=gx*256,cz=gz*256;let complete=false;
   try{
-  const land=yield* terrainSteps(cx,cz);land.material.dispose();land.material=landMaterial;land.userData.sharedMaterial=true;group.add(land);yield;
+  const land=yield* terrainSteps(cx,cz,256,terrainSurface(cx,cz)==='sand'?sandMaterial:landMaterial);
+  land.userData.sharedMaterial=true;group.add(land);yield;
   yield* buildRoads(gx,gz,group,hits);buildSpeedHumps(gx,gz,group);
   const closeProps=new T.Group();group.add(closeProps);
   yield* interiorProps.build(gx,gz,group,hits,closeProps);yield;
