@@ -194,7 +194,7 @@ Veja [REVISAO-V6.md](REVISAO-V6.md) para as sete melhorias, parâmetros ajustáv
 
 ## UPDATE 01 — postura, giro e dia/noite
 
-Veja [UPDATE-01.md](UPDATE-01.md) para comandos, limites, ajustes e roteiro de testes. Analógico esquerdo vertical (ou I/K) controla a postura: inclinar para frente reduz o arrasto aerodinâmico; para trás, com aceleração, permite empinar até 45°. O limite de velocidade é fixo por moto. Há câmbio manual ou automático, corte de giro integrado às marchas, ciclo de 24 minutos com faróis automáticos e consumo 10% maior. Cliente e servidor usam `vale-horizonte-v7`.
+Veja [UPDATE-01.md](UPDATE-01.md) para comandos, limites, ajustes e roteiro de testes. Analógico esquerdo vertical (ou I/K) controla a postura: inclinar para frente reduz o arrasto aerodinâmico; para empinar, incline para trás, acelere com a embreagem apertada (Shift, RB ou EMB) e solte a embreagem de uma vez. Nas motos fortes, basta inclinar para trás e acelerar com torque suficiente. O limite de velocidade é fixo por moto. Há câmbio manual ou automático, corte de giro integrado às marchas, ciclo de 24 minutos com faróis automáticos e consumo 10% maior. Cliente e servidor usam `vale-horizonte-v7`.
 
 ### Drift
 

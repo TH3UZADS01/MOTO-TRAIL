@@ -78,11 +78,11 @@ test('100 km/h attainable on level asphalt and braking remains effective',()=>{
 test('turn radius grows progressively with speed',()=>{const radius=(v:number)=>1.238/Math.tan(steeringAngle(v,1));assert.ok(radius(2)<3);assert.ok(radius(10)>radius(2)*3);assert.ok(radius(22)>radius(10)*3);assert.equal(steeringAngle(4,-1),-steeringAngle(4,1));});
 test('realistic wheelie responds to real first-gear pitch torque and stays unavailable in a high gear',()=>{
  const r=new Ride();r.spec=getVehicle('cg150');r.speed=10/3.6;r.gear=1;r.bodyLean=-1;
- for(let i=0;i<60;i++)r.step(1/60,1,0,0,[],false,-1,false);
+ for(let i=0;i<60;i++)r.step(1/60,1,0,0,[],false,-1,false,false,i<20?1:0);
  assert.ok(r.wheelie>0,`expected first-gear lift; debug=${JSON.stringify(r.wheelieDebug)}`);
  assert.ok(r.wheelieDebug.pitchTorque>r.wheelieDebug.stabilizingTorque*.95);
  r.resetBody();r.gear=5;r.wheelie=0;r.speed=10/3.6;
- for(let i=0;i<60;i++)r.step(1/60,1,0,0,[],false,0,false);
+ for(let i=0;i<60;i++)r.step(1/60,1,0,0,[],false,-1,false,false,i<20?1:0);
  assert.equal(r.wheelie,0);
 });
 test('20 km route has reachable stations every few kilometers',()=>{assert.ok(roadLength>=20000&&roadLength<20200);const originalStations=stations.slice(0,5);const indices=originalStations.map(s=>nearest(s.x,s.z).index).sort((a,b)=>a-b);for(let i=0;i<indices.length;i++){const gap=((indices[(i+1)%indices.length]-indices[i]+5000)%5000)/5000*roadLength;assert.ok(gap<4500)}for(const p of originalStations)assert.ok(nearest(p.x,p.z).distance<30)});
@@ -125,7 +125,7 @@ test('stock GS lifts in second with rearward input and stays planted during a ne
  for(const kmh of [35,55])for(const body of [-1,0]){
   const r=new Ride();r.spec=getVehicle('r1200gs');
   r.speed=kmh/3.6;r.gear=2;r.contact=()=>{r.pitch=0};
-  for(let i=0;i<60;i++)r.step(1/60,1,0,0,[],false,body,false);
+  for(let i=0;i<110;i++)r.step(1/60,1,0,0,[],false,body,false);
   assert.equal(r.gear,2);assert.equal(r.fallen,false);
   if(body<0)assert.ok(r.wheelie>Math.PI/6);else assert.equal(r.wheelie,0);
  }

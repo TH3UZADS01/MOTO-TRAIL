@@ -26,16 +26,29 @@ test('packing live particles preserves each simulation position after a dead slo
  dust.activeCount=2;dust.advance(.01);dust.advance(.01);
  const pos=dust.points.geometry.getAttribute('position');assert.equal(pos.getX(0),10);assert.equal(pos.getX(1),20);dust.dispose();
 });
-test('clutch pulse charges, releases once and requires release plus cooldown',()=>{
- const e=new Powertrain(),spec=getVehicle('pop');let boostedFrames=0;
- for(let i=0;i<180;i++){e.update(1/60,3,spec,spec.maxSpeed,1,0,false,false);e.updateClutchKick(1/60,spec,3,1,0,-1,true);if(e.clutchKickGain>1)boostedFrames++}
- assert.ok(boostedFrames>5&&boostedFrames<20);assert.equal(e.clutchKickGain,1);
- e.updateClutchKick(1/60,spec,3,1,0,0,true);e.updateClutchKick(1/60,spec,3,1,0,-1,true);assert.ok(e.clutch<.5);
- e.updateClutchKick(1/60,spec,3,1,1,-1,true);assert.equal(e.clutchKickGain,1);
- e.reset();assert.equal(e.clutchKickGain,1);
+test('only powerful bikes can lift with rearward input and throttle alone',()=>{
+ const powerful=['gsx750','r1200gs','africaTwin','xt660r','tiger800','ktm450','harley','xj6'];
+ for(const spec of vehicles){
+  const r=new Ride(()=>0);r.spec=spec;r.speed=3;r.sampleContact=()=> 'asfalto';
+  let peak=0;
+  for(let i=0;i<160&&peak<.1;i++){
+   step(r,1,-1);
+   assert.equal(r.engine.releaseImpulse,0,spec.id);
+   peak=Math.max(peak,r.wheelie);
+  }
+  if(powerful.includes(spec.id))assert.ok(peak>=.1,spec.id);
+  else assert.equal(peak,0,spec.id);
+ }
 });
+function holdClutch(r:Ride){
+ r.x=-310;r.z=0;r.contact=()=>{r.pitch=0};
+ for(let i=0;i<30;i++){
+  r.step(1/60,1,0,0,[],false,-1,false,false,1);
+  assert.equal(r.wheelie,0,r.spec.id);
+ }
+}
 test('each bike can release body input and balance on throttle alone, then brake down',()=>{
- for(const spec of vehicles){const r=new Ride();r.spec=spec;r.speed=3;let lifted=false,airFrames=0;
+ for(const spec of vehicles){const r=new Ride();r.spec=spec;r.speed=3;holdClutch(r);let lifted=false,airFrames=0;
   for(let i=0;i<360;i++){
    const gas=lifted?Math.max(0,Math.min(1,.55+(.5-r.wheelie)*2-(r as any).wheelieAngularVelocity*.8)):1;
    step(r,gas,lifted?0:-1);if(r.wheelie>.4)lifted=true;if(lifted&&r.wheelie>.08&&!r.fallen)airFrames++;
@@ -57,24 +70,11 @@ test('45 degree wheelie returns promptly without throttle and faster with brakin
   assert.ok(durations[1]<.75&&durations[1]<durations[0],`${spec.id}: brake ${durations[1]}`);
  }
 });
-test('body pull lifts the front promptly without requiring prolonged throttle buildup',()=>{
- for(const spec of vehicles){const r=new Ride();r.spec=spec;r.speed=3;let ticks=0;
-  while(r.wheelie<.6&&ticks<180){step(r,1,-1);ticks++}
-  assert.ok(r.wheelie>=.6,`${spec.id}: failed to reach 34 degrees`);
-  assert.ok(ticks/60<(spec.id==='caloi'?3:1.5),`${spec.id}: ${ticks/60}s`);
- }
-});
-test('clutch flare reaches high RPM without exceeding redline and settles after engagement',()=>{
- for(const spec of vehicles)for(const dt of [1/60,1/120]){const e=new Powertrain();let peak=0;
-  for(let time=0;time<1.5;time+=dt){e.update(dt,3,spec,spec.maxSpeed,1,0,false,false);e.updateClutchKick(dt,spec,3,1,0,-1,true);peak=Math.max(peak,e.rpm);assert.ok(e.rpm<spec.redlineRpm)}
-  assert.ok(peak>spec.redlineRpm*.92,spec.id);assert.ok(e.rpm<spec.idleRpm+(spec.redlineRpm-spec.idleRpm)*.65,spec.id);assert.equal(e.clutchKickGain,1);
- }
-});
-
-test('clutch wheelie impulse also reaches the upper RPM band with partial throttle',()=>{
- for(const spec of vehicles){const e=new Powertrain();let peak=0;
-  for(let time=0;time<.6;time+=1/60){e.update(1/60,3,spec,spec.maxSpeed,.5,0,false,false);e.updateClutchKick(1/60,spec,3,.5,0,-1,true);peak=Math.max(peak,e.rpm);assert.ok(e.rpm<spec.redlineRpm)}
-  assert.ok(peak>spec.redlineRpm*.80,spec.id);
+test('a manual clutch release with rearward input lifts each bike',()=>{
+ for(const spec of vehicles){
+  const r=new Ride();r.spec=spec;r.speed=3;holdClutch(r);
+  for(let i=0;i<90&&r.wheelie<.1;i++)step(r,1,-1);
+  assert.ok(r.wheelie>=.1,spec.id);
  }
 });
 test('muted effects do not queue discovery or crash sounds',()=>{
@@ -85,22 +85,29 @@ test('effects volume updates the shared gain even for already scheduled sounds',
  s.ctx={currentTime:2};s.effectsOutput={gain:{setTargetAtTime:(value:number)=>{target=value}}};
  s.effects=.2;assert.equal(target,.2);s.effects=0;assert.equal(target,0);assert.equal(s.volume,.5);
 });
-test('clutch kick cannot engage while pushing, braking, stalled or in neutral',()=>{
- for(const mode of ['push','brake','stall','gear']){const e=new Powertrain(),spec=getVehicle('cg150');e.gear=mode==='gear'?0:1;e.stalled=mode==='stall';e.clutch=1;
-  for(let i=0;i<90;i++)e.updateClutchKick(1/60,spec,3,1,mode==='brake'?1:0,-1,true,mode==='push');
-  assert.equal(e.clutchKickGain,1,mode);assert.equal(e.clutch,1,mode);
+test('a manual clutch release is cancelled when disabled, stalled or in neutral',()=>{
+ for(const mode of ['disabled','stall','gear']){
+  const e=new Powertrain(),spec=getVehicle('cg150');
+  e.rpm=spec.redlineRpm;
+  for(let i=0;i<30;i++)e.updateLeverRelease(1/60,spec,3,1,1,true);
+  if(mode==='gear')e.gear=0;
+  if(mode==='stall')e.stalled=true;
+  e.updateLeverRelease(1/60,spec,3,0,1,mode!=='disabled');
+  assert.equal(e.releaseImpulse,0,mode);
  }
 });
 
-test('each forward gear can deliver one clutch impulse on every motorcycle',()=>{
+test('each forward gear can deliver a manual clutch impulse on every motorcycle',()=>{
  for(const spec of vehicles)for(let gear=1;gear<=spec.gears;gear++){
-  const e=new Powertrain();e.gear=gear;const speed=e.speedAtRpm(spec.peakPowerRpm*.75,spec,gear);
-  let peak=1;
-  for(let tick=0;tick<60;tick++){
-   e.update(1/60,speed,spec,spec.maxSpeed,1,0,false,false);
-   e.updateClutchKick(1/60,spec,speed,1,0,-1,true);
-   peak=Math.max(peak,e.clutchKickGain);
+  const e=new Powertrain();e.gear=gear;const speed=e.speedAtRpm(spec.peakPowerRpm*.5,spec,gear);
+  let peak=0;
+  for(let tick=0;tick<100;tick++){
+   const lever=tick<60?1:0;
+   e.update(1/60,speed,spec,spec.maxSpeed,1,0,false,false,lever);
+   e.updateLeverRelease(1/60,spec,speed,lever,1,true);
+   peak=Math.max(peak,e.releaseImpulse);
   }
-  assert.ok(peak>1.5,spec.id+' gear '+gear);
+  assert.ok(peak>0,spec.id+' gear '+gear);
+  assert.equal(e.releaseImpulse,0);
  }
 });

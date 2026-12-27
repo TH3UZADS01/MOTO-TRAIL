@@ -59,7 +59,7 @@ test('wheelie pose anticipates the launch and settles into a sustained balancing
  const seatedHipZ=rig.hips.position.z;
  let launchObserved=false;
  for(let i=0;i<120;i++){
-  ride.step(1/60,1,0,0,[],false,-1,false);
+  ride.step(1/60,1,0,0,[],false,-1,false,false,i<30?1:0);
   if(ride.wheelieLaunch>0){
    launchObserved=true;
    assert.ok(ride.wheelie<.08,'launch signal should precede visible wheel elevation');

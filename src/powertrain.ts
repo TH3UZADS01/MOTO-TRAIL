@@ -156,7 +156,7 @@ export class Powertrain {
     this.pedal=false;this.dimPanel=false;this.starterRate=1;
     this.ignition=state;this.crankLeft=0;this.rpm=this.ratio=this.clutch=0;
     this.limiting=this.cutting=this.lugging=false;
-    this.cancelBlip();this.resetEngineBrake();this.resetClutchKick();
+    this.cancelBlip();this.resetEngineBrake();this.resetLeverRelease();
   }
   cancelStarter(held=this.starterHeld){
     this.starterHeld=held;
@@ -202,19 +202,13 @@ export class Powertrain {
   private get shiftDelay(){return ENGINE_TUNING.shiftDelay+this.oilRoughness*ENGINE_TUNING.shiftBlend}
   private shiftCooldown = 0;
   private phase = 0;
-  private kickTime = 0;
-  private kickCooldown = 0;
-  private kickHeld = false;
-  private kickGear = 1;
-  private kickBaseRpm = 0;
-  clutchKickGain = 1;
   private releaseGear = 0;
   private leverHeld = 0;
   private releaseCharge = 0;
   private releaseDelay = 0;
   private releaseTime = 0;
   releaseImpulse = 0;
-  private clearRelease() {
+  resetLeverRelease() {
     this.releaseGear = this.leverHeld = this.releaseCharge = this.releaseDelay = this.releaseTime = this.releaseImpulse = 0;
   }
   // Store the excess engine speed while the rider holds the lever. A slow
@@ -222,7 +216,7 @@ export class Powertrain {
   updateLeverRelease(dt:number,spec:VehicleSpec,speed:number,lever:number,throttle:number,enabled:boolean) {
     if(!enabled||!this.running||this.stalled||this.gear<1||throttle<.35||
        (this.releaseGear && this.releaseGear!==this.gear)){
-      this.clearRelease();
+      this.resetLeverRelease();
       return;
     }
     if(lever>=.8){
@@ -239,101 +233,18 @@ export class Powertrain {
     if(this.releaseTime===0){
       if(lever>.28){
         this.releaseDelay+=dt;
-        if(this.releaseDelay>=.2)this.clearRelease();
+        if(this.releaseDelay>=.2)this.resetLeverRelease();
         return;
       }
       this.leverHeld=0;
       this.releaseCharge*=1-smoothstep(this.releaseDelay/.2);
-      if(!this.releaseCharge){this.clearRelease();return}
+      if(!this.releaseCharge){this.resetLeverRelease();return}
       this.releaseTime=duration;
     }
-    if(lever>.28){this.clearRelease();return}
+    if(lever>.28){this.resetLeverRelease();return}
     this.releaseTime=Math.max(0,this.releaseTime-dt);
-    if(!this.releaseTime){this.clearRelease();return}
+    if(!this.releaseTime){this.resetLeverRelease();return}
     this.releaseImpulse=this.releaseCharge*Math.sin(Math.PI*this.releaseTime/duration);
-  }
-  resetClutchKick() {
-    this.clearRelease();
-    this.kickTime = 0;
-    this.kickCooldown = 0;
-    this.kickHeld = false;
-    this.clutchKickGain = 1;
-  }
-  updateClutchKick(
-    dt: number,
-    spec: VehicleSpec,
-    speed: number,
-    throttle: number,
-    brake: number,
-    bodyInput: number,
-    grounded: boolean,
-    disabled = false,
-  ) {
-    const t = BODY_TUNING,
-      held = bodyInput < -0.55;
-    if (!held) this.kickHeld = false;
-    else if (this.releaseImpulse>0) this.kickHeld = true;
-    this.kickCooldown = Math.max(0, this.kickCooldown - dt);
-    this.clutchKickGain = 1;
-    const allowed =
-      !disabled &&
-      !this.stalled &&
-      !this.limiting &&
-      brake < 0.05 &&
-      throttle > 0.45 &&
-      speed >= t.minWheelieSpeed &&
-      this.gear >= 1 && this.gear <= spec.gears;
-    if (!allowed || this.gear !== this.kickGear) this.kickTime = 0;
-    if (
-      held &&
-      !this.kickHeld &&
-      allowed &&
-      grounded &&
-      this.kickCooldown === 0
-    ) {
-      this.kickHeld = true;
-      this.kickTime = t.clutchCharge + t.clutchRelease;
-      this.kickCooldown = t.clutchCooldown;
-      this.kickGear = this.gear;
-      this.kickBaseRpm = this.rpm;
-    }
-    if (this.kickTime <= 0) return;
-    this.kickTime = Math.max(0, this.kickTime - dt);
-    // Keep a strong flare even with a partially pressed trigger; the redline clamp below still applies.*
-    const flare = Math.max(
-      t.clutchMinimumPeakRatio * spec.redlineRpm - this.kickBaseRpm,
-      t.clutchRpm,
-      spec.idleRpm +
-        (spec.redlineRpm - spec.idleRpm) * t.clutchPeakRatio * throttle -
-        this.kickBaseRpm,
-    );
-    if (this.kickTime > t.clutchRelease) {
-      const charge = 1 - (this.kickTime - t.clutchRelease) / t.clutchCharge;
-      // An RPM target, not an additive boost every frame, keeps the flare consistent at any tick rate.*
-      this.clutch *= 0.35;
-      this.rpm = Math.min(
-        spec.redlineRpm - 100,
-        Math.max(
-          this.rpm,
-          this.kickBaseRpm + flare * smoothstep(Math.min(1, charge / 0.65)),
-        ),
-      );
-    } else {
-      const release = this.kickTime / t.clutchRelease;
-      this.clutchKickGain = 1 + t.clutchBoost * Math.sin(Math.PI * release);
-      this.rpm = Math.min(
-        spec.redlineRpm - 100,
-        Math.max(
-          this.rpm,
-          this.kickBaseRpm + flare * smoothstep(Math.min(1, release / 0.85)),
-        ),
-      );
-    }
-    this.ratio = clamp(
-      (this.rpm - spec.idleRpm) / (spec.redlineRpm - spec.idleRpm),
-      0,
-      1,
-    );
   }
   get driveFactor() {
     return this.running && !this.cutting ? 1 : 0;
@@ -466,8 +377,7 @@ export class Powertrain {
       this.torqueAtRpm(this.torqueRpm, spec) *
       this.torqueScale *
       this.getTotalRatio(spec, gear) *
-      delivered *
-      this.clutchKickGain
+      delivered
     );
   }
   wheelForce(spec: VehicleSpec, speed: number, throttle = 1, gear = this.gear) {
@@ -530,7 +440,7 @@ export class Powertrain {
   }
   reset(idleRpm = ENGINE_TUNING.idleRpm) {
     this.clearShiftPulse();
-    this.resetClutchKick();
+    this.resetLeverRelease();
     this.gear = 1;
     this.cancelStarter();
     this.rpm = this.running?idleRpm:0;
@@ -565,7 +475,7 @@ export class Powertrain {
       this.shiftTime = 0;
       this.clutch = 0;
       this.cancelBlip();
-      this.resetClutchKick();
+      this.resetLeverRelease();
       this.limiting = this.cutting = this.lugging = this.stalled = false;
       return true;
     }

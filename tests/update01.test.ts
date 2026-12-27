@@ -81,6 +81,8 @@ test('wheelie passes the old 45-degree cap, loop-out falls, braking lands, and r
  // Measure deceleration from loop-out, before the bike has come to rest.
  // The time to reach the balance point depends on the available rear support.
  const r=new Ride();
+ r.speed=3;r.x=-310;r.z=0;r.contact=()=>{r.pitch=0};
+ for(let i=0;i<30;i++)r.step(1/60,1,0,0,[],false,-1,true,false,1);
  for(let i=0;i<300&&!r.fallen;i++)flatStep(r,-1);
  assert.ok(r.wheelie>Math.PI/4);
  assert.equal(r.fallen,true);

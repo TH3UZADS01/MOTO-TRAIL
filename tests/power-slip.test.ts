@@ -22,24 +22,24 @@ function clutchStart(surface:'asfalto'|'terra'|'lama',wet=0,hz=60,releaseSeconds
  return {lift,slide,spin,peak,fallen:r.fallen};
 }
 
-test('clutch release on asphalt scales with engine power and preserves the dirt launch',()=>{
+test('clutch release without rearward input keeps the front down and preserves the dirt launch',()=>{
  const start=(id:VehicleId)=>clutchStart('asfalto',0,60,0,1,1,id);
  const gsx=start('gsx750'),cg=start('cg150');
- assert.ok(gsx.lift>.35&&gsx.lift>cg.lift*3);
  for(const result of [gsx,cg,start('ktm450'),start('r1200gs'),start('africaTwin')]){
+  assert.equal(result.lift,0);
   assert.equal(result.fallen,false);
  }
  const dirt=clutchStart('terra',0,60,0,1,1,'gsx750');
  assert.ok(dirt.lift===0&&dirt.spin>.75&&dirt.spin<1,JSON.stringify(dirt));
 });
 
-test('abrupt lever release from rest lifts on dry pavement and spins on slippery surfaces',()=>{
+test('abrupt lever release from rest transfers torque on dry pavement and spins on slippery surfaces',()=>{
  for(const hz of [30,60,120]){
   const dry=clutchStart('asfalto',0,hz);
-  assert.ok(dry.peak>.9&&dry.lift>.12);
+  assert.ok(dry.peak>.9&&dry.lift===0);
   for(const slippery of [clutchStart('terra',0,hz),clutchStart('lama',0,hz),clutchStart('asfalto',1,hz)]){
    assert.ok(slippery.spin>dry.spin+.1&&slippery.slide>.005); 
-   assert.ok(slippery.lift<dry.lift*.5);
+   assert.equal(slippery.lift,0);
   }
  }
 });
@@ -84,10 +84,10 @@ function launch(id:VehicleId,surface:'terra'|'asfalto'|'lama',throttle=1,wetness
  return {ride,lift,slide,spin,offset};
 }
 
-test('power alone lifts the front on asphalt only with sufficient drive torque',()=>{
+test('power alone keeps the front planted even at full throttle',()=>{
  for(const id of ['gsx750','ktm450','r1200gs','africaTwin'] as const){
   const full=launch(id,'asfalto');
-  assert.ok(full.lift>.1&&full.lift<.65,id);
+  assert.equal(full.lift,0,id);
   assert.equal(full.slide,0);
   assert.equal(launch(id,'asfalto',.4).lift,0);
  }

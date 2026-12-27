@@ -72,11 +72,11 @@ test('R15 keeps its mirrors on the fairing and clears the rear light',()=>{
  assert.ok(plate.max.z<light.min.z);
 });
 
-test('R15 lifts in first gear when the rider pulls back',()=>{
+test('R15 lifts in first gear with rearward input and clutch release',()=>{
  const ride=new Ride();ride.spec=getVehicle('r15');
  let peak=0;
  for(let i=0;i<120;i++){
-  ride.step(1/60,1,0,0,[],false,-1,false);
+  ride.step(1/60,1,0,0,[],false,-1,false,false,i<30?1:0);
   peak=Math.max(peak,ride.wheelie);
  }
  assert.ok(peak>.25&&!ride.fallen);
@@ -114,16 +114,17 @@ test('R15 hands follow the clip-on centres and axes through steering and throttl
  }finally{disposeBike(bike)}
 });
 
-test('R15 can lift in second with a deliberate pull but stays planted with neutral posture',()=>{
+test('R15 can lift in second with a pull and clutch release but stays planted with neutral posture',()=>{
  for(const kmh of [30,40,50])for(const lean of [-1,0]){
   const ride=new Ride();ride.spec=getVehicle('r15');ride.gear=2;ride.speed=kmh/3.6;
   let peak=0;
   for(let i=0;i<120;i++){
-   ride.step(1/60,1,0,0,[],false,lean,false);
+   ride.step(1/60,1,0,0,[],false,lean,false,false,i<30?1:0);
    peak=Math.max(peak,ride.wheelie);
   }
   assert.equal(ride.gear,2);
   assert.ok(!ride.fallen);
-  assert.ok(lean===0?peak<.05:peak>.35,kmh+' km/h, lean '+lean+', lift '+peak);
+  // Less RPM headroom remains for the clutch release near the gear limit.
+  assert.ok(lean===0?peak===0:peak>(kmh===50?.08:.25),kmh+' km/h, lean '+lean+', lift '+peak);
  }
 });

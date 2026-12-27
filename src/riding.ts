@@ -126,7 +126,7 @@ export class Ride {
   brakingDiagnosticsEnabled=false;brakingDiagnostics?:BrakingDebugState;
   bodyLean=0;wheelie=0;wheelieLaunch=0;groundStrike=0;frontBrakeSlip=0;frontWheelSpeed=0;rearWheelSpeed=0;private wheelieLaunchCommandActive=false;private wheelieHeld=false;private brakePressure=0;private tuckedBrakePressure=0;wheelieDebug:WheelieDebugState={gear:1,rpm:0,wheelTorque:0,pitchTorque:0,stabilizingTorque:0,angle:0};
   get topSpeed(){return this.engine.speedAtRedline(this.spec,this.spec.gears)}
-   resetBody(){this.groundStrike=0;this.frontBrakeSlip=0;this.trailBlend=0;this.instability.reset();this.posture.reset();this.frontContact=new WheelContact();this.rearContact=new WheelContact();this.assistedSlide=0;this.engine.resetEngineBrake();this.handling.reset(this.lean);this.suspension.reset();this.burnoutSpeed=0;this.engineThrottle=0;this.engine.cancelBlip();this.drift.reset();this.bodyLean=0;this.wheelie=0;this.wheelieAngularVelocity=0;this.wheelieLaunch=0;this.wheelieLaunchCommandActive=false;this.brakePressure=0;this.tuckedBrakePressure=0;this.engine.resetClutchKick();}
+   resetBody(){this.groundStrike=0;this.frontBrakeSlip=0;this.trailBlend=0;this.instability.reset();this.posture.reset();this.frontContact=new WheelContact();this.rearContact=new WheelContact();this.assistedSlide=0;this.engine.resetEngineBrake();this.handling.reset(this.lean);this.suspension.reset();this.burnoutSpeed=0;this.engineThrottle=0;this.engine.cancelBlip();this.drift.reset();this.bodyLean=0;this.wheelie=0;this.wheelieAngularVelocity=0;this.wheelieLaunch=0;this.wheelieLaunchCommandActive=false;this.brakePressure=0;this.tuckedBrakePressure=0;this.engine.resetLeverRelease();}
   takeImpact(){const impact=this.impact;this.impact=0;return impact}
   applyTrafficImpact(hit:import('./network').TrafficImpact){
     if(this.fallen)return;
@@ -366,7 +366,6 @@ export class Ride {
     // asphalt gets the extra torque, scaled by the engine's power rating.
     const asphaltKick=rearSurface==='asfalto'?impulse*(.35+.36*this.spec.power):0;
     const clutchTorque=impulse+asphaltKick;
-    this.engine.updateClutchKick(dt,this.spec,this.speed,throttle,brake,bodyInput,this.wheelie<BODY_TUNING.airborneThreshold,push||lever>0||impulse>0);
     if(this.fuel.get(this.spec.id)<=0||push||this.engine.stalled)this.engine.cancelBlip();
     this.engineThrottle=push||!this.engine.running||this.fuel.get(this.spec.id)<=0?0:this.engine.effectiveThrottle(throttle);
     this.updatePlug(dt);
@@ -580,38 +579,19 @@ export class Ride {
     const liftThrottle=locked?0:throttle*motor*(1-damage*.75)*(1-lever);
     const wheeliePhysics=this.engine.wheeliePhysics(this.spec,this.speed,liftThrottle,this.bodyLean);
     this.wheelieDebug={gear:this.engine.gear,rpm:this.engine.rpm,wheelTorque:wheeliePhysics.wheelTorque,pitchTorque:wheeliePhysics.pitchTorque*BODY_TUNING.wheeliePitchForceScale,stabilizingTorque:wheeliePhysics.stabilizingTorque,angle:this.wheelie};
-    const physicalWheelieMargin=this.engine.allowWheelie(this.spec,this.speed,liftThrottle,brake,this.bodyLean);
-     // Once airborne, transmit throttle torque without requiring a new body pull.
-     const airborne=this.wheelie>BODY_TUNING.airborneThreshold;
-     const activeWheelie=this.rearWheelGrounded&&!locked&&!hit&&!push&&!this.engine.stalled&&throttle>0&&(airborne||physicalWheelieMargin>0)&&this.speed>=BODY_TUNING.minWheelieSpeed;
-    // Extra lift only during the pull/clutch impulse, not during neutral-body balancing.
-    const launchLoad=Math.max(clamp(-this.bodyLean,0,1),clamp((this.engine.clutchKickGain-1)/BODY_TUNING.clutchBoost,0,1));
-    const launchCommand=activeWheelie&&launchLoad>.12;
-    if(launchCommand&&!this.wheelieLaunchCommandActive)this.wheelieLaunch=Math.max(this.wheelieLaunch,launchLoad);
+    // Powerful bikes can lift on throttle, but still require a deliberate pull.
+    // Once lifted, keep balancing on throttle without another clutch release.
+    const airborne=this.wheelie>BODY_TUNING.airborneThreshold;
+    const launching=!airborne&&bodyInput<-.25&&this.bodyLean<-.12&&
+      (impulse>0||this.spec.power>=BODY_TUNING.powerWheelieMinPower);
+    const activeWheelie=this.rearWheelGrounded&&!locked&&!hit&&!push&&!this.engine.stalled&&throttle>0&&
+      this.speed>=BODY_TUNING.minWheelieSpeed&&
+      (airborne||(launching&&this.engine.allowWheelie(this.spec,this.speed,liftThrottle,brake,this.bodyLean)>0));
+    const launchCommand=launching&&activeWheelie;
+    if(launchCommand&&!this.wheelieLaunchCommandActive)this.wheelieLaunch=-this.bodyLean;
     else this.wheelieLaunch*=Math.exp(-1.8*dt);
     this.wheelieLaunchCommandActive=launchCommand;
-    let pitchMoment=activeWheelie?wheeliePhysics.pitchTorque*BODY_TUNING.wheeliePitchForceScale*(this.spec.wheelieAssist??1)*(1+BODY_TUNING.launchPitchBoost*launchLoad):0;
-    // Power lift uses the actual gear, clutch, torque curve and loaded centre of mass.
-    // Keep the existing body pull and clutch kick available for deliberate wheelies.
-    if(drivingRear&&!hit&&this.speed>=BODY_TUNING.minWheelieSpeed*(1-.7*impulse)&&brake<.05&&(launchLoad<.12||asphaltKick>0)){
-      const gripShare=clamp(this.rearContact.longitudinalGrip/surfaces.asfalto.long,0,1);
-      const support=(baseMass+this.cargoLoad)*9.81*this.spec.centerOfMassRearDistance;
-      const drive=wheeliePhysics.tractionForce*this.spec.centerOfMassHeight/support;
-      // Let the clutch take up from a standstill before the front unloads.
-      const takeUp=Math.max(T.MathUtils.smoothstep(this.speed,4,6),impulse);
-      const liftKick=asphaltKick*gripShare**3;
-      const power=drive*(1+impulse*gripShare+liftKick)*(this.gear===1?1.19:1.1)*gripShare*(1-.55*Math.abs(this.lean))*takeUp;
-      if(!airborne&&launchLoad<.12)pitchMoment*=takeUp;
-      if(rearSurface==='asfalto'){
-        const lift=power-1.8*this.wheelie;
-        pitchMoment=Math.max(pitchMoment,wheeliePhysics.stabilizingTorque*clamp(lift,0,1.28+.35*impulse+.5*liftKick));
-        if(asphaltKick>0&&launchLoad<.12){
-          // Ease the lift before momentum carries a neutral rider past balance.
-          const rise=(this.wheelie+.38*Math.max(0,this.wheelieAngularVelocity))/Math.max(1,this.spec.power/3.8);
-          pitchMoment*=1-.9*T.MathUtils.smoothstep(rise,.28,.60);
-        }
-      }else pitchMoment*=gripShare;
-    }
+    const pitchMoment=activeWheelie?wheeliePhysics.pitchTorque*BODY_TUNING.wheeliePitchForceScale*(this.spec.wheelieAssist??1)*(1+impulse):0;
      const mass=baseMass+adventure.cargo.inertia*this.cargoLoad;
      const gravityMoment=wheeliePhysics.stabilizingTorque*Math.cos(this.wheelie)-mass*9.81*this.spec.centerOfMassHeight*Math.sin(this.wheelie)*BODY_TUNING.gravityLiftFactor;
     // Engine braking also pulls the front down in a wheelie, harder at
