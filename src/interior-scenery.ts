@@ -1,7 +1,7 @@
 import {school,schoolDoor,schoolBuilding,lane,cones,path as course,edge,boundaries,edgeCones,boardStart,boardEnd,boardHalf,finish,straightX,start} from './driving-school';
 import * as T from 'three';
 import {interior,stations} from './map-layout';
-import {besideTrack,dam,town,inSaoBento,forestFord,footbridge,mossWall,type InteriorSite} from './alem-da-rodovia';
+import {besideTrack,dam,town,inSaoBento,forestFord,streamSection,footbridge,mossWall,type InteriorSite} from './alem-da-rodovia';
 import {basins,reservoir,tailwater,shoreDistance,shoreline,ford,railSpan} from './interior-terrain';
 import {flowingDrops} from './waterfall';
 import {height,nearRoute,deepWater,nearest,nearestRoute,roadBed,terrainPatch,pavementLift} from './terrain';
@@ -386,12 +386,22 @@ export function interiorScenery(){
  for(const span of crossings)reservoirCrossing(add,span);
  add(footbridge,timberBridge);
  add(forestFord,(_,near)=>{
-  for(let j=-13;j<=13;j+=2)for(const side of [-1,1]){
+  for(let j=-31;j<=31;j++)for(const side of [-1,1]){
    if(Math.abs(j)<3)continue;
-   const x=forestFord.x+side*(3.85+.55*Math.cos(j*7))+Math.sin(j*.47),z=forestFord.z+j;
-   const s=.32+.29*(1+Math.sin(j*12.7+side));
-   near.part('stone',x,height(x,z)+.12,z,s,s*.58,s*1.3,j%3?0x777564:0x575b48,j);
-   if(j%3===0)near.part('crown',x+side*.7,height(x,z)+.32,z,.72,.66,1.1,0x507735,j);
+   const d=j+.24*Math.sin(j*13+side),{center,radius}=streamSection(d);
+   const x=forestFord.x+center+side*radius,z=forestFord.z+d;
+   const s=.29+.34*(1+Math.sin(j*2.71+side));
+   near.part('stone',x,height(x,z)+.09,z,s,s*.61,s*1.32,j%3?0x817862:0x53594c,j);
+   const bank=x+side*(s+.23),y=height(bank,z);
+   if(s>.7)near.part('crown',bank,y+.29,z,.83,.67,1.14,0x47672c,j);
+   else for(let k=-2;k<=2;k++){
+    const h=.42+.21*Math.sin(j+k);
+    near.part('pole',bank+k*.07,y+h*.45,z+.1*Math.sin(k),.048,h,.048,k%2?0x829442:0x577433,j,false,k*.22);
+   }
+   for(let k=1;k<=3;k++){
+    const px=x-side*radius*k*.21,r=.13+.08*Math.sin(j*5+k);
+    near.part('stone',px,height(px,z)+.04,z,r,r*.64,r*1.4,0x756c57,k+j);
+   }
   }
  });
  // The existing detail group limits the dense canopy and understory to nearby cells.
@@ -840,17 +850,6 @@ export function interiorWaters(scene:T.Scene,mat:T.Material){
  const pos=g.attributes.position;
  for(let i=0;i<pos.count;i++)pos.setY(i,height(pos.getX(i),pos.getZ(i))+.14);
  g.computeVertexNormals();worldUV(g,4);scene.add(new T.Mesh(g,mat));
- const stream=new T.PlaneGeometry(8,28,8,28).rotateX(-Math.PI/2).translate(forestFord.x,0,forestFord.z);
- const v=stream.attributes.position;
- for(let i=0;i<v.count;i++){
-  const z=v.getZ(i),dz=z-forestFord.z,edge=(v.getX(i)-forestFord.x)/4;
-  // Keep the wheel crossing straight. Bend the banks and sink both ends into the land.
-  const bend=Math.sin(dz*.47)+edge*.4*Math.cos(dz*7);
-  const x=v.getX(i)+bend*T.MathUtils.smoothstep(Math.abs(dz),2,5);
-  const depth=pavementLift+.075-.24*T.MathUtils.smoothstep(Math.abs(dz),11,14);
-  v.setXYZ(i,x,height(x,z)+depth,z);
- }
- stream.computeVertexNormals();worldUV(stream,4);scene.add(new T.Mesh(stream,mat));
  const spillway=new T.Group();
  spillway.name='Vertedouro da Barragem do Horizonte';
  spillway.position.set(dam.x,tailwater.level,dam.z);

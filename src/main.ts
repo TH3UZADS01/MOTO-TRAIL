@@ -84,6 +84,7 @@ import {
   enableLocalBikeLayer,
 } from "./rear-view-mirror";
 import { TireParticles } from "./tire-particles";
+import { forestStream } from "./forest-stream";
 import { Sound } from "./audio";
 import { footLanded } from "./street-audio";
 import {bindAudioSettings} from './audio-settings';
@@ -337,6 +338,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   });
   const showOil=oilVisuals(scene);
   const tireParticles = new TireParticles(scene);
+  const stream = forestStream(scene);
   tireParticles.points.layers.set(1);
   let explorationWasPlaying = false;
   const exploration = new ExplorationProgress(pois),
@@ -3832,6 +3834,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     sound.plugMiss=ride.plugMiss;
     sound.oilLow=!!effects?.low;
     sound.oilRoughness=effects?.rough??0;
+    const rearWet=stream.update(ride,playing?dt:0,foot.riding&&!ride.fallen);
     tireParticles.update(
       contact,
       ride.burnoutSpeed || ride.speed,
@@ -3845,7 +3848,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         camera.camera.position.x - ride.x,
         camera.camera.position.z - ride.z,
       ),
-      playing && foot.riding && !ride.fallen && ride.rearWheelGrounded,
+      playing && foot.riding && !ride.fallen && ride.rearWheelGrounded && !rearWet,
       weather.wet,
     );
     remoteRiders.render(now,dt,day.night,camera.camera.position,network.session?.id,bike,network.passengerOf,weather.wet);

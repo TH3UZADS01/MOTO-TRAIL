@@ -1,4 +1,4 @@
-import {CatmullRomCurve3, Vector3} from 'three';
+import {CatmullRomCurve3, MathUtils, Vector3} from 'three';
 import type {Place, Track} from './map-layout';
 
 export type RoadClass = 'central' | 'secundária' | 'vicinal' | 'trilha' | 'urbana';
@@ -10,7 +10,20 @@ export function shoreRadius(angle:number){return 1+.084*Math.sin(3*angle+.4)+.06
 export type InteriorSite = Place & {feature:'square'|'farm'|'hamlet'|'camp'|'lookout'|'dam'|'beach'|'station'|'paddock'};
 export const forestFord={x:-18800,z:-11520};
 export const footbridge={x:-17800,z:-11840,level:43};
-export const inForestFord=(x:number,z:number)=>Math.abs(x-forestFord.x)<4&&Math.abs(z-forestFord.z)<14;
+// Offset along the stream in metres. Share the banks with the water mesh and tyres.
+export function streamSection(d:number){
+ const t=Math.abs(d),bend=MathUtils.smoothstep(t,1,10);
+ const center=bend*(3.1*Math.sin(d*.18)+1.45*Math.sin(d*.35))+.28*Math.sin(d*.86);
+ const radius=(3.6+.4*Math.cos(d*.83)+.32*Math.sin(d*1.32)-1.55*bend)
+  *(1-.96*MathUtils.smoothstep(t,23,31));
+ return {center,radius};
+}
+export function inForestFord(x:number,z:number){
+ const d=z-forestFord.z;
+ if(Math.abs(d)>=31||Math.abs(x-forestFord.x)>9)return false;
+ const {center,radius}=streamSection(d);
+ return Math.abs(x-forestFord.x-center)<radius;
+}
 export const onTimberDeck=(x:number,z:number)=>Math.abs(x-footbridge.x)<=8&&Math.abs(z-footbridge.z)<=1.8;
 export const mossWall=(x:number)=>x>-20400&&x<-20250||x>-18460&&x<-18280||x>-17210&&x<-17040;
 export const vector = (x:number,z:number)=>new Vector3(x,0,z);
