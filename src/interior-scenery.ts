@@ -1,3 +1,4 @@
+import {keepWildTree,treeVerge} from './biomes';
 import {natureMaterial} from './nature-materials';
 import {school,schoolDoor,schoolBuilding,lane,cones,path as course,edge,boundaries,edgeCones,boardStart,boardEnd,boardHalf,finish,straightX,start} from './driving-school';
 import * as T from 'three';
@@ -423,9 +424,11 @@ export function interiorScenery(){
     for(let k=0;k<5;k++){
      const a=seed+k*2.4,r=7*Math.sqrt(k);
      const x=base.x+r*Math.cos(a),z=base.z+r*Math.sin(a);
-     if(nearRoute(x,z,16)||deepWater(x,z))continue;
+     const rock=k===0||Math.sin(seed)>.68;
+     const distance=nearestRoute(x,z,rock?16:treeVerge).distance;
+     if(distance<16||deepWater(x,z)||(!rock&&!keepWildTree(x,z,distance)))continue;
      const y=height(x,z),s=1+.35*Math.sin(a*3);
-     if(k===0||Math.sin(seed)>.68){
+     if(rock){
       b.part('moss',x,y,z,3*s,4*s,3.6*s,k%2?0x71695c:0x898476,a,true);
      }else{
       b.part('trunk',x,y+1.7*s,z,.6*s,7*s,.6*s,0x513922,a,true);
@@ -486,10 +489,13 @@ export function interiorScenery(){
   const r=rock?1:1.04+random()*.48;
   const x=tailwater.x+tailwater.rx*r*Math.cos(angle);
   const z=tailwater.z+tailwater.rz*r*Math.sin(angle);
-  if(z<dam.z+43||nearRoute(x,z,16))continue;
+  if(z<dam.z+43)continue;
+  const distance=nearestRoute(x,z,rock?16:treeVerge).distance;
+  if(distance<16)continue;
   const d=shoreDistance(tailwater,x,z);
   if(rock?Math.abs(d)>9:d<4)continue;
   const size=.8+random()*1.8;
+  if(!rock&&!keepWildTree(x,z,Math.min(d,distance)))continue;
   add({x,z},b=>{
    if(rock)b.part('moss',x,height(x,z),z,size*4,size*3,size*3,0x82796b,angle,true);
    else tree(b,{x,z},size);

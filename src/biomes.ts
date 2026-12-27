@@ -1,3 +1,4 @@
+import {terrainNoise} from './terrain-noise';
 import {coastalBlend,shoreline} from './coast';
 import * as T from 'three';
 import {town} from './alem-da-rodovia';
@@ -27,3 +28,16 @@ export function biomeColor(x:number,z:number){
 }
 export type Plant='broadleaf'|'pine'|'palm'|'cactus'|'shrub'|'grass';
 export function plantAt(x:number,z:number,r:number):Plant{const b=biomeAt(x,z);if(r<b.coast)return x>shoreline(z)-65?'grass':r<b.coast*.55?'palm':'shrub';r-=b.coast;if(r<b.dry)return r<b.dry*.36?'cactus':r<b.dry*.72?'shrub':'grass';r-=b.dry;if(r<b.forest)return r<b.forest*.5?'pine':'broadleaf';return r-b.forest<(b.pasture+b.urban)*.22?'broadleaf':r-b.forest<(b.pasture+b.urban)*.55?'shrub':'grass'}
+
+export const isTree=(kind:Plant)=>kind==='broadleaf'||kind==='pine'||kind==='palm';
+export const treeVerge=56;
+
+// Keep the road silhouette, then fade into sparse groves. Both noise fields
+// are world-space, so camera distance and chunk reloads cannot move a tree.
+export function keepWildTree(x:number,z:number,roadDistance:number){
+ if(roadDistance<=28)return true;
+ const grove=terrainNoise(x/72,z/72);
+ const density=.23+.20*grove;
+ const threshold=T.MathUtils.lerp(1,density,T.MathUtils.smoothstep(roadDistance,28,treeVerge));
+ return (terrainNoise(Math.floor(x),Math.floor(z))+1)*.5<threshold;
+}

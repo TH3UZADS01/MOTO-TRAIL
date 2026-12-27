@@ -1,7 +1,7 @@
 import {natureMaterial} from './nature-materials';
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {plantAt,type Plant} from './biomes';
+import {isTree,plantAt,type Plant} from './biomes';
 // Shared low-poly meshes; each chunk only owns instance buffers, never these geometries.
 export function vegetationFactory(){
  const joined=(parts:T.BufferGeometry[])=>{const g=mergeGeometries(parts);parts.forEach(p=>p.dispose());return g};
@@ -17,15 +17,32 @@ export function vegetationFactory(){
  };
  const bark=natureMaterial('bark',0x6b5944),foliage=natureMaterial('leaves');
  const trunkGeometry=new T.CylinderGeometry(.24,.4,1,6),dummy=new T.Object3D();
- return function makeVegetation(samples:{x:number;y:number;z:number;s:number;r:number;rotation:number;tint:number}[]){
+ return function makeVegetation(samples:{x:number;y:number;z:number;s:number;r:number;rotation:number;tint:number;kind?:Plant}[]){
   const group=new T.Group(),details=new T.Group(),hits:{x:number;z:number;r:number}[]=[];group.add(details);
-  const meshes=Object.fromEntries(Object.entries(geometries).map(([key,g])=>{const m=new T.InstancedMesh(g,foliage,samples.length);m.count=0;(key==='grass'||key==='shrub'?details:group).add(m);return [key,m]})) as unknown as Record<Plant,T.InstancedMesh>;
-  const trunks=new T.InstancedMesh(trunkGeometry,bark,samples.length);trunks.count=0;group.add(trunks);
-  for(const p of samples){const kind=plantAt(p.x,p.z,p.r),m=meshes[kind];dummy.position.set(p.x,p.y,p.z);dummy.rotation.set(0,p.rotation,0);dummy.scale.set(p.s,p.s*(.85+p.tint*.3),p.s);dummy.updateMatrix();m.setMatrixAt(m.count,dummy.matrix);
+  const counts=new Map<Plant,number>();
+  let treeCount=0;
+  const kinds=samples.map(p=>{
+   const kind=p.kind??plantAt(p.x,p.z,p.r);
+   counts.set(kind,(counts.get(kind)??0)+1);
+   if(isTree(kind))treeCount++;
+   return kind;
+  });
+  const meshes=new Map<Plant,T.InstancedMesh>();
+  for(const [kind,count] of counts){
+   const mesh=new T.InstancedMesh(geometries[kind],foliage,count);
+   mesh.count=0;
+   meshes.set(kind,mesh);
+   (kind==='grass'||kind==='shrub'?details:group).add(mesh);
+  }
+  const trunks=treeCount?new T.InstancedMesh(trunkGeometry,bark,treeCount):null;
+  if(trunks){trunks.count=0;group.add(trunks)}
+  for(const [index,p] of samples.entries()){
+   const kind=kinds[index],m=meshes.get(kind)!;
+   dummy.position.set(p.x,p.y,p.z);dummy.rotation.set(0,p.rotation,0);dummy.scale.set(p.s,p.s*(.85+p.tint*.3),p.s);dummy.updateMatrix();m.setMatrixAt(m.count,dummy.matrix);
    const dry=kind==='cactus'||kind==='shrub';
    const leaf=new T.Color().setHSL(dry?.19:.29+p.tint*.075,dry?.24:.62,dry?.25+p.tint*.13:.16+p.tint*.12);
    m.setColorAt(m.count++,leaf);
-   if(['broadleaf','pine','palm'].includes(kind)){const h=(kind==='palm'?8:4)*(.85+p.tint*.3);dummy.position.y=p.y+h*p.s/2;dummy.scale.set(p.s,h*p.s,p.s);dummy.updateMatrix();trunks.setMatrixAt(trunks.count++,dummy.matrix);hits.push({x:p.x,z:p.z,r:.45*p.s})}else if(kind==='cactus')hits.push({x:p.x,z:p.z,r:.45*p.s});
+   if(trunks&&isTree(kind)){const h=(kind==='palm'?8:4)*(.85+p.tint*.3);dummy.position.y=p.y+h*p.s/2;dummy.scale.set(p.s,h*p.s,p.s);dummy.updateMatrix();trunks.setMatrixAt(trunks.count++,dummy.matrix);hits.push({x:p.x,z:p.z,r:.45*p.s})}else if(kind==='cactus')hits.push({x:p.x,z:p.z,r:.45*p.s});
   }
   group.traverse(o=>{if(o instanceof T.InstancedMesh){o.castShadow=true;o.receiveShadow=true;o.computeBoundingBox();o.computeBoundingSphere()}});
   return {group,details,hits};

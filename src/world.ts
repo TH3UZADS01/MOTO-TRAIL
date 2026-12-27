@@ -19,7 +19,7 @@ import {channelGeometry,inlandWater} from './inland-water';
 import {vegetationFactory} from './vegetation';
 import {natureMaterial} from './nature-materials';
 import {basinNear,shoreDistance} from './interior-terrain';
-import {biomeAt,BIOME_TUNING} from './biomes';
+import {biomeAt,BIOME_TUNING,isTree,keepWildTree,plantAt,treeVerge} from './biomes';
 import {enableShadows,surfaceMaterial,worldUV} from './graphics';
 import {prepareSurfaceTextures} from './surface-textures';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
@@ -439,15 +439,36 @@ export function* makeWorldSteps(scene:T.Scene){
    batch.setMatrixAt(batch.count++,matrix);
   }
   const nearbySites=pois.filter(p=>Math.abs(p.x-cx)<214&&Math.abs(p.z-cz)<214);
-  for(let i=0;i<150;i++){if(i%15===0)yield;const x=cx+(rand()-.5)*256,z=cz+(rand()-.5)*256;if(x<-1700&&Math.abs(height(x+4,z)-height(x-4,z))>3.5)continue;if(inCoastalCity(x,z)||!interiorProps.clear(x,z)||nearRoute(x,z,15)||deepWater(x,z)||(z>=riverStart&&z<=riverEnd&&Math.abs(x-riverX(z))<48)||nearbySites.some(p=>Math.hypot(x-p.x,z-p.z)<(p.kind==='village'?85:45))||lakes.some(p=>Math.hypot(x-p.x,z-p.z)<p.r+20))continue;const y=height(x,z),s=.7+rand()*1.1;
-   if(i<135)samples.push({x,y,z,s,r:rand(),rotation:rand()*Math.PI*2,tint:rand()});
-   else{dummy.position.set(x,y+.5*s,z);dummy.scale.set(s*1.5,s,s);dummy.rotation.set(0,rand()*6,0);dummy.updateMatrix();addRock(x,z,dummy.matrix);hits.push(rockObstacle(dummy))}
+  // The half-diagonal covers trees at the very corners of the cell.
+  const roadReach=128*Math.SQRT2+treeVerge;
+  const roadDistance=nearestRoute(cx,cz,roadReach).distance;
+  for(let i=0;i<150;i++){
+   if(i%15===0)yield;
+   const x=cx+(rand()-.5)*256,z=cz+(rand()-.5)*256;
+   if(x<-1700&&Math.abs(height(x+4,z)-height(x-4,z))>3.5)continue;
+   if(inCoastalCity(x,z)||!interiorProps.clear(x,z))continue;
+   const distance=roadDistance<roadReach?nearestRoute(x,z,treeVerge).distance:Infinity;
+   if(distance<15||deepWater(x,z)||(z>=riverStart&&z<=riverEnd&&Math.abs(x-riverX(z))<48)
+    ||nearbySites.some(p=>Math.hypot(x-p.x,z-p.z)<(p.kind==='village'?85:45))
+    ||lakes.some(p=>Math.hypot(x-p.x,z-p.z)<p.r+20))continue;
+   const s=.7+rand()*1.1;
+   if(i<135){
+    // Finish the original random draw first so rocks, shrubs and all
+    // subsequent candidates keep their exact positions.
+    const r=rand(),rotation=rand()*Math.PI*2,tint=rand(),kind=plantAt(x,z,r);
+    if(isTree(kind)&&!keepWildTree(x,z,distance))continue;
+    samples.push({x,y:height(x,z),z,s,r,rotation,tint,kind});
+   }else{
+    dummy.position.set(x,height(x,z)+.5*s,z);dummy.scale.set(s*1.5,s,s);
+    dummy.rotation.set(0,rand()*6,0);dummy.updateMatrix();
+    addRock(x,z,dummy.matrix);hits.push(rockObstacle(dummy));
+   }
   }
   yield;const plants=vegetation(samples);plants.details.add(closeProps);group.add(plants.group);hits.push(...plants.hits);
   for(const batch of rocks.values()){batch.castShadow=true;batch.computeBoundingSphere()}
   yield;enableShadows(group);
   yield;group.freeze();
-  complete=true;return {group,land,fullIndex:land.geometry.index!.array.slice(),simplified:false,canSimplify:!nearRoute(cx,cz,195)&&!pois.some(p=>Math.hypot(p.x-cx,p.z-cz)<245),details:plants.details,hits,cx,cz,lastUsed:0};
+  complete=true;return {group,land,fullIndex:land.geometry.index!.array.slice(),simplified:false,canSimplify:roadDistance>=195&&!pois.some(p=>Math.hypot(p.x-cx,p.z-cz)<245),details:plants.details,hits,cx,cz,lastUsed:0};
   }finally{if(!complete)release(group)}
  }
  enableShadows(scene);
