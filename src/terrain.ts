@@ -312,10 +312,10 @@ export function* terrainSteps(cx=0,cz=0,size=256,material?:T.MeshStandardMateria
     if(slope>3)c.lerp(highlands(x)>.2?clay:stone,smooth(slope,3,15));
    }
    colors.push(c.r,c.g,c.b);
-   if(i%32===31)yield;
+   if(i%16===15)yield;
   }
   g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
-  g.computeVertexNormals();worldUV(g,6);
+  yield;g.computeVertexNormals();yield;worldUV(g,6);
   const mesh=new T.Mesh(g,material??surfaceMaterial(terrainSurface(cx,cz),0xffffff,true));
   mesh.receiveShadow=true;complete=true;
   return mesh;

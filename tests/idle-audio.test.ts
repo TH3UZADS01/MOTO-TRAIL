@@ -29,8 +29,11 @@ test('idle recordings after Firmino, bike changes, acceleration, stopping and re
  t.mock.method(globalThis,'fetch',async(url:string)=>{
   urls.add(url);return new Response(readFileSync('public'+url));
  });
+ await sound['prepareIdleAudio']();
+ assert.equal(urls.size,14);
+ t.mock.method(globalThis,'fetch',async()=>{throw Error('Unexpected fetch during play')});
  await sound.startFirmino();
- assert.equal(sound.layers[0].bank,'engine');
+ assert.ok(sound.layers.some(l=>l.bank==='engine'));
  for(const spec of vehicles){
   sound.vehicle=spec.id;
   const tick=(rpm:number,gas=0,running=true)=>sound.update(0,1,gas,false,0,{rpm,running});
@@ -59,19 +62,20 @@ test('idle recordings after Firmino, bike changes, acceleration, stopping and re
 
 test('idle retries a failed download without duplicate loops or a request per frame',async t=>{
  const sound=setup();
- let now=0,calls=0;
- t.mock.method(performance,'now',()=>now);
+ let calls=0;
+
  t.mock.method(console,'warn',()=>{});
  t.mock.method(globalThis,'fetch',async(url:string,options?:RequestInit)=>{
+  if(url!=='/audio/pop-idle.wav')return new Response(readFileSync('public'+url));
   if(++calls===1)return new Response(null,{status:503});
   assert.equal(options?.cache,'reload');
   return new Response(readFileSync('public'+url));
  });
  const tick=()=>sound.update(0,1,0,false,0,{running:true,rpm:1400});
- tick();await Promise.all(sound['idleAudioRequests'].values());
+ await sound['prepareIdleAudio']();
  for(let i=0;i<60;i++)tick();
- assert.equal(calls,1);
- now=5001;tick();tick();await Promise.all(sound['idleAudioRequests'].values());
- tick();assert.equal(calls,2);assert.equal(sound.layers.length,1);
- assert.ok(sound.layers[0].gain.gain.value>0);
+ assert.equal(calls,2);
+
+ tick();assert.equal(calls,2);assert.equal(sound.layers.length,14);
+ assert.ok(sound.layers.find(l=>l.bank==='engine')!.gain.gain.value>0);
 });

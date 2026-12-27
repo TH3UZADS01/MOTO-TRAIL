@@ -1,0 +1,303 @@
+{
+  "errors": [],
+  "gpu": "ANGLE (AMD, AMD Radeon(TM) Graphics (0x00001506) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "entry": {
+    "samples": 243,
+    "maxMs": 133.29999999999927,
+    "p99Ms": 33.5,
+    "over50": 1,
+    "worst": [
+      {
+        "ms": 133.29999999999927,
+        "cpu": 131.79999999701977,
+        "events": "audio-load idle=engine idle=twister idle=cg150 idle=gsx750 idle=r1200gs idle=moped idle=sahara idle=harley idle=ktm450 idle=r15 idle=africaTwin idle=xj6 idle=xt660r idle=tiger800 world=7.9 chunk=0.0 physics=0.0 render=112.1"
+      },
+      {
+        "ms": 33.599999999998545,
+        "cpu": 12.5,
+        "events": "world=0.6 chunk=0.0 physics=0.3 render=10.6"
+      },
+      {
+        "ms": 33.5,
+        "cpu": 9.100000008940697,
+        "events": "world=0.4 chunk=0.0 physics=0.3 render=7.8"
+      },
+      {
+        "ms": 33.5,
+        "cpu": 21.799999997019768,
+        "events": "world=1.3 chunk=0.0 physics=0.4 render=19.2"
+      },
+      {
+        "ms": 33.5,
+        "cpu": 14.700000002980232,
+        "events": "world=0.7 chunk=0.0 physics=0.4 render=12.5"
+      },
+      {
+        "ms": 33.5,
+        "cpu": 18.400000005960464,
+        "events": "world=0.7 chunk=0.0 physics=0.3 render=16.4"
+      },
+      {
+        "ms": 33.5,
+        "cpu": 13.099999994039536,
+        "events": "world=0.7 chunk=0.0 physics=0.2 render=11.2"
+      },
+      {
+        "ms": 33.400000000001455,
+        "cpu": 10.5,
+        "events": "world=0.5 chunk=0.0 physics=0.3 render=9.1"
+      }
+    ],
+    "asset": 8449.70000000298,
+    "steps": 4.9000000059604645,
+    "completed": 49,
+    "peers": 0,
+    "gear": 1,
+    "ready": true,
+    "programs": 149,
+    "heapMiB": 552.6382646560669
+  },
+  "prepareOnlineMs": 9806.10000000894,
+  "join": {
+    "samples": 324,
+    "maxMs": 100,
+    "p99Ms": 17.3,
+    "over50": 2,
+    "worst": [
+      {
+        "ms": 100,
+        "cpu": 10.600000008940697,
+        "events": "world=0.5 chunk=0.0 physics=0.4 render=8.1"
+      },
+      {
+        "ms": 66.70000000000073,
+        "cpu": 8.799999997019768,
+        "events": "world=0.4 chunk=0.0 physics=0.2 render=6.9"
+      },
+      {
+        "ms": 50,
+        "cpu": 26.5,
+        "events": "world=1.1 chunk=0.0 physics=0.6 render=17.5"
+      },
+      {
+        "ms": 17.30000000000291,
+        "cpu": 6.600000008940697,
+        "events": "world=0.5 chunk=0.0 physics=0.2 render=4.6"
+      },
+      {
+        "ms": 17.200000000000728,
+        "cpu": 6.100000008940697,
+        "events": "world=0.4 chunk=0.0 physics=0.3 render=4.4"
+      },
+      {
+        "ms": 17.100000000002183,
+        "cpu": 6.200000002980232,
+        "events": "world=0.4 chunk=0.0 physics=0.2 render=4.8"
+      },
+      {
+        "ms": 17.100000000002183,
+        "cpu": 5.799999997019768,
+        "events": "world=0.4 chunk=0.0 physics=0.1 render=4.1"
+      },
+      {
+        "ms": 17.099999999998545,
+        "cpu": 5.5999999940395355,
+        "events": "world=0.4 chunk=0.0 physics=0.2 render=4.2"
+      }
+    ],
+    "asset": 8449.70000000298,
+    "steps": 4.9000000059604645,
+    "completed": 49,
+    "peers": 1,
+    "gear": 1,
+    "ready": true,
+    "programs": 157,
+    "heapMiB": 1090.1325435638428
+  },
+  "approach": {
+    "samples": 422,
+    "maxMs": 17.30000000000291,
+    "p99Ms": 17,
+    "over50": 0,
+    "worst": [
+      {
+        "ms": 17.30000000000291,
+        "cpu": 6.799999997019768,
+        "events": "world=0.3 chunk=0.0 physics=0.4 render=4.6"
+      },
+      {
+        "ms": 17.19999999999709,
+        "cpu": 8.200000002980232,
+        "events": "world=0.5 chunk=0.0 physics=0.2 render=6.4"
+      },
+      {
+        "ms": 17.099999999998545,
+        "cpu": 6.0999999940395355,
+        "events": "world=0.5 chunk=0.0 physics=0.2 render=4.7"
+      },
+      {
+        "ms": 17,
+        "cpu": 8.100000008940697,
+        "events": "world=0.6 chunk=0.0 physics=0.2 render=6.3"
+      },
+      {
+        "ms": 17,
+        "cpu": 6.200000002980232,
+        "events": "world=0.5 chunk=0.0 physics=0.1 render=4.9"
+      },
+      {
+        "ms": 17,
+        "cpu": 6.600000008940697,
+        "events": "world=0.4 chunk=0.0 physics=0.2 render=5.0"
+      },
+      {
+        "ms": 17,
+        "cpu": 6.5,
+        "events": "world=0.7 chunk=0.0 physics=0.2 render=4.6"
+      },
+      {
+        "ms": 17,
+        "cpu": 6.700000002980232,
+        "events": "world=0.4 chunk=0.0 physics=0.1 render=5.0"
+      }
+    ],
+    "asset": 8449.70000000298,
+    "steps": 4.9000000059604645,
+    "completed": 49,
+    "peers": 1,
+    "gear": 1,
+    "ready": true,
+    "programs": 157,
+    "heapMiB": 1109.3713693618774
+  },
+  "gear": {
+    "samples": 241,
+    "maxMs": 36.5,
+    "p99Ms": 33.7,
+    "over50": 0,
+    "worst": [
+      {
+        "ms": 36.5,
+        "cpu": 24.399999991059303,
+        "events": "world=0.7 chunk=0.0 physics=0.3 render=22.4"
+      },
+      {
+        "ms": 33.80000000000291,
+        "cpu": 27.400000005960464,
+        "events": "world=0.5 chunk=0.0 physics=0.3 render=25.0"
+      },
+      {
+        "ms": 33.69999999999709,
+        "cpu": 11.699999988079071,
+        "events": "world=0.6 chunk=0.0 physics=0.4 render=9.6"
+      },
+      {
+        "ms": 33.69999999999709,
+        "cpu": 29.799999997019768,
+        "events": "world=0.6 chunk=0.0 physics=0.2 render=27.8"
+      },
+      {
+        "ms": 33.5,
+        "cpu": 29.700000002980232,
+        "events": "world=0.6 chunk=0.0 physics=0.3 render=27.5"
+      },
+      {
+        "ms": 33.5,
+        "cpu": 31.19999998807907,
+        "events": "world=0.5 chunk=0.0 physics=0.3 render=27.3"
+      },
+      {
+        "ms": 33.5,
+        "cpu": 29.399999991059303,
+        "events": "world=0.6 chunk=0.1 physics=0.4 render=27.0"
+      },
+      {
+        "ms": 33.400000000001455,
+        "cpu": 28.099999994039536,
+        "events": "world=0.5 chunk=0.0 physics=0.3 render=26.5"
+      }
+    ],
+    "asset": 8449.70000000298,
+    "steps": 4.9000000059604645,
+    "completed": 49,
+    "peers": 1,
+    "gear": 1,
+    "ready": true,
+    "programs": 157,
+    "heapMiB": 1093.8412714004517
+  },
+  "route": {
+    "samples": 5373,
+    "maxMs": 766.5999999999913,
+    "p99Ms": 18.6,
+    "over50": 6,
+    "worst": [
+      {
+        "ms": 766.5999999999913,
+        "cpu": 759.5,
+        "events": "programs=158 physical world=0.6 chunk=0.0 physics=0.5 render=757.5"
+      },
+      {
+        "ms": 583.3999999999942,
+        "cpu": 585.9000000059605,
+        "events": "programs=159 physical world=0.7 chunk=0.0 physics=0.2 render=583.8"
+      },
+      {
+        "ms": 149.89999999999418,
+        "cpu": 161.70000000298023,
+        "events": "world=136.4 chunk=135.5 physics=3.3 render=17.3"
+      },
+      {
+        "ms": 83.5,
+        "cpu": 57.69999998807907,
+        "events": "world=6.9 chunk=6.0 physics=5.5 render=38.9"
+      },
+      {
+        "ms": 83.40000000000873,
+        "cpu": 82.30000001192093,
+        "events": "world=0.5 chunk=0.0 physics=3.6 render=8.7"
+      },
+      {
+        "ms": 66.5,
+        "cpu": 62.900000005960464,
+        "events": "world=6.0 chunk=5.2 physics=21.8 render=33.8"
+      },
+      {
+        "ms": 50,
+        "cpu": 38.79999999701977,
+        "events": "world=1.3 chunk=0.0 physics=0.8 render=31.0"
+      },
+      {
+        "ms": 49.90000000002328,
+        "cpu": 16,
+        "events": "world=0.7 chunk=0.0 physics=0.7 render=13.4"
+      }
+    ],
+    "asset": 8449.70000000298,
+    "steps": 134.8999999910593,
+    "completed": 363,
+    "peers": 1,
+    "gear": 1,
+    "ready": true,
+    "cells": 49,
+    "falls": 6,
+    "programs": 159,
+    "heapMiB": 828.8550643920898
+  },
+  "newPrograms": [
+    {
+      "s": 348.4046666667263,
+      "key": "physical,STANDARD,,highp,srgb,false,,uv,false,false,uv,false,uv,false,false,false,uv,false,false,false,false,false,false,false,false,false,false,false,false,false,,,false,0,,1,6,8,0,1,0,1,0,0,0,0,2,5,0,0,0,131,132103,srgb,mossy-rock",
+      "found": [
+        "||Mesh|DodecahedronGeometry|MeshStandardMaterial|rock albedo|929788|mossy-rock"
+      ]
+    },
+    {
+      "s": 374.2946666667263,
+      "key": "physical,STANDARD,,highp,srgb-linear,false,,uv,false,false,uv,false,uv,false,false,false,uv,false,false,false,false,false,false,false,false,false,false,false,false,false,,,false,0,,1,5,7,0,1,0,1,0,0,0,0,2,0,0,0,0,131,132103,srgb,mossy-rock",
+      "found": [
+        "||Mesh|DodecahedronGeometry|MeshStandardMaterial|rock albedo|929788|mossy-rock"
+      ]
+    }
+  ]
+}

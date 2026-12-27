@@ -351,14 +351,19 @@ export class Sound {
 
   private players: RemotePlayer[] = [];
   private voices = new Map<string, RemoteVoice>();
+  private connectedIds=new Set<string>();
+  private gsxOn:GsxBand[]=[];
+  private gsxOff:GsxBand[]=[];
   private revMatchSequences = new Map<string, number>();
   // Uma carga por arquivo de audio, mesmo que duas motos usem o mesmo WAV.
   private idleAudioRequests = new Map<IdleSoundName, Promise<void>>();
-  private idleRetryAt = new Map<IdleSoundName, number>();
+  private idleFailures = new Set<IdleSoundName>();
 
   setRemotePlayers(players: RemotePlayer[]) {
     this.players = players;
-    const live = new Set(players.filter((p) => p.connected).map((p) => p.id));
+    const live=this.connectedIds;
+    live.clear();
+    for(const player of players)if(player.connected)live.add(player.id);
 
     for (const [id, v] of this.voices)
       if (!live.has(id)) {
@@ -460,7 +465,6 @@ export class Sound {
     const motor = v.motor;
     const bank = getVehicle(vehicle).audio;
     // Share decoded recordings, but give each bike independent playback and gain.
-    // Idle recordings can finish loading after the rider has entered range.
     for (const layer of this.layers) {
       if (layer.bank !== bank || !layer.source.buffer ||
           motor.layers.some(l => l.source.buffer === layer.source.buffer)) continue;
@@ -619,7 +623,7 @@ export class Sound {
       source.start();source.stop(c.currentTime+duration);
     };
     play(this.starterBuffer,.85);
-    await Promise.all([this.requestIdleAudio(getVehicle('pop').audio),new Promise(resolve=>setTimeout(resolve,760))]);
+    await new Promise(resolve=>setTimeout(resolve,760));
     play(this.layers.find(l=>l.idleSound==='pop-idle')?.source.buffer??undefined,3);
   }
   ignitionSound(kind:'relay'|'kick'|'bump'){
@@ -687,19 +691,21 @@ export class Sound {
   async start() {
     if (!this.ctx) this.ctx = new AudioContext();
     await this.ctx.resume();
-
+    await this.prepare();
+  }
+  // A restored room may have no user gesture yet. Decode even while suspended.
+  async prepare() {
+    if (!this.ctx) this.ctx = new AudioContext();
     if (this.ready) return;
 
     if (!this.loading)
-      this.loading = this.load().catch((error) => {
-        this.loading = undefined;
-        throw error;
-      });
+      this.loading = this.load();
 
     await this.loading;
   }
 
   private async load() {
+    this.trace?.('audio-load');
     const c = this.ctx!,
       names = [...AUDIO_ASSETS.map((a) => a.name), "horn", "starter"];
 
@@ -810,8 +816,10 @@ export class Sound {
     this.hornBuffer = buffers[AUDIO_ASSETS.length];
     this.starterBuffer = buffers[AUDIO_ASSETS.length + 1];
     this.starterLoop = prepareStarter(this.starterBuffer!);
+    this.stepBuffer=stepSample(c);
+    this.weatherAudio=new WeatherAudio(c,limiter);
+    await this.prepareIdleAudio();
     this.ready = true;
-    void this.requestIdleAudio(getVehicle(this.vehicle).audio);
     this.setHorn(this.hornHeld);
     this.setRemotePlayers(this.players);
 
@@ -826,22 +834,27 @@ export class Sound {
     }
   }
 
-  // Carrega cada WAV de marcha lenta sob demanda, sem duplicar Pop/Cub.
-  // Se o WAV ainda nao existe, mantem os loops originais sem impedir o inicio do jogo.
+  // Retry optional recordings once during loading. Base loops cover missing assets.
+  private async prepareIdleAudio(){
+    const banks=Object.keys(IDLE_SOUND_BY_BANK) as AudioBank[];
+    await Promise.all(banks.map(bank=>this.requestIdleAudio(bank)));
+    if(this.idleFailures.size)await Promise.all(banks.map(bank=>this.requestIdleAudio(bank)));
+  }
+  trace?:(event:string)=>void;
   private requestIdleAudio(bank: AudioBank) {
     const soundName = IDLE_SOUND_BY_BANK[bank];
     if (!soundName || !this.ctx || !this.output) return;
     const existing = this.idleAudioRequests.get(soundName);
     if (existing) return existing;
-    const retryAt = this.idleRetryAt.get(soundName);
-    if (retryAt !== undefined && performance.now() < retryAt) return;
+    const retry = this.idleFailures.has(soundName);
     const ctx = this.ctx,
       output = this.output;
     const url = sampleUrl(soundName);
     const request = (async () => {
-      const response = await fetch(url, retryAt === undefined ? undefined : {cache:"reload"});
+      const response = await fetch(url, retry ? {cache:"reload"} : undefined);
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const buffer = await ctx.decodeAudioData(await response.arrayBuffer());
+      this.trace?.('idle='+bank);
       const source = ctx.createBufferSource(),
         gain = ctx.createGain(),
         filter = ctx.createBiquadFilter();
@@ -874,11 +887,10 @@ export class Sound {
         idle: true,
         idleSound: soundName,
       });
-      this.idleRetryAt.delete(soundName);
+      this.idleFailures.delete(soundName);
     })().catch((error) => {
-      // Volta a tentar apenas se a moto continuar em uso. O loop base cobre a espera.
       this.idleAudioRequests.delete(soundName);
-      this.idleRetryAt.set(soundName, performance.now() + 5000);
+      this.idleFailures.add(soundName);
       console.warn(
         `[Moto Trail] Nao foi possivel carregar o audio opcional ${url}:`,
         error,
@@ -1084,7 +1096,6 @@ export class Sound {
 
     // Pop/Cub usam a mesma gravacao. A marcha lenta e identificada pelo WAV compartilhado.
     const idleSound = IDLE_SOUND_BY_BANK[spec.audio];
-    void this.requestIdleAudio(spec.audio);
     const idleLayer = mix.layers.find(
       (layer) => layer.idle && layer.idleSound === idleSound,
     );
@@ -1129,11 +1140,12 @@ export class Sound {
     // cos(π/2) leaves a tiny residual gain even at full idle.
     const runningFactor = idleMix === 1 ? 0 : Math.cos((idleMix * Math.PI) / 2);
 
-    const gsxAvailable=(load:boolean)=>mix.layers
-      .filter(layer=>layer.bank==="gsx750"&&!layer.idle&&layer.load===load)
-      .map(layer=>layer.band??"mid");
-    const gsxOn=spec.audio==="gsx750"?gsxAvailable(true):[];
-    const gsxOff=spec.audio==="gsx750"?gsxAvailable(false):[];
+    const {gsxOn,gsxOff}=this;
+    if(spec.audio==="gsx750"){
+      gsxOn.length=gsxOff.length=0;
+      for(const layer of mix.layers)if(layer.bank==="gsx750"&&!layer.idle)
+        (layer.load?gsxOn:gsxOff).push(layer.band??"mid");
+    }
     for (const layer of mix.layers) {
       // Fade the old engine once on a bike change instead of scheduling
       // automation for every silent recording on every frame.

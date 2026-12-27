@@ -108,7 +108,7 @@ async function enter(mode:'solo'|'restore'|Room){
   progress(15);
   const firstPerson=menu.firstPerson();
   menu.dispose();
-  await boot(progress,audio,firstPerson,mode==='solo'?schoolResult:null,assetStart);
+  await boot(progress,audio,firstPerson,mode==='solo'?schoolResult:null,assetStart,mode!=='solo');
   progress(100);
   await new Promise(resolve=>setTimeout(resolve,230));
   app.inert=false;

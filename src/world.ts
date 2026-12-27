@@ -53,6 +53,19 @@ export function* makeWorldSteps(scene:T.Scene){
  const block=(x:number,z:number,r:number)=>fixed.push({x,z,r});
  const wall=(x:number,z:number,w:number,d:number,angle=0)=>fixed.push({x,z,r:Math.hypot(w,d)/2,halfX:w/2,halfZ:d/2,angle});
  const rock=new T.DodecahedronGeometry(1,0);
+ // A standalone stone and a batch with instance colours both use different
+ // shader programs from the uncoloured rock batches streamed on the trail.
+ function stageRocks(stage:T.Group){
+  const batches=([false,true] as const).map(moss=>{
+   const batch=rockBatch(moss,1);
+   stage.add(batch);
+   return batch;
+  });
+  return ()=>{for(const batch of batches)batch.dispose()};
+ }
+ function rockBatch(moss:boolean,count:number){
+  return new T.InstancedMesh(rock,natureMaterial(moss?'moss':'rock',0x929788),count);
+ }
  rock.computeBoundingBox();
  const rockBounds=rock.boundingBox!.max;
  function rockObstacle(model:T.Object3D):Obstacle{
@@ -446,7 +459,7 @@ export function* makeWorldSteps(scene:T.Scene){
   const roadReach=128*Math.SQRT2+detailVerge;
   const roadDistance=nearestRoute(cx,cz,roadReach).distance;
   for(let i=0;i<150;i++){
-   if(i%15===0)yield;
+   if(i%8===0)yield;
    const x=cx+(rand()-.5)*256,z=cz+(rand()-.5)*256;
    if(x<-1700&&Math.abs(height(x+4,z)-height(x-4,z))>3.5)continue;
    if(inCoastalCity(x,z)||!interiorProps.clear(x,z))continue;
@@ -473,7 +486,8 @@ export function* makeWorldSteps(scene:T.Scene){
   }
   yield;const plants=vegetation(samples);plants.details.add(closeProps);group.add(plants.group);hits.push(...plants.hits);
   for(const [moss,matrices] of rocks){
-   const batch=new T.InstancedMesh(rock,natureMaterial(moss?'moss':'rock',0x929788),matrices.length);
+   yield;
+   const batch=rockBatch(moss,matrices.length);
    matrices.forEach((matrix,i)=>batch.setMatrixAt(i,matrix));
    batch.castShadow=true;batch.computeBoundingSphere();group.add(batch);
   }
@@ -530,7 +544,7 @@ export function* makeWorldSteps(scene:T.Scene){
   for(const group of landmarks.values())test(group);
   for(const c of chunks.values())test(c.group);
  }
- return {waters,cull,restoreView,setViewDistance(v:number){viewDistance=Math.min(900,Math.max(300,v))},get ready(){return ready},queue,get activeChunks(){return activeChunks},get colliderMs(){return colliderMs},get chunkCount(){return chunks.size},homes,setHomeAccess(allowed:(index:number)=>boolean,visiting?:(index:number)=>boolean){
+ return {waters,stageRocks,cull,restoreView,setViewDistance(v:number){viewDistance=Math.min(900,Math.max(300,v))},get ready(){return ready},queue,get activeChunks(){return activeChunks},get colliderMs(){return colliderMs},get chunkCount(){return chunks.size},homes,setHomeAccess(allowed:(index:number)=>boolean,visiting?:(index:number)=>boolean){
   for(const home of homes)if(home.setOwned(allowed(home.index),visiting?.(home.index)))physicsCell='';
  },workplaces,dealers,shops,depots,convenienceStores,pumps,washBays,townStops:interiorProps.townStops,updatePlaceLights,update(x:number,z:number,time:number,speed=0,heading=0,loading=false){
   lookout.update(x,z,time);
@@ -545,9 +559,10 @@ export function* makeWorldSteps(scene:T.Scene){
     for(let row=0;row<radii.length;row++){
      const stride=row===0?1:row===1?4:14,length=rimSteps*4,base=row*length;
      for(let i=0;i<length;i+=stride){if(i%(stride*16)===0)yield;const j=base+i;v.setY(j,height(px+v.getX(j),pz+v.getZ(j)))}
+     yield;
      for(let i=0;i<length;i+=stride)for(let j=1;j<stride;j++)v.setY(base+i+j,T.MathUtils.lerp(v.getY(base+i),v.getY(base+(i+stride)%length),j/stride));
     }
-    distant.attributes.position.array.set(v.array);distant.attributes.position.needsUpdate=true;
+    yield;distant.attributes.position.array.set(v.array);distant.attributes.position.needsUpdate=true;
     distant.computeVertexNormals();distant.computeBoundingSphere();ridgeMesh.position.set(px,0,pz);
    })(),1500);
   }

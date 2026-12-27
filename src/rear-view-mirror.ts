@@ -91,6 +91,19 @@ export class RearViewMirror {
   await compiled;
  }
 
+ warmDraw(scene:T.Scene){
+  if(!this.enabled)return;
+  const previous=this.renderer.getRenderTarget();
+  try{
+   this.renderer.setRenderTarget(this.target);
+   this.renderer.setScissor(0,0,2,2);
+   this.renderer.setScissorTest(true);
+   this.renderer.render(scene,this.camera);
+   this.renderer.setRenderTarget(previous);
+   this.renderer.render(this.displayScene,this.displayCamera);
+  }finally{this.renderer.setRenderTarget(previous)}
+ }
+
  get showing(){return this.enabled&&this.active}
  capture(scene:T.Scene,ride:Ride,now:number,shadowLight?:T.DirectionalLight,beforeRender?:(camera:T.Camera)=>void){
   if(!this.enabled||!this.active||!rearMirrorCaptureDue(this.lastCapture,now,this.fps))return;

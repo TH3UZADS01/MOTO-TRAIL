@@ -131,7 +131,7 @@ import {
   CARAMELO_PET_TUNING,
   createCarameloPet,
 } from "./caramelos-mission";
-export async function boot(progress:(value:number)=>void,audio?:AudioContext,firstPerson=false,schoolResult:string|null=null,assetStart=performance.now()) {
+export async function boot(progress:(value:number)=>void,audio?:AudioContext,firstPerson=false,schoolResult:string|null=null,assetStart=performance.now(),online=false) {
   mountInterface();
   const performancePanel = new PerformancePanel();
   (document.getElementById("start") as HTMLButtonElement).disabled = true;
@@ -439,6 +439,23 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     for (const id of pendingWear.keys()) saveWear(id, true);
   }
   const remoteRiders = new RemoteRiders(scene);
+  let previousGear=ride.gear;
+  remoteRiders.trace=performancePanel.enabled?event=>performancePanel.mark(event):undefined;
+  sound.trace=performancePanel.enabled?event=>performancePanel.mark(event):undefined;
+  const audioReady=sound.prepare().catch(()=>{el('audio-status').textContent='Áudio indisponível. Recarregue para tentar novamente.'});
+  let onlineReady:Promise<void>|undefined;
+  function prepareOnline(){
+    return onlineReady??=(async()=>{
+      const stage=new T.Group();
+      const release=await remoteRiders.prepare(stage);
+      try{
+        await renderer.compileAsync(stage,camera.camera,scene);
+        scene.add(stage);
+        warmDraw(stage);
+      }finally{scene.remove(stage);release()}
+      await waitForDraws();
+    })();
+  }
   const traffic=new TrafficView(scene,()=>sound.courierHorn(),()=>person());
   const previewQuery=new URLSearchParams(location.search);
   const trafficPreview=import.meta.env.DEV&&(previewQuery.get("inspect")==="trafego"||
@@ -455,7 +472,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   function startSoloTraffic(){
     if(soloLoad)return;
     const request=soloLoad=new AbortController();
-    void import('./solo-traffic.mjs').then(m=>m.loadSoloTraffic(request.signal,settings.soloTrafficDensity)).then(simulation=>{
+    return import('./solo-traffic.mjs').then(m=>m.loadSoloTraffic(request.signal,settings.soloTrafficDensity)).then(simulation=>{
       if(!request.signal.aborted)soloTraffic=simulation;
     }).catch(()=>{
       if(!request.signal.aborted)notify("Não foi possível carregar o tráfego. Volte ao menu para tentar novamente.");
@@ -694,6 +711,9 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         const reason=await cloudMenu.roomAccess();
         if(el("online").classList.contains("hidden"))return;
         if(reason){el("online-status").textContent=reason;return}
+        el("online-status").textContent="Preparando motos…";
+        await prepareOnline();
+        if(el("online").classList.contains("hidden"))return;
         network.connect(type,name,settings.vehicle,code,choice!=="off",isTrafficDensity(choice)?choice:defaultTrafficDensity);
       }finally{validatingRoom=false}
     };
@@ -1690,7 +1710,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       })
       .catch(() => {
         el("audio-status").textContent =
-          "Falha ao carregar áudio. Tente continuar novamente.";
+          "Falha ao carregar áudio. Recarregue para tentar novamente.";
         notify("Não foi possível carregar o áudio.");
       });
     last = performance.now();
@@ -3115,7 +3135,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     c.fill();
   }
 
-  let lastPresented=-Infinity,presentedFrames=0,lastShadow=-Infinity;
+  let lastPresented=-Infinity,presentedFrames=0,lastShadow=-Infinity,lastPrograms=0;
   const shadowFocus=new T.Vector3(),frontView=new RenderView(),backView=new RenderView();
   const visibleToRider=(x:number,y:number,z:number,r:number)=>
     !!phone.lens||frontView.contains(x,y,z,r)||rearMirror.showing&&backView.contains(x,y,z,r);
@@ -3313,7 +3333,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       else if(pad.shiftUp)move(0,-1);
       else if(pad.start){if(active instanceof HTMLSelectElement||active instanceof HTMLInputElement)adjust(1);else items[focus]?.click()}
       else if(focus<0&&(pad.next||pad.previous||pad.shiftDown||pad.shiftUp))items[0]?.focus();
-      renderer.render(scene,camera.camera);
+      if(el("intro").classList.contains("hidden"))renderer.render(scene,camera.camera);
       return;
     }
     if (
@@ -4130,9 +4150,11 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       el("fuel-level").textContent =
         `${fuel.toFixed(1)} L · ${Math.round(ratio * 100)}%${ratio < 0.2 ? " · RESERVA" : ""}`;
       (el("fuel-meter") as HTMLMeterElement).value = ratio;
-      const next = stations
-        .map((s) => ({ s, d: Math.hypot(s.x - ride.x, s.z - ride.z) }))
-        .sort((a, b) => a.d - b.d)[0];
+      let next=stations[0],nearestDistance=Infinity;
+      for(const site of stations){
+        const distance=Math.hypot(site.x-ride.x,site.z-ride.z);
+        if(distance<nearestDistance){next=site;nearestDistance=distance}
+      }
       const atWash = !foot.stored && world.washBays.some((b) => inWashBay(b, ride.x, ride.z));
       el("dirt-level").textContent =
         `Sujeira · moto ${Math.ceil(bike.dirt.value*100)}% · roupa ${Math.ceil(bike.riderRig.clothingDirt.value*100)}%`;
@@ -4146,7 +4168,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
                 : cash(GAS_PRICE)+"/L · pare e escolha o valor"
           : fuel <= 0
             ? "Tanque vazio · desça com V e empurre com P"
-            : exploration.known(next.s)?`${next.s.name}: ${(next.d / 1000).toFixed(1)} km em linha reta`:"";
+            : exploration.known(next)?`${next.name}: ${(nearestDistance / 1000).toFixed(1)} km em linha reta`:"";
       footButton.hidden =
         !playing ||
         crashView.active ||
@@ -4233,6 +4255,9 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     }
     if (performancePanel.enabled) {
       performancePanel.renderMs = performance.now() - renderStart;
+      const programs=renderer.info.programs?.length??0;
+      if(programs!==lastPrograms){performancePanel.mark('programs='+programs+' '+renderer.info.programs?.at(-1)?.cacheKey.split(',',1)[0]);lastPrograms=programs}
+      if(previousGear!==ride.gear){performancePanel.mark('gear='+ride.gear);previousGear=ride.gear}
       if(presentedFrames===1)performancePanel.assetMs=performance.now()-assetStart;
       performancePanel.end(renderer, presentedFrames===1?0:presentedFrameMs, world, npc);
     }
@@ -4290,12 +4315,75 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   await npc.prepare(renderer, camera.camera);
   progress(85);
   await traffic.preload(renderer);
+  if(!online&&soloTrafficEnabled)await startSoloTraffic();
   await prepareLoans();
   prepareDeliveries();
   progress(90);
-  await renderer.compileAsync(scene, camera.camera);
+  // Use the real framebuffer behind the loader. A render target alone compiles
+  // a different tone mapping / output colour variant. Keep light counts intact.
+  function warmDraw(root:T.Object3D){
+    const scissor=renderer.getScissor(new T.Vector4()),test=renderer.getScissorTest();
+    const hidden:T.Object3D[]=[],culled:T.Object3D[]=[];
+    try{
+      root.traverse(o=>{
+        if(o instanceof T.Light)return;
+        if(!o.visible){hidden.push(o);o.visible=true}
+        if(o.frustumCulled){culled.push(o);o.frustumCulled=false}
+      });
+      renderer.setScissor(0,0,2,2);renderer.setScissorTest(true);
+      renderer.render(scene,camera.camera);
+      rearMirror.warmDraw(scene);
+    }finally{
+      for(const o of hidden)o.visible=false;
+      for(const o of culled)o.frustumCulled=true;
+      renderer.setScissor(scissor);renderer.setScissorTest(test);
+    }
+  }
+  // ANGLE can defer work until the next present. Poll without blocking the UI.
+  async function waitForDraws(){
+    const gl=renderer.getContext() as WebGL2RenderingContext;
+    const fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
+    if(!fence)return;
+    gl.flush();
+    try{
+      while(gl.clientWaitSync(fence,0,0)===gl.TIMEOUT_EXPIRED)
+        await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
+    }finally{gl.deleteSync(fence)}
+  }
+  const distant=new T.Group();
+  traffic.stageDistant(distant);
+  const releaseRocks=world.stageRocks(distant);
+  scene.add(distant);
+  try{
+    await renderer.compileAsync(scene, camera.camera);
+    await rearMirror.prepare(scene);
+    warmDraw(scene);
+  }finally{scene.remove(distant);releaseRocks()}
+  await waitForDraws();
+  if(online)await prepareOnline();
+  await audioReady;
   progress(97);
-  await rearMirror.prepare(scene);
+  // Also exercise full-size colour, depth and shadow attachments at spawn.
+  // A scissored draw alone can leave driver work until the first real view.
+  bike.root.position.set(ride.x,ride.visualY,ride.z);
+  bike.root.rotation.y=ride.heading;
+  camera.update(ride,0,ride.spec.eyeHeight,bike.body,bike.riderRig.neckPivot);
+  camera.initialized=false;
+  camera.camera.updateMatrixWorld();
+  const spawnTime=(career.state.finance?.time??initial(career.state).time)-startTime+dayMs;
+  dayCycle.update(spawnTime,ride.x,ride.y,ride.z,coastalBlend(ride.x,ride.z),camera.camera.far);
+  sun.updateMatrixWorld();sun.target.updateMatrixWorld();
+  sun.shadow.updateMatrices(sun);
+  renderer.shadowMap.autoUpdate=false;
+  renderer.shadowMap.needsUpdate=true;
+  world.cull(camera.camera,sun.shadow.getFrustum());
+  renderer.render(scene,camera.camera);
+  world.restoreView();
+  rearMirror.setActive(true);
+  try{rearMirror.capture(scene,ride,performance.now(),sun,world.cull)}
+  finally{world.restoreView();rearMirror.setActive(false)}
+  await waitForDraws();
+  lastPrograms=renderer.info.programs?.length??0;
   if (import.meta.env.DEV)
     (window as any).__motoTrail = {
       world,
@@ -4306,6 +4394,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       traffic,
       npc,
       performancePanel,
+      network,remoteRiders,sound,foot,crashView,prepareOnline,
       dayCycle,
       stations,
       villages: pois.filter((p) => p.kind === "village"),

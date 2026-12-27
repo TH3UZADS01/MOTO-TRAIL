@@ -118,6 +118,8 @@ export class TrafficView {
    this.template=template;
    this.models=this.pool.slice(0,10).map((group,i)=>{
     const car=template.create();
+    const kit=patrolKit();
+    kit.group.visible=false;group.add(kit.group);this.kits.set(i,kit);
     this.farCar??=distantVehicle(car.model,car.body.material as T.Material);
     car.body.material=template.paints[i%template.paints.length];
     group.add(car.model);
@@ -143,6 +145,10 @@ export class TrafficView {
    }),
   ]).then(()=>{});
   await this.modelLoad;
+ }
+ stageDistant(group:T.Group){
+  this.farCar?.(group);
+  this.farTruck?.(group);
  }
  private prepare(renderer?:T.WebGLRenderer,count=10){
   const glowTexture=this.glowTexture??=headlampGlowTexture();
@@ -336,15 +342,26 @@ export class TrafficView {
   }
   for(let i=beamCount;i<profile.groundBeams;i++)this.beams[i].intensity=0;
  }
+ private soundSlots=Array.from({length:4},()=>({position:new T.Vector3(),d2:0,speed:0,truck:false}));
+ private nearby:typeof this.soundSlots=[];
+ // Consumed synchronously by Sound.updateTraffic. Keep stable order on ties.
  nearbySounds(listener:{x:number;y:number;z:number}){
-  const nearby=[];
+  const nearby=this.nearby;
+  nearby.length=0;
   for(const group of this.pool){
    if(!group.userData.active)continue;
    const position=group.position;
    const d2=(listener.x-position.x)**2+(listener.y-position.y)**2+(listener.z-position.z)**2;
-   if(d2<60*60)nearby.push({position,d2,speed:group.userData.speed as number,truck:group.userData.type===TRUCK_TYPE});
+   if(d2>=60*60)continue;
+   let index=nearby.length;
+   while(index&&nearby[index-1].d2>d2)index--;
+   if(index===4)continue;
+   const slot=nearby.length===4?nearby.pop()!:this.soundSlots[nearby.length];
+   slot.position.copy(position);slot.d2=d2;slot.speed=group.userData.speed;slot.truck=group.userData.type===TRUCK_TYPE;
+   for(let i=nearby.length;i>index;i--)nearby[i]=nearby[i-1];
+   nearby[index]=slot;
   }
-  return nearby.sort((a,b)=>a.d2-b.d2).slice(0,4);
+  return nearby;
  }
  hasCarNear(x:number,z:number,range:number){
   return this.frames.at(-1)?.cars.some(car=>Math.hypot(car[2]-x,car[4]-z)<range)??false;

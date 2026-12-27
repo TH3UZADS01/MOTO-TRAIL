@@ -578,7 +578,11 @@ export class Ride {
     // lift the bike. The release impulse still kicks when the lever drops.
     const liftThrottle=locked?0:throttle*motor*(1-damage*.75)*(1-lever);
     const wheeliePhysics=this.engine.wheeliePhysics(this.spec,this.speed,liftThrottle,this.bodyLean);
-    this.wheelieDebug={gear:this.engine.gear,rpm:this.engine.rpm,wheelTorque:wheeliePhysics.wheelTorque,pitchTorque:wheeliePhysics.pitchTorque*BODY_TUNING.wheeliePitchForceScale,stabilizingTorque:wheeliePhysics.stabilizingTorque,angle:this.wheelie};
+    const debug=this.wheelieDebug;
+    debug.gear=this.engine.gear;debug.rpm=this.engine.rpm;
+    debug.wheelTorque=wheeliePhysics.wheelTorque;
+    debug.pitchTorque=wheeliePhysics.pitchTorque*BODY_TUNING.wheeliePitchForceScale;
+    debug.stabilizingTorque=wheeliePhysics.stabilizingTorque;debug.angle=this.wheelie;
     // Powerful bikes can lift on throttle, but still require a deliberate pull.
     // Once lifted, keep balancing on throttle without another clutch release.
     const airborne=this.wheelie>BODY_TUNING.airborneThreshold;

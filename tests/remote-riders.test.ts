@@ -38,10 +38,20 @@ test('joins use the latest snapshot, load one bike per frame and keep light coun
  }
  frame();
  assert.equal(riders.peers.size,2);
+ const last=riders.peers.get('b')!.bike;
+ last.dirt.value=.9;
+ last.licensePlate.setPlate('ABC1D23');
  riders.update([],now);
  frame();
  assert.ok(initial.every(l=>l.intensity===0));
  riders.update([player('c',5)],now);
+ frame();
+ const reused=riders.peers.get('c')!;
+ assert.equal(reused.bike,last);
+ assert.equal(reused.bike.dirt.value,0);
+ assert.notEqual(reused.bike.licensePlate.code,'ABC1D23');
+ assert.equal(reused.frames.length,1);
+ assert.equal(reused.bike.root.position.x,5);
  riders.clear();
  frame();
  assert.equal(riders.peers.size,0);

@@ -1,5 +1,6 @@
 import {markSchoolBike} from './school-bike';
-import {getVehicle} from './vehicles';
+import {getVehicle,vehicles,type VehicleId} from './vehicles';
+import {plate} from './license';
 import {ENGINE_TUNING} from './powertrain';
 import {TireParticles} from './tire-particles';
 import {disableBikeLights,hideVehicle} from './parked-bikes';
@@ -8,25 +9,85 @@ import {steeringAngle} from './riding';
 import {applyBikeColor,DEFAULT_COLORS} from './paint';
 import {enableShadows} from './graphics';
 import * as T from 'three';
-import {createBike,disposeBike} from './vehicle-models';
+import {createBike} from './vehicle-models';
 import type {RemotePlayer,RiderState} from './network';
 import {contactSurface,ground} from './terrain';
 const poseKeys=['stand','rise','sideLean','brace','absorption'] as const;
 type Frame={time:number;state:RiderState};
-type Peer={schoolBike?:boolean;pose:import("./rider-posture").RiderPose;blipTime:number;blipSequence:number;smoke:TireParticles;bike:ReturnType<typeof createBike>;label:T.Sprite;frames:Frame[];name:string;connected:boolean;vehicleId:string;assistVersion?:number};
+// Rigs retain separate indices (mirrors), draw ranges, materials and poses.
+// Only share identical, immutable vertex buffers after model corrections.
+function shareVertices(first:T.Group,copy:T.Group){
+ const meshes:T.BufferGeometry[]=[];
+ first.traverse(o=>{if(o instanceof T.Mesh)meshes.push(o.geometry)});
+ let n=0;
+ copy.traverse(o=>{
+  if(!(o instanceof T.Mesh))return;
+  const base=meshes[n++],geometry:T.BufferGeometry=o.geometry;
+  if(!base||geometry.attributes.position?.count<256)return;
+  for(const key of ['position','normal','uv','dirtStart']){
+   const a=base.attributes[key],b=geometry.attributes[key];
+   if(!(a instanceof T.BufferAttribute)||!(b instanceof T.BufferAttribute)||a===b||
+      a.itemSize!==b.itemSize||a.normalized!==b.normalized||a.array.constructor!==b.array.constructor||
+      a.array.length!==b.array.length)continue;
+   let i=0;while(i<a.array.length&&a.array[i]===b.array[i])i++;
+   if(i===a.array.length)geometry.setAttribute(key,a);
+  }
+ });
+}
+type Peer={schoolBike?:boolean;pose:import("./rider-posture").RiderPose;blipTime:number;blipSequence:number;smoke:TireParticles;bike:ReturnType<typeof createBike>;label:T.Sprite;frames:Frame[];name:string;connected:boolean;vehicleId:VehicleId;assistVersion?:number};
 export class RemoteRiders {
  peers=new Map<string,Peer>();
+ trace?:(event:string)=>void;
  private occupiedSeats=new Set<string>();
+ private live=new Set<string>();
+ private toPosition=new T.Vector3();
+ private toRotation=new T.Quaternion();
+ private pool=new Map<string,Peer['bike'][]>();
+ private labels:T.Sprite[]=[];
+ private spare(id:VehicleId,school=false){
+  const key=school?'school':id;
+  let list=this.pool.get(key);
+  if(!list)this.pool.set(key,list=[]);
+  return list;
+ }
+ private build(id:VehicleId,school=false){
+  const bike=createBike(id);
+  disableBikeLights(bike);
+  if(school)markSchoolBike(bike);
+  enableShadows(bike.root);
+  return bike;
+ }
+ // Four seats per room, including the local player. The school CG carries
+ // permanent decals, so its rigs must never be leased as personal bikes.
+ async prepare(stage:T.Group){
+  for(const {id} of vehicles){
+   for(const school of id==='cg150'?[false,true]:[false]){
+    const list=this.spare(id,school);
+    while(list.length<3){
+     const bike=this.build(id,school);
+     if(list.length)shareVertices(list[0].root,bike.root);
+     list.push(bike);
+     stage.add(bike.root);
+     await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
+    }
+   }
+  }
+  for(let i=0;i<3;i++){
+   const tag=this.label('Moto Trail');stage.add(tag);this.labels.push(tag);
+  }
+  return ()=>stage.clear();
+ }
  private pending=new Map<string,RemotePlayer>();
  // Keep shader light counts constant across joins, departures and garage swaps.
  // Every lens stays emissive. The closest active sources illuminate the road.
  private beam=new T.SpotLight(0xffedcc,0);
  private glow=new T.PointLight(0xff1717,0,2.4,2);
  constructor(private scene:T.Scene){scene.add(this.beam,this.beam.target,this.glow)}
- private label(text:string){const canvas=document.createElement('canvas');canvas.width=512;canvas.height=96;const c=canvas.getContext('2d')!;c.fillStyle='#173c37dd';c.fillRect(0,0,512,96);c.font='bold 36px sans-serif';c.textAlign='center';c.fillStyle='#fff2cf';c.fillText(text,256,61,480);const texture=new T.CanvasTexture(canvas);texture.colorSpace=T.SRGBColorSpace;const sprite=new T.Sprite(new T.SpriteMaterial({map:texture,depthTest:false}));sprite.scale.set(2.5,.47,1);sprite.renderOrder=2;return sprite}
+ private label(text:string,old?:T.Sprite){const canvas:HTMLCanvasElement=old?.material.map?.image??document.createElement('canvas');canvas.width=512;canvas.height=96;const c=canvas.getContext('2d')!;c.fillStyle='#173c37dd';c.fillRect(0,0,512,96);c.font='bold 36px sans-serif';c.textAlign='center';c.fillStyle='#fff2cf';c.fillText(text,256,61,480);if(old?.material.map){old.material.map.needsUpdate=true;return old}const texture=new T.CanvasTexture(canvas);texture.colorSpace=T.SRGBColorSpace;const sprite=new T.Sprite(new T.SpriteMaterial({map:texture,depthTest:false}));sprite.scale.set(2.5,.47,1);sprite.renderOrder=2;return sprite}
  update(players:RemotePlayer[],now=performance.now()){
   this.pending.clear();
-  const live=new Set(players.map(p=>p.id));for(const [id,p] of this.peers)if(!live.has(id))this.remove(id,p);
+  this.live.clear();for(const p of players)this.live.add(p.id);
+  for(const [id,p] of this.peers)if(!this.live.has(id))this.remove(id,p);
   for(const p of players){let peer=this.peers.get(p.id);
    if(peer&&(peer.vehicleId!==p.state.vehicleId||peer.schoolBike!==p.state.schoolBike)){this.remove(p.id,peer);peer=undefined}
    if(peer)this.applyFrame(peer,p,now);
@@ -38,19 +99,20 @@ export class RemoteRiders {
   const p=this.pending.values().next().value;
   if(!p)return;
   this.pending.delete(p.id);
-  const bike=createBike(p.state.vehicleId,p.state.registration),label=this.label(p.name);
-  disableBikeLights(bike);
-  if(p.state.schoolBike)markSchoolBike(bike);
-  enableShadows(bike.root);
+  const start=this.trace?performance.now():0;
+  const {vehicleId,schoolBike}=p.state;
+  const bike=this.spare(vehicleId,schoolBike).pop()??this.build(vehicleId,schoolBike),label=this.label(p.name,this.labels.pop());
+  bike.licensePlate.setPlate(p.state.registration??plate('Moto Trail',vehicleId));
   this.scene.add(bike.root,label);
   const peer:Peer={schoolBike:p.state.schoolBike,pose:{stand:0,rise:0,sideLean:0,brace:0,absorption:0},
    blipTime:0,blipSequence:p.state.revMatchSequence??0,smoke:new TireParticles(this.scene),bike,label,
    frames:[],name:p.name,connected:p.connected,vehicleId:p.state.vehicleId};
   this.peers.set(p.id,peer);
   this.applyFrame(peer,p,now);
+  this.trace?.('join='+p.state.vehicleId+' '+(performance.now()-start).toFixed(1)+'ms');
  }
  private applyFrame(peer:Peer,p:RemotePlayer,now:number){
-   if(peer.name!==p.name||peer.connected!==p.connected){this.scene.remove(peer.label);peer.label.material.map?.dispose();peer.label.material.dispose();peer.label=this.label(p.name+(p.connected?'':' · reconectando'));this.scene.add(peer.label);peer.name=p.name;peer.connected=p.connected;}
+   if(peer.name!==p.name||peer.connected!==p.connected){this.label(p.name+(p.connected?'':' · reconectando'),peer.label);peer.name=p.name;peer.connected=p.connected;}
    peer.assistVersion=p.assistVersion;
    const sequence=p.state.revMatchSequence??0;if(sequence>peer.blipSequence&&p.connected)peer.blipTime=ENGINE_TUNING.revMatchDuration;peer.blipSequence=sequence;
    if(p.state.registration)peer.bike.licensePlate.setPlate(p.state.registration);
@@ -64,7 +126,16 @@ export class RemoteRiders {
    peer.bike.riderRig.setOutfit(p.state.parts,p.state.riderColors,p.state.skinTone);
    peer.frames.push({time:now,state:p.state});if(peer.frames.length>20)peer.frames.shift();
  }
- private remove(id:string,p:Peer){p.bike.body.attach(p.bike.rider);this.scene.remove(p.bike.root,p.label);disposeBike(p.bike);p.smoke.dispose();p.label.material.map?.dispose();p.label.material.dispose();this.peers.delete(id)}
+ private remove(id:string,p:Peer){
+  const bike=p.bike;
+  bike.body.add(bike.rider);
+  this.scene.remove(bike.root,p.label);
+  hideVehicle(bike,false);
+  bike.brakeLight.update(0,10);
+  bike.touring.occupy(false);bike.pet.setUnlocked(false);
+  this.spare(p.vehicleId,p.schoolBike).push(bike);
+  p.smoke.dispose();this.labels.push(p.label);this.peers.delete(id);
+ }
  clear(){
   this.pending.clear();
   this.beam.intensity=this.glow.intensity=0;
@@ -112,8 +183,8 @@ export class RemoteRiders {
     p.bike.root.position.set(0,0,0);p.bike.root.quaternion.identity();
     if(p.bike.rider.parent!==this.scene)this.scene.attach(p.bike.rider);
     for(const [object,from,to] of [[p.bike.body,previous.bike,e.crash.bike],[p.bike.rider,previous.rider,e.crash.rider]] as const){
-     object.position.fromArray(from.p).lerp(new T.Vector3().fromArray(to.p),u);
-     object.quaternion.fromArray(from.q).slerp(new T.Quaternion().fromArray(to.q),u);
+     object.position.fromArray(from.p).lerp(this.toPosition.fromArray(to.p),u);
+     object.quaternion.fromArray(from.q).slerp(this.toRotation.fromArray(to.q),u);
     }
     if(!e.walker){
      const roll=2*(p.bike.rider.quaternion.x*p.bike.rider.quaternion.y+p.bike.rider.quaternion.z*p.bike.rider.quaternion.w);
