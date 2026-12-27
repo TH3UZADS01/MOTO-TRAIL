@@ -19,7 +19,7 @@ import {channelGeometry,inlandWater} from './inland-water';
 import {vegetationFactory} from './vegetation';
 import {natureMaterial} from './nature-materials';
 import {basinNear,shoreDistance} from './interior-terrain';
-import {biomeAt,BIOME_TUNING,isTree,keepWildTree,plantAt,treeVerge} from './biomes';
+import {biomeAt,BIOME_TUNING,isTree,keepWildDetail,plantAt,detailVerge} from './biomes';
 import {enableShadows,surfaceMaterial,worldUV} from './graphics';
 import {prepareSurfaceTextures} from './surface-textures';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
@@ -428,26 +428,17 @@ export function* makeWorldSteps(scene:T.Scene){
   const closeProps=new T.Group();group.add(closeProps);
   yield* interiorProps.build(gx,gz,group,hits,closeProps);yield;
   let seed=((gx*73856093)^(gz*19349663)^73129)>>>0;const rand=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296};const samples=[];
-  const rocks=new Map<boolean,T.InstancedMesh>();
-  function addRock(x:number,z:number,matrix:T.Matrix4){
-   const moss=mossyRock(x,z);
-   let batch=rocks.get(moss);
-   if(!batch){
-    batch=new T.InstancedMesh(rock,natureMaterial(moss?'moss':'rock',0x929788),15);
-    batch.count=0;rocks.set(moss,batch);group.add(batch);
-   }
-   batch.setMatrixAt(batch.count++,matrix);
-  }
+  const rocks=new Map<boolean,T.Matrix4[]>();
   const nearbySites=pois.filter(p=>Math.abs(p.x-cx)<214&&Math.abs(p.z-cz)<214);
-  // The half-diagonal covers trees at the very corners of the cell.
-  const roadReach=128*Math.SQRT2+treeVerge;
+  // The half-diagonal covers scenery at the very corners of the cell.
+  const roadReach=128*Math.SQRT2+detailVerge;
   const roadDistance=nearestRoute(cx,cz,roadReach).distance;
   for(let i=0;i<150;i++){
    if(i%15===0)yield;
    const x=cx+(rand()-.5)*256,z=cz+(rand()-.5)*256;
    if(x<-1700&&Math.abs(height(x+4,z)-height(x-4,z))>3.5)continue;
    if(inCoastalCity(x,z)||!interiorProps.clear(x,z))continue;
-   const distance=roadDistance<roadReach?nearestRoute(x,z,treeVerge).distance:Infinity;
+   const distance=roadDistance<roadReach?nearestRoute(x,z,detailVerge).distance:Infinity;
    if(distance<15||deepWater(x,z)||(z>=riverStart&&z<=riverEnd&&Math.abs(x-riverX(z))<48)
     ||nearbySites.some(p=>Math.hypot(x-p.x,z-p.z)<(p.kind==='village'?85:45))
     ||lakes.some(p=>Math.hypot(x-p.x,z-p.z)<p.r+20))continue;
@@ -456,16 +447,24 @@ export function* makeWorldSteps(scene:T.Scene){
     // Finish the original random draw first so rocks, shrubs and all
     // subsequent candidates keep their exact positions.
     const r=rand(),rotation=rand()*Math.PI*2,tint=rand(),kind=plantAt(x,z,r);
-    if(isTree(kind)&&!keepWildTree(x,z,distance))continue;
+    if((isTree(kind)||kind==='grass')&&!keepWildDetail(x,z,distance))continue;
     samples.push({x,y:height(x,z),z,s,r,rotation,tint,kind});
    }else{
+    const yaw=rand()*6;
+    if(!keepWildDetail(x,z,distance))continue;
     dummy.position.set(x,height(x,z)+.5*s,z);dummy.scale.set(s*1.5,s,s);
-    dummy.rotation.set(0,rand()*6,0);dummy.updateMatrix();
-    addRock(x,z,dummy.matrix);hits.push(rockObstacle(dummy));
+    dummy.rotation.set(0,yaw,0);dummy.updateMatrix();
+    const moss=mossyRock(x,z),list=rocks.get(moss)??[];
+    list.push(dummy.matrix.clone());rocks.set(moss,list);
+    hits.push(rockObstacle(dummy));
    }
   }
   yield;const plants=vegetation(samples);plants.details.add(closeProps);group.add(plants.group);hits.push(...plants.hits);
-  for(const batch of rocks.values()){batch.castShadow=true;batch.computeBoundingSphere()}
+  for(const [moss,matrices] of rocks){
+   const batch=new T.InstancedMesh(rock,natureMaterial(moss?'moss':'rock',0x929788),matrices.length);
+   matrices.forEach((matrix,i)=>batch.setMatrixAt(i,matrix));
+   batch.castShadow=true;batch.computeBoundingSphere();group.add(batch);
+  }
   yield;enableShadows(group);
   yield;group.freeze();
   complete=true;return {group,land,fullIndex:land.geometry.index!.array.slice(),simplified:false,canSimplify:roadDistance>=195&&!pois.some(p=>Math.hypot(p.x-cx,p.z-cz)<245),details:plants.details,hits,cx,cz,lastUsed:0};

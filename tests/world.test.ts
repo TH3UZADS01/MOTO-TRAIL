@@ -28,6 +28,7 @@ test('fixed and streamed rocks block walkers and crossing motorcycle paths at th
   if(!(mesh instanceof T.Mesh)||!(mesh.geometry instanceof T.DodecahedronGeometry))return;
   const bounds=mesh.geometry.boundingBox!;
   const instanced=mesh instanceof T.InstancedMesh;
+  if(instanced&&!mesh.instanceColor)assert.equal(mesh.instanceMatrix.count,mesh.count);
   for(let i=0;i<(instanced?mesh.count:1);i++){
    const matrix=new T.Matrix4();
    if(instanced)mesh.getMatrixAt(i,matrix);else mesh.updateMatrix();
@@ -44,6 +45,25 @@ test('fixed and streamed rocks block walkers and crossing motorcycle paths at th
   }
  });
  assert.ok(fixed>0&&streamed>0);
+});
+test('pasture thinning keeps seeded placements and removes discarded rock collisions',()=>{
+ const scene=new T.Scene(),world=makeWorld(scene);
+ settle(world,2048,-256);
+ const positions:T.Vector3[]=[],matrix=new T.Matrix4();
+ scene.traverse(mesh=>{
+  if(!(mesh instanceof T.InstancedMesh))return;
+  for(let i=0;i<mesh.count;i++){
+   mesh.getMatrixAt(i,matrix);
+   positions.push(new T.Vector3().setFromMatrixPosition(matrix));
+  }
+ });
+ // Known samples from the original seed. Skipping an RNG draw moves later rocks.
+ const near=(x:number,z:number)=>(p:{x:number;z:number})=>Math.hypot(p.x-x,p.z-z)<.01;
+ const roadsideGrass=near(1970.305,-443.489),removedGrass=near(2085.532,-374.471);
+ const keptRock=near(1948.836,-300.221),removedRock=near(2017.653,-378.745);
+ assert.ok(positions.some(roadsideGrass)&&!positions.some(removedGrass));
+ assert.ok(positions.some(keptRock)&&!positions.some(removedRock));
+ assert.ok(obstacles.some(keptRock)&&!obstacles.some(removedRock));
 });
 test('expanded circuit can be completed with actual world obstacles',()=>{
  const scene=new T.Scene();const world=makeWorld(scene);const r=new Ride();r.x=road[0].x;r.z=road[0].z;r.recover();
