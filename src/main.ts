@@ -18,6 +18,7 @@ import {policeView} from './police-view';
 import {eyelids,nearestHome,recoverFromExhaustion,sleepiness} from './fatigue';
 import {advanceNeeds,needs,tired} from './needs';
 import {createRider} from './rider';
+import type {HandLevers} from './rider-hand';
 import {hideVehicle,ParkedBikes} from './parked-bikes';
 import {move,inBay,lots,onProperty,type Fleet,type Request as ParkingRequest} from './parking.mjs';
 import {openTow,towOffer,towArrival,towBlock} from './towing';
@@ -3359,6 +3360,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     if (pad.camera && playing) toggleCamera();
     padHorn = pad.horn;
     updateHorn();
+    let handLevers:HandLevers|undefined;
     if (playing) {
       accumulator += dt;
       const manualThrottle = Math.max(
@@ -3484,6 +3486,9 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       const held = kick||keys.has("KeyB") || pad.starter || touchInputs.starter;
       const clutch =
         keys.has("ShiftLeft") || keys.has("ShiftRight") ? 1 : pad.clutch;
+      if(foot.riding&&!ride.fallen&&!stopped&&!push&&!explorationBlocking){
+        handLevers={clutchLever:clutch,frontBrake:brake};
+      }
       if (foot.riding && !ride.fallen && !stopped && !explorationBlocking) {
         const safe = safeToStart(
           ride.spec.id,
@@ -3565,7 +3570,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
             stopped ? 0 : bodyInput,
             settings.transmission === "automatic",
             stopped,
-            keys.has("ShiftLeft") || keys.has("ShiftRight") ? 1 : pad.clutch,
+            clutch,
             rearBrakeHeld,
             settings.combinedBrakes,
             rearBrakeTuckContext,
@@ -3793,6 +3798,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         ride.landingImpact,ride.engine.kickStroke,
         foot.riding && !ride.pushing ? ride.gear : undefined,
         playing && !refueling ? ride.brakeInput : 0,
+        handLevers,
       );
     bike.brakeLight.update(playing && !refueling ? ride.brakeInput : 0, dt);
     if (!ride.fallen)
@@ -4012,6 +4018,8 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         wheelie: ride.wheelie,
         fallen: ride.fallen,
         braking: playing && ride.brakeInput > 0.05,
+        clutchLever: handLevers?.clutchLever || undefined,
+        frontBrake: handLevers?.frontBrake || undefined,
         drifting: playing && ride.drift.active,
         burnoutSpeed: playing ? ride.burnoutSpeed : 0,
         cargo: bike.cargo.visible,

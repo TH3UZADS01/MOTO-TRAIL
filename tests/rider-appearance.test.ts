@@ -58,17 +58,48 @@ test('hands relax on release and wrap the grips again with or without gloves',()
   rig.setOutfit({gloves});
   rig.update(0,0,1/60);
   for(const hand of hands){
-   assert.deepEqual(hand.morphTargetInfluences,[0]);
+   assert.deepEqual(hand.morphTargetInfluences,[0,0,0]);
    const g=hand.geometry;
    assert.equal(g.attributes.position.count,g.morphAttributes.normal[0].count);
    assert.equal(g.attributes.position.count,g.morphAttributes.position[0].count);
    assert.ok(g.index!.array.every(i=>i<g.attributes.position.count));
   }
   rig.onFoot(0,0,0,0,1,1,0,0,0);
-  for(const hand of hands)assert.deepEqual(hand.morphTargetInfluences,[1]);
+  for(const hand of hands)assert.deepEqual(hand.morphTargetInfluences,[1,0,0]);
   rig.update(0,0,1/60);
   rig.onFoot(0,0,0,0,1,1,0,0,1);
-  for(const hand of hands)assert.deepEqual(hand.morphTargetInfluences,[0]);
+  for(const hand of hands)assert.deepEqual(hand.morphTargetInfluences,[0,0,0]);
+ }
+});
+
+test('clutch and front brake independently reach, squeeze and release with two fingers',()=>{
+ const rig=createRider(new Group());
+ new Group().add(rig.root);
+ const left=rig.limbs.find(l=>l.side===1)!.glove,right=rig.limbs.find(l=>l.side===-1)!.glove;
+ const step=(clutchLever:number,frontBrake:number,frames=1)=>{
+  for(let i=0;i<frames;i++)rig.update(10,0,1/60,true,0,0,false,0,0,false,undefined,0,false,0,0,0,2,1,{clutchLever,frontBrake});
+ };
+ for(const gloves of ['casual','original'] as const){
+  rig.setOutfit({gloves});
+  step(1,0,2);
+  assert.ok(left.morphTargetInfluences![1]>.4);
+  assert.equal(left.morphTargetInfluences![2],0);
+  assert.deepEqual(right.morphTargetInfluences,[0,0,0],'rear braking alone leaves the right hand on the grip');
+  step(1,.5,25);
+  assert.ok(left.morphTargetInfluences![2]>.99);
+  assert.ok(Math.abs(right.morphTargetInfluences![2]-.5)<.001);
+  const g=right.geometry,base=g.attributes.position,[,cover,pull]=g.morphAttributes.position;
+  let travel=0;
+  for(let i=0;i<base.count;i++){
+   if(base.getX(i)<-.1)assert.equal(pull.getZ(i),base.getZ(i));
+   travel=Math.max(travel,cover.getZ(i)-pull.getZ(i));
+  }
+  assert.ok(travel>.5);
+  step(0,1,25);
+  assert.deepEqual(left.morphTargetInfluences,[0,0,0]);
+  assert.ok(right.morphTargetInfluences![2]>.99);
+  rig.onFoot(0,0,0,0,1,1,0,0,0);
+  assert.deepEqual(right.morphTargetInfluences,[1,0,0]);
  }
 });
 

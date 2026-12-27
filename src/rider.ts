@@ -4,7 +4,7 @@ import {trailHelmetGeometry} from './trail-helmet';
 import {jetHelmet} from './jet-helmet';
 import {stormHelmet} from './storm-helmet';
 import {wardrobe} from './rider-outfit';
-import {handGeometry} from './rider-hand';
+import {handGeometry,type HandLevers} from './rider-hand';
 import {joint,rigidChain} from './rider-anatomy';
 import {cornerWeight,pivotCounterweight,seatedCornerLean,tankTuckWeight} from './rider-posture';
 import {BODY_TUNING} from './body-control';
@@ -260,6 +260,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   const leg=rigidChain(hipJoint,thighSkin,piece('shin'),boot,label+' Leg',
    .49,.47,.064*size,.052*size,new T.Vector3(0,-.035,0),.48,Math.PI-.09);
   const hand=new T.Group(),foot=new T.Group();root.add(hand,foot);foot.scale.copy(boot.scale);
+  const lever={reach:0,pull:0};
   const gripRotation=new T.Quaternion();
   if(gripSlope){
    // Apply throttle around the local grip axis after mirroring the clip-ons.
@@ -269,7 +270,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   }
   // Fingers point down, thumbs forward and palms towards the thighs.
   const relaxedHand=new T.Quaternion().setFromEuler(new T.Euler(Math.PI/2,side*Math.PI/2,0,'YXZ'));
-  return {side,arm,leg,hand,gripRotation,foot,thighSkin,glove,gloveDepth:glove.scale.z,relaxedHand,gripTarget:new T.Vector3(),ankleTarget:new T.Vector3(),plantWeight:0,plantTarget:new T.Vector3(),plantHint:new T.Vector3(),knee:new T.Vector3(),upperArm:arm.upperPose,forearm:arm.lowerPose,thigh:leg.upperPose,shin:leg.lowerPose};
+  return {side,arm,leg,hand,lever,gripRotation,foot,thighSkin,glove,gloveDepth:glove.scale.z,relaxedHand,gripTarget:new T.Vector3(),ankleTarget:new T.Vector3(),plantWeight:0,plantTarget:new T.Vector3(),plantHint:new T.Vector3(),knee:new T.Vector3(),upperArm:arm.upperPose,forearm:arm.lowerPose,thigh:leg.upperPose,shin:leg.lowerPose};
  });
  const hand=new T.Vector3(),shoulder=new T.Vector3(),elbow=new T.Vector3(),hip=new T.Vector3(),ankle=new T.Vector3(),straightKnee=new T.Vector3();let lean=0,foreAft=0,throttlePose=0,stopPose=0,dabPose=0,headRollCompensation=0;
  const worldUp=new T.Vector3(0,1,0),forwardAxis=new T.Vector3(0,0,1),torsoWorldQ=new T.Quaternion(),parentWorldQ=new T.Quaternion(),projectedWorldUp=new T.Vector3(),projectedTorsoUp=new T.Vector3(),rollCross=new T.Vector3();
@@ -286,8 +287,24 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
  const wrist=new T.Vector3(),bend=new T.Vector3(),openElbow=new T.Vector3();
  let pivotWeight=0;
  const wristTurn=new T.Quaternion(),gripAxis=new T.Vector3(1,0,0),neutralRotation=new T.Quaternion();
- function placeArm(l:typeof limbs[number],twist:number,standing=0,lowerArm=false,release=0){
-  l.glove.morphTargetInfluences![0]=release;
+ function placeArm(l:typeof limbs[number],twist:number,standing=0,lowerArm=false,release=0,pressure?:number,dt=0){
+  const {lever,glove}=l;
+  if(pressure===undefined){
+   lever.reach=lever.pull=0;
+  }else{
+   // Reach before closing the fingers, then let the lever out before regripping.
+   const active=pressure>.015;
+   const contact=active||lever.pull>.12;
+   const step=Math.max(0,dt);
+   lever.reach=T.MathUtils.clamp(lever.reach+step*(contact?14:-11),0,1);
+   const target=active&&lever.reach>.7?Math.min(pressure,1):0;
+   lever.pull=T.MathUtils.damp(lever.pull,target,27,step);
+   if(!active&&lever.pull<.001)lever.pull=0;
+  }
+  const weights=glove.morphTargetInfluences!;
+  weights[0]=release;
+  weights[1]=lever.reach*(1-lever.pull);
+  weights[2]=lever.reach*lever.pull;
   shoulder.copy(l.arm.socket.position).applyQuaternion(torso.quaternion).add(torso.position);
   bend.set(l.side*.16,-.24-RIDER_TUNING.throttleElbowDrop*twist,RIDER_TUNING.throttleElbowBack*twist);
   if(lowerArm)bend.set(0,-.25,.08);
@@ -370,7 +387,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   }
   previousGear=gear;
  }
- function update(speed:number,steer:number,dt:number,firstPerson=false,bodyInput=0,throttle=0,fallen=false,wheelie=0,chassisLean=0,burnout=false,pose?:import('./rider-posture').RiderPose,wheelieImpulse=0,airborne=false,verticalVelocity=0,landingImpact=0,kick=0,gear?:number,brake=0){
+ function update(speed:number,steer:number,dt:number,firstPerson=false,bodyInput=0,throttle=0,fallen=false,wheelie=0,chassisLean=0,burnout=false,pose?:import('./rider-posture').RiderPose,wheelieImpulse=0,airborne=false,verticalVelocity=0,landingImpact=0,kick=0,gear?:number,brake=0,levers?:HandLevers){
   pedals(Math.max(0,dt),fallen||speed<-.05?undefined:gear,brake);
   reverseBlend=T.MathUtils.lerp(reverseBlend,!fallen&&speed<-.05?1:0,1-Math.exp(-8*Math.max(0,dt)));
   reversePhase+=Math.max(0,-speed)*Math.max(0,dt)*7;
@@ -511,7 +528,9 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
     l.hand.quaternion.slerp(reverseWrist,reverseBlend);
    }
    if(l.hand.rotation.x===0)l.hand.rotation.x=0;
-   placeArm(l,twist,stand);
+   const pressure=fallen||!levers||side===1&&reverseBlend>.05?undefined:
+    (side===1?levers.clutchLever:levers.frontBrake)??0;
+   placeArm(l,twist,stand,false,0,pressure,dt);
   }
  }
  // Blend the existing articulated rider into a standing or walking gait.

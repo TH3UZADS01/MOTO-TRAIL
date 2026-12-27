@@ -1,5 +1,6 @@
 import type {Fleet,Request} from './parking.mjs';
 import type {BikeStyle} from './bike-style';
+import type {HandLevers} from './rider-hand';
 import type {RoadNotice} from './road-events';
 import {defaultTrafficDensity,isTrafficDensity,trafficDensities,type TrafficDensity} from './traffic-density.mjs';
 import type {VehicleId} from './vehicles';
@@ -10,7 +11,7 @@ export const WORLD='vale-horizonte-v11';
 export const multiplayerUrl=import.meta.env?.VITE_MULTIPLAYER_URL||(import.meta.env?.DEV?'ws://127.0.0.1:8787/ws':'');
 export type WalkerPose={x:number;y:number;z:number;heading:number;blend:number;side:number;phase:number;stride:number;hold:number};
 export type CrashPose={bike:{p:number[];q:number[]};rider:{p:number[];q:number[]}};
-export interface RiderState extends BikeStyle {
+export interface RiderState extends BikeStyle,HandLevers {
  mechanical?:MechanicalSymptoms;
  stormHelmet?: boolean;
  gaze?: {yaw:number;pitch:number};

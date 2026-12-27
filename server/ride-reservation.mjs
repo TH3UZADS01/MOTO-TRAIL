@@ -26,7 +26,7 @@ export function parkedState(member) {
   return {...(member.returnState ?? member.state), sequence: -1, speed: 0,
     frontWheelSpeed: 0, rearWheelSpeed: 0, verticalVelocity: 0, landingImpact: 0,
     airborne: false, wheelie: 0, bodyLean: 0, braking: false, drifting: false,
-    burnoutSpeed: 0, hornHeld: false};
+    burnoutSpeed: 0, hornHeld: false, clutchLever:undefined, frontBrake:undefined};
 }
 
 export function checkpoint(value) {

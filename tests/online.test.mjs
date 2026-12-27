@@ -20,6 +20,8 @@ test('rider selection supports older clients and only accepts booleans',()=>{
  assert.equal(validState({...state(0),kit:{motor:100}}),false);
  assert.ok(validState({...state(0),barAngle:-.32}));
  assert.equal(validState({...state(0),barAngle:1.2}),false);
+ assert.equal(validState({...state(0),clutchLever:1.1}),false);
+ assert.equal(validState({...state(0),frontBrake:-.1}),false);
  for(const registration of ['ABC1234','invalid',{},'BRA2E19!'])assert.equal(validState({...state(0),registration}),false);
  for(const femaleRider of [true,false,undefined])assert.ok(validState({...state(0),femaleRider}));
  assert.equal(validState({...state(0),femaleRider:'false'}),false);
@@ -503,9 +505,11 @@ test('braking state changes replicate, persist when omitted, and reach late join
   a.send(hello('create','Ana'));const wa=await a.wait(m=>m.type==='welcome');
   b.send(hello('join','Bruno',{code:wa.code}));await b.wait(m=>m.type==='welcome');
   const pose={stand:.95,rise:.14,sideLean:-.08,brace:-.3,absorption:.02};
-  a.send({type:'state',state:{...state(-300),headlightOn:true,highBeam:true,braking:true,drifting:true,petUnlocked:true,revMatchSequence:2,pose,airborne:true,verticalVelocity:-14,landingImpact:4,frontWheelSpeed:21,rearWheelSpeed:25}});
+  a.send({type:'state',state:{...state(-300),headlightOn:true,highBeam:true,braking:true,clutchLever:.4,frontBrake:.8,drifting:true,petUnlocked:true,revMatchSequence:2,pose,airborne:true,verticalVelocity:-14,landingImpact:4,frontWheelSpeed:21,rearWheelSpeed:25}});
   const moving=await b.wait(m=>m.type==='snapshot'&&m.players.some(p=>p.id===wa.id&&p.state.braking===true&&p.state.drifting===true&&p.state.petUnlocked===true&&p.state.revMatchSequence===2&&p.state.airborne===true));
   assert.deepEqual(moving.players.find(p=>p.id===wa.id).state.pose,pose);
+  assert.equal(moving.players.find(p=>p.id===wa.id).state.clutchLever,.4);
+  assert.equal(moving.players.find(p=>p.id===wa.id).state.frontBrake,.8);
   assert.equal(moving.players.find(p=>p.id===wa.id).state.verticalVelocity,-14);
   assert.equal(moving.players.find(p=>p.id===wa.id).state.landingImpact,4);
   assert.equal(moving.players.find(p=>p.id===wa.id).state.frontWheelSpeed,21);
@@ -515,6 +519,8 @@ test('braking state changes replicate, persist when omitted, and reach late join
   assert.equal(retained.players.find(p=>p.id===wa.id).state.highBeam,true);
   assert.equal(retained.players.find(p=>p.id===wa.id).state.headlightOn,true);
   assert.equal(retained.players.find(p=>p.id===wa.id).state.braking,true);
+  assert.equal(retained.players.find(p=>p.id===wa.id).state.clutchLever,undefined);
+  assert.equal(retained.players.find(p=>p.id===wa.id).state.frontBrake,undefined);
   assert.equal(retained.players.find(p=>p.id===wa.id).state.drifting,false);
   assert.equal(retained.players.find(p=>p.id===wa.id).state.petUnlocked,true);
   assert.equal(retained.players.find(p=>p.id===wa.id).state.revMatchSequence,2);

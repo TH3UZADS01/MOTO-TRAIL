@@ -1,16 +1,18 @@
 import * as T from 'three';
 
+export type HandLevers={clutchLever?:number;frontBrake?:number};
+
 // Right hand, millimetres relative to the grip. The left hand mirrors local X.
 // Each section is [x, y, z, half width, half thickness, bend in degrees].
 type Section=[number,number,number,number,number,number];
 function model(gloved:boolean){
- const closed:number[]=[],open:number[]=[],indices:number[]=[],shades:number[]=[];
+ const closed:number[]=[],open:number[]=[],reach:number[]=[],pull:number[]=[],indices:number[]=[],shades:number[]=[];
  const nails:number[]=[],pads:number[]=[];
  function vertex(out:number[],section:Section,u:number,v:number){
   const [x,y,z,w,h,degrees]=section,a=degrees*Math.PI/180;
   out.push(x+w*u,y+h*v*Math.cos(a),z+h*v*Math.sin(a));
  }
- function loft(grip:Section[],relaxed:Section[],tones:number[],sides=10,palm=false){
+ function loft(grip:Section[],relaxed:Section[],tones:number[],sides=10,palm=false,cover=grip,squeeze=grip){
   const start=closed.length/3;
   for(let j=0;j<grip.length;j++){
    const row=start+j*sides;
@@ -20,6 +22,8 @@ function model(gloved:boolean){
     const u=Math.cos(a),v=Math.sin(a)*(palm?1+.37*u*u:1);
     vertex(closed,grip[j],u,v);
     vertex(open,relaxed[j],u,v);
+    vertex(reach,cover[j],u,v);
+    vertex(pull,squeeze[j],u,v);
     shades.push(tones[j]*(v<-.25?.83:1));
     const i=row+k,next=row+(k+1)%sides;
     if(j)indices.push(i-sides,next-sides,i,next-sides,next,i);
@@ -61,8 +65,22 @@ function model(gloved:boolean){
    const t=j/9;
    return [x*(.94+.21*t),3-(18+short*6)*t*t,10+length*t,width,height,32*t];
   });
+  // Only the index and middle fingers leave the grip. The first two rings
+  // remain fixed to the knuckles while the fingertips hook over the lever.
+  function leverPose(path:[number,number,number][]):Section[]{
+   if(x<0)return grip;
+   return grip.map((ring,j)=>{
+    if(j<2)return ring;
+    const [y,z,bend]=path[j-2];
+    return [x,y,z-(76-length)*(j-1)/12,ring[3],ring[4],bend];
+   });
+  }
+  const cover=leverPose([[25,22,4],[24,33,8],[22,44,14],[19,54,23],
+   [14,63,39],[7,69,61],[0,71,84],[-4,71,97]]);
+  const squeeze=leverPose([[25,22,9],[22,32,25],[16,41,48],[7,47,72],
+   [-3,48,98],[-12,45,128],[-17,39,149],[-19,35,159]]);
   loft(grip,relaxed,gloved?[.72,1.24,.94,.72,.53,.93,.63,.92,.8,.56]:
-   [.92,1.04,1,.98,.87,1,.93,1,1,.97],12);
+   [.92,1.04,1,.98,.87,1,.93,1,1,.97],12,false,cover,squeeze);
   if(gloved){
    // Raised protectors, with a recessed dark edge along the knuckles.
    const start=shades.length;
@@ -108,9 +126,9 @@ function model(gloved:boolean){
   g.computeVertexNormals();
   return g;
  }
- const geometry=surface(closed),relax=surface(open);
- geometry.morphAttributes.position=[relax.attributes.position];
- geometry.morphAttributes.normal=[relax.attributes.normal];
+ const geometry=surface(closed),poses=[surface(open),surface(reach),surface(pull)];
+ geometry.morphAttributes.position=poses.map(p=>p.attributes.position);
+ geometry.morphAttributes.normal=poses.map(p=>p.attributes.normal);
  geometry.setAttribute('color',new T.Float32BufferAttribute(new Float32Array(shades.length*3),3));
  return {geometry,shades,nails,pads};
 }

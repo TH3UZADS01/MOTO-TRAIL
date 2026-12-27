@@ -159,6 +159,8 @@ export function validState(s) {
     (s.patrolId === undefined || (Number.isSafeInteger(s.patrolId) && s.patrolId >= 0)) &&
     (s.headlightOn === undefined || typeof s.headlightOn === "boolean") &&
     (s.braking === undefined || typeof s.braking === "boolean") &&
+    (s.clutchLever === undefined || finite(s.clutchLever,0,1)) &&
+    (s.frontBrake === undefined || finite(s.frontBrake,0,1)) &&
     (s.petUnlocked === undefined || typeof s.petUnlocked === "boolean") &&
     (s.revMatchSequence === undefined ||
       (Number.isSafeInteger(s.revMatchSequence) && s.revMatchSequence >= 0)) &&
@@ -860,6 +862,8 @@ export function createGameServer({
         bodyLean: state.bodyLean ?? 0,
         wheelie: state.wheelie ?? 0,
         fallen: state.fallen ?? member.state.fallen ?? false,
+        clutchLever: state.clutchLever,
+        frontBrake: state.frontBrake,
         braking:
           state.braking ??
           (state.brake === undefined
