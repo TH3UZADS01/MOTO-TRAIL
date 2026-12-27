@@ -1,4 +1,5 @@
 import {bootFoot,bootShaft} from './riding-boots';
+import {handGeometry} from './rider-hand';
 import {baggyLeg,baggyWaist,oversized,shortsLeg} from './loose-clothing';
 import {cloudSlide} from './cloud-slide';
 import {sneaker} from './air-force';
@@ -15,6 +16,16 @@ const black=0x1c2229;
 // Each rider owns their geometry. Keep the authored colours and silhouettes
 // so switching back restores the original, including the fitted outfit.
 function garment(mesh:T.Mesh, piece:Piece,side:number){
+ if(piece==='glove'){
+  let covered=true,color=0x684430;
+  return (choice:PieceId,paint:RiderColors,_scale:number,skin:number)=>{
+   const gloved=choice==='original',hex=gloved?paint.gloves??0x684430:skin;
+   if(covered===gloved&&color===hex)return;
+   covered=gloved;color=hex;
+   mesh.geometry.dispose();
+   mesh.geometry=handGeometry(gloved,hex);
+  };
+ }
  const g=mesh.geometry, pos=g.getAttribute('position'), color=g.getAttribute('color');
  const original=color.array.slice(), coords=pos.array.slice();
  const tint=new T.Color();
@@ -72,7 +83,6 @@ function garment(mesh:T.Mesh, piece:Piece,side:number){
        if(source!==0x506e5f&&source!==0x507767)shade=.48;
       }
       break;
-     case 'glove':hex=paint.gloves;break;
      default:
       if([0x684430,0x694430,0xc4b8a3].includes(source))continue;
       hex=paint.pants;
@@ -106,7 +116,6 @@ function garment(mesh:T.Mesh, piece:Piece,side:number){
       else if(!short && y>0)hex=sport?p.trim:black;
       break;
      case 'forearm': hex=short?skin:y>.3?p.trim:sport||id==='couro'?p.top:black;break;
-     case 'glove': hex=skin;break;
      case 'hips': case 'thigh': hex=p.pants;break;
      case 'shin': hex=id==='cria'?skin:p.pants;break;
      case 'boot': hex=y<-.68?black:p.shoes;break;

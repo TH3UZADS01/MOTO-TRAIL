@@ -3791,6 +3791,8 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         ride.airborne,
         ride.verticalVelocity,
         ride.landingImpact,ride.engine.kickStroke,
+        foot.riding && !ride.pushing ? ride.gear : undefined,
+        playing && !refueling ? ride.brakeInput : 0,
       );
     bike.brakeLight.update(playing && !refueling ? ride.brakeInput : 0, dt);
     if (!ride.fallen)

@@ -4,6 +4,7 @@ import {trailHelmetGeometry} from './trail-helmet';
 import {jetHelmet} from './jet-helmet';
 import {stormHelmet} from './storm-helmet';
 import {wardrobe} from './rider-outfit';
+import {handGeometry} from './rider-hand';
 import {joint,rigidChain} from './rider-anatomy';
 import {cornerWeight,pivotCounterweight,seatedCornerLean,tankTuckWeight} from './rider-posture';
 import {BODY_TUNING} from './body-control';
@@ -249,7 +250,8 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   const shoulderJoint=joint(chest,label+' Shoulder',side*.16*size,.14*size,.05*size);
   const hipJoint=joint(hips,label+' Hip',side*.12,-.02,.01);
   const piece=(name:'upperArm'|'forearm'|'thigh'|'shin')=>bind(mesh(root,travellerGeometry(name),cloth),name,side);
-  const glove=ell(root,cloth,0,0,0,.045,.04,.055,'glove');glove.scale.x*=-side;
+  const glove=mesh(root,handGeometry(),cloth);
+  glove.scale.set(-side*.045*size,.04*size,.055*size);
   const boot=ell(root,cloth,0,0,0,.055,.04,.09,'boot');
   bind(glove,'glove');bind(boot,'boot',side);
   const arm=rigidChain(shoulderJoint,piece('upperArm'),piece('forearm'),glove,label+' Arm',
@@ -284,7 +286,8 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
  const wrist=new T.Vector3(),bend=new T.Vector3(),openElbow=new T.Vector3();
  let pivotWeight=0;
  const wristTurn=new T.Quaternion(),gripAxis=new T.Vector3(1,0,0),neutralRotation=new T.Quaternion();
- function placeArm(l:typeof limbs[number],twist:number,standing=0,lowerArm=false){
+ function placeArm(l:typeof limbs[number],twist:number,standing=0,lowerArm=false,release=0){
+  l.glove.morphTargetInfluences![0]=release;
   shoulder.copy(l.arm.socket.position).applyQuaternion(torso.quaternion).add(torso.position);
   bend.set(l.side*.16,-.24-RIDER_TUNING.throttleElbowDrop*twist,RIDER_TUNING.throttleElbowBack*twist);
   if(lowerArm)bend.set(0,-.25,.08);
@@ -349,7 +352,26 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   }
   placeChest();
  }
- function update(speed:number,steer:number,dt:number,firstPerson=false,bodyInput=0,throttle=0,fallen=false,wheelie=0,chassisLean=0,burnout=false,pose?:import('./rider-posture').RiderPose,wheelieImpulse=0,airborne=false,verticalVelocity=0,landingImpact=0,kick=0){
+ let previousGear:number|undefined,shiftTime=0,shiftDirection=0,shiftPitch=0,brakePitch=0;
+ function pedals(dt:number,gear:number|undefined,brake:number){
+  // Local +Z points to the toes: positive pitch presses the pedal down.
+  if(gear===undefined){
+   shiftTime=shiftPitch=brakePitch=0;
+  }else{
+   if(previousGear!==undefined&&gear!==previousGear){
+    // Neutral to first is a downstroke, first to neutral is a half lift.
+    shiftDirection=previousGear===0&&gear===1?1:previousGear===1&&gear===0?-.5:Math.sign(previousGear-gear);
+    shiftTime=.25;
+   }
+   shiftTime=Math.max(0,shiftTime-dt);
+   const stroke=Math.sin(Math.PI*shiftTime/.25);
+   shiftPitch=T.MathUtils.damp(shiftPitch,.32*shiftDirection*stroke,38,dt);
+   brakePitch=T.MathUtils.damp(brakePitch,.26*T.MathUtils.clamp(brake,0,1),20,dt);
+  }
+  previousGear=gear;
+ }
+ function update(speed:number,steer:number,dt:number,firstPerson=false,bodyInput=0,throttle=0,fallen=false,wheelie=0,chassisLean=0,burnout=false,pose?:import('./rider-posture').RiderPose,wheelieImpulse=0,airborne=false,verticalVelocity=0,landingImpact=0,kick=0,gear?:number,brake=0){
+  pedals(Math.max(0,dt),fallen||speed<-.05?undefined:gear,brake);
   reverseBlend=T.MathUtils.lerp(reverseBlend,!fallen&&speed<-.05?1:0,1-Math.exp(-8*Math.max(0,dt)));
   reversePhase+=Math.max(0,-speed)*Math.max(0,dt)*7;
   // Fade the normal left-hand stop lean without pulling either foot off
@@ -475,7 +497,9 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
    l.plantWeight=fallen||airborne||pivotWeight>.01||burnout?0:Math.max(leftStop,reverseBlend);
    l.plantTarget.copy(ankle);
    l.plantHint.copy(l.knee);
-   placeLeg(l,bootTurn.setFromEuler(bootAngles.set(0,0,-roll*leftStop)));
+   // Keep the ankle on its peg. Ground support and the kick starter take priority.
+   const pedalPitch=(side===1?shiftPitch:brakePitch*(1-kick))*(1-leftStop)*(1-reverseBlend);
+   placeLeg(l,bootTurn.setFromEuler(bootAngles.set(pedalPitch,0,-roll*leftStop)));
    // Hands are evaluated in the same parent coordinates as the turning handlebar.
    gripPosition(side);
    const twist=side===-1?throttlePose:0;
@@ -529,7 +553,8 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
    ankle.y-=seatLift;
    ankle.lerp(l.plantTarget,1-weight);
    l.knee.copy(l.plantHint);
-   placeLeg(l,bootTurn.slerp(neutralRotation,1-weight));
+   // Blend back to the pedal angle as the boot leaves the ground.
+   placeLeg(l,bootTurn.slerp(l.foot.quaternion,1-weight));
   }
  }
  const footPath=new T.Vector3(),plant=new T.Vector3();
@@ -657,7 +682,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
    if(holding>0)l.hand.quaternion.copy(root.quaternion).invert().multiply(steering.quaternion).multiply(l.gripRotation);
    relaxHand(l,step,release);
    if(spraying)l.hand.position.set(sign*.075,1.17,sign===1?.41:.3);
-   placeArm(l,0);
+   placeArm(l,0,0,false,spraying?0:release);
   }
  }
  // The crash body owns the root transform; only local joints animate here.
@@ -714,7 +739,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
    l.hand.position.lerp(a.set(side*(lower?.135:.23),torso.position.y+(lower?.22:.04)-.39*rise-.19*tuck,
     torso.position.z+(lower?.51:.36)*(1-rise)+.06),blend);
    if(rise>0)relaxHand(l,0,rise);
-   placeArm(l,0,0,lower);
+   placeArm(l,0,0,lower,rise);
   }
  }
  update(0,0,0);

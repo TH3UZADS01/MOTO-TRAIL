@@ -95,7 +95,9 @@ export class RemoteRiders {
    const bank=T.MathUtils.lerp(s.lean,e.lean,u);
    const burnout=p.connected&&!e.fallen?(e.burnoutSpeed??0):0;
    if(e.pose){for(const k of poseKeys)p.pose[k]=T.MathUtils.lerp(s.pose?.[k]??0,e.pose[k],u)}
-   if(!e.crash||e.walker)p.bike.riderRig.update(speed,steer,dt,false,T.MathUtils.lerp(s.bodyLean??0,e.bodyLean??0,u),blip,!!e.fallen,lift,bank,burnout>0,e.pose?p.pose:undefined,0,e.airborne??false,T.MathUtils.lerp(s.verticalVelocity??0,e.verticalVelocity??0,u),T.MathUtils.lerp(s.landingImpact??0,e.landingImpact??0,u));
+   const pedals=u<.5?s:e;
+   if(!e.crash||e.walker)p.bike.riderRig.update(speed,steer,dt,false,T.MathUtils.lerp(s.bodyLean??0,e.bodyLean??0,u),blip,!!e.fallen,lift,bank,burnout>0,e.pose?p.pose:undefined,0,e.airborne??false,T.MathUtils.lerp(s.verticalVelocity??0,e.verticalVelocity??0,u),T.MathUtils.lerp(s.landingImpact??0,e.landingImpact??0,u),0,
+    p.connected&&!pedals.walker&&!pedals.passengerOf?pedals.gear:undefined,Number(!!pedals.braking));
    const dismount=T.MathUtils.lerp(s.walker?.blend??0,e.walker?.blend??0,u);
    const hold=T.MathUtils.lerp(s.walker?.hold??0,e.walker?.hold??0,u);
    applyBikePose(p.bike,T.MathUtils.lerp(s.pitch,e.pitch,u),bank,lift,p.bike.riderRig.restPose,

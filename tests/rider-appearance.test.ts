@@ -49,6 +49,29 @@ test('switching outfits preserves mirror layers, works with either helmet and re
  assert.deepEqual(visible(rig.root).map(o=>o.uuid),original.map(o=>o.uuid));
 });
 
+test('hands relax on release and wrap the grips again with or without gloves',()=>{
+ const rig=createRider(new Group()),parent=new Group();
+ parent.add(rig.root);
+ const hands=rig.limbs.map(l=>l.glove);
+ for(const female of [false,true])for(const gloves of ['original','casual'] as const){
+  rig.setFemale(female);
+  rig.setOutfit({gloves});
+  rig.update(0,0,1/60);
+  for(const hand of hands){
+   assert.deepEqual(hand.morphTargetInfluences,[0]);
+   const g=hand.geometry;
+   assert.equal(g.attributes.position.count,g.morphAttributes.normal[0].count);
+   assert.equal(g.attributes.position.count,g.morphAttributes.position[0].count);
+   assert.ok(g.index!.array.every(i=>i<g.attributes.position.count));
+  }
+  rig.onFoot(0,0,0,0,1,1,0,0,0);
+  for(const hand of hands)assert.deepEqual(hand.morphTargetInfluences,[1]);
+  rig.update(0,0,1/60);
+  rig.onFoot(0,0,0,0,1,1,0,0,1);
+  for(const hand of hands)assert.deepEqual(hand.morphTargetInfluences,[0]);
+ }
+});
+
 test('hair moves with the wind and gait and follows the helmet through mounting and falls',()=>{
  const rig=createRider(new Group()),parent=new Group(),seat=new Group();
  parent.add(rig.root,seat);
