@@ -2,6 +2,7 @@ import {MathUtils} from 'three';
 import {tracks,interior,places} from './map-layout';
 import {dam,forestFord,footbridge,town} from './alem-da-rodovia';
 import {shoulderWidth} from './road-junctions';
+import {terrainNoise} from './terrain-noise';
 
 const {smoothstep}=MathUtils;
 type Point={x:number;z:number};
@@ -66,8 +67,11 @@ export function roadsideRelief(x:number,z:number,step:number){
  const d=edge-margin;
  // Drainage hollows give way to outcrops. Vary summit height and setback
  // in world space, so neighbouring routes share ridges instead of walls.
- const wave=Math.sin(x/165+z/102)+.7*Math.cos(z/76-x/93);
- const folds=Math.sin(x/46-z/52)+.52*Math.sin(x/19+z/27);
+ // Rotate successive layers to keep ridgelines off the terrain grid.
+ // Even the finest layer spans four terrain steps.
+ const u=.8*x+.6*z,v=.8*z-.6*x;
+ const wave=1.2*terrainNoise(u/256,v/256)+.5*terrainNoise(x/128,z/128);
+ const folds=terrainNoise(v/64,-u/64)+.52*terrainNoise(z/32,-x/32);
  const ditch=(1.65+.48*wave)*(1-.7*wild)*smoothstep(d,0,9)*(1-smoothstep(d,9,24));
  const summit=42+15*wave+9*folds+wild*(29+8*folds);
  const rise=smoothstep(d,6-5*wild,91+12*wave-23*wild);

@@ -1,4 +1,5 @@
 import {roadsideRelief} from './roadside-relief';
+import {terrainNoise} from './terrain-noise';
 import {inSchool} from './driving-school';
 import {onTimberDeck,footbridge,forestFord,mossWall} from './alem-da-rodovia';
 import {basins,basinNear,tailwater,shoreDistance,interiorHeight,onFord,railCut,onRailBridge} from './interior-terrain';
@@ -184,7 +185,7 @@ export function forestBed(x:number,z:number){
  if(n.track!==interior.forest)return 0;
  const fade=smooth(Math.min(n.index,n.track.points.length-2-n.index),9,23)
   *smooth(Math.min(Math.abs(x-footbridge.x),Math.abs(x-forestFord.x)),16,46);
- const ribs=.045*Math.sin(x*.84+z*.52)+.032*Math.cos(z*1.31-x*.83);
+ const ribs=.04*terrainNoise(x/5,z/5)+.025*terrainNoise((x+z)/2,(z-x)/2);
  const rut=.043*Math.exp(-(((n.distance-.59)/.26)**2));
  return fade*(1-smooth(n.distance,1.05,1.78))*(.096+ribs-rut);
 }

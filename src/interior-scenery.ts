@@ -687,7 +687,15 @@ function trailDebris(b:Batch,i:number){
   const stub=end(-side*length*.19);
   b.part('pole',stub.x,y+r,stub.z,.12,.34,.12,0x513322,yaw,false,.54);
  }else if(i%7===4||i%17===0){
-  const r=.43+.16*wave,q=besideTrack(track,i,side*(.87+r));
+  // Leave steering room on uneven bends around rocks that require a wheelie.
+  const r=.43+.16*wave;
+  let rockSide=side;
+  if(r>=.41){
+   const a=track.points[i-3],p=track.points[i],c=track.points[i+3];
+   const bend=((c.z-a.z)*(p.x-a.x)-(c.x-a.x)*(p.z-a.z))/Math.hypot(c.x-a.x,c.z-a.z);
+   if(Math.abs(bend)>.25)rockSide=Math.sign(bend);
+  }
+  const q=besideTrack(track,i,rockSide*(.87+r));
   const y=bed(q)+r*.19;
   b.part('stone',q.x,y,q.z,r,r*.85,r*1.18,wave>0?0x82766a:0x615d55,q.angle);
   b.hits.push({x:q.x,z:q.z,r:r*1.18,halfX:r,halfZ:r*1.18,angle:q.angle,

@@ -1,4 +1,5 @@
 import {MathUtils} from 'three';
+import {terrainNoise} from './terrain-noise';
 import {dam,town,shoreRadius,forestFord,footbridge} from './alem-da-rodovia';
 import {interior} from './map-layout';
 import {abutmentHeight} from './reservoir-bridge';
@@ -93,7 +94,7 @@ export function interiorHeight(x:number,z:number,h:number,course:()=>{distance:n
   const n=course();
   if(n.track===interior.forest&&n.distance<24){
    const fade=smoothstep(Math.min(n.index,interior.forest.points.length-2-n.index),6,24);
-   const rolls=2.4*Math.sin(x/75+z/98)+1.05*Math.cos(z/50-x/38);
+   const rolls=2.4*terrainNoise(x/125,z/125)+.85*terrainNoise((x+z)/96,(z-x)/96);
    h+=fade*smoothstep(Math.abs(x-footbridge.x),12,65)*(1-smoothstep(n.distance,6,24))*rolls;
   }
   if(Math.abs(x-forestFord.x)<40)
