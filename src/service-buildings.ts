@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {buildingMaterial} from './building-materials';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
 type Footprint = {x:number; z:number; width:number; depth:number};
@@ -73,7 +74,10 @@ export function serviceBuildings(){
     if(!material){
      material=color===lamp
       ? new T.MeshBasicMaterial({color})
-      : new T.MeshStandardMaterial({color,roughness:.85});
+      : color===glass||color===rubber?new T.MeshStandardMaterial({color,roughness:color===glass?.25:.85})
+      : buildingMaterial([0x77766d,0x79756a,0x938977].includes(color)?'concrete':
+         [wood,0x886545,0x66513c].includes(color)?'timber':
+         [plaster,cream,terracotta,ochre].includes(color)?'stucco':'enamel',color);
      materials.set(color,material);
     }
     const mesh=new T.Mesh(mergeGeometries(batch),material);

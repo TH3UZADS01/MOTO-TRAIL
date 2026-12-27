@@ -15,6 +15,11 @@ const profiles={
  rings:  {rough:.84,grain:.11,relief:.12,pebbles:0},
  leaves: {rough:.76,grain:.09,relief:.08,pebbles:0},
  rock:   {rough:.82,grain:.24,relief:.34,pebbles:0},
+ stucco: {rough:.91,grain:.19,relief:.38,pebbles:0},
+ concrete:{rough:.83,grain:.14,relief:.19,pebbles:620},
+ timber: {rough:.67,grain:.08,relief:.09,pebbles:0},
+ enamel: {rough:.43,grain:.045,relief:.04,pebbles:0},
+ terracotta:{rough:.77,grain:.12,relief:.14,pebbles:0},
 };
 export type SurfaceKind=keyof typeof profiles;
 const size=256,mask=size-1,count=size*size;
@@ -61,7 +66,32 @@ function* generate(kind:SurfaceKind){
   if(x===0&&y%16===0)yield;
   const i=y*size+x,f=field[i],grain=random()-.5;
   let h=grain*profile.relief+f*.48,c=.89+grain*profile.grain+f*.1;
-  if(kind==='bark'){
+  if(kind==='stucco'){
+   const pits=Math.max(0,-grain-.39)*7;
+   h-=pits*.52;
+   c+=.08*f-.26*pits;
+  }else if(kind==='concrete'){
+   const joint=Math.min(x,size-x,y,size-y);
+   const groove=1-T.MathUtils.smoothstep(joint+f*.35,0,2);
+   h-=groove*.76;
+   c+=f*.09-groove*.24;
+  }else if(kind==='timber'){
+   const phase=y*Math.PI*3/16+f*2.4+Math.sin(x*Math.PI/64)*1.2;
+   const grainLine=Math.pow(.5+.5*Math.cos(phase),4);
+   const fibre=Math.sin(phase*4+f);
+   c+=.16*f-.22*grainLine+.052*fibre;
+   h+=.13*fibre-.24*grainLine;
+  }else if(kind==='enamel'){
+   const speck=Math.max(0,-grain-.48)*32;
+   h=h*.16-speck*.21;
+   c=.95+grain*.06+f*.046-speck*.21;
+  }else if(kind==='terracotta'){
+   // Eight curved channels across four overlapping courses.
+   const lip=(y%64)/64,arch=Math.cos(x*Math.PI/16);
+   const overlap=T.MathUtils.smoothstep(lip,0,.055)-lip;
+   h+=2.35*arch+2.8*overlap;
+   c+=.105*arch+.24*(overlap-.5)+blocks[(y>>6)*8+(x>>5)]*.14;
+  }else if(kind==='bark'){
    // Long furrows split into finer fibres, warped by the periodic field.
    const phase=x*Math.PI/8+f*1.35+Math.sin(y*Math.PI/64+x*Math.PI/32)*.9;
    const split=Math.max(0,Math.cos(phase))**5;

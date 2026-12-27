@@ -6,6 +6,7 @@ import {prepareSurfaceTextures,surfaceTextures} from '../src/surface-textures';
 import {terrainSurface} from '../src/terrain';
 import {shoreline} from '../src/coast';
 import {natureMaterial} from '../src/nature-materials';
+import {buildingMaterial} from '../src/building-materials';
 import {updateWeatherMaterials} from '../src/weather-materials';
 import type {Weather} from '../src/weather';
 
@@ -68,6 +69,31 @@ test('moss varies across the same rock texture and all nature materials follow r
   updateWeatherMaterials({wet,clouds:0,mist:0} as Weather,0,new T.Color());
   for(const shader of shaders)assert.equal(shader.uniforms.sceneryWet.value,wet);
  }
+});
+
+test('building finishes share maps and project scaled instances with wet exterior surfaces',()=>{
+ const normals=new Set<T.Texture>();
+ for(const kind of ['stucco','timber','concrete','terracotta','enamel'] as const){
+  const material=buildingMaterial(kind);
+  assert.equal(material,buildingMaterial(kind));
+  assert.equal(material.map,buildingMaterial(kind,0x123456).map);
+  assert.equal(material.aoMap,material.roughnessMap);
+  assert.ok(material.normalMap?.generateMipmaps);
+  normals.add(material.normalMap);
+  const shader={...T.ShaderLib.standard,uniforms:{}} as Parameters<typeof material.onBeforeCompile>[0];
+  material.onBeforeCompile(shader,{} as T.WebGLRenderer);
+  assert.ok(shader.uniforms.finishScale.value>0);
+  assert.match(shader.vertexShader,/mat3\(instanceMatrix\)/);
+  assert.equal(shader.vertexShader.includes('eaves='),kind==='terracotta');
+  assert.ok(shader.uniforms.sceneryWet);
+  const data=surfaceTextures(kind).normalMap.image.data;
+  assert.ok(data.some((value,i)=>i%4===0&&Math.abs(value-128)>8),kind);
+ }
+ assert.equal(normals.size,5);
+ const floor=buildingMaterial('timber',0xffffff,true);
+ const shader={...T.ShaderLib.standard,uniforms:{}} as Parameters<typeof floor.onBeforeCompile>[0];
+ floor.onBeforeCompile(shader,{} as T.WebGLRenderer);
+ assert.equal(shader.uniforms.sceneryWet,undefined);
 });
 
 test('tiles touching the coastline use sand',()=>{

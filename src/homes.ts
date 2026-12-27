@@ -1,4 +1,5 @@
 import {lots} from './parking.mjs';
+import {buildingMaterial,type Finish} from './building-materials';
 import {floors} from './floors';
 import * as T from 'three';
 import {homeDesigns,buildFacade} from './home-designs';
@@ -36,9 +37,15 @@ export function buildHome(x:number,y:number,z:number,village:string,index:number
   if(solid)walls.push(o);
  }
  // Bake the static walls and furnishings together; only the doors move.
- const positions:number[]=[],colors:number[]=[],normals:number[]=[];
+ const batches=new Map<Finish|'plain',{positions:number[];colors:number[];normals:number[]}>();
  const cube=new T.BoxGeometry().toNonIndexed(),p=cube.attributes.position,n=cube.attributes.normal;
  function box(u:number,h:number,v:number,w:number,t:number,d:number,hex:number,roll=0){
+  const finish=hex===wood||hex===design.floor||hex===design.plank?'timber':
+   roll&&d>10?'terracotta':hex===stucco||hex===accent?'stucco':
+   hex===0x6e787a||hex===0x9d9f97||hex===0xb19a78?'concrete':'plain';
+  let batch=batches.get(finish);
+  if(!batch){batch={positions:[],colors:[],normals:[]};batches.set(finish,batch)}
+  const {positions,colors,normals}=batch;
   const color=new T.Color(hex),c=Math.cos(roll),s=Math.sin(roll);
   for(let i=0;i<p.count;i++){
    const dx=p.getX(i)*w,dy=p.getY(i)*t;
@@ -245,23 +252,27 @@ export function buildHome(x:number,y:number,z:number,village:string,index:number
  for(let i=0;i<4;i++)box(2+i*.86,.48,-3.52,.82,.79,.07,0x536268);
  for(let i=0;i<4;i++)box(2+i*.86,.76,-3.47,.35,.06,.06,0xbfc2be);
  for(const u of [-3.5,3.25])box(u,3.08,0,.36,.1,2.5,0xfff5d6);
- const g=new T.BufferGeometry();
- for(const [attr,data] of [['position',positions],['normal',normals],['color',colors]] as const)
-  g.setAttribute(attr,new T.Float32BufferAttribute(data,3));
+ for(const [finish,{positions,normals,colors}] of batches){
+  const g=new T.BufferGeometry();
+  for(const [attr,data] of [['position',positions],['normal',normals],['color',colors]] as const)
+   g.setAttribute(attr,new T.Float32BufferAttribute(data,3));
+  const material=finish==='plain'?new T.MeshStandardMaterial({vertexColors:true,roughness:.87,emissive:0x211c16}):
+   buildingMaterial(finish,0xffffff,true);
+  const shell=new T.Mesh(g,material);
+  shell.castShadow=shell.receiveShadow=true;group.add(shell);
+ }
  cube.dispose();
- const shell=new T.Mesh(g,new T.MeshStandardMaterial({vertexColors:true,roughness:.87,emissive:0x211c16}));
- shell.castShadow=shell.receiveShadow=true;group.add(shell);
- const door=new T.Mesh(new T.BoxGeometry(1.8,2.52,.085),new T.MeshStandardMaterial({color:wood}));
+ const door=new T.Mesh(new T.BoxGeometry(1.8,2.52,.085),buildingMaterial('timber',wood));
  door.position.set(-1.3,1.26,4.5);group.add(door);
  const shutter=new T.Group();shutter.position.set(3.25,2.82,4.5);group.add(shutter);
- const slats=new T.InstancedMesh(new T.BoxGeometry(4.76,.226,.12),new T.MeshStandardMaterial({color:design.shutter}),12);
+ const slats=new T.InstancedMesh(new T.BoxGeometry(4.76,.226,.12),buildingMaterial('enamel',design.shutter),12);
  for(let i=0;i<12;i++)slats.setMatrixAt(i,new T.Matrix4().makeTranslation(0,-.116-i*.234,0));
  shutter.add(slats);
  const gate=new T.Group();
  if(villa){
   shutter.position.x=5.25;shutter.scale.x=8.76/4.76;
   gate.position.set(3.7,0,front);
-  const grill=new T.InstancedMesh(new T.BoxGeometry(11.8,.17,.13),new T.MeshStandardMaterial({color:dark}),11);
+  const grill=new T.InstancedMesh(new T.BoxGeometry(11.8,.17,.13),buildingMaterial('enamel',dark),11);
   for(let i=0;i<11;i++)grill.setMatrixAt(i,new T.Matrix4().makeTranslation(0,.12+i*.19,0));
   gate.add(grill);group.add(gate);
  }

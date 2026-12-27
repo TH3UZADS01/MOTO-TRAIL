@@ -1,5 +1,6 @@
 import {natureMaterial} from './nature-materials';
 import * as T from 'three';
+import {buildingMaterial} from './building-materials';
 import {height} from './terrain';
 import {floors} from './floors';
 import {shoreline} from './coast';
@@ -14,12 +15,14 @@ export function coastalCity(scene:T.Scene,hits:Obstacle[],workplaces:Workplace[]
  const lamps:T.Vector3[]=[];
  const cube=new T.BoxGeometry(),round=new T.CylinderGeometry(.5,.5,1,10);
  const trunk=round.clone(),frond=cube.clone();
+ const walls=cube.clone(),roof=cube.clone(),beams=cube.clone(),slab=cube.clone();
  const shade=new T.ConeGeometry(.5,1,10);
  const material=new T.MeshStandardMaterial({roughness:.84,flatShading:true});
  const temp=new T.Object3D();
  // One batch per shape and block, allowing the far end of the seafront to be culled.
  const batches=new Map<string,{geo:T.BufferGeometry;poses:T.Matrix4[];colors:T.Color[]}>();
  function part(x:number,y:number,z:number,w:number,h:number,d:number,color:number,geo:T.BufferGeometry=cube,yaw=0,tilt=0){
+  if(geo===cube&&color===wood)geo=beams;
   const key=geo.id+':'+Math.round(z/130);
   let batch=batches.get(key);
   if(!batch){batch={geo,poses:[],colors:[]};batches.set(key,batch)}
@@ -58,10 +61,10 @@ export function coastalCity(scene:T.Scene,hits:Obstacle[],workplaces:Workplace[]
  function building(x:number,z:number,side:number,seed:number,floors:number){
   const y=height(x,z),h=3.5+3*floors,d=15+seed%3;
   const tint=paint[seed%paint.length],front=x+side*5.5;
-  part(x,y+h/2-.18,z,11,h+.36,d,tint);solid(x,z,11,d);
-  part(x,y+h+.18,z,11.7,.4,d+.8,cream);
+  part(x,y+h/2-.18,z,11,h+.36,d,tint,walls);solid(x,z,11,d);
+  part(x,y+h+.18,z,11.7,.4,d+.8,cream,slab);
   if(seed%3===0){
-   for(const dz of [-1,1])part(x,y+h+1.24,z+dz*d*.25,11.85,.3,d*.55,0xb45334,cube,Math.PI/2,dz*.23);
+   for(const dz of [-1,1])part(x,y+h+1.24,z+dz*d*.25,11.85,.3,d*.55,0xb45334,roof,Math.PI/2,dz*.23);
   }else if(seed%3===1){
    part(x-2*side,y+h+.97,z,4,1.3,6,teal);
    for(const dz of [-5,5])for(const dx of [-4,4])part(x+dx,y+h+1.5,z+dz,.21,2.4,.21,wood);
@@ -76,11 +79,11 @@ export function coastalCity(scene:T.Scene,hits:Obstacle[],workplaces:Workplace[]
   for(let j=-7;j<=7;j++)part(front+side*.9,y+2.86,z+j,2,.27,1,j%2?cream:seed%2?teal:0xcf583b);
   for(let f=0;f<floors;f++){
    const base=y+3.45+f*3;
-   part(x,base,z,11.6,.18,d+.42,cream);
+   part(x,base,z,11.6,.18,d+.42,cream,slab);
    for(const dz of [-4.9,0,4.9]){
     part(front,base+1.34,z+dz,.14,2.15,3.4,glass);
     part(front+side*.1,base+1.34,z+dz,.13,2.15,.11,cream);
-    part(front+side*.74,base+.06,z+dz,1.65,.2,4,cream);
+    part(front+side*.74,base+.06,z+dz,1.65,.2,4,cream,slab);
     part(front+side*1.47,base+.57,z+dz,.14,.88,4,0x59919c);
     part(front+side*1.47,base+1.03,z+dz,.15,.09,4,cream);
     part(x-side*5.5,base+1.55,z+dz,.14,1.5,2.2,glass);
@@ -109,7 +112,7 @@ export function coastalCity(scene:T.Scene,hits:Obstacle[],workplaces:Workplace[]
   for(const x of [6142,6158,6182,6198,6202]){
    if((x<6195&&Math.abs(z+100)<8)||(x>6195&&Math.abs(z+20)<16))continue;
    const y=height(x,z);
-   part(x,y-.08,z,4,.35,4.01,x>6195?0xebd6ac:0xc3bfae);
+   part(x,y-.08,z,4,.35,4.01,x>6195?0xebd6ac:0xc3bfae,slab);
    floors.slab(x,y+.095,z,4,4.01);
    if(x>6195)part(x,y+.104,z,.37,.026,4.01,teal);
   }
@@ -131,7 +134,7 @@ export function coastalCity(scene:T.Scene,hits:Obstacle[],workplaces:Workplace[]
   const x=6216,y=height(x,z);
   part(x,y+.12,z,9,.44,10,wood);
   floors.slab(x,y+.34,z,9,10);
-  part(x,y+.86,z,4.6,1.44,5.2,teal);solid(x,z,4.6,5.2);
+  part(x,y+.86,z,4.6,1.44,5.2,teal,walls);solid(x,z,4.6,5.2);
   part(x,y+1.63,z,5.3,.18,5.8,cream);
   for(const dx of [-2,2])for(const dz of [-2,2])part(x+dx,y+2.3,z+dz,.2,2,.2,wood);
   part(x,y+4,z,10,2,10,0xcb8f47,shade);
@@ -144,7 +147,7 @@ export function coastalCity(scene:T.Scene,hits:Obstacle[],workplaces:Workplace[]
  }
  // Public square with a shallow tiled fountain, palms and a beach sign.
  const y=height(coastTown.x,coastTown.z);
- part(6170,y-.035,-32,22,.22,48,0xdecda9);
+ part(6170,y-.035,-32,22,.22,48,0xdecda9,slab);
  floors.slab(6170,y+.075,-32,22,48);
  part(6170,y+.28,-46,9,.56,9,cream,round);
  part(6170,y+.57,-46,8.3,.08,8.3,0x3bb7bc,round);
@@ -163,7 +166,9 @@ export function coastalCity(scene:T.Scene,hits:Obstacle[],workplaces:Workplace[]
  sign('COSTA DA BRISA',6170,-22,Math.PI/2);
  sign('PRAIA DA BRISA',6206,-191,-Math.PI/2);
  for(const {geo,poses,colors} of batches.values()){
-  const mat=geo===trunk?natureMaterial('bark'):geo===frond?natureMaterial('leaves'):material;
+  const mat=geo===trunk?natureMaterial('bark'):geo===frond?natureMaterial('leaves'):
+   geo===walls?buildingMaterial('stucco'):geo===roof?buildingMaterial('terracotta'):
+   geo===beams?buildingMaterial('timber'):geo===slab?buildingMaterial('concrete'):material;
   const mesh=new T.InstancedMesh(geo,mat,poses.length);
   poses.forEach((pose,i)=>{mesh.setMatrixAt(i,pose);mesh.setColorAt(i,colors[i])});
   mesh.castShadow=mesh.receiveShadow=true;mesh.name='Costa da Brisa';scene.add(mesh);

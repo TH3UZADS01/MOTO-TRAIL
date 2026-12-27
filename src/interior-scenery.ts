@@ -1,5 +1,6 @@
 import {keepWildDetail,detailVerge} from './biomes';
 import {natureMaterial} from './nature-materials';
+import {buildingMaterial,pyramidRoof,type Finish} from './building-materials';
 import {school,schoolDoor,schoolBuilding,lane,cones,path as course,edge,boundaries,edgeCones,boardStart,boardEnd,boardHalf,finish,straightX,start} from './driving-school';
 import * as T from 'three';
 import {interior,stations} from './map-layout';
@@ -12,7 +13,7 @@ import {crossings,eastBridge,reservoirBridge,onReservoirBridge} from './reservoi
 import {surfaceMaterial,worldUV} from './graphics';
 import type {Obstacle} from './obstacle';
 
-type Shape='trunk'|'cut'|'moss'|'lamp'|'box'|'roof'|'stone'|'pole'|'crown'|'log';
+type Shape=Finish|'trunk'|'cut'|'moss'|'lamp'|'box'|'roof'|'stone'|'pole'|'crown'|'log';
 type Geo={x:number;z:number};
 type Draw=(b:Batch)=>void;
 const cell=(x:number,z:number)=>Math.round(x/256)+','+Math.round(z/256);
@@ -21,10 +22,11 @@ const tile=[0xc75239,0x9f4638,0xc96940,0xb4433c];
 const wood=0x79523a,iron=0x696d63;
 const primitives={
  log:new T.CylinderGeometry(.5,.5,1,10).rotateZ(Math.PI/2),
- box:new T.BoxGeometry(),roof:new T.ConeGeometry(.71,1,4).rotateY(Math.PI/4),
+ box:new T.BoxGeometry(),roof:pyramidRoof(.71,1).rotateY(Math.PI/4),
  stone:new T.DodecahedronGeometry(1,0),pole:new T.CylinderGeometry(.5,.55,1,8),crown:new T.IcosahedronGeometry(1,0)
 };
-const shapes:Record<Shape,T.BufferGeometry>={...primitives,trunk:primitives.pole,cut:primitives.log,moss:primitives.stone,lamp:primitives.crown};
+const shapes:Record<Shape,T.BufferGeometry>={...primitives,trunk:primitives.pole,cut:primitives.log,moss:primitives.stone,lamp:primitives.crown,
+ stucco:primitives.box,terracotta:primitives.box,timber:primitives.box,concrete:primitives.box,enamel:primitives.box};
 const standard=new T.MeshStandardMaterial({roughness:.95,flatShading:true});
 const signs=new Map<string,T.MeshBasicMaterial>(),board=new T.PlaneGeometry();
 function lettering(text:string){
@@ -43,6 +45,7 @@ class Batch{
  parts=new Map<Shape,{matrix:T.Matrix4;color:number}[]>();
  constructor(public group:T.Group,public hits:Obstacle[],public details=group){}
  part(type:Shape,x:number,y:number,z:number,w:number,h:number,d:number,color:number,yaw=0,solid=false,tilt=0){
+  if(type==='box'&&color===wood)type='timber';
   const q=new T.Quaternion().setFromEuler((type==='log'||type==='cut')?new T.Euler(0,yaw,tilt,'YXZ'):new T.Euler(tilt,yaw,0,'YXZ'));
   const list=this.parts.get(type)??[];
   list.push({matrix:new T.Matrix4().compose(new T.Vector3(x,y,z),q,new T.Vector3(w,h,d)),color});
@@ -61,7 +64,9 @@ class Batch{
   for(const [shape,list] of this.parts){
    const material=shape==='trunk'||shape==='log'?natureMaterial('bark'):
     shape==='cut'?natureMaterial('rings'):shape==='crown'?natureMaterial('leaves'):
-    shape==='stone'?natureMaterial('rock'):shape==='moss'?natureMaterial('moss'):standard;
+    shape==='stone'?natureMaterial('rock'):shape==='moss'?natureMaterial('moss'):
+    shape==='roof'?buildingMaterial('terracotta'):
+    shape==='box'||shape==='lamp'||shape==='pole'?standard:buildingMaterial(shape);
    const mesh=new T.InstancedMesh(shapes[shape],material,list.length);
    list.forEach((part,i)=>{mesh.setMatrixAt(i,part.matrix);mesh.setColorAt(i,new T.Color(part.color))});
    mesh.castShadow=mesh.receiveShadow=true;mesh.computeBoundingSphere();
@@ -74,13 +79,13 @@ function local(p:Geo,yaw:number,dx:number,dz:number){
 }
 function building(b:Batch,p:Geo,yaw:number,w:number,h:number,d:number,variant:number,title='',warehouse=false){
  const y=height(p.x,p.z),wall=palettes[variant%palettes.length];
- const part=(dx:number,dy:number,dz:number,sx:number,sy:number,sz:number,color:number,solid=false,tilt=0)=>{
-  const q=local(p,yaw,dx,dz);b.part('box',q.x,y+dy,q.z,sx,sy,sz,color,yaw,solid,tilt);
+ const part=(dx:number,dy:number,dz:number,sx:number,sy:number,sz:number,color:number,solid=false,tilt=0,shape:Shape='box')=>{
+  const q=local(p,yaw,dx,dz);b.part(shape,q.x,y+dy,q.z,sx,sy,sz,color,yaw,solid,tilt);
  };
- part(0,h/2-.35,0,w,h+.7,d,warehouse?0xc4b49a:wall,true);
+ part(0,h/2-.35,0,w,h+.7,d,warehouse?0xc4b49a:wall,true,0,warehouse?'concrete':'stucco');
  const pitched=warehouse||title==='ESTAÇÃO'||!title&&variant%4!==0;
- if(pitched){for(const side of [-1,1])part(0,h+d*.065,side*d*.25,w+1,.3,d*.54+.5,warehouse?0x878b80:tile[variant%4],false,side*.25)}
- else{part(0,h+.15,0,w+.6,.4,d+.7,0xe6d9bb);part(0,h-.4,d/2+.12,w+.2,.72,.32,tile[variant%4])}
+ if(pitched){for(const side of [-1,1])part(0,h+d*.065,side*d*.25,w+1,.3,d*.54+.5,warehouse?0x878b80:tile[variant%4],false,side*.25,warehouse?'enamel':'terracotta')}
+ else{part(0,h+.15,0,w+.6,.4,d+.7,0xe6d9bb,false,0,'concrete');part(0,h-.4,d/2+.12,w+.2,.72,.32,tile[variant%4])}
  const face=d/2+.09;
  part(0,1.22,face,warehouse?w*.55:title?w*.37:1.05,2.44,.15,warehouse?0x778984:0x536760);
  for(const side of [-1,1])for(let floor=0;floor<Math.floor(h/2.8);floor++){

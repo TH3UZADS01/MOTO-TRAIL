@@ -113,6 +113,8 @@ test('the new service buildings keep their existing interaction points clear',()
   const models=scene.getObjectsByProperty('name',name);
   assert.equal(models.length,stations.length);
   for(const model of models){
+   const finishes=new Set(model.children.map(child=>child instanceof T.Mesh?child.material.name:''));
+   assert.ok(finishes.has('building-concrete')&&finishes.has('building-enamel'),name);
    const local=name==='Loja de conveniência'?new T.Vector3(0,.055,3.58):new T.Vector3(0,.03,2.8);
    const p=model.localToWorld(local);
    assert.ok(ground(p.x,p.z)>=p.y-1e-5,name+' floor');
@@ -187,6 +189,12 @@ test('visits open the gate without giving ownership and close it after the host 
 test('seven furnished homes have a walkable front door, inside passage and rideable garage',()=>{
  const scene=new T.Scene(),world=makeWorld(scene);
  assert.equal(world.homes.length,7);
+ for(const home of world.homes){
+  const finishes=new Set<string>();
+  home.group.traverse(child=>{if(child instanceof T.Mesh)finishes.add(child.material.name)});
+  for(const kind of ['stucco','timber','enamel','concrete'])assert.ok(finishes.has('building-'+kind),home.entry.name+' '+kind);
+  if(home.index===0)assert.ok(finishes.has('building-terracotta'));
+ }
  const ordered=[...world.homes].sort((a,b)=>homePrices[a.index]-homePrices[b.index]);
  for(let i=1;i<ordered.length;i++){
   const area=(h:typeof villa)=>h.halfWidth*h.halfDepth;

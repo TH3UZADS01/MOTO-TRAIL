@@ -1,3 +1,4 @@
+import {buildingMaterial,pyramidRoof,type Finish} from './building-materials';
 import {StaticCell,RenderView} from './render-cells';
 import {coastalCity,inCoastalCity} from './coastal-city';
 import {floors} from './floors';
@@ -48,7 +49,7 @@ export function* makeWorldSteps(scene:T.Scene){
  const materials=new Map<number,T.MeshStandardMaterial>();
  const boxes=new Map<string,T.BoxGeometry>();
  const material=(color:number)=>{if(!materials.has(color))materials.set(color,new T.MeshStandardMaterial({color,roughness:.9}));return materials.get(color)!};
- const box=(x:number,y:number,z:number,w:number,h:number,d:number,color:number)=>{const key=w+','+h+','+d;let g=boxes.get(key);if(!g){g=new T.BoxGeometry(w,h,d);boxes.set(key,g)}const m=new T.Mesh(g,material(color));m.userData.sharedGeometry=true;m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;scene.add(m);return m};
+ const box=(x:number,y:number,z:number,w:number,h:number,d:number,color:number,finish?:Finish)=>{const key=w+','+h+','+d;let g=boxes.get(key);if(!g){g=new T.BoxGeometry(w,h,d);boxes.set(key,g)}const m=new T.Mesh(g,finish?buildingMaterial(finish,color):material(color));m.userData.finish=finish;m.userData.sharedGeometry=true;m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;scene.add(m);return m};
  const block=(x:number,z:number,r:number)=>fixed.push({x,z,r});
  const wall=(x:number,z:number,w:number,d:number,angle=0)=>fixed.push({x,z,r:Math.hypot(w,d)/2,halfX:w/2,halfZ:d/2,angle});
  const rock=new T.DodecahedronGeometry(1,0);
@@ -110,7 +111,7 @@ export function* makeWorldSteps(scene:T.Scene){
    const street=ribbon(path,cross?6.4:8,0x99938a,cross?.10:.09);street.material.dispose();street.material=cobble;addPavement(street);
   }
   const palette=[[0xe8c7a0,0xbecfc3,0xd7b88f],[0xb5d2dc,0xf1cd90,0xc1aa93],[0xf1dbb1,0xc6bbaa,0xd2c4a8],[0xd8a187,0x97c3bc,0xe4cea0]][vIndex%4];
-  const rows=[4,3,5,4][vIndex%4],roofTile=material(0xac6550);
+  const rows=[4,3,5,4][vIndex%4],roofTile=buildingMaterial('terracotta',0xac6550);
   for(let i=0;i<rows*2;i++){yield;
    const side=i%2?1:-1,x=v.x+side*(24+(i%3)*2),z=v.z+(Math.floor(i/2)-(rows-1)/2)*22;
    if(nearRoute(x,z,15)||Math.abs(z-v.z)<5)continue;
@@ -122,26 +123,27 @@ export function* makeWorldSteps(scene:T.Scene){
    }
    const shop=i===1||i===4,modern=(i+vIndex)%4===0,w=shop?12:8+i%3,d=8+(i%2)*2,h=modern?5:3.4;
    const y=height(x,z),front=z+d/2;
-   box(x,y+h/2-.15,z,w,h+.3,d,palette[i%3]);wall(x,z,w,d);
-   if(modern)box(x,y+h+.08,z,w+.6,.32,d+.6,0xcac2ae);
-   else{const roof=new T.Mesh(new T.ConeGeometry(1,1,4),roofTile);roof.rotation.y=Math.PI/4;roof.scale.set((w+1)*.72,2,(d+1)*.72);roof.position.set(x,y+h+1,z);scene.add(roof)}
-   box(x,y+1.1,front+.06,shop?4:1.3,2.2,.13,shop?0x416864:0x675342);
+   box(x,y+h/2-.15,z,w,h+.3,d,palette[i%3],'stucco');wall(x,z,w,d);
+   if(modern)box(x,y+h+.08,z,w+.6,.32,d+.6,0xcac2ae,'concrete');
+   else{const g=pyramidRoof(1,1);
+    const roof=new T.Mesh(g,roofTile);roof.rotation.y=Math.PI/4;roof.scale.set((w+1)*.72,2,(d+1)*.72);roof.position.set(x,y+h+1,z);scene.add(roof)}
+   box(x,y+1.1,front+.06,shop?4:1.3,2.2,.13,shop?0x416864:0x675342,shop?'enamel':'timber');
    for(const dx of [-1,1])box(x+dx*w*.32,y+1.9,front+.08,1.35,1.1,.15,0xb9cdca);
    if(shop||i%3===0){
-    box(x,y+2.7,front+1.05,w,.2,2.2,shop?0x448881:0xb27656);
-    for(const dx of [-1,1]){box(x+dx*(w/2-.2),y+1.3,front+1.9,.16,2.6,.16,0x725941);block(x+dx*(w/2-.2),front+1.9,.13)}
+    box(x,y+2.7,front+1.05,w,.2,2.2,shop?0x448881:0xb27656,'enamel');
+    for(const dx of [-1,1]){box(x+dx*(w/2-.2),y+1.3,front+1.9,.16,2.6,.16,0x725941,'timber');block(x+dx*(w/2-.2),front+1.9,.13)}
     if(shop)sign(i===1?'MERCADO':'ARMAZÉM',x+w*.36,front+2.6,0);
    }else{box(x-w*.34,y+.55,front+2.4,w*.32,1.1,.22,0xc8b59e);wall(x-w*.34,front+2.4,w*.32,.22)}
    if(!shop&&modern){
-    box(x+w*.23,y+1.1,front+.12,w*.42,2.2,.12,0x879189);
+    box(x+w*.23,y+1.1,front+.12,w*.42,2.2,.12,0x879189,'enamel');
     for(let slat=0;slat<5;slat++)box(x+w*.23,y+.22+slat*.4,front+.2,w*.42,.045,.04,0x5c6a63);
    }
    if(!modern&&!shop){
     const gx=x+w*.36,gz=front+1.4;box(gx,y+.13,gz,2.1,.26,.85,0x84654b);
     for(let j=0;j<4;j++)box(gx-.75+j*.5,y+.42,gz,.38,.36,.45,j%2?0x839956:0xad986a);
-    box(x-w*.17,y+.54,front+2.4,w*.18,1.08,.12,0x725e49);wall(x-w*.17,front+2.4,w*.18,.12);
+    box(x-w*.17,y+.54,front+2.4,w*.18,1.08,.12,0x725e49,'timber');wall(x-w*.17,front+2.4,w*.18,.12);
    }
-   box(x,y+.045,front+1,w+.6,.09,2.1,0xb9b2a2);
+   box(x,y+.045,front+1,w+.6,.09,2.1,0xb9b2a2,'concrete');
    floors.slab(x,y+.09,front+1,w+.6,2.1);
   }
   for(const side of [-1,1]){
@@ -149,14 +151,14 @@ export function* makeWorldSteps(scene:T.Scene){
     const z=v.z+dz,y=height(px,z);box(px,y+3,z,.24,6,.24,0x776f5e);block(px,z,.17);
     if(dz<36)beam(new T.Vector3(px,y+5.9,z),new T.Vector3(px,height(px,z+36)+5.9,z+36),.035,.035,0x43443c);
    }
-   const bx=v.x+side*17,bz=v.z+8;box(bx,height(bx,bz)+.45,bz,2,.24,.65,0x8a684d);wall(bx,bz,2,.65);
+   const bx=v.x+side*17,bz=v.z+8;box(bx,height(bx,bz)+.45,bz,2,.24,.65,0x8a684d,'timber');wall(bx,bz,2,.65);
   }
   // Keep the storefront inside the square and off the through road.
   const lots=[-1,1].map(side=>({x:v.x,z:v.z+side*28,side}));
   const lot=lots.sort((a,b)=>nearestRoute(b.x,b.z).distance-nearestRoute(a.x,a.z).distance)[0];
   const h=height(lot.x,lot.z),front=lot.z-lot.side*3.1;
-  box(lot.x,h+1.6,lot.z,10,3.2,6,0xe6d9bb);
-  box(lot.x,h+3.35,lot.z,10.8,.4,7,0x255b58);
+  box(lot.x,h+1.6,lot.z,10,3.2,6,0xe6d9bb,'stucco');
+  box(lot.x,h+3.35,lot.z,10.8,.4,7,0x255b58,'enamel');
   box(lot.x,h+1.5,front,8,2.5,.15,0x467574);
   wall(lot.x,lot.z,10,6);
   sign('CONCESSIONÁRIA',lot.x+5.8,front,0);
@@ -170,17 +172,17 @@ export function* makeWorldSteps(scene:T.Scene){
    const x=v.x+1,z=v.z+dz,y=height(x,z),title=jobLocations[profession];
    workplaces.push({x:x+4.5,z,name:title+' · '+v.name,profession});
    const stand=profession==='taxi';
-   box(x,y+.04,z,4.6,.16,6.4,0xc7c2ae);
+   box(x,y+.04,z,4.6,.16,6.4,0xc7c2ae,'concrete');
    floors.slab(x,y+.12,z,4.6,6.4);
-   box(x,y+3.17,z,5,.24,6.6,color);
+   box(x,y+3.17,z,5,.24,6.6,color,'enamel');
    if(stand){
     box(x-1.6,y+1.5,z,.22,3,6,0x36505b);wall(x-1.6,z,.22,6);
-    box(x-.95,y+.55,z,1,.28,4,0xb57b50);wall(x-.95,z,1,4);
+    box(x-.95,y+.55,z,1,.28,4,0xb57b50,'timber');wall(x-.95,z,1,4);
     for(const side of [-1,1]){
      box(x+1.7,y+1.5,z+side*2.75,.18,3,.18,color);block(x+1.7,z+side*2.75,.16);
     }
    }else{
-    box(x-.35,y+1.52,z,3.5,3.2,6,0xf3dfbb);wall(x-.35,z,3.5,6);
+    box(x-.35,y+1.52,z,3.5,3.2,6,0xf3dfbb,'stucco');wall(x-.35,z,3.5,6);
     box(x+1.42,y+1.72,z,.08,1.3,4.95,0x254548);
     box(x+1.6,y+1.01,z,.5,.16,5.25,color);
     for(let i=-4;i<=4;i++)box(x+1.83,y+2.53,z+i*.65,1.25,.24,.65,i%2?color:0xffedca);
@@ -223,10 +225,13 @@ export function* makeWorldSteps(scene:T.Scene){
  const washBays:{x:number;z:number;angle:number;name:string}[]=[];
  const services=serviceBuildings(),serviceFixtures:T.Vector3[]=[...interiorProps.lamps,...beachLamps];
  for(const s of stations){yield;access(s,22);const y=height(s.x,s.z),n=nearestRoute(s.x,s.z),angle=Math.atan2(s.x-n.x,s.z-n.z),at=(x:number,z:number)=>({x:s.x+Math.cos(angle)*x+Math.sin(angle)*z,z:s.z-Math.sin(angle)*x+Math.cos(angle)*z});
-  const part=(x:number,h:number,z:number,w:number,t:number,d:number,color:number)=>{const p=at(x,z),m=box(p.x,h,p.z,w,t,d,color);m.rotation.y=angle;return m};
-  part(0,y+4.6,0,20,.45,14,0xe9d8b3);part(0,y+4.85,0,20,.2,14,0x426d62);
-  for(const dx of [-8,8])for(const dz of [-5,5]){const p=at(dx,dz),h=height(p.x,p.z);part(dx,(h+y+4.4)/2,dz,.3,y+4.4-h,.3,0xc6bd9d);block(p.x,p.z,.35)}
-  for(const dx of [-4,4]){const p=at(dx,0),h=height(p.x,p.z);pumps.push({...p,station:s});part(dx,h+.8,0,.85,1.6,.7,0xe2dcc5);part(dx,h+1.1,.36,.6,.4,.025,0x1e3936);block(p.x,p.z,.65)}const signPos=at(10,-10);sign(s.name+' · gasolina',signPos.x,signPos.z,angle);
+  const part=(x:number,h:number,z:number,w:number,t:number,d:number,color:number,finish?:Finish)=>{
+   const p=at(x,z),m=box(p.x,h,p.z,w,t,d,color,finish);
+   m.rotation.y=angle;return m;
+  };
+  part(0,y+4.6,0,20,.45,14,0xe9d8b3,'enamel');part(0,y+4.85,0,20,.2,14,0x426d62,'enamel');
+  for(const dx of [-8,8])for(const dz of [-5,5]){const p=at(dx,dz),h=height(p.x,p.z);part(dx,(h+y+4.4)/2,dz,.3,y+4.4-h,.3,0xc6bd9d,'concrete');block(p.x,p.z,.35)}
+  for(const dx of [-4,4]){const p=at(dx,0),h=height(p.x,p.z);pumps.push({...p,station:s});part(dx,h+.8,0,.85,1.6,.7,0xe2dcc5,'enamel');part(dx,h+1.1,.36,.6,.4,.025,0x1e3936);block(p.x,p.z,.65)}const signPos=at(10,-10);sign(s.name+' · gasolina',signPos.x,signPos.z,angle);
   const shop=at(16,2),depot=at(0,16);
   shops.push({...shop,name:'Oficina · '+s.name});depots.push({...depot,name:'Fretes · '+s.name});
   yield;for(const [asset,center,yaw] of [
@@ -289,7 +294,7 @@ export function* makeWorldSteps(scene:T.Scene){
  scene.add(lookout.group);
  sign('MIRANTE  ·  CACHOEIRA',lookout.sign.x,lookout.sign.z,lookout.yaw);
  for(const p of specials){access(p,p.kind==='farm'?35:p.kind==='waterfall'?14:24);const safe=(x:number,z:number,r=4)=>!nearRoute(x,z,r+5);
-  if(p.kind==='farm'){const x=p.x-30,z=p.z-25,y=height(x,z);if(safe(x,z,10)){box(x,y+3,z,16,6,12,0xb97851);const roof=new T.Mesh(new T.ConeGeometry(12,4,4),material(0x8b5a45));roof.position.set(x,y+8,z);roof.rotation.y=Math.PI/4;scene.add(roof);wall(x,z,16,12)}
+  if(p.kind==='farm'){const x=p.x-30,z=p.z-25,y=height(x,z);if(safe(x,z,10)){box(x,y+3,z,16,6,12,0xb97851,'stucco');const roof=new T.Mesh(pyramidRoof(12,4),buildingMaterial('terracotta',0x8b5a45));roof.position.set(x,y+8,z);roof.rotation.y=Math.PI/4;scene.add(roof);wall(x,z,16,12)}
    for(let i=0;i<7;i++){const x=p.x-75+i*5,z=p.z+30;if(safe(x,z,3)){scene.add(terrainPatch(x,z,3,0x9b8c43));for(let j=0;j<6;j++){const zz=z+j*5;if(!safe(x,zz,2))continue;box(x,height(x,zz)+.65,zz,.5,1.3,.5,0x9eac54)}}}
   }else if(p.kind==='camp'){for(let i=0;i<4;i++){const x=p.x+(i%2?16:-16),z=p.z+Math.floor(i/2)*15,y=height(x,z);if(!safe(x,z,3))continue;const tent=new T.Mesh(new T.ConeGeometry(3,3.5,4),material(i%2?0xc6a667:0x87947d));tent.position.set(x,y+1.75,z);tent.rotation.y=Math.PI/4;scene.add(tent);block(x,z,2.6)}
   }
@@ -319,14 +324,14 @@ export function* makeWorldSteps(scene:T.Scene){
   const x=p.x+Math.cos(heading)*side*(31+i%17),z=p.z-Math.sin(heading)*side*(31+i%17);
   if(nearRoute(x,z,17)||pois.some(v=>Math.hypot(x-v.x,z-v.z)<90)||Math.abs(x-horizons.creek.x)<80)continue;
   const y=height(x,z),w=7+i%4;
-  box(x,y+1.6,z,w,3.4,7,i%3?0xe3d5ad:0xc4d1ba);wall(x,z,w,7);
-  for(const slope of [-1,1])box(x,y+3.9,z+slope*1.92,w+.9,.24,4.5,0xaf6140).rotation.x=slope*.35;
+  box(x,y+1.6,z,w,3.4,7,i%3?0xe3d5ad:0xc4d1ba,'stucco');wall(x,z,w,7);
+  for(const slope of [-1,1])box(x,y+3.9,z+slope*1.92,w+.9,.24,4.5,0xaf6140,'terracotta').rotation.x=slope*.35;
   box(x,y+1,z+3.54,1.25,2.1,.12,0x48676a);box(x+2,y+1.6,z+3.57,1.2,.9,.1,0x768f89);
-  box(x,y+2.8,z+4.7,w,.16,2.6,0xb8784d);
-  for(const dx of [-1,1])box(x+dx*(w/2-.3),y+1.35,z+5.8,.16,2.7,.16,0x705139);
+  box(x,y+2.8,z+4.7,w,.16,2.6,0xb8784d,'enamel');
+  for(const dx of [-1,1])box(x+dx*(w/2-.3),y+1.35,z+5.8,.16,2.7,.16,0x705139,'timber');
   const tx=x+15,tz=z+9,base=height(tx,tz);
   if(!nearRoute(tx,tz,10)){
-   if(i%3){for(const dx of [-1,1])for(const dz of [-1,1])box(tx+dx,base+2,tz+dz,.23,4,.23,0x765b43);
+   if(i%3){for(const dx of [-1,1])for(const dz of [-1,1])box(tx+dx,base+2,tz+dz,.23,4,.23,0x765b43,'timber');
     box(tx,base+4.8,tz,3.4,1.8,3.4,0x9aaab0);wall(tx,tz,2.4,2.4)}
    else{box(tx,base+3,tz,12,.38,7,0xa5674c);for(const dx of [-5,5])for(const dz of [-3,3]){box(tx+dx,base+1.5,tz+dz,.3,3,.3,0x725338);block(tx+dx,tz+dz,.2)}}
   }
@@ -336,33 +341,33 @@ export function* makeWorldSteps(scene:T.Scene){
  }
  for(const place of viewpoints.slice(3)){yield;
   const x=place.x,z=place.z+4,y=height(x,z);
-  for(const dx of [-2.8,2.8])for(const dz of [-2,2]){box(x+dx,y+1.45,z+dz,.22,2.9,.22,0x725340);block(x+dx,z+dz,.17)}
-  for(const side of [-1,1])box(x,y+3.3,z+side*1.22,7.2,.23,2.9,0xb47854).rotation.x=side*.36;
+  for(const dx of [-2.8,2.8])for(const dz of [-2,2]){box(x+dx,y+1.45,z+dz,.22,2.9,.22,0x725340,'timber');block(x+dx,z+dz,.17)}
+  for(const side of [-1,1])box(x,y+3.3,z+side*1.22,7.2,.23,2.9,0xb47854,'terracotta').rotation.x=side*.36;
  }
  const sitio=specials.find(p=>p.name==='Sítio do Milharal')!,sy=height(sitio.x,sitio.z);
- box(sitio.x,sy+1.7,sitio.z,10,3.5,7,0xeadab8);wall(sitio.x,sitio.z,10,7);
+ box(sitio.x,sy+1.7,sitio.z,10,3.5,7,0xeadab8,'stucco');wall(sitio.x,sitio.z,10,7);
  for(const side of [-1,1]){
-  box(sitio.x,sy+4.2,sitio.z+side*1.9,11,.25,4.4,0xad603b).rotation.x=side*.39;
+  box(sitio.x,sy+4.2,sitio.z+side*1.9,11,.25,4.4,0xad603b,'terracotta').rotation.x=side*.39;
   box(sitio.x+side*2.9,sy+1.8,sitio.z+3.55,1.2,1.25,.1,0x4d7379);
  }
- box(sitio.x,sy+1.1,sitio.z+3.56,1.2,2.2,.14,0x63503e);
+ box(sitio.x,sy+1.1,sitio.z+3.56,1.2,2.2,.14,0x63503e,'timber');
  const lane=horizons.roads[3],square=Math.floor((lane.points.length-1)*.32);
  for(let i=-3;i<=3;i++){
   const index=square+i*5,p=lane.points[index],q=lane.points[index+1],yaw=Math.atan2(q.x-p.x,q.z-p.z),side=i%2?1:-1;
   const x=p.x+Math.cos(yaw)*side*(18+Math.abs(i)),z=p.z-Math.sin(yaw)*side*(18+Math.abs(i)),y=height(x,z);
   if(fixed.some(o=>Math.hypot(x-o.x,z-o.z)<o.r+6))continue;
   const angle=yaw-side*Math.PI/2;
-  const piece=(dx:number,dy:number,dz:number,w:number,h:number,d:number,color:number)=>{
-   const m=box(x+Math.cos(angle)*dx+Math.sin(angle)*dz,y+dy,z-Math.sin(angle)*dx+Math.cos(angle)*dz,w,h,d,color);m.rotation.y=angle;return m};
-  piece(0,1.65,0,8,3.4,6.5,[0xdfc49d,0xb5cfc5,0xe4d8bb][(i+3)%3]);wall(x,z,8,6.5,angle);
-  for(const sign of [-1,1]){const roof=piece(0,3.8,sign*1.8,9,.22,4,0xb26643);roof.rotateX(sign*.33);
+  const piece=(dx:number,dy:number,dz:number,w:number,h:number,d:number,color:number,finish?:Finish)=>{
+   const m=box(x+Math.cos(angle)*dx+Math.sin(angle)*dz,y+dy,z-Math.sin(angle)*dx+Math.cos(angle)*dz,w,h,d,color,finish);m.rotation.y=angle;return m};
+  piece(0,1.65,0,8,3.4,6.5,[0xdfc49d,0xb5cfc5,0xe4d8bb][(i+3)%3],'stucco');wall(x,z,8,6.5,angle);
+  for(const sign of [-1,1]){const roof=piece(0,3.8,sign*1.8,9,.22,4,0xb26643,'terracotta');roof.rotateX(sign*.33);
    piece(sign*2.4,1.75,3.29,1.2,1,.12,0x567879)}
-  piece(0,1.05,3.33,1.1,2.1,.14,0x68513e);
+  piece(0,1.05,3.33,1.1,2.1,.14,0x68513e,'timber');
  }
  const chapel=villages[villages.length-1],cx=chapel.x-13,cz=chapel.z+56,cy=height(cx,cz);
- box(cx,cy+2.7,cz,8,5.4,13,0xe9ddbe);wall(cx,cz,8,13);
- for(const side of [-1,1])box(cx+side*2.1,cy+6,cz,4.8,.32,14,0xaf6849).rotation.z=-side*.32;
- box(cx,cy+4,cz-6.5,3.3,8,2.7,0xeadbc1);box(cx,cy+7,cz-7.9,1,1.35,.14,0x5e5243);
+ box(cx,cy+2.7,cz,8,5.4,13,0xe9ddbe,'stucco');wall(cx,cz,8,13);
+ for(const side of [-1,1])box(cx+side*2.1,cy+6,cz,4.8,.32,14,0xaf6849,'terracotta').rotation.z=-side*.32;
+ box(cx,cy+4,cz-6.5,3.3,8,2.7,0xeadbc1,'stucco');box(cx,cy+7,cz-7.9,1,1.35,.14,0x5e5243);
  box(cx,cy+8.9,cz-6.5,.18,1.9,.18,0x685247);box(cx,cy+9.2,cz-6.5,1.1,.16,.16,0x685247);
  // Cull permanent landmarks by cell, retaining their logical service records.
  const landmarks=new Map<string,StaticCell>();
@@ -378,11 +383,18 @@ export function* makeWorldSteps(scene:T.Scene){
  const unitBox=new T.BoxGeometry(),boxPaint=new T.MeshStandardMaterial({roughness:.9});
  const boxMaterials=new Set(materials.values());
  for(const group of landmarks.values()){
-  const parts=group.children.filter((o):o is T.Mesh<T.BoxGeometry,T.MeshStandardMaterial>=>
-   o instanceof T.Mesh&&o.geometry instanceof T.BoxGeometry&&boxMaterials.has(o.material)&&
+  const boxes=group.children.filter((o):o is T.Mesh<T.BoxGeometry,T.MeshStandardMaterial>=>
+   o instanceof T.Mesh&&o.geometry instanceof T.BoxGeometry&&(o.userData.finish||boxMaterials.has(o.material))&&
    o.userData.sharedGeometry&&o.castShadow&&o.visible&&!o.children.length);
-  if(parts.length>1){
-   const batch=new T.InstancedMesh(unitBox,boxPaint,parts.length);
+  const buckets=new Map<Finish|undefined,typeof boxes>();
+  for(const part of boxes){
+   const finish=part.userData.finish;
+   const list=buckets.get(finish)??[];
+   list.push(part);buckets.set(finish,list);
+  }
+  for(const [finish,parts] of buckets){
+   if(parts.length<2)continue;
+   const batch=new T.InstancedMesh(unitBox,finish?buildingMaterial(finish):boxPaint,parts.length);
    for(const [i,part] of parts.entries()){
     const {width,height,depth}=part.geometry.parameters;
     part.updateMatrix();
