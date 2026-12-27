@@ -5,6 +5,9 @@ import {surfaceMaterial,textureQuality} from '../src/graphics';
 import {prepareSurfaceTextures,surfaceTextures} from '../src/surface-textures';
 import {terrainSurface} from '../src/terrain';
 import {shoreline} from '../src/coast';
+import {natureMaterial} from '../src/nature-materials';
+import {updateWeatherMaterials} from '../src/weather-materials';
+import type {Weather} from '../src/weather';
 
 test('PBR tiles are shared, mipmapped, linear and prepared before streaming',()=>{
  const work=prepareSurfaceTextures();
@@ -13,8 +16,9 @@ test('PBR tiles are shared, mipmapped, linear and prepared before streaming',()=
  assert.ok(slices>8);
  assert.ok(prepareSurfaceTextures().next().done);
  const normals=new Set<T.Texture>();
- for(const kind of ['grass','sand','dirt','mud','stone','gravel','asphalt','cobble'] as const){
-  const m=surfaceMaterial(kind,0xffffff,true),maps=surfaceTextures(kind);
+ for(const kind of ['grass','sand','dirt','mud','stone','gravel','asphalt','cobble','leaves','rings','bark','rock'] as const){
+  const m=kind==='leaves'||kind==='rings'||kind==='bark'||kind==='rock'?natureMaterial(kind):surfaceMaterial(kind,0xffffff,true);
+  const maps=surfaceTextures(kind);
   assert.equal(m.normalMap,maps.normalMap);
   assert.equal(m.roughnessMap,m.aoMap);
   assert.equal(m.metalness,0);
@@ -37,10 +41,33 @@ test('PBR tiles are shared, mipmapped, linear and prepared before streaming',()=
   }
   assert.ok(dark<250&&rough-smooth>20,kind);
  }
- assert.equal(normals.size,8);
+ assert.equal(normals.size,12);
  textureQuality(4);
  for(const t of normals)assert.equal(t.anisotropy,4);
  textureQuality(1);
+});
+
+test('moss varies across the same rock texture and all nature materials follow rain',()=>{
+ const rock=natureMaterial('rock'),moss=natureMaterial('moss');
+ assert.equal(rock.normalMap,moss.normalMap);
+ assert.notEqual(rock.customProgramCacheKey(),moss.customProgramCacheKey());
+ const packed=surfaceTextures('rock').aoMap.image.data;
+ let bare=0,green=0;
+ for(let i=2;i<packed.length;i+=4){
+  if(packed[i]===0)bare++;
+  if(packed[i]===255)green++;
+ }
+ assert.ok(bare>1000&&green>1000);
+ const shaders=[rock,moss,natureMaterial('leaves'),natureMaterial('rings'),natureMaterial('bark')].map(mat=>{
+  const shader={...T.ShaderLib.standard,uniforms:{}} as Parameters<typeof mat.onBeforeCompile>[0];
+  mat.onBeforeCompile(shader,{} as T.WebGLRenderer);
+  assert.equal(shader.fragmentShader.includes('mossCoverage'),mat===moss);
+  return shader;
+ });
+ for(const wet of [0,1,0]){
+  updateWeatherMaterials({wet,clouds:0,mist:0} as Weather,0,new T.Color());
+  for(const shader of shaders)assert.equal(shader.uniforms.sceneryWet.value,wet);
+ }
 });
 
 test('tiles touching the coastline use sand',()=>{

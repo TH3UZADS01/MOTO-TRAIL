@@ -11,6 +11,10 @@ const profiles={
  grass:  {rough:.95,grain:.18,relief:.24,pebbles:0},
  stone:  {rough:.81,grain:.14,relief:.17,pebbles:280},
  cobble: {rough:.79,grain:.13,relief:.17,pebbles:0},
+ bark:   {rough:.88,grain:.19,relief:.24,pebbles:0},
+ rings:  {rough:.84,grain:.11,relief:.12,pebbles:0},
+ leaves: {rough:.76,grain:.09,relief:.08,pebbles:0},
+ rock:   {rough:.82,grain:.24,relief:.34,pebbles:0},
 };
 export type SurfaceKind=keyof typeof profiles;
 const size=256,mask=size-1,count=size*size;
@@ -57,7 +61,26 @@ function* generate(kind:SurfaceKind){
   if(x===0&&y%16===0)yield;
   const i=y*size+x,f=field[i],grain=random()-.5;
   let h=grain*profile.relief+f*.48,c=.89+grain*profile.grain+f*.1;
-  if(kind==='cobble'){
+  if(kind==='bark'){
+   // Long furrows split into finer fibres, warped by the periodic field.
+   const phase=x*Math.PI/8+f*1.35+Math.sin(y*Math.PI/64+x*Math.PI/32)*.9;
+   const split=Math.max(0,Math.cos(phase))**5;
+   const fibre=Math.sin(phase*3+f*2);
+   h+=.19*fibre-1.12*split;
+   c+=.085*fibre-.41*split+f*.14;
+  }else if(kind==='rings'){
+   const dx=x-size*.5,dy=y-size*.5;
+   const ring=Math.sin(Math.sqrt(dx*dx+dy*dy)*.88+f*2);
+   c+=.11*ring-.22*Math.max(0,ring)**6;
+   h+=ring*.15;
+  }else if(kind==='rock'){
+   const seam=Math.max(0,1-Math.abs(f+.23*Math.sin((x+y)*Math.PI/64))*12);
+   const pits=Math.max(0,-grain-.35)*4;
+   h-=.81*seam+pits*.64;
+   c+=.18*f-.32*seam-.24*pits;
+   // Spare blue channel stores a patchy moss mask, sampled only on damp rocks.
+   arm[i*4+2]=byte(T.MathUtils.smoothstep(f+grain*.42,-.06,.39));
+  }else if(kind==='cobble'){
    const row=y>>4,s=(x+(row%2)*16)&mask;
    const edge=Math.min(s%32+.5,31.5-s%32,y%16+.5,15.5-y%16);
    const bevel=T.MathUtils.smoothstep(edge+f*.55,.4,3.3);
@@ -86,6 +109,22 @@ function* generate(kind:SurfaceKind){
    const i=at(x,y);
    height[i]+=dome*r*(kind==='asphalt'?.12:.29);
    tone[i]+=dome*tint;
+  }
+ }
+ if(kind==='leaves'){
+  // Overlapping pointed leaves with a lighter central vein.
+  for(let j=0;j<1450;j++){
+   if(j%64===0)yield;
+   const x=random()*size,y=random()*size,angle=random()*Math.PI;
+   const a=Math.cos(angle),b=Math.sin(angle),r=4+random()*6,tint=.58+random()*.51;
+   for(let v=-10;v<=10;v++)for(let u=-10;u<=10;u++){
+    const length=(u*a+v*b)/r,width=Math.abs(u*b-v*a)/r;
+    const edge=1-length*length-2.25*width;
+    if(edge<=0)continue;
+    const i=at(Math.floor(x)+u,Math.floor(y)+v);
+    tone[i]=tint+.12*edge+.13*field[i]+(width<.055?.08:0);
+    height[i]=edge*.72+.22*field[i];
+   }
   }
  }
  if(kind==='grass'){

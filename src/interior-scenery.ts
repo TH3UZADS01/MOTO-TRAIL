@@ -1,3 +1,4 @@
+import {natureMaterial} from './nature-materials';
 import {school,schoolDoor,schoolBuilding,lane,cones,path as course,edge,boundaries,edgeCones,boardStart,boardEnd,boardHalf,finish,straightX,start} from './driving-school';
 import * as T from 'three';
 import {interior,stations} from './map-layout';
@@ -10,18 +11,19 @@ import {crossings,eastBridge,reservoirBridge,onReservoirBridge} from './reservoi
 import {surfaceMaterial,worldUV} from './graphics';
 import type {Obstacle} from './obstacle';
 
-type Shape='box'|'roof'|'stone'|'pole'|'crown'|'log';
+type Shape='trunk'|'cut'|'moss'|'lamp'|'box'|'roof'|'stone'|'pole'|'crown'|'log';
 type Geo={x:number;z:number};
 type Draw=(b:Batch)=>void;
 const cell=(x:number,z:number)=>Math.round(x/256)+','+Math.round(z/256);
 const palettes=[0xe6c591,0x8dc9bb,0xf1d9b0,0xdf9073,0x81b6d2,0xada1d7];
 const tile=[0xc75239,0x9f4638,0xc96940,0xb4433c];
 const wood=0x79523a,iron=0x696d63;
-const shapes:Record<Shape,T.BufferGeometry>={
+const primitives={
  log:new T.CylinderGeometry(.5,.5,1,10).rotateZ(Math.PI/2),
  box:new T.BoxGeometry(),roof:new T.ConeGeometry(.71,1,4).rotateY(Math.PI/4),
  stone:new T.DodecahedronGeometry(1,0),pole:new T.CylinderGeometry(.5,.55,1,8),crown:new T.IcosahedronGeometry(1,0)
 };
+const shapes:Record<Shape,T.BufferGeometry>={...primitives,trunk:primitives.pole,cut:primitives.log,moss:primitives.stone,lamp:primitives.crown};
 const standard=new T.MeshStandardMaterial({roughness:.95,flatShading:true});
 const signs=new Map<string,T.MeshBasicMaterial>(),board=new T.PlaneGeometry();
 function lettering(text:string){
@@ -40,12 +42,12 @@ class Batch{
  parts=new Map<Shape,{matrix:T.Matrix4;color:number}[]>();
  constructor(public group:T.Group,public hits:Obstacle[],public details=group){}
  part(type:Shape,x:number,y:number,z:number,w:number,h:number,d:number,color:number,yaw=0,solid=false,tilt=0){
-  const q=new T.Quaternion().setFromEuler(type==='log'?new T.Euler(0,yaw,tilt,'YXZ'):new T.Euler(tilt,yaw,0,'YXZ'));
+  const q=new T.Quaternion().setFromEuler((type==='log'||type==='cut')?new T.Euler(0,yaw,tilt,'YXZ'):new T.Euler(tilt,yaw,0,'YXZ'));
   const list=this.parts.get(type)??[];
   list.push({matrix:new T.Matrix4().compose(new T.Vector3(x,y,z),q,new T.Vector3(w,h,d)),color});
   this.parts.set(type,list);
   if(solid){
-   const scale=type==='stone'?1:.5;
+   const scale=type==='stone'||type==='moss'?1:.5;
    this.hits.push({x,z,r:Math.hypot(w,d)*scale,angle:yaw,halfX:w*scale,halfZ:d*scale,floor:y-h*scale-.3,roof:y+h*scale+.1});
   }
  }
@@ -55,7 +57,11 @@ class Batch{
   m.userData.sharedMaterial=m.userData.sharedGeometry=true;this.details.add(m);
  }
  finish(){
-  for(const [shape,list] of this.parts){const mesh=new T.InstancedMesh(shapes[shape],standard,list.length);
+  for(const [shape,list] of this.parts){
+   const material=shape==='trunk'||shape==='log'?natureMaterial('bark'):
+    shape==='cut'?natureMaterial('rings'):shape==='crown'?natureMaterial('leaves'):
+    shape==='stone'?natureMaterial('rock'):shape==='moss'?natureMaterial('moss'):standard;
+   const mesh=new T.InstancedMesh(shapes[shape],material,list.length);
    list.forEach((part,i)=>{mesh.setMatrixAt(i,part.matrix);mesh.setColorAt(i,new T.Color(part.color))});
    mesh.castShadow=mesh.receiveShadow=true;mesh.computeBoundingSphere();
    this.group.add(mesh);
@@ -93,7 +99,7 @@ function building(b:Batch,p:Geo,yaw:number,w:number,h:number,d:number,variant:nu
  }
 }
 function tree(b:Batch,p:Geo,s=1){
- const y=height(p.x,p.z);b.part('pole',p.x,y+1.8*s,p.z,.45*s,3.8*s,.45*s,wood,0,true);
+ const y=height(p.x,p.z);b.part('trunk',p.x,y+1.8*s,p.z,.45*s,3.8*s,.45*s,wood,0,true);
  b.part('crown',p.x,y+4.9*s,p.z,3.2*s,2.2*s,3*s,0x438e49,.6);
  for(const side of [-1,1])b.part('crown',p.x+side*1.45*s,y+4.45*s,p.z+side*s,2.35*s,1.65*s,2.25*s,side>0?0x68a33f:0x327944,side);
 }
@@ -162,7 +168,7 @@ function townSquare(b:Batch,plaza:Geo){
   const lamp=at(-19,side*5.3),y=height(lamp.x,lamp.z);
   b.part('pole',lamp.x,y+.5,lamp.z,.58,.95,.58,0x44483e,0,true);
   b.part('pole',lamp.x,y+2.55,lamp.z,.18,4.55,.18,0x44483e);
-  b.part('crown',lamp.x,y+4.97,lamp.z,.48,.62,.48,0xffe6ad);
+  b.part('lamp',lamp.x,y+4.97,lamp.z,.48,.62,.48,0xffe6ad);
   b.part('roof',lamp.x,y+5.61,lamp.z,1,.45,1,0x434c42);
  }
  shelter(b,at(-6,-12),0,1.32);
@@ -391,7 +397,7 @@ export function interiorScenery(){
    const d=j+.24*Math.sin(j*13+side),{center,radius}=streamSection(d);
    const x=forestFord.x+center+side*radius,z=forestFord.z+d;
    const s=.29+.34*(1+Math.sin(j*2.71+side));
-   near.part('stone',x,height(x,z)+.09,z,s,s*.61,s*1.32,j%3?0x817862:0x53594c,j);
+   near.part('moss',x,height(x,z)+.09,z,s,s*.61,s*1.32,j%3?0x817862:0x53594c,j);
    const bank=x+side*(s+.23),y=height(bank,z);
    if(s>.7)near.part('crown',bank,y+.29,z,.83,.67,1.14,0x47672c,j);
    else for(let k=-2;k<=2;k++){
@@ -400,7 +406,7 @@ export function interiorScenery(){
    }
    for(let k=1;k<=3;k++){
     const px=x-side*radius*k*.21,r=.13+.08*Math.sin(j*5+k);
-    near.part('stone',px,height(px,z)+.04,z,r,r*.64,r*1.4,0x756c57,k+j);
+    near.part('moss',px,height(px,z)+.04,z,r,r*.64,r*1.4,0x756c57,k+j);
    }
   }
  });
@@ -420,9 +426,9 @@ export function interiorScenery(){
      if(nearRoute(x,z,16)||deepWater(x,z))continue;
      const y=height(x,z),s=1+.35*Math.sin(a*3);
      if(k===0||Math.sin(seed)>.68){
-      b.part('stone',x,y,z,3*s,4*s,3.6*s,k%2?0x71695c:0x898476,a,true);
+      b.part('moss',x,y,z,3*s,4*s,3.6*s,k%2?0x71695c:0x898476,a,true);
      }else{
-      b.part('pole',x,y+1.7*s,z,.6*s,7*s,.6*s,0x513922,a,true);
+      b.part('trunk',x,y+1.7*s,z,.6*s,7*s,.6*s,0x513922,a,true);
       b.part('crown',x,y+5*s,z,3.3*s,3.9*s,3.3*s,k%2?0x315c30:0x487339,a);
      }
     }
@@ -485,7 +491,7 @@ export function interiorScenery(){
   if(rock?Math.abs(d)>9:d<4)continue;
   const size=.8+random()*1.8;
   add({x,z},b=>{
-   if(rock)b.part('stone',x,height(x,z),z,size*4,size*3,size*3,0x82796b,angle,true);
+   if(rock)b.part('moss',x,height(x,z),z,size*4,size*3,size*3,0x82796b,angle,true);
    else tree(b,{x,z},size);
   },3);
  }
@@ -537,7 +543,7 @@ export function interiorScenery(){
  const technical=interior.roads.find(t=>t.id==='enduro-subida')!;
  for(let i=30;i<technical.points.length-20;i+=29){
   const p=besideTrack(technical,i,(i%2?1:-1)*3.4);
-  add(p,b=>b.part('stone',p.x,height(p.x,p.z)+.28,p.z,1.1,.84,.88,0x967962,p.angle,true),2);
+  add(p,b=>b.part('moss',p.x,height(p.x,p.z)+.28,p.z,1.1,.84,.88,0x967962,p.angle,true),2);
  }
  for(const course of interior.roads.filter(t=>t.id.startsWith('motocross'))){
   for(let i=17;i<course.points.length-18;i+=21){
@@ -691,11 +697,11 @@ function trailDebris(b:Batch,i:number){
    trail:{kind:'log',y,radius:r,slope:(right-left)/length}});
   for(const sign of [-1,1]){
    const tip=end(sign*length/2),h=bed(tip)+r*.78;
-   b.part('log',tip.x,h,tip.z,.016,1.66*r,1.66*r,0xc69355,yaw,false,tilt);
-   b.part('log',tip.x,h,tip.z,.019,.87*r,.87*r,0x976334,yaw,false,tilt);
+   b.part('cut',tip.x,h,tip.z,.016,1.66*r,1.66*r,0xc69355,yaw,false,tilt);
+   b.part('cut',tip.x,h,tip.z,.019,.87*r,.87*r,0x976334,yaw,false,tilt);
   }
   const stub=end(-side*length*.19);
-  b.part('pole',stub.x,y+r,stub.z,.12,.34,.12,0x513322,yaw,false,.54);
+  b.part('trunk',stub.x,y+r,stub.z,.12,.34,.12,0x513322,yaw,false,.54);
  }else if(i%7===4||i%17===0){
   // Leave steering room on uneven bends around rocks that require a wheelie.
   const r=.43+.16*wave;
@@ -707,13 +713,13 @@ function trailDebris(b:Batch,i:number){
   }
   const q=besideTrack(track,i,rockSide*(.87+r));
   const y=bed(q)+r*.19;
-  b.part('stone',q.x,y,q.z,r,r*.85,r*1.18,wave>0?0x82766a:0x615d55,q.angle);
+  b.part('moss',q.x,y,q.z,r,r*.85,r*1.18,wave>0?0x82766a:0x615d55,q.angle);
   b.hits.push({x:q.x,z:q.z,r:r*1.18,halfX:r,halfZ:r*1.18,angle:q.angle,
    floor:y-r*.85,roof:y+r*.85,trail:{kind:'rock',y,radius:r}});
   for(let j=0;j<5;j++){
    const a=local(q,q.angle,.28*Math.sin(j*3.5),.75*Math.cos(j*2.4));
    const s=.08+.022*j;
-   b.part('stone',a.x,bed(a),a.z,s,s*.66,s*.88,j%2?0x98836a:0x706758,j);
+   b.part('moss',a.x,bed(a),a.z,s,s*.66,s*.88,j%2?0x98836a:0x706758,j);
   }
  }
 }
@@ -732,11 +738,11 @@ function forestVerge(b:Batch,i:number){
   const q=besideTrack(t,i,side*(wall?4.9:3.65+.75*wave+clearing*(6+3*wave))),a=q.angle;
   const y=height(q.x,q.z);
   if(wall){
-   b.part('stone',q.x,y+1.2,q.z,2.35,4.8*s,3.9,0x5d5b50,a,true);
+   b.part('moss',q.x,y+1.2,q.z,2.35,4.8*s,3.9,0x5d5b50,a,true);
    const moss=local(q,a,-side*1.6,.6);
-   b.part('stone',moss.x,y+3*s,moss.z,.85,1.6*s,2.4,0x526b33,a);
+   b.part('moss',moss.x,y+3*s,moss.z,.85,1.6*s,2.4,0x526b33,a);
   }else if(clearing<.55||wave>.1){
-   b.part('pole',q.x,y+2.9,q.z,.52*s,6.55,.52*s,0x503e2c,a,true);
+   b.part('trunk',q.x,y+2.9,q.z,.52*s,6.55,.52*s,0x503e2c,a,true);
    const crown=local(q,a,-side*.65,side*1.2);
    b.part('crown',crown.x,y+6.5*s,crown.z,3.5*s,2.55*s,3.35,wave>0?0x356630:0x214d31,a+i);
   }
@@ -753,7 +759,7 @@ function forestVerge(b:Batch,i:number){
    b.part('box',root.x,roadBed(root.x,root.z)+pavementLift,root.z,1.55,.065,.115,0x654529,a+wave*.45);
   }else if(i%3===0){
    const pebble=besideTrack(t,i,side*(1+.42*wave));
-   b.part('stone',pebble.x,roadBed(pebble.x,pebble.z)+pavementLift,pebble.z,.18,.055,.12,0x847970,a);
+   b.part('moss',pebble.x,roadBed(pebble.x,pebble.z)+pavementLift,pebble.z,.18,.055,.12,0x847970,a);
   }
  }
 }

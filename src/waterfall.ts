@@ -1,3 +1,4 @@
+import {natureMaterial} from './nature-materials';
 import * as T from 'three';
 import type {Obstacle} from './obstacle';
 import {floors} from './floors';
@@ -20,11 +21,12 @@ export function waterfall(site:Point,level:number,hits:Obstacle[],fixtures:T.Vec
  };
  let seed=751;
  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
- const shapes={
+ const primitives={
   stone:new T.IcosahedronGeometry(.5,0),
   crag:new T.CylinderGeometry(.45,.56,1,7,1,false,.25),
   beam:new T.BoxGeometry(),leaf:new T.ConeGeometry(.5,1,5)
  };
+ const shapes={...primitives,trunk:primitives.crag,crown:primitives.stone,fixture:primitives.crag,flower:primitives.stone};
  type Shape=keyof typeof shapes;
  const batches=new Map<Shape,{matrix:T.Matrix4;color:T.Color}[]>();
  function part(shape:Shape,color:number,x:number,y:number,z:number,w:number,h:number,d:number,ry=0,rz=0,rx=0){
@@ -37,12 +39,12 @@ export function waterfall(site:Point,level:number,hits:Obstacle[],fixtures:T.Vec
  const foliage=[0x275d3d,0x43773e,0x6b923c,0x93ac48];
  const stone=[0x605954,0x766857,0x504e46,0x8c7963];
  function tree(x:number,y:number,z:number,h:number,bloom=0){
-  part('crag',0x5a3927,x,y+h*.35,z,h*.09,h*.8,h*.1);
+  part('trunk',0x5a3927,x,y+h*.35,z,h*.09,h*.8,h*.1);
   for(let i=0;i<6;i++){
    const a=i*2.4,r=i===0?0:h*(.13+rand()*.13);
    const xx=x+r*Math.sin(a),zz=z+r*Math.cos(a);
-   if(i)part('crag',0x59392c,(x+xx)/2,y+h*.56,(z+zz)/2,.25,h*.39,.25,a,0,.67);
-   part('stone',bloom||foliage[i%3],xx,y+h*(i===0?.9:.7+rand()*.12),zz,h*.54,h*.46,h*.52,a);
+   if(i)part('trunk',0x59392c,(x+xx)/2,y+h*.56,(z+zz)/2,.25,h*.39,.25,a,0,.67);
+   part('crown',bloom||foliage[i%3],xx,y+h*(i===0?.9:.7+rand()*.12),zz,h*.54,h*.46,h*.52,a);
   }
  }
  // Overlapping strata form the cliff, with a projecting shelf for the lower drop.
@@ -53,7 +55,7 @@ export function waterfall(site:Point,level:number,hits:Obstacle[],fixtures:T.Vec
    const h=top/4;
    part('crag',stone[(j+Math.abs(i))%4],x+rand()-.5,(j+.37)*h,z-j*.28,8+rand(),h*1.42,10+rand()*2,rand()*.4,.06-rand()*.12);
   }
-  part('stone',foliage[1],x,top,z-1,9,2.8,10);
+  part('crown',foliage[1],x,top,z-1,9,2.8,10);
   tree(x,top,z-2,4+rand()*5);
   wall(x,z,5.4,9.8);
  }
@@ -68,7 +70,7 @@ export function waterfall(site:Point,level:number,hits:Obstacle[],fixtures:T.Vec
   for(let i=0;i<22;i++){
    const x=side*(15+rand()*12),z=-8+rand()*22,h=2+rand()*5;
    part('stone',stone[i%4],x,h*.24,z,h*1.45,h,h*1.25,rand()*tau);
-   part('stone',foliage[i%3],x,h*.58,z,h*1.25,h*.38,h,rand()*tau);
+   part('crown',foliage[i%3],x,h*.58,z,h*1.25,h*.38,h,rand()*tau);
    wall(x,z,h*.85,h*.8);
    if(i%3===0)tree(x,h*.55,z,h+4,i===3?(side<0?0xffba20:0xe87391):0);
   }
@@ -94,7 +96,7 @@ export function waterfall(site:Point,level:number,hits:Obstacle[],fixtures:T.Vec
   if(i%2===0)wall(x,z,2.3,2.3);
   if(i%3===0&&Math.abs(x)>5){
    for(let j=0;j<9;j++)part('leaf',foliage[j%4],x*1.08,.44,z*1.1,.38,1+rand(),.22,j*2.4,0,rand()*1.25);
-   for(let j=0;j<3;j++)part('stone',j?0xfb9b25:0xf66037,x*1.08+rand()-.5,.95,z*1.1+rand()-.5,.32,.39,.28);
+   for(let j=0;j<3;j++)part('flower',j?0xfb9b25:0xf66037,x*1.08+rand()-.5,.95,z*1.1+rand()-.5,.32,.39,.28);
   }
  }
  // Boardwalk, timber rails, benches and lanterns overlooking the water.
@@ -123,7 +125,7 @@ export function waterfall(site:Point,level:number,hits:Obstacle[],fixtures:T.Vec
   for(const z of [11.6,19]){
    const x=side*5.9;
    part('beam',rail,x,1.42,z,.16,2.85,.16);
-   part('crag',0x293533,x,3.17,z,.64,.2,.64);
+   part('fixture',0x293533,x,3.17,z,.64,.2,.64);
    const bulb=new T.Mesh(new T.CylinderGeometry(.2,.17,.38,6),new T.MeshBasicMaterial({color:0xffde91}));
    bulb.position.set(x,2.91,z);group.add(bulb);fixtures.push(world(x,2.91,z));
   }
@@ -143,18 +145,20 @@ export function waterfall(site:Point,level:number,hits:Obstacle[],fixtures:T.Vec
    const y=upper?9+rand()*7:rand()*8,z=(upper?-7:-2)+rand()*1.4;
    const w=2+rand()*3,h=1+rand()*2;
    part('stone',stone[i%4],x,y,z,w,h,w,rand()*tau,.12);
-   part('stone',foliage[i%3],x,y+.36*h,z+.23*w,w*.85,h*.46,1.8,rand());
+   part('crown',foliage[i%3],x,y+.36*h,z+.23*w,w*.85,h*.46,1.8,rand());
    for(let j=0;j<3;j++)part('leaf',foliage[j],x+rand()-.5,y,z+w*.38,.48,1+rand()*2,.5,0,Math.PI+rand()*.26);
   }
   for(let i=0;i<9;i++){
    const x=side*(5.6+rand()*6),z=1+rand()*2;
    part('stone',stone[i%4],x,.3,z,2+rand()*2,1+rand()*2,2.6,rand()*tau);
-   part('stone',foliage[i%3],x,.96,z,1.7,.97,1.8);
+   part('crown',foliage[i%3],x,.96,z,1.7,.97,1.8);
   }
  }
  const natural=new T.MeshStandardMaterial({roughness:.9,flatShading:true});
  for(const [shape,list] of batches){
-  const mesh=new T.InstancedMesh(shapes[shape],natural,list.length);
+  const material=shape==='stone'||shape==='crag'?natureMaterial('moss'):
+   shape==='trunk'?natureMaterial('bark'):shape==='leaf'||shape==='crown'?natureMaterial('leaves'):natural;
+  const mesh=new T.InstancedMesh(shapes[shape],material,list.length);
   list.forEach(({matrix,color},i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,color)});
   mesh.castShadow=mesh.receiveShadow=true;group.add(mesh);
  }

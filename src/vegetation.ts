@@ -1,3 +1,4 @@
+import {natureMaterial} from './nature-materials';
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {plantAt,type Plant} from './biomes';
@@ -14,7 +15,7 @@ export function vegetationFactory(){
   shrub:joined([ell(0,.65,0,1.5,.8,1.1),ell(.8,.5,.4,.8,.6,.8)]),
   grass:joined(Array.from({length:3},(_,i)=>new T.ConeGeometry(.35,.9,3).translate((i-1)*.3,.45,0).rotateY(i*1.3)))
  };
- const bark=new T.MeshStandardMaterial({color:0x6b5944,roughness:1}),foliage=new T.MeshStandardMaterial({color:0xffffff,roughness:1});
+ const bark=natureMaterial('bark',0x6b5944),foliage=natureMaterial('leaves');
  const trunkGeometry=new T.CylinderGeometry(.24,.4,1,6),dummy=new T.Object3D();
  return function makeVegetation(samples:{x:number;y:number;z:number;s:number;r:number;rotation:number;tint:number}[]){
   const group=new T.Group(),details=new T.Group(),hits:{x:number;z:number;r:number}[]=[];group.add(details);

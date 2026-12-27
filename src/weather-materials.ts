@@ -21,6 +21,25 @@ function makeNoise() {
 
 const noise = {value: makeNoise()};
 const wetness = {value: 0};
+
+// Trees and boulders use the same rain state as the road, without puddles.
+export function wetScenery(material:T.MeshStandardMaterial,moss:boolean,leaves:boolean){
+ material.customProgramCacheKey=()=>moss?'mossy-rock':leaves?'wet-leaves':'wet-scenery';
+ material.onBeforeCompile=shader=>{
+  shader.uniforms.sceneryWet=wetness;
+  shader.fragmentShader='uniform float sceneryWet;\n'+shader.fragmentShader.replace(
+   '#include <roughnessmap_fragment>',`
+    #include <roughnessmap_fragment>
+    ${moss?`
+     float mossCoverage=texelRoughness.b;
+     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.082,.153,.029)*(.65+texelRoughness.r*.45),mossCoverage*.87);
+     roughnessFactor=mix(roughnessFactor,.97,mossCoverage);
+    `:''}
+    diffuseColor.rgb*=1.-sceneryWet*${leaves?'.12':'.32'};
+    roughnessFactor*=1.-sceneryWet*${leaves?'.32':'.55'};
+   `);
+ };
+}
 const skyColor = {value: new T.Color()};
 const cloudCover = {value: 0};
 const fairSky = {value: 0};

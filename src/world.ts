@@ -6,8 +6,8 @@ import {interiorScenery,interiorWaters} from './interior-scenery';
 import {horizonRoads} from './horizon-roads';
 import {speedHumpMeshes} from './speed-hump-meshes';
 import {WorkQueue,STREAMING_TUNING,type ChunkState} from './streaming';
-import {terrainSteps,terrainSurface} from './terrain';
-import {interior,horizons} from './map-layout';
+import {terrainSteps,terrainSurface,creekX} from './terrain';
+import {interior,horizons,creekHalfLength} from './map-layout';
 import {scars} from './pavement';
 import {makePlaceLights} from './place-lights';
 import {serviceBuildings} from './service-buildings';
@@ -16,7 +16,9 @@ import {makeSea} from './coast';
 import {waterfall} from './waterfall';
 import {channelGeometry,inlandWater} from './inland-water';
 import {vegetationFactory} from './vegetation';
-import {BIOME_TUNING} from './biomes';
+import {natureMaterial} from './nature-materials';
+import {basinNear,shoreDistance} from './interior-terrain';
+import {biomeAt,BIOME_TUNING} from './biomes';
 import {enableShadows,surfaceMaterial,worldUV} from './graphics';
 import {prepareSurfaceTextures} from './surface-textures';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
@@ -27,6 +29,14 @@ import type {Obstacle} from './obstacle';
 export type {Obstacle} from './obstacle';
 export const obstacles:Obstacle[]=[];
 const fixed:Obstacle[]=[];
+function mossyRock(x:number,z:number){
+ if(z>=riverStart&&z<=riverEnd&&Math.abs(x-riverX(z))<riverWidth/2+38)return true;
+ if(Math.abs(z-horizons.creek.z)<creekHalfLength&&Math.abs(x-creekX(z))<54)return true;
+ if(lakes.some(l=>(x-l.x)**2+(z-l.z)**2<(l.r+55)**2))return true;
+ const basin=basinNear(x,z,45);
+ return !!(basin&&shoreDistance(basin,x,z)<45)||biomeAt(x,z).forest>.45;
+}
+
 export function* makeWorldSteps(scene:T.Scene){
  yield* prepareSurfaceTextures();
  floors.clear();
@@ -269,7 +279,7 @@ export function* makeWorldSteps(scene:T.Scene){
  const lakeWater=waters.lake;
  for(const p of lakes){const g=new T.CircleGeometry(p.r+6,96);g.rotateX(-Math.PI/2);g.translate(p.x,12,p.z);worldUV(g,7);const water=new T.Mesh(g,lakeWater);scene.add(water);
   for(let i=0;i<28;i++){const a=i*2.39996,r=lakeRadius(p.r,a)+5+i%9,x=p.x+Math.cos(a)*r,z=p.z+Math.sin(a)*r;if(nearRoute(x,z,15)||deepWater(x,z))continue;
-   if(i%3===0){const stone=new T.Mesh(rock,material(0x938c76));stone.position.set(x,height(x,z)+.18,z);stone.scale.set(1.1,.65,.8);scene.add(stone);fixed.push(rockObstacle(stone))}
+   if(i%3===0){const stone=new T.Mesh(rock,natureMaterial('moss',0x938c76));stone.position.set(x,height(x,z)+.18,z);stone.scale.set(1.1,.65,.8);scene.add(stone);fixed.push(rockObstacle(stone))}
    else for(let j=0;j<3;j++)box(x+j*.18,height(x,z)+.5,z+.12*j,.08,1+j*.13,.08,0x818b58);
   }}
  // Small interior destinations make the branches worth exploring.
@@ -395,14 +405,24 @@ export function* makeWorldSteps(scene:T.Scene){
   const closeProps=new T.Group();group.add(closeProps);
   yield* interiorProps.build(gx,gz,group,hits,closeProps);yield;
   let seed=((gx*73856093)^(gz*19349663)^73129)>>>0;const rand=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296};const samples=[];
-  const rocks=new T.InstancedMesh(rock,material(0x929788),15);let rc=0;
+  const rocks=new Map<boolean,T.InstancedMesh>();
+  function addRock(x:number,z:number,matrix:T.Matrix4){
+   const moss=mossyRock(x,z);
+   let batch=rocks.get(moss);
+   if(!batch){
+    batch=new T.InstancedMesh(rock,natureMaterial(moss?'moss':'rock',0x929788),15);
+    batch.count=0;rocks.set(moss,batch);group.add(batch);
+   }
+   batch.setMatrixAt(batch.count++,matrix);
+  }
   const nearbySites=pois.filter(p=>Math.abs(p.x-cx)<214&&Math.abs(p.z-cz)<214);
-  group.add(rocks);
   for(let i=0;i<150;i++){if(i%15===0)yield;const x=cx+(rand()-.5)*256,z=cz+(rand()-.5)*256;if(x<-1700&&Math.abs(height(x+4,z)-height(x-4,z))>3.5)continue;if(inCoastalCity(x,z)||!interiorProps.clear(x,z)||nearRoute(x,z,15)||deepWater(x,z)||(z>=riverStart&&z<=riverEnd&&Math.abs(x-riverX(z))<48)||nearbySites.some(p=>Math.hypot(x-p.x,z-p.z)<(p.kind==='village'?85:45))||lakes.some(p=>Math.hypot(x-p.x,z-p.z)<p.r+20))continue;const y=height(x,z),s=.7+rand()*1.1;
    if(i<135)samples.push({x,y,z,s,r:rand(),rotation:rand()*Math.PI*2,tint:rand()});
-   else{dummy.position.set(x,y+.5*s,z);dummy.scale.set(s*1.5,s,s);dummy.rotation.set(0,rand()*6,0);dummy.updateMatrix();rocks.setMatrixAt(rc++,dummy.matrix);hits.push(rockObstacle(dummy))}
+   else{dummy.position.set(x,y+.5*s,z);dummy.scale.set(s*1.5,s,s);dummy.rotation.set(0,rand()*6,0);dummy.updateMatrix();addRock(x,z,dummy.matrix);hits.push(rockObstacle(dummy))}
   }
-  const plants=vegetation(samples);plants.details.add(closeProps);group.add(plants.group);hits.push(...plants.hits);rocks.count=rc;rocks.castShadow=true;rocks.computeBoundingSphere();enableShadows(group);
+  const plants=vegetation(samples);plants.details.add(closeProps);group.add(plants.group);hits.push(...plants.hits);
+  for(const batch of rocks.values()){batch.castShadow=true;batch.computeBoundingSphere()}
+  enableShadows(group);
   group.updateMatrixWorld(true);group.traverse(o=>{o.matrixAutoUpdate=false;o.matrixWorldAutoUpdate=false});
   complete=true;return {group,land,fullIndex:land.geometry.index!.array.slice(),simplified:false,canSimplify:!nearRoute(cx,cz,195)&&!pois.some(p=>Math.hypot(p.x-cx,p.z-cz)<245),details:plants.details,hits,cx,cz,lastUsed:0};
   }finally{if(!complete)release(group)}

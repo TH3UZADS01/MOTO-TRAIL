@@ -1,3 +1,4 @@
+import {natureMaterial} from './nature-materials';
 import * as T from 'three';
 import {height} from './terrain';
 import {floors} from './floors';
@@ -12,6 +13,7 @@ export function coastalCity(scene:T.Scene,hits:Obstacle[],workplaces:Workplace[]
  sign:(name:string,x:number,z:number,angle:number,y?:number)=>void){
  const lamps:T.Vector3[]=[];
  const cube=new T.BoxGeometry(),round=new T.CylinderGeometry(.5,.5,1,10);
+ const trunk=round.clone(),frond=cube.clone();
  const shade=new T.ConeGeometry(.5,1,10);
  const material=new T.MeshStandardMaterial({roughness:.84,flatShading:true});
  const temp=new T.Object3D();
@@ -31,14 +33,14 @@ export function coastalCity(scene:T.Scene,hits:Obstacle[],workplaces:Workplace[]
  const paint=[0xe39868,0xf6daa3,0x82c3bb,0xe6afa6,0xfff3dd,0x80a8c4];
  function palm(x:number,z:number,h:number){
   const y=height(x,z);
-  part(x,y+h/2,z,.36,h,.36,0x986b46,round);
+  part(x,y+h/2,z,.36,h,.36,0x986b46,trunk);
   solid(x,z,.42,.42);
   for(let i=0;i<9;i++){
    const a=i*Math.PI*2/9;
    for(const side of [0,1]){
     const r=side?2.2:.74;
     part(x+Math.cos(a)*r,y+h+(side?0:.14),z-Math.sin(a)*r,1.65,.15,side?.5:.78,
-     i%2?0x377747:0x609b51,cube,a,side?-.52:.29);
+     i%2?0x377747:0x609b51,frond,a,side?-.52:.29);
    }
   }
  }
@@ -161,7 +163,8 @@ export function coastalCity(scene:T.Scene,hits:Obstacle[],workplaces:Workplace[]
  sign('COSTA DA BRISA',6170,-22,Math.PI/2);
  sign('PRAIA DA BRISA',6206,-191,-Math.PI/2);
  for(const {geo,poses,colors} of batches.values()){
-  const mesh=new T.InstancedMesh(geo,material,poses.length);
+  const mat=geo===trunk?natureMaterial('bark'):geo===frond?natureMaterial('leaves'):material;
+  const mesh=new T.InstancedMesh(geo,mat,poses.length);
   poses.forEach((pose,i)=>{mesh.setMatrixAt(i,pose);mesh.setColorAt(i,colors[i])});
   mesh.castShadow=mesh.receiveShadow=true;mesh.name='Costa da Brisa';scene.add(mesh);
  }

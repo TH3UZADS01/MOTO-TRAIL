@@ -1,3 +1,4 @@
+import {natureMaterial} from './nature-materials';
 import * as T from 'three';
 import {adventure} from './adventure-tuning';
 import {bridgeAt,deepWater,ground,nearestRoute,onCreekDeck,pois} from './terrain';
@@ -74,8 +75,16 @@ export class RoadEvents{
     geo=shape==='box'?new T.BoxGeometry():shape==='cone'?new T.ConeGeometry(.5,1,8):shape==='log'?new T.CylinderGeometry(.5,.5,1,8):new T.DodecahedronGeometry(.5);
     this.geometry.set(shape,geo);
    }
-   if(!this.materials.has(color))this.materials.set(color,new T.MeshStandardMaterial({color,roughness:.95}));
-   const m=new T.Mesh(geo,this.materials.get(color));m.scale.set(w,h,d);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;group.add(m);return m;
+   // Cones and animals reuse the same primitives as fallen trees and rocks.
+   let material=this.materials.get(color);
+   if((kind==='tree'||kind==='log')&&shape==='log')material=natureMaterial(h<.1?'rings':'bark',color);
+   else if(kind==='tree'&&shape==='rock')material=natureMaterial('leaves',color);
+   else if((kind==='rocks'||kind==='slide')&&shape==='rock')material=natureMaterial('rock',color);
+   if(!material){
+    material=new T.MeshStandardMaterial({color,roughness:.95});
+    this.materials.set(color,material);
+   }
+   const m=new T.Mesh(geo,material);m.scale.set(w,h,d);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;group.add(m);return m;
   };
   if(kind==='accident')accident(piece,width);
   else if(kind==='animals')capybaras(piece,group);
