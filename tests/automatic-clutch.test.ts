@@ -6,6 +6,25 @@ import {getVehicle} from '../src/vehicles';
 
 const spec=getVehicle('cg150');
 
+test('neutral releases the lever immediately, including during shift cooldown',()=>{
+  for(const running of [true,false]){
+    const e=new Powertrain();
+    if(!running)e.stop();
+    const tick=()=>e.update(1/60,0,spec,spec.maxSpeed,0,0,false,false);
+    tick();
+    assert.equal(e.assistedLever,1);
+    assert.ok(e.requestShift(-1,0,spec,spec.maxSpeed));
+    assert.equal(e.assistedLever,0);
+    for(let i=0;i<30;i++){
+      tick();
+      assert.equal(e.assistedLever,0);
+      assert.equal(e.wheelForce(spec,0),0);
+    }
+    assert.ok(e.requestShift(1,0,spec,spec.maxSpeed));
+    assert.equal(e.assistedLever,1);
+  }
+});
+
 test('a refused shift leaves drive intact and a manual pull outlasts the shift',()=>{
   const e=new Powertrain();
   const speed=e.speedAtRpm(7000,spec);
@@ -26,6 +45,23 @@ test('a refused shift leaves drive intact and a manual pull outlasts the shift',
 });
 
 for(const hz of [30,60,120]){
+  test(`clutch squeezes progressively on approach to a stop at ${hz} Hz`,()=>{
+    const e=new Powertrain();
+    let last=0;
+    for(let i=0;i<=hz;i++){
+      const speed=4*(1-i/hz);
+      e.update(1/hz,speed,spec,spec.maxSpeed,0,.5,false,false);
+      assert.ok(e.assistedLever>=last && e.assistedLever-last<.06);
+      if(i===hz/2)assert.equal(e.assistedLever,.5);
+      last=e.assistedLever;
+    }
+    assert.equal(last,1);
+    for(let i=0;i<hz/2;i++)e.update(1/hz,1,spec,spec.maxSpeed,1,0,false,false);
+    const bite=e.assistedLever;
+    e.update(1/hz,1,spec,spec.maxSpeed,0,0,false,false);
+    assert.ok(e.assistedLever>bite && e.assistedLever-bite<.15);
+  });
+
   test(`clutch holds at rest and releases progressively with road speed at ${hz} Hz`,()=>{
     const ride=new Ride(()=>0);
     ride.spec=spec;

@@ -17,6 +17,8 @@ export const ENGINE_TUNING = {
   clutchSlipRpm: 700,
   clutchTakeUpSeconds: 0.25,
   clutchReleaseSpeed: 3, // m/s
+  clutchPullSpeed: 4, // m/s, start squeezing before the bike stops
+  clutchPullSeconds: 0.25,
   shiftClutchHold: 0.075,
   revMatchDuration: 0.3,
   blipThrottle: 0.65,
@@ -203,14 +205,23 @@ export class Powertrain {
   private takeUp = 0;
   private manualLaunch = false;
   get assistedLever() {
+    if (this.gear === 0) return 0;
     const shift = smoothstep(this.shiftCooldown / (this.shiftDelay - ENGINE_TUNING.shiftClutchHold));
     return Math.max(shift, this.launchLever);
   }
   private launchLever = 1;
   private updateLaunchLever(dt:number, speed:number, throttle:number, lever:number) {
-    const {clutchReleaseSpeed, clutchTakeUpSeconds} = ENGINE_TUNING;
+    const {clutchReleaseSpeed, clutchTakeUpSeconds, clutchPullSpeed, clutchPullSeconds} = ENGINE_TUNING;
     const pace = Math.abs(speed);
-    if (pace >= clutchReleaseSpeed || throttle <= 0 || !this.gear || !this.running) {
+    if (throttle <= 0 || !this.gear || !this.running) {
+      this.manualLaunch = false;
+      this.takeUp = 0;
+      // Roll-off at walking pace should not snap the lever from the bite point to closed.
+      const pull = 1 - smoothstep(pace / clutchPullSpeed);
+      this.launchLever = Math.min(pull, this.launchLever + dt / clutchPullSeconds);
+      return;
+    }
+    if (pace >= clutchReleaseSpeed) {
       this.manualLaunch = false;
       this.takeUp = 0;
     } else if (lever >= 0.8) {
