@@ -80,7 +80,22 @@ test('only the home garage allows a vehicle swap while paused',()=>{
  assert.ok(garage.includes('currentGarage()?.index!==home'));
  assert.ok(garage.includes('chooseVehicle(id)'));
 });
-test('push backwards escapes an overlapping obstacle without teleporting',()=>{const r=new Ride(),x=r.x,z=r.z,dx=Math.sin(r.heading),dz=Math.cos(r.heading),o=[{x:x+dx*.65,z:z+dz*.65,r:.5}];for(let i=0;i<120;i++)r.step(1/60,0,0,0,o,true);assert.ok(r.speed<0);assert.ok((r.x-x)*dx+(r.z-z)*dz< -1);assert.ok(r.distance>1);const d=r.distance;for(let i=0;i<60;i++)r.step(1/60,0,0,0,o);assert.equal(r.speed,0);assert.ok(r.distance>=d);});
+test('push backwards escapes an overlapping obstacle without teleporting',()=>{
+ const r=new Ride(),x=r.x,z=r.z,dx=Math.sin(r.heading),dz=Math.cos(r.heading);
+ // Pop front tyre radius is 275 mm. Overlap its leading edge by 10 cm
+ // without burying the axle inside the obstacle.
+ const radius=.5,front=r.spec.wheelbase/2+.275,offset=front+radius-.1;
+ const o=[{x:x+dx*offset,z:z+dz*offset,r:radius}];
+ assert.ok(offset>front&&offset-radius<front);
+ for(let i=0;i<120;i++)r.step(1/60,0,0,0,o,true);
+ assert.ok(r.speed<0);
+ assert.ok((r.x-x)*dx+(r.z-z)*dz< -1);
+ assert.ok(r.distance>1);
+ const d=r.distance;
+ for(let i=0;i<60;i++)r.step(1/60,0,0,0,o);
+ assert.equal(r.speed,0);
+ assert.ok(r.distance>=d);
+});
 test('pushing at speed first brakes before moving backwards',()=>{const r=new Ride();r.speed=15;r.step(1/60,0,0,0,[],true);assert.ok(r.speed>14);});
 // Different bikes may legitimately use the same number of batched meshes.
 test('all vehicle models have distinct geometry and dispose GPU resources',()=>{

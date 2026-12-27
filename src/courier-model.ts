@@ -5,7 +5,8 @@ import type {Courier} from './couriers.mjs';
 
 // Bake the actual loaned bike, accessories and a seated rider once. Cluster
 // vertices within each part separately so paint never bleeds across materials.
-class Batch {
+export class Batch {
+ constructor(private density=36){}
  private positions:number[]=[];
  private colors:number[]=[];
  private indices:number[]=[];
@@ -28,7 +29,7 @@ class Batch {
   for(let i=order?0:start;i<(order?pos.count:end);i++){
    if(used&&!used[i])continue;
    v.fromBufferAttribute(pos,i).applyMatrix4(mesh.matrixWorld).sub(origin);
-   const key=Math.round(v.x*36)*1048576+Math.round(v.y*36)*1024+Math.round(v.z*36);
+   const key=Math.round(v.x*this.density)*1048576+Math.round(v.y*this.density)*1024+Math.round(v.z*this.density);
    let j=cells.get(key);
    if(j===undefined){
     j=this.counts.length;

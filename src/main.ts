@@ -77,9 +77,10 @@ import { Controller, touchSteering } from "./input";
 import { AeroPostureControl, manualPosture } from "./aero-posture-control";
 import { Ride, CruiseControl, automaticTuckInput } from "./riding";
 import { BODY_TUNING } from "./body-control";
+import {RenderView} from "./render-cells";
 import { FollowCamera } from "./camera";
 import {
-  RearViewMirror,
+  RearViewMirror,updateRearViewCamera,
   assignLocalBikeLayer,
   enableLocalBikeLayer,
 } from "./rear-view-mirror";
@@ -129,10 +130,9 @@ import {
   CARAMELO_PET_TUNING,
   createCarameloPet,
 } from "./caramelos-mission";
-export async function boot(progress:(value:number)=>void,audio?:AudioContext,firstPerson=false,schoolResult:string|null=null) {
+export async function boot(progress:(value:number)=>void,audio?:AudioContext,firstPerson=false,schoolResult:string|null=null,assetStart=performance.now()) {
   mountInterface();
-  const performancePanel = new PerformancePanel(),
-    assetStart = performance.now();
+  const performancePanel = new PerformancePanel();
   (document.getElementById("start") as HTMLButtonElement).disabled = true;
   const el = (id: string) => document.getElementById(id)!;
   const touchInputs = {
@@ -2700,7 +2700,6 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     cam.lookAt(ride.x,ride.visualY+.9,ride.z);
     bike.root.position.set(ride.x,ride.visualY,ride.z);
     bike.root.rotation.y=ride.heading;
-    bike.root.traverse(o=>o.frustumCulled=false); // never force visible: hidden kit variants would all show at once
     scene.add(bike.root);
     cam.updateMatrixWorld(true);
     scene.updateMatrixWorld(true);
@@ -3113,7 +3112,11 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     c.fill();
   }
 
-  let lastPresented=-Infinity,presentedFrames=0;
+  let lastPresented=-Infinity,presentedFrames=0,lastShadow=-Infinity;
+  const shadowFocus=new T.Vector3(),frontView=new RenderView(),backView=new RenderView();
+  const visibleToRider=(x:number,y:number,z:number,r:number)=>
+    !!phone.lens||frontView.contains(x,y,z,r)||rearMirror.showing&&backView.contains(x,y,z,r);
+  traffic.inView=traffic.couriers.inView=visibleToRider;
   function frame(now: number) {
     performancePanel.begin();
     if (performancePanel.enabled) {
@@ -3139,12 +3142,12 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     if(started)motocross.update(now,avatar,playing&&!personal&&!foot.stored&&driving()&&!network.recovery);
     const presetFar=qualityPresets[settings.quality==='personalizado'?'medio':settings.quality].viewDistance;
     const far =
-      avatar.x < -1800 ? 5200 : Math.round(presetFar*(settings.adaptiveQuality?.65+.35*adaptiveResolution.scale:1));
+      Math.round(presetFar*(settings.adaptiveQuality?.65+.35*adaptiveResolution.scale:1));
     if (camera.camera.far !== far) {
       camera.camera.far = far;
       camera.camera.updateProjectionMatrix();
-      world.setViewDistance(far);
     }
+    world.setViewDistance(far);
     rearMirror.setViewDistance(far);
     world.update(
       avatar.x,
@@ -3165,17 +3168,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         avatar.y,
         avatar.z,
         coast,
-        avatar.x < -1800
-          ? settings.quality === "ultra-baixo"
-            ? 360
-          : settings.quality === "baixo"
-            ? 2100
-            : 4200
-          : settings.quality === "ultra-baixo"
-            ? 360
-          : settings.quality === "baixo"
-            ? 500
-            : 700,
+        far,
         weatherTime,
         network.active ? undefined : inspectWeather,
         reducedMotion.matches,
@@ -3187,6 +3180,11 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     if(fordContact)lastSplash=now;
     bike.dirt.wet.value=bike.riderRig.clothingDirt.wet.value=Math.max(weather.wet,1-(now-lastSplash)/18000);
     const trafficLights=Math.max(day.night,weather.visibility);
+    frontView.set(camera.camera);
+    if(rearMirror.showing){
+      updateRearViewCamera(rearMirror.camera,ride);
+      backView.set(rearMirror.camera);
+    }
     renderer.toneMappingExposure = 0.95 + coast * 0.05 * day.daylight;
     if(network.session?.trafficEnabled){
       traffic.render(network.clock,camera.camera.position,trafficLights);
@@ -4196,21 +4194,35 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     const presentedFrameMs=Number.isFinite(lastPresented)?now-lastPresented:1000/settings.targetFps;
     lastPresented=now;
     const renderStart = performancePanel.enabled ? performance.now() : 0;
-    // Shadow pass at half rate: sun and shadows move slowly.
     renderer.shadowMap.autoUpdate=false;
-    if((presentedFrames++&1)===0)renderer.shadowMap.needsUpdate=true;
-    renderer.render(scene, camera.camera); 
+    const moving=shadowFocus.distanceToSquared(sun.target.position)>.0025;
+    if((presentedFrames++&1)===0&&(moving||now-lastShadow>=150||!sun.shadow.map)){
+      renderer.shadowMap.needsUpdate=true;
+      lastShadow=now;
+      shadowFocus.copy(sun.target.position);
+    }
+    if(renderer.shadowMap.needsUpdate){
+      sun.updateMatrixWorld();sun.target.updateMatrixWorld();
+      sun.shadow.updateMatrices(sun);
+    }
+    frontView.set(camera.camera);
+    npc.applyView(camera.camera.position,visibleToRider);
+    world.cull(camera.camera,renderer.shadowMap.needsUpdate?sun.shadow.getFrustum():undefined);
+    renderer.render(scene,camera.camera);
+    world.restoreView();
     if(settings.adaptiveQuality&&adaptiveResolution.update(presentedFrameMs,Math.min(presentedFrameMs/1000,0.1),settings.targetFps)){
       const preset=qualityPresets[settings.quality==='personalizado'?'medio':settings.quality];
       renderer.setPixelRatio(pixelRatioFor(innerWidth,innerHeight,devicePixelRatio,preset.pixelRatio*(settings.quality==='personalizado'?settings.customPixelRatio:1),adaptiveResolution.scale));
     }
     if (playing && foot.riding) {
-      rearMirror.capture(scene, ride, now, sun);
+      rearMirror.capture(scene, ride, now, sun,world.cull);
+      world.restoreView();
       rearMirror.renderOverlay();
     }
     if (performancePanel.enabled) {
       performancePanel.renderMs = performance.now() - renderStart;
-      performancePanel.end(renderer, elapsed * 1000, world, npc);
+      if(presentedFrames===1)performancePanel.assetMs=performance.now()-assetStart;
+      performancePanel.end(renderer, presentedFrames===1?0:presentedFrameMs, world, npc);
     }
   }
   if (
@@ -4232,7 +4244,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         }
         world.update(saved.bx, saved.bz, 0);
         if(saved.bx<-6000&&saved.bz<3500)while(!world.ready){
-          world.update(saved.bx,saved.bz,performance.now());
+          world.update(saved.bx,saved.bz,performance.now(),0,0,true);
           await new Promise<void>(r=>requestAnimationFrame(()=>r()));
         }
         foot.restore(ride,{...saved,id:settings.vehicle,engineRunning:saved.id===settings.vehicle&&saved.engineRunning!==false},obstacles);
@@ -4253,10 +4265,10 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   // Prepare the initial neighbourhood before handing control to the rider.
   progress(62);
   const initialFocus=foot.riding?ride:foot;
-  world.update(initialFocus.x,initialFocus.z,performance.now());
+  world.update(initialFocus.x,initialFocus.z,performance.now(),0,0,true);
   const initialTasks=Math.max(1,world.queue.pending);
   while (world.queue.pending) {
-    world.update(initialFocus.x,initialFocus.z,performance.now());
+    world.update(initialFocus.x,initialFocus.z,performance.now(),0,0,true);
     progress(62+Math.floor(17*(1-world.queue.pending/initialTasks)));
     await new Promise<void>((resolve) =>
       requestAnimationFrame(() => resolve()),
@@ -4272,7 +4284,6 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   await renderer.compileAsync(scene, camera.camera);
   progress(97);
   await rearMirror.prepare(scene);
-  performancePanel.assetMs = performance.now() - assetStart;
   if (import.meta.env.DEV)
     (window as any).__motoTrail = {
       world,

@@ -50,7 +50,8 @@ type Remote={previous:Delivery;pose:Delivery;at:number;last:number;owner:string}
 type Model=ReturnType<typeof build>;
 const known=(id:string)=>vehicles.some(v=>v.id===id);
 
-export class CourierView{
+export class CourierView {
+ inView?:(x:number,y:number,z:number,r:number)=>boolean;
  private models=new Map<string,Model>();
  private remote=new Map<string,Remote>();
  // At most two loaned bikes. Inactive models stay detached from the scene.
@@ -117,6 +118,12 @@ export class CourierView{
   const {bike}=v;
   bike.root.visible=d2<300**2;
   if(!bike.root.visible){v.near=false;return}
+  const pos=this.listener();
+  if(crossing(v,Math.hypot(pos.x-x,pos.z-z),p.speed))this.horn();
+  if(d2>75**2&&this.inView&&!this.inView(x,prev.y+(p.y-prev.y)*t+1,z,4)){
+   bike.root.visible=false;
+   return;
+  }
   const delta=p.heading-prev.heading;
   const yaw=prev.heading+Math.atan2(Math.sin(delta),Math.cos(delta))*t;
   const y=prev.y+(p.y-prev.y)*t,dx=Math.sin(yaw)*.7,dz=Math.cos(yaw)*.7;
@@ -124,8 +131,6 @@ export class CourierView{
   bike.root.position.set(x,(front+rear)/2,z);
   bike.root.rotation.set(-Math.atan2(front-rear,1.4),yaw,0,'YXZ');
   bike.update(p.speed,dt,night);
-  const pos=this.listener();
-  if(crossing(v,Math.hypot(pos.x-x,pos.z-z),p.speed))this.horn();
  }
  render(poses:Delivery[],local:string|undefined,clock:number,dt:number,night:number,eye:{x:number;z:number}){
   if(!poses.length&&!this.remote.size&&!this.models.size&&!this.pending.size)return;

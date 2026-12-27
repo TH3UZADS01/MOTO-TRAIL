@@ -278,7 +278,9 @@ export function buildHome(x:number,y:number,z:number,village:string,index:number
   group.visible=d<480;
   const dt=previous<0?1:Math.max(0,(now-previous)/1000);
   previous=now;
+  const before=opening;
   opening=T.MathUtils.clamp(opening+((owned||visiting)&&d<(villa?24:14)?1:-1)*dt*1.65,0,1);
+  if(before===opening&&dt!==1)return;
   const eased=opening*opening*(3-2*opening);
   shutter.scale.y=1-.965*eased;
   if(villa)gate.position.y=-2.25*eased;
@@ -314,10 +316,13 @@ export function homeLighting(scene:T.Scene,homes:Home[]){
  const light=new T.PointLight(0xffecce,0,10,1.65);
  light.name='Luz residencial';
  scene.add(light);
+ let lastX=Infinity,lastZ=Infinity;
  return (x:number,z:number,time:number)=>{
+  for(const home of homes)home.update(x,z,time);
+  if(x===lastX&&z===lastZ)return;
+  lastX=x;lastZ=z;
   let nearest:Home|undefined,range=26;
   for(const home of homes){
-   home.update(x,z,time);
    const distance=Math.hypot(x-home.x,z-home.z);
    if(distance<range){nearest=home;range=distance}
   }

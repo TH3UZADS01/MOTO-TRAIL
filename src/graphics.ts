@@ -21,6 +21,24 @@ export function configureWorldColors(renderer:T.WebGLRenderer){
    return mapped + (mapped - vec3(luma)) * min(vibrance, .9 * headroom);
  }`;
  const chunks=T.ShaderChunk;
+ // Most pooled lamps do not reach any given fragment. Avoid evaluating
+ // the PBR BRDF for a zero contribution without changing shader variants.
+ const direct='RE_Direct( directLight,';
+ const start=chunks.lights_fragment_begin;
+ if(!start.includes('if ( directLight.visible ) '+direct)){
+  let lights=start.replaceAll(direct,'if ( directLight.visible ) '+direct);
+  for(const kind of ['Point','Spot']){
+   const light=kind.toLowerCase()+'Light';
+   const call=`get${kind}LightInfo( ${light}, geometryPosition, directLight );`;
+   lights=lights.replace(call,`if ( any( notEqual( ${light}.color, vec3( 0.0 ) ) ) ) {
+    ${call}
+   } else {
+    directLight.visible = false;
+    directLight.color = vec3( 0.0 );
+   }`);
+  }
+  chunks.lights_fragment_begin=lights;
+ }
  chunks.tonemapping_pars_fragment=chunks.tonemapping_pars_fragment.replace(slot,grade);
  renderer.toneMapping=chunks.tonemapping_pars_fragment.includes(grade)?T.CustomToneMapping:T.ACESFilmicToneMapping;
 }

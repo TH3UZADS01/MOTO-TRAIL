@@ -26,7 +26,7 @@ export function makePlaceLights(scene:T.Scene,obstacles:Block[],serviceFixtures:
   bulbs.push(new T.Vector3(s.x,height(s.x,s.z)+4.21,s.z));
  }
  const glow=new T.MeshStandardMaterial({color:0xffedd2,emissive:0xffc77e,emissiveIntensity:0});
- const iron=new T.MeshStandardMaterial({color:0x41473f,roughness:.85});
+ const iron=new T.MeshLambertMaterial({color:0x41473f});
  function batch(points:T.Vector3[],geo:T.BufferGeometry,mat:T.Material,dy=0){
   const cells=new Map<string,T.Vector3[]>();
   for(const p of points){const key=Math.round(p.x/256)+','+Math.round(p.z/256);const list=cells.get(key)??[];list.push(p);cells.set(key,list)}
@@ -42,8 +42,10 @@ export function makePlaceLights(scene:T.Scene,obstacles:Block[],serviceFixtures:
  // Only nearby fixtures need to illuminate geometry. Distant lenses still glow.
  const pool=Array.from({length:3},()=>{const l=new T.PointLight(0xffcf98,0,26,2);scene.add(l);return l});
  const nearest=[...bulbs,...serviceFixtures];
- let lastX=Infinity,lastZ=Infinity;
+ let lastX=Infinity,lastZ=Infinity,lastNight=-1;
  return (x:number,z:number,night:number)=>{
+  if(lastNight===night&&lastX===x&&lastZ===z)return;
+  lastNight=night;
   glow.emissiveIntensity=night*2.8;
   if(Math.abs(lastX-x)+Math.abs(lastZ-z)>2){
    const dist=(p:T.Vector3)=>(p.x-x)**2+(p.z-z)**2;

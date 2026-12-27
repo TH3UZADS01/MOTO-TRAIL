@@ -55,17 +55,19 @@ test('manual shifting stays player-controlled, blocks over-rev downshifts, and a
   assert.equal(engine.gear,1);
  }
 });
-test('every gear has one redline and a redline-derived speed with positive torque at cutoff',()=>{
+test('every gear reaches its configured cutoff with positive torque',()=>{
  for(const spec of vehicles){
   const engine=new Powertrain();
   assert.equal(spec.gears,spec.gearRatios.length);
   for(let gear=1;gear<=spec.gears;gear++){
+   // The GSX-R's last gear has a separate limiter at 299 indicated.
+   const cutoff=gear===spec.gears?spec.topGearLimitRpm??spec.redlineRpm:spec.redlineRpm;
    const speed=engine.speedAtRedline(spec,gear);
    assert.ok(speed>0&&Number.isFinite(speed),`${spec.id} gear ${gear} speed`);
-   assert.ok(Math.abs(engine.wheelRpmFromSpeed(speed,spec,gear)-spec.redlineRpm)<1e-8);
-   assert.ok(engine.torqueAtRpm(spec.redlineRpm,spec)>0,`${spec.id} gear ${gear} retains torque through cutoff`);
+   assert.ok(Math.abs(engine.wheelRpmFromSpeed(speed,spec,gear)-cutoff)<1e-8);
+   assert.ok(engine.torqueAtRpm(cutoff,spec)>0,`${spec.id} gear ${gear} retains torque through cutoff`);
    engine.gear=gear;engine.update(1/60,speed,spec,spec.maxSpeed,1,0,false,false);
-   assert.ok(Math.abs(engine.rpm-spec.redlineRpm)<1e-8,`${spec.id} gear ${gear} reaches the shared limiter`);
+   assert.ok(Math.abs(engine.rpm-cutoff)<1e-8,`${spec.id} gear ${gear} reaches its configured limiter`);
    assert.equal(engine.limiting,true);
   }
  }

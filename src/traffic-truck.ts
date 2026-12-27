@@ -81,7 +81,7 @@ export function prepareTrafficTruck(source:T.Group){
    const frontWheels=[0,1].map(i=>model.getObjectByName('TruckSteer'+i)!);
    let paint=-1;
    return {
-    model,lamps:head.material,brakeLamps:tail.material,wheels,frontWheels,
+    model,cabPaint,lamps:head.material,brakeLamps:tail.material,wheels,frontWheels,
     settle:trafficSuspension(model,wheels,radius),
     setPaint(index:number){
      if(index===paint)return;

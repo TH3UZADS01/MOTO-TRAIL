@@ -103,11 +103,12 @@ async function enter(mode:'solo'|'restore'|Room){
   app.inert=true;
   startPhotos();
   screenLoader.hidden=false;
+  const assetStart=performance.now();
   const [menu,{boot}]=await Promise.all([profile,import('./main')]);
   progress(15);
   const firstPerson=menu.firstPerson();
   menu.dispose();
-  await boot(progress,audio,firstPerson,mode==='solo'?schoolResult:null);
+  await boot(progress,audio,firstPerson,mode==='solo'?schoolResult:null,assetStart);
   progress(100);
   await new Promise(resolve=>setTimeout(resolve,230));
   app.inert=false;

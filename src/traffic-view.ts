@@ -1,3 +1,4 @@
+import {Batch} from './courier-model';
 import {CourierView} from './courier-view';
 import {patrolKit} from './police-view';
 import type {Patrol} from './police';
@@ -44,7 +45,29 @@ function headlampGlowTexture(){
  return texture;
 }
 
+// Cluster the actual car/truck once. Only the body paint varies between
+// instances. Headlight sprites and patrol lights remain independent.
+function distantVehicle(model:T.Group,paint:T.Material){
+ const trim=new Batch(8),body=new Batch(8),origin=new T.Vector3();
+ model.updateMatrixWorld(true);
+ model.traverseVisible(o=>{
+  if(o instanceof T.Mesh)(o.material===paint?body:trim).add(o,origin);
+ });
+ const base=trim.mesh(new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}));
+ const panels=body.mesh(paint);
+ panels.geometry.deleteAttribute('color');
+ return (group:T.Group)=>{
+  const shell=base.clone(),colored=panels.clone();
+  shell.add(colored);group.add(shell);
+  return {shell,colored};
+ };
+}
+type DistantFactory=ReturnType<typeof distantVehicle>;
 export class TrafficView {
+ private farCar?:DistantFactory;
+ private farTruck?:DistantFactory;
+ private distant=new Map<T.Group,ReturnType<DistantFactory>>();
+ inView?:(x:number,y:number,z:number,r:number)=>boolean;
  readonly patrols:Patrol[]=[];
  responding?:number;
  private kits=new Map<number,ReturnType<typeof patrolKit>>();
@@ -95,6 +118,7 @@ export class TrafficView {
    this.template=template;
    this.models=this.pool.slice(0,10).map((group,i)=>{
     const car=template.create();
+    this.farCar??=distantVehicle(car.model,car.body.material as T.Material);
     car.body.material=template.paints[i%template.paints.length];
     group.add(car.model);
     return car;
@@ -107,6 +131,7 @@ export class TrafficView {
     this.truckTemplate=template;
     this.trucks=this.pool.slice(0,10).map((group,i)=>{
      const truck=template.create();
+     this.farTruck??=distantVehicle(truck.model,truck.cabPaint);
      truck.setPaint(i%TRUCK_PAINTS.length);
      truck.model.visible=false;
      group.add(truck.model);
@@ -191,7 +216,7 @@ export class TrafficView {
   this.pool.forEach((group,i)=>{
    const car=b.cars[i];
    const dx=car?car[2]-eye.x:0,dz=car?car[4]-eye.z:0;
-   group.visible=!!car&&dx*dx+dz*dz<renderDistance*renderDistance;
+   group.visible=group.userData.active=!!car&&dx*dx+dz*dz<renderDistance*renderDistance;
    if(!group.visible)return;
    const old=a.cars.find(c=>c[0]===car[0])??car;
    group.position.set(T.MathUtils.lerp(old[2],car[2],t),T.MathUtils.lerp(old[3],car[3],t),T.MathUtils.lerp(old[4],car[4],t));
@@ -232,6 +257,28 @@ export class TrafficView {
     group.userData.beamDistance=distance;
     beamCars.push(group);
    }
+   // Keep interpolated poses, patrols and beam selection for physics, audio
+   // and lights cast from behind the rider. Skip only visual animation.
+   if(this.inView&&distance>75&&!this.inView(group.position.x,group.position.y+1,group.position.z,truck?16:8)){
+    group.visible=false;
+    return;
+   }
+   const factory=truck?this.farTruck:this.farCar;
+   let lod=this.distant.get(group);
+   const far=!!factory&&inRange&&distance>(truck?145:100);
+   if(lod&&lod.shell.userData.truck!==truck){
+    lod.shell.removeFromParent();this.distant.delete(group);lod=undefined;
+   }
+   if(far&&visual&&factory){
+    if(!lod){
+     lod=factory(group);lod.shell.userData.truck=truck;this.distant.set(group,lod);
+    }
+    if(truck&&truckVisual){
+     truckVisual.setPaint(car[9]!);lod.colored.material=truckVisual.cabPaint;
+    }else if(this.template)lod.colored.material=this.template.paints[patrol?0:car[0]%this.template.paints.length];
+    visual.model.visible=false;
+   }
+   if(lod)lod.shell.visible=far;
    const facing=this.forward.set(0,0,1).applyQuaternion(group.quaternion).dot(difference)/Math.max(1,distance);
    const glow=this.glows[i];
    if(glow.carId!==car[0]){
@@ -259,7 +306,7 @@ export class TrafficView {
     const haloSize=Math.max(4+T.MathUtils.clamp(distance,3,115)*.07,distance*.065);
     glow.dazzle.scale.set(haloSize,haloSize,1);
    }
-   if(!visual||!inRange)return;
+   if(!visual||!inRange||far)return;
    visual.lamps.emissiveIntensity=mode===2?3+night*4:.03+night*(mode===1?4:1.5);
    visual.brakeLamps.emissiveIntensity=night*.4+(b.brakes?.[i]?4:0);
    if(truck&&truckVisual){
@@ -292,7 +339,7 @@ export class TrafficView {
  nearbySounds(listener:{x:number;y:number;z:number}){
   const nearby=[];
   for(const group of this.pool){
-   if(!group.visible)continue;
+   if(!group.userData.active)continue;
    const position=group.position;
    const d2=(listener.x-position.x)**2+(listener.y-position.y)**2+(listener.z-position.z)**2;
    if(d2<60*60)nearby.push({position,d2,speed:group.userData.speed as number,truck:group.userData.type===TRUCK_TYPE});
@@ -303,7 +350,7 @@ export class TrafficView {
   return this.frames.at(-1)?.cars.some(car=>Math.hypot(car[2]-x,car[4]-z)<range)??false;
  }
  crashObstacles():Obstacle[]{
-  return this.pool.filter(g=>g.visible).map(g=>{
+  return this.pool.filter(g=>g.userData.active).map(g=>{
    const {x,y,z}=g.position,h=g.rotation.y,speed=g.userData.speed;
    const shape=trafficShape(g.userData.type);
    return {x,z,angle:h,r:g.userData.type===TRUCK_TYPE?Math.hypot(shape.w,shape.l):2.2,halfX:shape.w,halfZ:shape.l,moving:{
@@ -314,7 +361,7 @@ export class TrafficView {
  clear(){
   this.couriers.clear(true);
   this.patrols.length=0;
-  for(const group of this.pool)group.visible=false;
+  for(const group of this.pool)group.visible=group.userData.active=false;
   for(const beam of this.beams)beam.intensity=0;
   for(const glow of this.glows){glow.carId=0;glow.dazzle.material.opacity=0}
   this.beamCars.length=0;

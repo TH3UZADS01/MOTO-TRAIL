@@ -33,7 +33,7 @@ export class DayCycle {
  }
  update(timeMs:number,x:number,y:number,z:number,coast:number,fogFar:number,weatherTime=timeMs,preview?:WeatherPreview,reducedMotion=false){
   const s=this.state=sampleDay(timeMs),t=DAY_TUNING;this.direction.set(Math.cos(s.angle)*.85,s.elevation,Math.cos(s.angle)*.45).normalize();
-  this.sunDisk.position.copy(this.direction).multiplyScalar(390).add(new T.Vector3(x,y,z));this.moonDisk.position.copy(this.direction).multiplyScalar(-390).add(new T.Vector3(x,y,z));this.sunDisk.visible=s.elevation>-.06;this.moonDisk.visible=s.elevation<.06;this.stars.position.set(x,y,z);(this.stars.material as T.PointsMaterial).opacity=(1-s.daylight)*.7;
+  this.sunDisk.position.copy(this.direction).multiplyScalar(Math.min(390,fogFar*.92)).add(new T.Vector3(x,y,z));this.moonDisk.position.copy(this.direction).multiplyScalar(-Math.min(390,fogFar*.92)).add(new T.Vector3(x,y,z));this.sunDisk.visible=s.elevation>-.06;this.moonDisk.visible=s.elevation<.06;this.stars.position.set(x,y,z);(this.stars.material as T.PointsMaterial).opacity=(1-s.daylight)*.7;
   // Reuse the existing shadow-casting directional light for sun OR moon.
   this.key.position.copy(this.direction).multiplyScalar(s.elevation>=0?140:-140);this.key.position.y=Math.max(12,this.key.position.y);this.key.position.add(new T.Vector3(x,y,z));this.key.target.position.set(x,y,z);
   const sunPower=T.MathUtils.smoothstep(s.elevation,0,.3),moonPower=T.MathUtils.smoothstep(-s.elevation,0,.25);
@@ -69,7 +69,9 @@ export class DayCycle {
    this.lastSky=weatherTime;
    skyGradient(this.sky.geometry,this.horizon,this.zenith,clearDay);
   }
-  this.sky.scale.setScalar(fogFar<=360 ? .82 : 1);
+  const skyScale=Math.min(1,fogFar/445);
+  this.sky.scale.setScalar(skyScale);
+  this.stars.scale.setScalar(skyScale);
   this.sky.position.set(x,y,z);return s;
  }
 }

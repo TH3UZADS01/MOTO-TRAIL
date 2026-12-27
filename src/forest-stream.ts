@@ -27,7 +27,7 @@ export function forestStream(scene:T.Scene,waters=inlandWater()){
  const drops=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),
   new T.MeshBasicMaterial({color:0xc3efef,transparent:true,opacity:.82,depthWrite:false}),pool.length);
  drops.instanceMatrix.setUsage(T.DynamicDrawUsage);
- drops.frustumCulled=false;
+
  drops.count=0;
  drops.renderOrder=2;
  scene.add(drops);
@@ -72,7 +72,8 @@ export function forestStream(scene:T.Scene,waters=inlandWater()){
    dummy.updateMatrix();
    drops.setMatrixAt(drops.count++,dummy.matrix);
   }
-  if(drops.count)drops.instanceMatrix.needsUpdate=true;
+  drops.visible=drops.count>0;
+  if(drops.visible){drops.instanceMatrix.needsUpdate=true;drops.computeBoundingSphere()}
   return rearWet;
  }
  return {mesh,drops,rings,update};

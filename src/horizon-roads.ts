@@ -134,7 +134,7 @@ export function horizonRoads(water=inlandWater().river){
     dest.push(base,base+2,base+1,base+1,base+2,base+3);
    }
    for(let i=start;i<end;i++){
-    if((i-start)%8===0)yield;
+    if((i-start)%4===0)yield;
     const half=width/2,forest=track===interior.forest;
     // The planks replace the dirt ribbon across the ravine.
     if(forest&&Math.abs((points[i].x+points[i+1].x)/2-footbridge.x)<8)continue;

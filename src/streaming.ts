@@ -1,4 +1,4 @@
-export const STREAMING_TUNING={radius:3,retainRadius:4,maxCached:100,budgetMs:2,maxSteps:24};
+export const STREAMING_TUNING={radius:3,retainRadius:4,maxCached:100,budgetMs:2,maxSteps:48};
 export type ChunkState='unloaded'|'loading'|'ready'|'active'|'unloading';
 type Task={work:Generator<void,void,void>;priority:number};
 // Each next() must be a small, bounded unit. The budget cannot preempt JavaScript.
@@ -13,10 +13,10 @@ export class WorkQueue{
  }
  prioritize(id:string,priority:number){const task=this.tasks.get(id);if(task)task.priority=priority}
  cancel(id:string){const task=this.tasks.get(id);if(!task)return;this.tasks.delete(id);task.work.return()}
- run(frameMs=16.7,budget=STREAMING_TUNING.budgetMs){
+ run(frameMs=16.7,budget=STREAMING_TUNING.budgetMs,limit=STREAMING_TUNING.maxSteps){
   const start=performance.now(),allowance=frameMs>25?Math.max(.35,budget*.35):budget;
   let steps=0;
-  while(this.tasks.size&&steps++<STREAMING_TUNING.maxSteps){
+  while(this.tasks.size&&steps++<limit){
    let id='',selected:Task|undefined;
    for(const [key,task] of this.tasks)if(!selected||task.priority<selected.priority){id=key;selected=task}
    const before=performance.now();

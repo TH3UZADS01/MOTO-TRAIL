@@ -1,4 +1,5 @@
 import * as T from 'three';
+const boundsPoint=new T.Vector3();
 
 export const TIRE_PARTICLE_CONFIG={capacity:288,dustSmokeMultiplier:3,minimumSpeed:.5,dirtParticlesPerMeter:.9,grassParticlesPerMeter:.55,maximumParticlesPerSecond:32} as const;
 const SMOKE_COLOR=new T.Color(0xe8e8e8);
@@ -85,7 +86,7 @@ void main(){
   this.geometry.setAttribute('particleRotation',new T.BufferAttribute(new Float32Array(this.rotations.length),1).setUsage(T.DynamicDrawUsage));
   this.geometry.setDrawRange(0,0);
   this.points=new T.Points(this.geometry,this.material);
-  this.points.frustumCulled=false;
+
   this.points.renderOrder=1;
   this.scene.add(this.points);
  }
@@ -207,6 +208,11 @@ void main(){
   }
   this.activeCount=visible;
   this.geometry.setDrawRange(0,visible);
+  // Ignore stale positions in the unused tail of the reusable buffer.
+  const bounds=this.geometry.boundingSphere??=new T.Sphere();
+  bounds.makeEmpty();
+  for(let i=0;i<visible;i++)bounds.expandByPoint(boundsPoint.fromBufferAttribute(packedPositions,i));
+  if(visible)bounds.radius+=2;
   packedPositions.needsUpdate=true;
   packedColors.needsUpdate=true;
   packedSizes.needsUpdate=true;

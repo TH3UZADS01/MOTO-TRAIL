@@ -1,3 +1,4 @@
+import {StaticCell,RenderView} from './render-cells';
 import {coastalCity,inCoastalCity} from './coastal-city';
 import {floors} from './floors';
 import {jobLocations,type Workplace} from './professions';
@@ -57,9 +58,9 @@ export function* makeWorldSteps(scene:T.Scene){
   const halfX=rockBounds.x*model.scale.x,halfZ=rockBounds.z*model.scale.z;
   return {x:model.position.x,z:model.position.z,halfX,halfZ,angle:model.rotation.y,r:Math.hypot(halfX,halfZ)};
  }
- function sign(text:string,x:number,z:number,angle:number,fasciaY?:number){const c=document.createElement('canvas');c.width=768;c.height=192;const ctx=c.getContext('2d')!;ctx.fillStyle='#304d40';ctx.fillRect(0,0,768,192);ctx.strokeStyle='#e5d8b4';ctx.lineWidth=8;ctx.strokeRect(8,8,752,176);ctx.fillStyle='#fff1cc';ctx.font='bold 40px sans-serif';ctx.textAlign='center';ctx.fillText(text,384,113,735);const texture=new T.CanvasTexture(c);texture.colorSpace=T.SRGBColorSpace;const mat=new T.MeshBasicMaterial({map:texture});const y=height(x,z);for(const side of [-1,1]){const m=new T.Mesh(new T.PlaneGeometry(5,1.25),mat);m.rotation.y=angle+(side<0?Math.PI:0);m.position.set(x+Math.sin(angle)*.07*side,fasciaY??y+2.5,z+Math.cos(angle)*.07*side);m.userData.label=text;scene.add(m)}if(fasciaY!==undefined)return;box(x,y+.94,z,.18,1.88,.18,0x655744);block(x,z,.25)}
+ function sign(text:string,x:number,z:number,angle:number,fasciaY?:number){const c=document.createElement('canvas');c.width=512;c.height=128;const ctx=c.getContext('2d')!;ctx.fillStyle='#304d40';ctx.fillRect(0,0,512,128);ctx.strokeStyle='#e5d8b4';ctx.lineWidth=5;ctx.strokeRect(5,5,502,118);ctx.fillStyle='#fff1cc';ctx.font='bold 27px sans-serif';ctx.textAlign='center';ctx.fillText(text,256,75,490);const texture=new T.CanvasTexture(c);texture.colorSpace=T.SRGBColorSpace;const mat=new T.MeshBasicMaterial({map:texture});const y=height(x,z);for(const side of [-1,1]){const m=new T.Mesh(new T.PlaneGeometry(5,1.25),mat);m.rotation.y=angle+(side<0?Math.PI:0);m.position.set(x+Math.sin(angle)*.07*side,fasciaY??y+2.5,z+Math.cos(angle)*.07*side);m.userData.label=text;scene.add(m)}if(fasciaY!==undefined)return;box(x,y+.94,z,.18,1.88,.18,0x655744);block(x,z,.25)}
  // Paved and dirt routes share the exact geometry used by physics.
- const buildRoads=horizonRoads(waters.river),interiorProps=interiorScenery();
+ yield;const buildRoads=horizonRoads(waters.river);yield;const interiorProps=interiorScenery();yield;
  const spillway=interiorWaters(scene,waters.lake,waters.ford);
  const buildSpeedHumps=speedHumpMeshes();
  const streamedIds=new Set([...horizons.roads,horizons.bypass,...interior.roads].map(t=>t.id));
@@ -200,7 +201,7 @@ export function* makeWorldSteps(scene:T.Scene){
    if(!(object instanceof T.Mesh)||Array.isArray(object.material)||!object.geometry.index||!object.geometry.attributes.uv||!object.castShadow)continue;
    const list=batches.get(object.material)??[];list.push(object);batches.set(object.material,list);
   }
-  for(const [mat,list] of batches){if(list.length<2)continue;
+  for(const [mat,list] of batches){if(list.length<2)continue;yield;
    const geometries=list.map(m=>{m.updateMatrix();return m.geometry.clone().applyMatrix4(m.matrix)});
    const merged=mergeGeometries(geometries);if(!merged)continue;
    const batch=new T.Mesh(merged,mat);batch.castShadow=batch.receiveShadow=true;scene.add(batch);
@@ -212,7 +213,7 @@ export function* makeWorldSteps(scene:T.Scene){
  const cityHouse=buildHome(cityLot.x,height(cityLot.x,cityLot.z)+.07,cityLot.z,cityLot.name,5,fixed);
  homes.push(cityHouse);scene.add(cityHouse.group);existing.add(cityHouse.group);
  yield;
- const beachLamps=coastalCity(scene,fixed,workplaces,sign);
+ const beachLamps=coastalCity(scene,fixed,workplaces,sign);yield;
  const beachHouse=buildHome(6208,height(6208,-20)+.07,-20,coastTown.name,6,fixed);
  homes.push(beachHouse);scene.add(beachHouse.group);existing.add(beachHouse.group);
  dealers.push(...interiorProps.dealers);
@@ -262,10 +263,10 @@ export function* makeWorldSteps(scene:T.Scene){
 
  }
  depots.push(...interior.freight,...interiorProps.markets);
- for(const p of viewpoints){access(p,18);const y=height(p.x,p.z+10);box(p.x,y+.65,p.z+10,4,.2,.8,0x886442);for(const dx of [-1.5,1.5])box(p.x+dx,y+.3,p.z+10,.2,.6,.6,0x655744);block(p.x,p.z+10,2);for(let i=-3;i<=3;i++){const x=p.x+i*4,z=p.z+16;box(x,height(x,z)+.65,z,.2,1.3,.2,0x887255);block(x,z,.2)}}
+ for(const p of viewpoints){yield;access(p,18);const y=height(p.x,p.z+10);box(p.x,y+.65,p.z+10,4,.2,.8,0x886442);for(const dx of [-1.5,1.5])box(p.x+dx,y+.3,p.z+10,.2,.6,.6,0x655744);block(p.x,p.z+10,2);for(let i=-3;i<=3;i++){const x=p.x+i*4,z=p.z+16;box(x,height(x,z)+.65,z,.2,1.3,.2,0x887255);block(x,z,.2)}}
  // Stations already carry their own name at the pumps. The interior's signs
  // are laid out with the buildings by interiorScenery.
- for(const p of pois){
+ for(const p of pois){yield;
   if(p===coastTown||p.name==='Praia da Brisa'||p.kind==='station'||interior.sites.some(s=>s===p))continue;
   const n=nearestRoute(p.x,p.z),a=n.track.points[n.index],b=n.track.points[n.index+1];
   const angle=Math.atan2(b.x-a.x,b.z-a.z);
@@ -277,7 +278,7 @@ export function* makeWorldSteps(scene:T.Scene){
  const trail=Array.from({length:38},(_,i)=>{const t=i/37;return new T.Vector3(overlook.x+10*Math.sin(t*Math.PI*2),0,T.MathUtils.lerp(overlook.z+19,shore.z-lakeRadius(shore.r,-Math.PI/2)-10,t))});
  addPavement(ribbon(trail,3,0xb8aa7d,.075));
  const lakeWater=waters.lake;
- for(const p of lakes){const g=new T.CircleGeometry(p.r+6,96);g.rotateX(-Math.PI/2);g.translate(p.x,12,p.z);worldUV(g,7);const water=new T.Mesh(g,lakeWater);scene.add(water);
+ for(const p of lakes){yield;const g=new T.CircleGeometry(p.r+6,96);g.rotateX(-Math.PI/2);g.translate(p.x,12,p.z);worldUV(g,7);const water=new T.Mesh(g,lakeWater);scene.add(water);
   for(let i=0;i<28;i++){const a=i*2.39996,r=lakeRadius(p.r,a)+5+i%9,x=p.x+Math.cos(a)*r,z=p.z+Math.sin(a)*r;if(nearRoute(x,z,15)||deepWater(x,z))continue;
    if(i%3===0){const stone=new T.Mesh(rock,natureMaterial('moss',0x938c76));stone.position.set(x,height(x,z)+.18,z);stone.scale.set(1.1,.65,.8);scene.add(stone);fixed.push(rockObstacle(stone))}
    else for(let j=0;j<3;j++)box(x+j*.18,height(x,z)+.5,z+.12*j,.08,1+j*.13,.08,0x818b58);
@@ -293,7 +294,7 @@ export function* makeWorldSteps(scene:T.Scene){
   }else if(p.kind==='camp'){for(let i=0;i<4;i++){const x=p.x+(i%2?16:-16),z=p.z+Math.floor(i/2)*15,y=height(x,z);if(!safe(x,z,3))continue;const tent=new T.Mesh(new T.ConeGeometry(3,3.5,4),material(i%2?0xc6a667:0x87947d));tent.position.set(x,y+1.75,z);tent.rotation.y=Math.PI/4;scene.add(tent);block(x,z,2.6)}
   }
  }
- for(const route of routes){
+ for(const route of routes){yield;
   if(route.roadClass||route.id==='main'||route.id===BRISA_VIADUCT)continue;
   for(const i of [8,route.points.length-9]){
    const p=route.points[i],q=route.points[i+1],angle=Math.atan2(q.x-p.x,q.z-p.z);
@@ -313,7 +314,7 @@ export function* makeWorldSteps(scene:T.Scene){
  // Farmsteads have a porch, tiled gable, shelter and either crops or a water tower.
  const grainGeo=new T.ConeGeometry(.42,1.55,4);
  const parcel=horizons.roads[2];
- for(let i=36;i<parcel.points.length-2;i+=101+(i%49)){
+ for(let i=36;i<parcel.points.length-2;i+=101+(i%49)){yield;
   const p=parcel.points[i],q=parcel.points[i+1],heading=Math.atan2(q.x-p.x,q.z-p.z),side=i%2?1:-1;
   const x=p.x+Math.cos(heading)*side*(31+i%17),z=p.z-Math.sin(heading)*side*(31+i%17);
   if(nearRoute(x,z,17)||pois.some(v=>Math.hypot(x-v.x,z-v.z)<90)||Math.abs(x-horizons.creek.x)<80)continue;
@@ -333,7 +334,7 @@ export function* makeWorldSteps(scene:T.Scene){
   for(let row=0;row<6;row++)for(let j=0;j<12;j++){const xx=x-10-row*1.35,zz=z-7+j*1.45;if(nearRoute(xx,zz,9))continue;plant.position.set(xx,height(xx,zz)+.64,zz);plant.rotation.y=row+j;plant.updateMatrix();crop.setMatrixAt(count++,plant.matrix)}
   crop.count=count;crop.computeBoundingSphere();scene.add(crop);
  }
- for(const place of viewpoints.slice(3)){
+ for(const place of viewpoints.slice(3)){yield;
   const x=place.x,z=place.z+4,y=height(x,z);
   for(const dx of [-2.8,2.8])for(const dz of [-2,2]){box(x+dx,y+1.45,z+dz,.22,2.9,.22,0x725340);block(x+dx,z+dz,.17)}
   for(const side of [-1,1])box(x,y+3.3,z+side*1.22,7.2,.23,2.9,0xb47854).rotation.x=side*.36;
@@ -364,15 +365,37 @@ export function* makeWorldSteps(scene:T.Scene){
  box(cx,cy+4,cz-6.5,3.3,8,2.7,0xeadbc1);box(cx,cy+7,cz-7.9,1,1.35,.14,0x5e5243);
  box(cx,cy+8.9,cz-6.5,.18,1.9,.18,0x685247);box(cx,cy+9.2,cz-6.5,1.1,.16,.16,0x685247);
  // Cull permanent landmarks by cell, retaining their logical service records.
- const landmarks=new Map<string,T.Group>();
+ const landmarks=new Map<string,StaticCell>();
  for(const object of [...scene.children]){yield;
   if(existing.has(object))continue;
   const bounds=new T.Box3().setFromObject(object),mid=bounds.getCenter(new T.Vector3());
   if(bounds.isEmpty()||bounds.max.x-bounds.min.x>1400||bounds.max.z-bounds.min.z>1400)continue;
   const key=Math.round(mid.x/256)+','+Math.round(mid.z/256);
-  let group=landmarks.get(key);if(!group){group=new T.Group();landmarks.set(key,group);group.userData.center=new T.Vector3(Math.round(mid.x/256)*256,0,Math.round(mid.z/256)*256);scene.add(group)}group.add(object);
+  let group=landmarks.get(key);if(!group){group=new StaticCell();landmarks.set(key,group);group.userData.center=new T.Vector3(Math.round(mid.x/256)*256,0,Math.round(mid.z/256)*256);scene.add(group)}group.add(object);
  }
- for(const group of landmarks.values()){group.updateMatrixWorld(true);group.traverse(o=>{o.matrixAutoUpdate=false;o.matrixWorldAutoUpdate=false})}
+ // Reuse the unit box for the remaining static railings, posts and walls.
+ // Home doors, signs and service groups retain their individual transforms.
+ const unitBox=new T.BoxGeometry(),boxPaint=new T.MeshStandardMaterial({roughness:.9});
+ const boxMaterials=new Set(materials.values());
+ for(const group of landmarks.values()){
+  const parts=group.children.filter((o):o is T.Mesh<T.BoxGeometry,T.MeshStandardMaterial>=>
+   o instanceof T.Mesh&&o.geometry instanceof T.BoxGeometry&&boxMaterials.has(o.material)&&
+   o.userData.sharedGeometry&&o.castShadow&&o.visible&&!o.children.length);
+  if(parts.length>1){
+   const batch=new T.InstancedMesh(unitBox,boxPaint,parts.length);
+   for(const [i,part] of parts.entries()){
+    const {width,height,depth}=part.geometry.parameters;
+    part.updateMatrix();
+    batch.setMatrixAt(i,part.matrix.clone().scale(new T.Vector3(width,height,depth)));
+    batch.setColorAt(i,part.material.color);
+    group.remove(part);
+    if(i%64===63)yield;
+   }
+   batch.castShadow=batch.receiveShadow=true;
+   group.add(batch);
+  }
+  group.freeze();yield;
+ }
  // A coarse ring samples the physical plateau beyond the detailed terrain tiles.
  // Each concentric square shares an edge with its neighbour. The inner one
  // includes all 8 m vertices on the boundary of the 7 x 7 detailed tiles.
@@ -397,11 +420,11 @@ export function* makeWorldSteps(scene:T.Scene){
  const landMaterial=surfaceMaterial('grass',0xffffff,true),sandMaterial=surfaceMaterial('sand',0xffffff,true);
  function release(group:T.Group){group.traverse(o=>{if(o instanceof T.InstancedMesh)o.dispose();else if(o instanceof T.Mesh){if(!o.userData.sharedGeometry)o.geometry.dispose();if(!o.userData.sharedMaterial)(o.material as T.Material).dispose()}});group.removeFromParent()}
 
- function* chunk(gx:number,gz:number){const group=new T.Group(),hits:Obstacle[]=[],cx=gx*256,cz=gz*256;let complete=false;
+ function* chunk(gx:number,gz:number){const group=new StaticCell(),hits:Obstacle[]=[],cx=gx*256,cz=gz*256;let complete=false;
   try{
   const land=yield* terrainSteps(cx,cz,256,terrainSurface(cx,cz)==='sand'?sandMaterial:landMaterial);
   land.userData.sharedMaterial=true;group.add(land);yield;
-  yield* buildRoads(gx,gz,group,hits);buildSpeedHumps(gx,gz,group);
+  yield* buildRoads(gx,gz,group,hits);yield;buildSpeedHumps(gx,gz,group);yield;
   const closeProps=new T.Group();group.add(closeProps);
   yield* interiorProps.build(gx,gz,group,hits,closeProps);yield;
   let seed=((gx*73856093)^(gz*19349663)^73129)>>>0;const rand=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296};const samples=[];
@@ -420,10 +443,10 @@ export function* makeWorldSteps(scene:T.Scene){
    if(i<135)samples.push({x,y,z,s,r:rand(),rotation:rand()*Math.PI*2,tint:rand()});
    else{dummy.position.set(x,y+.5*s,z);dummy.scale.set(s*1.5,s,s);dummy.rotation.set(0,rand()*6,0);dummy.updateMatrix();addRock(x,z,dummy.matrix);hits.push(rockObstacle(dummy))}
   }
-  const plants=vegetation(samples);plants.details.add(closeProps);group.add(plants.group);hits.push(...plants.hits);
+  yield;const plants=vegetation(samples);plants.details.add(closeProps);group.add(plants.group);hits.push(...plants.hits);
   for(const batch of rocks.values()){batch.castShadow=true;batch.computeBoundingSphere()}
-  enableShadows(group);
-  group.updateMatrixWorld(true);group.traverse(o=>{o.matrixAutoUpdate=false;o.matrixWorldAutoUpdate=false});
+  yield;enableShadows(group);
+  yield;group.freeze();
   complete=true;return {group,land,fullIndex:land.geometry.index!.array.slice(),simplified:false,canSimplify:!nearRoute(cx,cz,195)&&!pois.some(p=>Math.hypot(p.x-cx,p.z-cz)<245),details:plants.details,hits,cx,cz,lastUsed:0};
   }finally{if(!complete)release(group)}
  }
@@ -448,14 +471,41 @@ export function* makeWorldSteps(scene:T.Scene){
   const key=Math.round(obstacle.x/256)+','+Math.round(obstacle.z/256);
   if(!fixedCells.has(key))fixedCells.set(key,[]);fixedCells.get(key)!.push(obstacle);
  }
- return {waters,setViewDistance(v:number){viewDistance=Math.min(900,Math.max(300,v))},get ready(){return ready},queue,get activeChunks(){return activeChunks},get colliderMs(){return colliderMs},get chunkCount(){return chunks.size},homes,setHomeAccess(allowed:(index:number)=>boolean,visiting?:(index:number)=>boolean){
+ const eye=new T.Vector3(),view=new RenderView(),hidden:T.Object3D[]=[];
+ function restoreView(){
+  for(const group of hidden)group.visible=true;
+  hidden.length=0;
+ }
+ // Limit each pass independently. Preserve off-camera casters only when
+ // refreshing the sun map. Side cameras (photos, mirror) get their own view.
+ function cull(camera:T.Camera,shadow?:T.Frustum){
+  restoreView();
+  const {frustum}=view.set(camera);
+  function test(group:StaticCell){
+   if(!group.visible||!group.parent)return;
+   if(!frustum.intersectsBox(group.bounds)&&!shadow?.intersectsBox(group.bounds)){
+    hidden.push(group);
+    group.visible=false;
+    return;
+   }
+   for(const {object,bounds} of group.batches){
+    if(object.visible&&!frustum.intersectsBox(bounds)&&!shadow?.intersectsBox(bounds)){
+     hidden.push(object);
+     object.visible=false;
+    }
+   }
+  }
+  for(const group of landmarks.values())test(group);
+  for(const c of chunks.values())test(c.group);
+ }
+ return {waters,cull,restoreView,setViewDistance(v:number){viewDistance=Math.min(900,Math.max(300,v))},get ready(){return ready},queue,get activeChunks(){return activeChunks},get colliderMs(){return colliderMs},get chunkCount(){return chunks.size},homes,setHomeAccess(allowed:(index:number)=>boolean,visiting?:(index:number)=>boolean){
   for(const home of homes)if(home.setOwned(allowed(home.index),visiting?.(home.index)))physicsCell='';
- },workplaces,dealers,shops,depots,convenienceStores,pumps,washBays,townStops:interiorProps.townStops,updatePlaceLights,update(x:number,z:number,time:number,speed=0,heading=0){
+ },workplaces,dealers,shops,depots,convenienceStores,pumps,washBays,townStops:interiorProps.townStops,updatePlaceLights,update(x:number,z:number,time:number,speed=0,heading=0,loading=false){
   lookout.update(x,z,time);
   spillway(x,z,time);
   updateHomes(x,z,time);waters.update(time);const gx=Math.round((x+Math.sin(heading)*Math.min(95,speed*2))/256),gz=Math.round((z+Math.cos(heading)*Math.min(95,speed*2))/256),key=gx+','+gz;if(key!==cell){cell=key;
-  for(const g of landmarks.values())g.visible=Math.hypot(g.userData.center.x-x,g.userData.center.z-z)<1800;
-  ridgeMesh.visible=x<-1800;
+
+  ridgeMesh.visible=x<-1800&&viewDistance>768;
   queue.cancel('ridge');
   if(ridgeMesh.visible){const px=gx*256,pz=gz*256;
    queue.add('ridge',(function*(){
@@ -491,14 +541,20 @@ export function* makeWorldSteps(scene:T.Scene){
     c.group.visible=false;c.group.removeFromParent();states.set(k,'ready');
    }
   }
-  queue.run(lastUpdateTime?time-lastUpdateTime:16.7);lastUpdateTime=time;
+  // The loading screen can use more of each refresh, without increasing
+  // the streaming budget or delaying physics while riding.
+  if(loading)queue.run(16.7,6,256);
+  else queue.run(lastUpdateTime?time-lastUpdateTime:16.7);
+  lastUpdateTime=time;
   // Retain a bounded LRU cache, disposing at most one old tile per frame.
   if(chunks.size>STREAMING_TUNING.maxCached){
    let oldestKey='',oldest:Chunk|undefined;
    for(const [k,c] of chunks)if(states.get(k)==='ready'&&(!oldest||c.lastUsed<oldest.lastUsed)){oldest=c;oldestKey=k}
    if(oldest){states.set(oldestKey,'unloading');release(oldest.group);chunks.delete(oldestKey);states.delete(oldestKey)}
   }
-  activeChunks=0;for(const c of chunks.values())if(c.group.parent){const d=Math.hypot(c.cx-x,c.cz-z);c.group.visible=d<viewDistance+100;c.details.visible=d<300;if(c.group.visible)activeChunks++}
+  eye.set(x,height(x,z),z);
+  for(const g of landmarks.values())g.visible=g.bounds.distanceToPoint(eye)<viewDistance+32;
+  activeChunks=0;
   ready=true;
   const playerX=Math.round(x/256),playerZ=Math.round(z/256);
   for(let a=playerX-1;a<=playerX+1;a++)for(let b=playerZ-1;b<=playerZ+1;b++)if(!chunks.has(a+','+b))ready=false;
@@ -507,7 +563,13 @@ export function* makeWorldSteps(scene:T.Scene){
    for(const home of homes)if(!home.owned&&!home.visiting)obstacles.push(home.barrier);
    for(let i=ox-1;i<=ox+1;i++)for(let j=oz-1;j<=oz+1;j++){const key=i+','+j;obstacles.push(...(fixedCells.get(key)??[]),...(chunks.get(key)?.hits??[]))}colliderMs=performance.now()-colliderStart;
   }
-  for(const c of chunks.values()){const d=Math.hypot(c.cx-x,c.cz-z);c.details.visible=d<BIOME_TUNING.detailDistance+(c.details.visible?24:-24);
+  for(const c of chunks.values()){
+   if(!c.group.parent)continue;
+   c.group.visible=c.group.bounds.distanceToPoint(eye)<viewDistance+32;
+   if(!c.group.visible)continue;
+   activeChunks++;
+   const d=Math.hypot(c.cx-x,c.cz-z);
+   c.details.visible=d<BIOME_TUNING.detailDistance+(c.details.visible?24:-24);
    if(c.canSimplify){const simplify=d>(c.simplified?380:450);if(simplify!==c.simplified){const index=c.land.geometry.index!,source=simplify?coarseIndex.array:c.fullIndex;index.array.set(source);index.needsUpdate=true;c.land.geometry.setDrawRange(0,source.length);c.simplified=simplify}}
   }
   birds.position.set(x,height(x,z)+55,z);birds.children.forEach((b,i)=>b.position.set(Math.sin(time*.00012+i*.2)*100,Math.sin(time*.002+i)*2,Math.cos(time*.00012+i*.2)*100));}};
@@ -520,7 +582,7 @@ export async function makeWorldProgressively(scene:T.Scene,onProgress?:()=>void)
  const work=makeWorldSteps(scene);let generationMs=0,maxGenerationStepMs=0;
  for(;;){
   const start=performance.now();
-  do{const stepStart=performance.now(),next=work.next(),stepMs=performance.now()-stepStart;generationMs+=stepMs;maxGenerationStepMs=Math.max(maxGenerationStepMs,stepMs);if(next.done)return Object.assign(next.value,{generationMs,maxGenerationStepMs})}while(performance.now()-start<3);
+  do{const stepStart=performance.now(),next=work.next(),stepMs=performance.now()-stepStart;generationMs+=stepMs;maxGenerationStepMs=Math.max(maxGenerationStepMs,stepMs);if(next.done)return Object.assign(next.value,{generationMs,maxGenerationStepMs})}while(performance.now()-start<6);
   onProgress?.();await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
  }
 }

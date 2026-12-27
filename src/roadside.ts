@@ -1,3 +1,4 @@
+import {Batch} from './courier-model';
 import * as T from 'three';
 import {createBike,disposeBike} from './vehicle-models';
 import {nearestRoute,ground,deepWater,bridgeAt} from './terrain';
@@ -21,13 +22,33 @@ export class Roadside{
   this.bike.root.visible=false;scene.add(this.bike.root);
   this.preparationMs=performance.now()-start;
  }
+ private distant?:T.Mesh<T.BufferGeometry,T.Material>;
+ applyView(eye:T.Vector3,inView:(x:number,y:number,z:number,r:number)=>boolean){
+  if(!this.bike||!this.site)return;
+  const {root}=this.bike,{x,y,z}=root.position;
+  const range=eye.distanceToSquared(root.position);
+  const visible=range<75**2||inView(x,y+1,z,3);
+  const far=!!this.distant&&range>85**2;
+  root.visible=visible&&!far;
+  if(this.distant)this.distant.visible=visible&&far;
+ }
  async prepare(renderer:T.WebGLRenderer,camera:T.Camera){
   if(!this.bike)return;
+  // Use the courier vertex clustering pass once, before gameplay.
+  const root=this.bike.root;
+  root.visible=true;
+  this.bike.riderRig.update(0,0,10);
+  root.updateMatrixWorld(true);
+  const batch=new Batch(),origin=new T.Vector3();
+  root.traverseVisible(o=>{if(o instanceof T.Mesh)batch.add(o,origin)});
+  const mesh=batch.mesh(new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}));
+  root.visible=mesh.visible=false;
+  this.distant=mesh;this.scene.add(mesh);
   // compileAsync traverses the supplied model even when its root is hidden.
   await renderer.compileAsync(this.bike.root,camera,this.scene);
  }
- clear(){if(this.bike)this.bike.root.visible=false;this.site=null;this.next=performance.now()+12000}
- dispose(){if(this.bike){this.bike.root.removeFromParent();disposeBike(this.bike);this.bike=undefined}this.site=null}
+ clear(){if(this.distant)this.distant.visible=false;if(this.bike)this.bike.root.visible=false;this.site=null;this.next=performance.now()+12000}
+ dispose(){if(this.distant){this.distant.removeFromParent();this.distant.geometry.dispose();this.distant.material.dispose();this.distant=undefined}if(this.bike){this.bike.root.removeFromParent();disposeBike(this.bike);this.bike=undefined}this.site=null}
  update(player:Site,camera:T.Camera,blocks:Obstacle[],accepted:Site|null,busy:boolean,cooldowns:RegionCooldown[]){
   const cooling=(p:Site)=>cooldowns.some(c=>c.until>Date.now()&&distance(c,p)<300);
   if(this.site&&!accepted&&cooling(this.site)){this.clear();return}
@@ -58,5 +79,6 @@ export class Roadside{
   const variant=Math.abs(Math.round(site.x+site.z))%3;this.bike.riderRig.setFullFace(variant===1);
   const jacket=this.bike.riderRig.torso.material as T.MeshStandardMaterial;jacket.color.setHex([0xffffff,0xb0ceec,0xe2ba9e][variant]);
   root.position.set(site.x,ground(site.x,site.z),site.z);const n=nearestRoute(site.x,site.z),a=n.track.points[n.index],b=n.track.points[n.index+1];root.rotation.y=Math.atan2(b.x-a.x,b.z-a.z);
+  if(this.distant){this.distant.position.copy(root.position);this.distant.rotation.copy(root.rotation)}
  }
 }

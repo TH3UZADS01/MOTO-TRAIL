@@ -56,7 +56,7 @@ class Batch{
   m.userData.label=text;
   m.userData.sharedMaterial=m.userData.sharedGeometry=true;this.details.add(m);
  }
- finish(){
+ *finish(){
   for(const [shape,list] of this.parts){
    const material=shape==='trunk'||shape==='log'?natureMaterial('bark'):
     shape==='cut'?natureMaterial('rings'):shape==='crown'?natureMaterial('leaves'):
@@ -64,7 +64,7 @@ class Batch{
    const mesh=new T.InstancedMesh(shapes[shape],material,list.length);
    list.forEach((part,i)=>{mesh.setMatrixAt(i,part.matrix);mesh.setColorAt(i,new T.Color(part.color))});
    mesh.castShadow=mesh.receiveShadow=true;mesh.computeBoundingSphere();
-   this.group.add(mesh);
+   this.group.add(mesh);yield;
   }
  }
 }
@@ -587,8 +587,8 @@ export function interiorScenery(){
  return {cityHome,dealers,markets,townStops,lamps,entranceSigns,clear,build:function*(gx:number,gz:number,group:T.Group,hits:Obstacle[],details=group){
   const jobs=cells.get(gx+','+gz);if(!jobs)return;
   const batch=new Batch(group,hits,details),near=new Batch(details,hits);
-  for(const [i,draw] of jobs.entries()){draw(batch,near);if(i%6===0)yield}
-  batch.finish();near.finish();
+  for(const [i,draw] of jobs.entries()){draw(batch,near);if(i%2===0)yield}
+  yield* batch.finish();yield* near.finish();
  }};
 }
 

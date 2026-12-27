@@ -1,11 +1,12 @@
 import {defineConfig,loadEnv,type Plugin} from 'vite';
 import {readFileSync} from 'node:fs';
+import {gzipSync} from 'node:zlib';
 import {createHash} from 'node:crypto';
 import {resolve} from 'node:path';
 import {isPublicCloudKey} from './src/cloud-key';
 
-// The packed geometry is already compact. Avoid parsing and minifying tens
-// of MB of base64 a second time when building the garage and rider models.
+// Compress the original model bytes losslessly. Keep each model separately
+// cacheable, and stream the decoder instead of compiling 100+ MB of JS.
 function packedBikes():Plugin{
  const names=new Map<string,string>();
  return {
@@ -16,10 +17,15 @@ function packedBikes():Plugin{
    const path=resolve(importer,'..',id);
    if(!names.has(path)){
     this.addWatchFile(path);
-    const json=readFileSync(path,'utf8');
-    const hash=createHash('sha256').update(json).digest('hex').slice(0,12);
+    const data=gzipSync(readFileSync(path),{level:6});
+    const hash=createHash('sha256').update(data).digest('hex').slice(0,12);
     const file=id.split('/').pop()!.replace('.json','-'+hash+'.js');
-    this.emitFile({type:'asset',fileName:'assets/'+file,source:'export default '+json});
+    const binary=file.replace(/\.js$/,'.bin');
+    this.emitFile({type:'asset',fileName:'assets/'+binary,source:data});
+    const source=`const response=await fetch(new URL('./${binary}',import.meta.url));
+if(!response.ok)throw Error('Model ${binary}: '+response.status);
+export default await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).json();`;
+    this.emitFile({type:'asset',fileName:'assets/'+file,source});
     names.set(path,file);
    }
    return {id:'prepacked:'+names.get(path),external:true};

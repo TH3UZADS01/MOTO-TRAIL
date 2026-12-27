@@ -1,4 +1,5 @@
 import * as T from 'three';
+const boundsPoint=new T.Vector3();
 import {ground} from './terrain';
 import type {Navigation} from './navigation';
 
@@ -23,6 +24,11 @@ export function routeRibbon(scene:T.Scene){
    positions.setXYZ(count*2+1,a.x+rx,ground(a.x+rx,a.z+rz,a.y)+.14,a.z+rz);
    count++;metres+=d;
   }
-  positions.needsUpdate=true;geometry.setDrawRange(0,Math.max(0,count-1)*6);mesh.frustumCulled=false;
+  // Ignore stale positions in the unused tail of the reusable buffer.
+  const bounds=geometry.boundingSphere??=new T.Sphere();
+  bounds.makeEmpty();
+  for(let i=0;i<count*2;i++)bounds.expandByPoint(boundsPoint.fromBufferAttribute(positions,i));
+
+  positions.needsUpdate=true;geometry.setDrawRange(0,Math.max(0,count-1)*6);
  };
 }
