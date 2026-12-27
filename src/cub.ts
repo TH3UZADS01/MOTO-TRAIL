@@ -33,6 +33,6 @@ export function createCub(){
  }
  const body=parts.get('Body')!,steering=parts.get('Steering')!;
  const wheels=[parts.get('RearWheel')!,parts.get('FrontWheel')!];
- const riderRig=createRider(steering,1.46,.15,0x49705a),rider=riderRig.root;body.add(rider);
+ const riderRig=createRider(steering,1.46,.157,0x49705a,.22,0,-.093,.31,0,-.05,{drop:0,sweep:.15}),rider=riderRig.root;body.add(rider);
  return {root,body,steering,wheels,rider,riderRig,paintMaterials:[materials.get('Paint')!]};
 }

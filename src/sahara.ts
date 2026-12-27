@@ -32,6 +32,6 @@ export function createSahara(){
  }
  const body=parts.get('Body')!,steering=parts.get('Steering')!;
  const wheels=[parts.get('RearWheel')!,parts.get('FrontWheel')!];
- const riderRig=createRider(steering,1.60,.24,0x526b72,.31,.075),rider=riderRig.root;body.add(rider);
+ const riderRig=createRider(steering,1.60,.218,0x526b72,.31,.075,-.12,.31,0,-.05,{drop:.05,sweep:.42}),rider=riderRig.root;body.add(rider);
  return {root,body,steering,wheels,rider,riderRig,paintMaterials:[materials.get('Paint')!]};
 }

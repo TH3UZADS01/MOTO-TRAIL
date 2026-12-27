@@ -182,12 +182,15 @@ export function createImportedBike(id:'xt660r'|'tiger800'|'gsx750'|'twister'|'r1
  // Centres and outward slopes measured across the rubber grips in Steering space.
  const riderRig=id==='xt660r'?createRider(steering,1.6,.201,0x526b72,.25,.09,-.1865,.305,0,-.05,{drop:.048,sweep:.345}):
  id==='tiger800'?createRider(steering,1.6,.244,0x526b72,.25,.12,-.20465,.398,0,-.05,{drop:-.065,sweep:.436,sideOffsetZ:-.00335}):
- id==='biz'?createRider(steering,1.46,.127,0x526b72,.205,-.012,-.104,.249,0,-.027):
+ id==='biz'?createRider(steering,1.46,.125,0x526b72,.205,-.012,-.105,.249,0,-.027,{drop:0,sweep:.12}):
  id==='r15'?createRider(steering,1.39,.038,0x526b72,.235,.012,-.053,.270,.31,-.13,{drop:.41,sweep:.66}):
  id==='r1200gs'?createRider(steering,1.6,.153,0x526b72,.25,.14,-.163,.38,0,-.05,{drop:.066,sweep:.5}):
- id==='xj6'?createRider(steering,1.50,.13,0x526b72,.25,.045,-.145,.35):
+ id==='xj6'?createRider(steering,1.50,.133,0x526b72,.25,.045,-.149,.35,0,-.05,{drop:.05,sweep:.35}):
  id==='gsx750'?createRider(steering,1.38,-.007,0x526b72,.25,0,-.132,.28,.43,-.05,{drop:.45,sweep:.60}):
- id==='harley'?createRider(steering,1.41,.191,0x526b72,.25,-.065,-.276,.30,-.085,.19):id==='ktm450'?createRider(steering,1.6,.12,0x526b72,.26,.11,-.11,.36):createRider(steering,id==='twister'?1.48:1.6,id==='twister'?-.085:id==='africaTwin'?.162:.14,0x526b72,.25,id==='africaTwin'?0:id==='twister'?twisterSeatLift:.14,id==='twister'?-.15:id==='africaTwin'?-.24:-.10,id==='twister'?.36:.365,0);
+ id==='harley'?createRider(steering,1.41,.191,0x526b72,.25,-.065,-.276,.30,-.085,.19,{drop:.58,sweep:.91}):
+ id==='ktm450'?createRider(steering,1.6,.117,0x526b72,.26,.11,-.113,.36,0,-.05,{drop:0,sweep:.35}):
+ id==='twister'?createRider(steering,1.48,-.08,0x526b72,.25,twisterSeatLift,-.143,.36,0,-.05,{drop:0,sweep:.45}):
+ createRider(steering,1.6,.162,0x526b72,.25,0,-.24,.365,0,-.05,{drop:.06,sweep:.44});
  const rider=riderRig.root;body.add(rider);
  const lamp=body.getObjectByName('Steering_Headlamp');
  if(lamp&&lamp.parent!==steering){root.updateMatrixWorld(true);steering.attach(lamp)}

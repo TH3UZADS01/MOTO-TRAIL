@@ -8,6 +8,7 @@ import {createImportedBike} from './imported-bike';
 import {bindSteering,rakeDegrees} from './steering';
 import {bindDirt} from './bike-dirt';
 import {makeHeadlight} from './headlight';
+import {bindHandlebarLevers} from './handlebar-levers';
 import {createSahara} from './sahara';
 import {createCG150} from './cg150';
 import {createCub} from './cub';
@@ -91,6 +92,7 @@ export function createBike(id:VehicleId='pop',registration=plate('Moto Trail',id
  // the front fork's parent transform. Leave the calibrated gearing alone.
  const radii=bike.wheels.map((wheel,i)=>wheel.position.y+(i===1?bike.steering.position.y:0));
  const paintStyle=bindBikeStyle(bike.wheels,rimFits[id],bike.paintMaterials,shell);
+ const levers=bindHandlebarLevers(id,bike.steering,bike.riderRig);
  const mirrors=bindMirrors(id,bike,baseBike);
  function applyStyle(style:import('./bike-style').BikeStyle={}){
   paintStyle(style);touring.apply(style);mirrors(style.mirrors,!!style.kit?.guards);
@@ -120,7 +122,7 @@ export function createBike(id:VehicleId='pop',registration=plate('Moto Trail',id
    rearAssembly.position.copy(pivot).applyAxisAngle(axis,angle).negate().add(pivot);
   }
  }
- return {...bike,touring,licensePlate,stand,contactOffsets:contactOffsets[id],applyStyle,setSuspension,headlight,brakeLight,passengerSeat,passengerPetAnchor,pet,cargo,dirt,roll,setSteering:bindSteering(bike.steering,id)};
+ return {...bike,levers,touring,licensePlate,stand,contactOffsets:contactOffsets[id],applyStyle,setSuspension,headlight,brakeLight,passengerSeat,passengerPetAnchor,pet,cargo,dirt,roll,setSteering:bindSteering(bike.steering,id)};
 }
 function createBrakeLight(body:T.Group,rearZ:number,glowScale=1){
  const imported=body.getObjectByName('Body_TailLens') as T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>|undefined;
@@ -174,7 +176,6 @@ function buildBike(id:VehicleId){
   const pulley=mesh(body,new T.TorusGeometry(.09,.012,6,24),black,-.13,.32,-.15);pulley.rotation.y=Math.PI/2;
   panel(steering,paint,[[-.12,.82],[-.12,1.08],[.045,1.06],[.065,.8]],.28);
   box(steering,silver,0,.91,.068,.25,.14,.025);box(steering,lamp,0,.91,.085,.21,.105,.01).name='Steering_Headlamp';
-  for(const side of [-1,1])bar(steering,silver,[side*.08,.92,-.12],[side*.32,handleY,gripZ],.018);
  }else if(cub){
   // Short brown saddle, separate rear luggage rack, cream leg shield and round headlight.
   ell(body,paint,0,.58,-.35,.17,.18,.3);ell(body,seat,0,.755,-.22,.185,.065,.245);
@@ -196,10 +197,12 @@ function buildBike(id:VehicleId){
   for(const s of [-1,1])ell(steering,amber,s*.2,1.01,.015,.047,.05,.028);
   for(const s of [-1,1])bar(body,silver,[s*.17,.77,-.56],[s*.17,.77,-.82],.013);
  }
- if(!moped)for(const side of [-1,1])bar(steering,silver,[side*.13,handleY,-.12],[side*.32,handleY,gripZ],.018);
  for(const side of [-1,1]){
-  bar(steering,black,[side*.26,handleY,gripZ],[side*.36,handleY,gripZ],.025);
-  bar(steering,silver,[side*.28,handleY,gripZ],[side*.34,handleY+.22,gripZ+.03],.009).name='FactoryMirror';
+  // Finish the bend before the perch, outside the path of the moving lever.
+  bar(steering,silver,[side*(moped?.08:.13),moped?.92:handleY,-.12],[side*.205,handleY,gripZ],.016);
+  bar(steering,silver,[side*.20,handleY,gripZ],[side*.27,handleY,gripZ],.013);
+  bar(steering,black,[side*.26,handleY,gripZ],[side*.36,handleY,gripZ],.017);
+  bar(steering,silver,[side*.23,handleY,gripZ],[side*.34,handleY+.22,gripZ+.03],.009).name='FactoryMirror';
   ell(steering,black,side*.34,handleY+.24,gripZ+.03,moped?.08:.06,.04,.025).name='FactoryMirror';
  }
  // Instrument cluster sits beneath the first-person eye line.

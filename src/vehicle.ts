@@ -39,6 +39,6 @@ export function createPop(){
  const body=parts.get('Body')!,steering=parts.get('Steering')!;
  const wheels=[parts.get('RearWheel')!,parts.get('FrontWheel')!];
  // Imported steering pivot is at the steering head, above the ground plane.
- const riderRig=createRider(steering,1.48,.24),rider=riderRig.root;body.add(rider);
+ const riderRig=createRider(steering,1.48,.239,0xc88b48,.22,0,-.11,.31,0,-.05,{drop:.1,sweep:.3}),rider=riderRig.root;body.add(rider);
  return {root,body,steering,wheels,rider,riderRig,paintMaterials:[materials.get('Paint')!]};
 }

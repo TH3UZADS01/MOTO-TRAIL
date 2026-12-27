@@ -260,7 +260,8 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   const leg=rigidChain(hipJoint,thighSkin,piece('shin'),boot,label+' Leg',
    .49,.47,.064*size,.052*size,new T.Vector3(0,-.035,0),.48,Math.PI-.09);
   const hand=new T.Group(),foot=new T.Group();root.add(hand,foot);foot.scale.copy(boot.scale);
-  const lever={reach:0,pull:0};
+  const lever:{reach:number;pull:number;move?:(amount:number)=>void}={reach:0,pull:0};
+  const gripCenter=new T.Vector3(side*gripHalfWidth,handleY,gripLocalZ+side*(gripSlope?.sideOffsetZ??0));
   const gripRotation=new T.Quaternion();
   if(gripSlope){
    // Apply throttle around the local grip axis after mirroring the clip-ons.
@@ -270,7 +271,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   }
   // Fingers point down, thumbs forward and palms towards the thighs.
   const relaxedHand=new T.Quaternion().setFromEuler(new T.Euler(Math.PI/2,side*Math.PI/2,0,'YXZ'));
-  return {side,arm,leg,hand,lever,gripRotation,foot,thighSkin,glove,gloveDepth:glove.scale.z,relaxedHand,gripTarget:new T.Vector3(),ankleTarget:new T.Vector3(),plantWeight:0,plantTarget:new T.Vector3(),plantHint:new T.Vector3(),knee:new T.Vector3(),upperArm:arm.upperPose,forearm:arm.lowerPose,thigh:leg.upperPose,shin:leg.lowerPose};
+  return {side,arm,leg,hand,lever,gripCenter,gripRotation,foot,thighSkin,glove,gloveDepth:glove.scale.z,relaxedHand,gripTarget:new T.Vector3(),ankleTarget:new T.Vector3(),plantWeight:0,plantTarget:new T.Vector3(),plantHint:new T.Vector3(),knee:new T.Vector3(),upperArm:arm.upperPose,forearm:arm.lowerPose,thigh:leg.upperPose,shin:leg.lowerPose};
  });
  const hand=new T.Vector3(),shoulder=new T.Vector3(),elbow=new T.Vector3(),hip=new T.Vector3(),ankle=new T.Vector3(),straightKnee=new T.Vector3();let lean=0,foreAft=0,throttlePose=0,stopPose=0,dabPose=0,headRollCompensation=0;
  const worldUp=new T.Vector3(0,1,0),forwardAxis=new T.Vector3(0,0,1),torsoWorldQ=new T.Quaternion(),parentWorldQ=new T.Quaternion(),projectedWorldUp=new T.Vector3(),projectedTorsoUp=new T.Vector3(),rollCross=new T.Vector3();
@@ -305,6 +306,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   weights[0]=release;
   weights[1]=lever.reach*(1-lever.pull);
   weights[2]=lever.reach*lever.pull;
+  lever.move?.(weights[2]);
   shoulder.copy(l.arm.socket.position).applyQuaternion(torso.quaternion).add(torso.position);
   bend.set(l.side*.16,-.24-RIDER_TUNING.throttleElbowDrop*twist,RIDER_TUNING.throttleElbowBack*twist);
   if(lowerArm)bend.set(0,-.25,.08);
@@ -325,12 +327,11 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
  const neckTop=new T.Vector3();
  const eye=new T.Vector3(),neckPivot=new T.Vector3();let fallBlend=0,wheelieSide=0,wheelieWeight=0,leftSupport=1,reverseBlend=0,reversePhase=0,landingFlex=0;
  const reverseFoot=new T.Vector3(),reverseKnee=new T.Vector3(),reverseHand=new T.Vector3(),reverseWrist=new T.Quaternion();
- function gripInBike(target:T.Vector3,side:number){
-  const z=gripLocalZ+side*(gripSlope?.sideOffsetZ??0);
-  target.set(side*gripHalfWidth,handleY,z).applyQuaternion(steering.quaternion).add(steering.position);
+ function gripInBike(target:T.Vector3,limb:typeof limbs[number]){
+  target.copy(limb.gripCenter).applyQuaternion(steering.quaternion).add(steering.position);
  }
- function gripPosition(side:number){
-  gripInBike(hand,side);
+ function gripPosition(limb:typeof limbs[number]){
+  gripInBike(hand,limb);
   hand.y-=seatLift;
  }
  const armReach=Math.sqrt(RIDER_TUNING.upperArmLength**2+RIDER_TUNING.forearmLength**2+
@@ -338,7 +339,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
  function gripReachSquared(){
   let reach=0;
   for(const limb of limbs){
-   gripPosition(limb.side);
+   gripPosition(limb);
    const twist=limb.side===-1?throttlePose:0;
    wristTurn.setFromAxisAngle(gripAxis,-RIDER_TUNING.throttleWrist*twist).premultiply(limb.gripRotation).premultiply(steering.quaternion);
    wrist.set(0,0,-RIDER_TUNING.wristOffset).applyQuaternion(wristTurn).add(hand);
@@ -408,7 +409,10 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   );
   wheelieWeight=T.MathUtils.lerp(wheelieWeight,wheelieBackTarget,1-Math.exp(-RIDER_TUNING.wheelieResponse*Math.max(0,dt)));
   fallBlend=T.MathUtils.lerp(fallBlend,fallen?1:0,1-Math.exp(-4*Math.max(0,dt)));
-  throttlePose=T.MathUtils.lerp(throttlePose,T.MathUtils.clamp(throttle,0,1),1-Math.exp(-10*Math.max(0,dt)));
+  // Roll the wrist forward while covering the fixed brake pivot. This only
+  // affects the pose, including when holding throttle during a burnout.
+  const coveringBrake=(levers?.frontBrake??0)>.015;
+  throttlePose=T.MathUtils.damp(throttlePose,coveringBrake?0:T.MathUtils.clamp(throttle,0,1),coveringBrake?42:10,Math.max(0,dt));
   const stopTarget=1-T.MathUtils.smoothstep(Math.abs(speed),.12,.65);stopPose=T.MathUtils.lerp(stopPose,stopTarget,1-Math.exp(-5*Math.max(0,dt)));
   // Slow corner dab: from 9 km/h down, only while turning, the inside foot
   // starts reaching for the ground; straight-line riding keeps both pegs.
@@ -518,7 +522,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
    const pedalPitch=(side===1?shiftPitch:brakePitch*(1-kick))*(1-leftStop)*(1-reverseBlend);
    placeLeg(l,bootTurn.setFromEuler(bootAngles.set(pedalPitch,0,-roll*leftStop)));
    // Hands are evaluated in the same parent coordinates as the turning handlebar.
-   gripPosition(side);
+   gripPosition(l);
    const twist=side===-1?throttlePose:0;
    l.hand.position.copy(hand);
    l.hand.quaternion.copy(steering.quaternion).multiply(l.gripRotation).multiply(wristTurn.setFromAxisAngle(gripAxis,-RIDER_TUNING.throttleWrist*twist));
@@ -623,7 +627,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
    // Stand back far enough to open the elbows while the farther grip stays reachable.
    let setback=-Infinity;
    for(const l of limbs){
-    gripInBike(grip,l.side);
+    gripInBike(grip,l);
     root.parent.localToWorld(grip);root.worldToLocal(grip);
     wristTurn.copy(root.quaternion).invert().multiply(steering.quaternion);
     grip.add(a.set(0,0,-RIDER_TUNING.wristOffset).applyQuaternion(wristTurn));
@@ -693,7 +697,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
     ankle.y+=.045*Math.sin(Math.PI*settle);
    }else ankle.copy(a);
    placeLeg(l,bootTurn);
-   if(holding>0)gripInBike(grip,sign);
+   if(holding>0)gripInBike(grip,l);
    else grip.copy(l.hand.position).add(rootStart);
    root.parent.localToWorld(grip);root.worldToLocal(grip);
    const release=T.MathUtils.smoothstep(mix,sign===side?.68:.45,sign===side?.97:.82)*(1-holding);
