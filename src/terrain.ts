@@ -1,8 +1,8 @@
 import {roadsideRelief} from './roadside-relief';
 import {terrainNoise} from './terrain-noise';
 import {inSchool} from './driving-school';
-import {onTimberDeck,footbridge,forestFord,mossWall} from './alem-da-rodovia';
-import {basins,basinNear,tailwater,shoreDistance,interiorHeight,onFord,railCut,onRailBridge} from './interior-terrain';
+import {inForestFord,onTimberDeck,footbridge,forestFord,mossWall} from './alem-da-rodovia';
+import {ford,fordSection,basins,basinNear,tailwater,shoreDistance,interiorHeight,onFord,railCut,onRailBridge} from './interior-terrain';
 import {onCobbles} from './pavement';
 import {floors} from './floors';
 import {junctionTrack,streamedTracks,shoulderWidth} from './road-junctions';
@@ -264,6 +264,20 @@ function terrainGround(x:number,z:number,referenceY?:number){
  if(referenceY===undefined)return base;
  const ramp=viaductPosition(x,z);
  return ramp&&ramp.nearest.distance<=viaduct.width/2&&referenceY>=base+ramp.lift-1.15?base+ramp.lift:base;
+}
+// Visible water at a tyre, independent of the deeper collision boundary.
+export function waterSurfaceAt(x:number,z:number):number|undefined{
+ if(inForestFord(x,z))return height(x,z)+pavementLift+.095;
+ if(onFord(x,z)&&Math.abs(z-ford.z)<13){
+  const {center,radius}=fordSection(z-ford.z);
+  if(Math.abs(x-ford.x-center)<radius)return height(x,z)+.14;
+ }
+ if(x>6200&&Math.abs(z)<=8500&&x>=shoreline(z)&&height(x,z)<=0)return 0;
+ const basin=basinNear(x,z);
+ if(basin&&shoreDistance(basin,x,z)<=0&&!onReservoirBridge(x,z)&&height(x,z)<=basin.level)return basin.level;
+ if(Math.abs(z-creek.z)<=creekHalfLength&&Math.abs(x-creekX(z))<creekWidth/2&&!onCreekDeck(x,z)&&height(x,z)<=42)return 42;
+ if(z>=riverStart&&z<=riverEnd&&Math.abs(x-riverX(z))<riverWidth/2&&!bridgeAt(x,z)&&height(x,z)<=waterY(z))return waterY(z);
+ for(const l of lakes)if((x-l.x)**2+(z-l.z)**2<(l.r+6)**2&&height(x,z)<=12)return 12;
 }
 export function deepWater(x:number,z:number){
  if(onReservoirBridge(x,z))return false;

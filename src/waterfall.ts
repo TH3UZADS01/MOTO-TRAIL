@@ -8,7 +8,7 @@ const yaw=-Math.atan2(27,18);
 const radius=(a:number)=>1+.045*Math.sin(5*a)+.035*Math.cos(3*a);
 
 // Local +Z faces the trail. The edge of the pool and the lookout share one datum.
-export function waterfall(site:Point,level:number,hits:Obstacle[],fixtures:T.Vector3[]){
+export function waterfall(site:Point,level:number,hits:Obstacle[],fixtures:T.Vector3[],poolMaterial?:T.Material){
  const group=new T.Group();
  group.name='Cachoeira · mirante';
  group.position.set(site.x+27,level,site.z-18);
@@ -86,7 +86,7 @@ export function waterfall(site:Point,level:number,hits:Obstacle[],fixtures:T.Vec
  }
  basin.setIndex(indices);basin.setAttribute('position',new T.Float32BufferAttribute(positions,3));
  basin.setAttribute('color',new T.Float32BufferAttribute(colors,3));basin.computeVertexNormals();
- const pool=new T.Mesh(basin,new T.MeshStandardMaterial({vertexColors:true,roughness:.22,emissive:0x032023}));
+ const pool=new T.Mesh(basin,poolMaterial??new T.MeshStandardMaterial({vertexColors:true,roughness:.22,emissive:0x032023}));
  pool.name='Poço';group.add(pool);
  for(let i=0;i<88;i++){
   const a=tau*i/88,r=radius(a),x=15*r*Math.cos(a),z=10*r*Math.sin(a),s=.48+rand()*1.2;

@@ -31,7 +31,7 @@ export function* makeWorldSteps(scene:T.Scene){
  function addPavement(mesh:ReturnType<typeof ribbon>){
   floors.mesh(mesh.geometry);scene.add(mesh);
  }
- obstacles.length=0;fixed.length=0;const sea=makeSea(scene);const existing=new Set(scene.children);
+ obstacles.length=0;fixed.length=0;const waters=inlandWater();makeSea(scene,waters);const existing=new Set(scene.children);
  const materials=new Map<number,T.MeshStandardMaterial>();
  const boxes=new Map<string,T.BoxGeometry>();
  const material=(color:number)=>{if(!materials.has(color))materials.set(color,new T.MeshStandardMaterial({color,roughness:.9}));return materials.get(color)!};
@@ -47,9 +47,8 @@ export function* makeWorldSteps(scene:T.Scene){
  }
  function sign(text:string,x:number,z:number,angle:number,fasciaY?:number){const c=document.createElement('canvas');c.width=768;c.height=192;const ctx=c.getContext('2d')!;ctx.fillStyle='#304d40';ctx.fillRect(0,0,768,192);ctx.strokeStyle='#e5d8b4';ctx.lineWidth=8;ctx.strokeRect(8,8,752,176);ctx.fillStyle='#fff1cc';ctx.font='bold 40px sans-serif';ctx.textAlign='center';ctx.fillText(text,384,113,735);const texture=new T.CanvasTexture(c);texture.colorSpace=T.SRGBColorSpace;const mat=new T.MeshBasicMaterial({map:texture});const y=height(x,z);for(const side of [-1,1]){const m=new T.Mesh(new T.PlaneGeometry(5,1.25),mat);m.rotation.y=angle+(side<0?Math.PI:0);m.position.set(x+Math.sin(angle)*.07*side,fasciaY??y+2.5,z+Math.cos(angle)*.07*side);m.userData.label=text;scene.add(m)}if(fasciaY!==undefined)return;box(x,y+.94,z,.18,1.88,.18,0x655744);block(x,z,.25)}
  // Paved and dirt routes share the exact geometry used by physics.
- const waters=inlandWater();
  const buildRoads=horizonRoads(waters.river),interiorProps=interiorScenery();
- const spillway=interiorWaters(scene,waters.lake);
+ const spillway=interiorWaters(scene,waters.lake,waters.ford);
  const buildSpeedHumps=speedHumpMeshes();
  const streamedIds=new Set([...horizons.roads,horizons.bypass,...interior.roads].map(t=>t.id));
  for(const route of routes.filter(t=>!streamedIds.has(t.id))){const bed=route.id===BRISA_VIADUCT?viaductRoadBed:undefined;
@@ -273,7 +272,7 @@ export function* makeWorldSteps(scene:T.Scene){
   }}
  // Small interior destinations make the branches worth exploring.
  const falls=specials.find(p=>p.kind==='waterfall')!;
- const lookout=waterfall(falls,height(falls.x,falls.z),fixed,serviceFixtures);
+ const lookout=waterfall(falls,height(falls.x,falls.z),fixed,serviceFixtures,waters.pool);
  scene.add(lookout.group);
  sign('MIRANTE  ·  CACHOEIRA',lookout.sign.x,lookout.sign.z,lookout.yaw);
  for(const p of specials){access(p,p.kind==='farm'?35:p.kind==='waterfall'?14:24);const safe=(x:number,z:number,r=4)=>!nearRoute(x,z,r+5);
@@ -426,12 +425,12 @@ export function* makeWorldSteps(scene:T.Scene){
   const key=Math.round(obstacle.x/256)+','+Math.round(obstacle.z/256);
   if(!fixedCells.has(key))fixedCells.set(key,[]);fixedCells.get(key)!.push(obstacle);
  }
- return {setViewDistance(v:number){viewDistance=Math.min(900,Math.max(300,v))},get ready(){return ready},queue,get activeChunks(){return activeChunks},get colliderMs(){return colliderMs},get chunkCount(){return chunks.size},homes,setHomeAccess(allowed:(index:number)=>boolean,visiting?:(index:number)=>boolean){
+ return {waters,setViewDistance(v:number){viewDistance=Math.min(900,Math.max(300,v))},get ready(){return ready},queue,get activeChunks(){return activeChunks},get colliderMs(){return colliderMs},get chunkCount(){return chunks.size},homes,setHomeAccess(allowed:(index:number)=>boolean,visiting?:(index:number)=>boolean){
   for(const home of homes)if(home.setOwned(allowed(home.index),visiting?.(home.index)))physicsCell='';
  },workplaces,dealers,shops,depots,convenienceStores,pumps,washBays,townStops:interiorProps.townStops,updatePlaceLights,update(x:number,z:number,time:number,speed=0,heading=0){
   lookout.update(x,z,time);
   spillway(x,z,time);
-  updateHomes(x,z,time);sea.update(time);waters.update(time);const gx=Math.round((x+Math.sin(heading)*Math.min(95,speed*2))/256),gz=Math.round((z+Math.cos(heading)*Math.min(95,speed*2))/256),key=gx+','+gz;if(key!==cell){cell=key;
+  updateHomes(x,z,time);waters.update(time);const gx=Math.round((x+Math.sin(heading)*Math.min(95,speed*2))/256),gz=Math.round((z+Math.cos(heading)*Math.min(95,speed*2))/256),key=gx+','+gz;if(key!==cell){cell=key;
   for(const g of landmarks.values())g.visible=Math.hypot(g.userData.center.x-x,g.userData.center.z-z)<1800;
   ridgeMesh.visible=x<-1800;
   queue.cancel('ridge');

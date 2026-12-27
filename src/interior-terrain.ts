@@ -40,6 +40,11 @@ export function basinNear(x:number,z:number,margin=0,includeTailwater=true){
 const wetRoad=interior.roads.find(r=>r.id==='roca')!;
 export const ford=wetRoad.points[Math.floor(wetRoad.points.length*.32)];
 export const onFord=(x:number,z:number)=>Math.abs(x-ford.x)<6&&Math.abs(z-ford.z)<14;
+// Keep the crossing wide at the road and narrow it into the muddy verges.
+export function fordSection(d:number){
+ const bend=smoothstep(Math.abs(d),3,12);
+ return {center:bend*Math.sin(d*.48),radius:(5.1+.35*Math.cos(d*.92))*(1-.96*bend)};
+}
 const railIndex=Math.floor(interior.rail.length*.61);
 const ra=interior.rail[railIndex],rb=interior.rail[railIndex+1];
 export const railSpan={x:ra.x,z:ra.z,yaw:Math.atan2(rb.x-ra.x,rb.z-ra.z)};

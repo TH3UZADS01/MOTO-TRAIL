@@ -41,7 +41,7 @@ import { worldMap } from "./world-map";
 import { minimapView } from "./minimap";
 import {basins,railSpan,shoreline} from './interior-terrain';
 import {reservoirBridge} from './reservoir-bridge';
-import {besideTrack,dam,inForestFord} from './alem-da-rodovia';
+import {besideTrack,dam} from './alem-da-rodovia';
 import { CrashView } from "./crash-view";
 import { OnFoot } from "./on-foot";
 import { GAS_PRICE, capacities, formatLiters, fuelCents, pumpCents, pumpQuote } from "./fuel";
@@ -103,6 +103,7 @@ import {
   routes,
   bridges,
   specials,
+  waterSurfaceAt,
 } from "./terrain";
 import { RideNetwork, type RideCheckpoint } from "./network";
 import {oilLamp,oilVisuals} from './oil-visuals';
@@ -338,7 +339,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   });
   const showOil=oilVisuals(scene);
   const tireParticles = new TireParticles(scene);
-  const stream = forestStream(scene);
+  const stream = forestStream(scene,world.waters);
   tireParticles.points.layers.set(1);
   let explorationWasPlaying = false;
   const exploration = new ExplorationProgress(pois),
@@ -3182,7 +3183,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     const weather=dayCycle.weather;
     ride.wetness=weather.wet;
     ride.windX=weather.windX;ride.windZ=weather.windZ;
-    const fordContact=!ride.airborne&&inForestFord(ride.x,ride.z);
+    const fordContact=foot.riding&&!ride.airborne&&waterSurfaceAt(ride.x,ride.z)!==undefined;
     if(fordContact)lastSplash=now;
     bike.dirt.wet.value=bike.riderRig.clothingDirt.wet.value=Math.max(weather.wet,1-(now-lastSplash)/18000);
     const trafficLights=Math.max(day.night,weather.visibility);

@@ -84,12 +84,15 @@ test('river sections share their banks and water animation clock',()=>{
  }
  assert.ok(left.attributes.normal.getY(0)>0);
  const water=inlandWater();
- const shaders=[water.lake,water.river].map(mat=>{
+ const shaders=[water.lake,water.river,water.stream,water.ford,water.pool,water.sea].map(mat=>{
   const shader={...T.ShaderLib.standard,uniforms:{}} as Parameters<typeof mat.onBeforeCompile>[0];
   mat.onBeforeCompile(shader,{} as T.WebGLRenderer);
   assert.match(shader.fragmentShader,/normal=normalize\(normal\+ripple\)/);
   return shader;
  });
  water.update(1500);
- for(const shader of shaders)assert.equal(shader.uniforms.waterTime.value,1.5);
+ for(const shader of shaders){
+  assert.equal(shader.uniforms.waterTime.value,1.5);
+  assert.equal(shader.uniforms.wakes.value,water.rings);
+ }
 });

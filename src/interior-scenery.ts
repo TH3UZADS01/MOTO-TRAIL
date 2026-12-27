@@ -2,7 +2,7 @@ import {school,schoolDoor,schoolBuilding,lane,cones,path as course,edge,boundari
 import * as T from 'three';
 import {interior,stations} from './map-layout';
 import {besideTrack,dam,town,inSaoBento,forestFord,streamSection,footbridge,mossWall,type InteriorSite} from './alem-da-rodovia';
-import {basins,reservoir,tailwater,shoreDistance,shoreline,ford,railSpan} from './interior-terrain';
+import {basins,reservoir,tailwater,shoreDistance,shoreline,ford,fordSection,railSpan} from './interior-terrain';
 import {flowingDrops} from './waterfall';
 import {height,nearRoute,deepWater,nearest,nearestRoute,roadBed,terrainPatch,pavementLift} from './terrain';
 import {floors} from './floors';
@@ -840,16 +840,21 @@ function siteScene(b:Batch,site:InteriorSite,yaw:number){
  }
 }
 
-export function interiorWaters(scene:T.Scene,mat:T.Material){
+export function interiorWaters(scene:T.Scene,mat:T.Material,fordMaterial=mat){
  for(const basin of basins){
   const outline=shoreline(basin),shape=new T.Shape(outline.map(p=>new T.Vector2(p.x,-p.z)));
   const g=new T.ShapeGeometry(shape).rotateX(-Math.PI/2).translate(0,basin.level,0);
   worldUV(g,7);scene.add(new T.Mesh(g,mat));
  }
- const g=new T.PlaneGeometry(11,26,4,8).rotateX(-Math.PI/2).translate(ford.x,0,ford.z);
+ const g=new T.PlaneGeometry(2,26,20,40).rotateX(-Math.PI/2);
  const pos=g.attributes.position;
- for(let i=0;i<pos.count;i++)pos.setY(i,height(pos.getX(i),pos.getZ(i))+.14);
- g.computeVertexNormals();worldUV(g,4);scene.add(new T.Mesh(g,mat));
+ for(let i=0;i<pos.count;i++){
+  const z=pos.getZ(i),{center,radius}=fordSection(z),x=center+pos.getX(i)*radius;
+  pos.setXYZ(i,x,height(ford.x+x,ford.z+z)+.14,z);
+ }
+ g.computeVertexNormals();
+ const crossing=new T.Mesh(g,fordMaterial);
+ crossing.position.set(ford.x,0,ford.z);scene.add(crossing);
  const spillway=new T.Group();
  spillway.name='Vertedouro da Barragem do Horizonte';
  spillway.position.set(dam.x,tailwater.level,dam.z);
