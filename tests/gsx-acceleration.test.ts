@@ -19,9 +19,9 @@ test('stock GSX accelerates consistently through 265 km/h on level asphalt',()=>
   assert.equal(r.fallen,false);
   assert.equal(r.gear,5);
   assert.ok(r.speed*3.6>=265);
-  const baseline=20.06;
+  const baseline=20.90;
   const mode=`${hz} Hz`;
-  assert.ok(Math.abs(time100-3.16)<.05,`${mode}: 0–100 ${time100}s`);
+  assert.ok(Math.abs(time100-3.25)<.05,`${mode}: 0–100 ${time100}s`);
   assert.ok(Math.abs(elapsed-baseline)<.06,`${mode}: 0–265 ${elapsed}s (before ${baseline}s)`);
  }
 });

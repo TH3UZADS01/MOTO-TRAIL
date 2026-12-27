@@ -37,13 +37,14 @@ function measure(spec:VehicleSpec,setup:Setup,tuck=1){
  const r=bike(spec,setup);
  const theory=(spec.topGearLimitRpm??spec.redlineRpm)*2*Math.PI*spec.wheelRadius*3.6/
    (60*spec.gearRatios[spec.gears-1]*spec.finalDrive*gearingScale(spec.id,setup));
- let peak=0,elapsed=0,reason='timeout',wobble=0,lift=0;
+ let peak=0,elapsed=0,time20=0,reason='timeout',wobble=0,lift=0;
  const times=[0,0,0],shifts=[r.gear];
  let min=Infinity,max=-Infinity;
  for(let frame=1;frame<=300*60;frame++){
   tick(r,true,tuck);
   elapsed=frame*dt;
   const speed=r.speed*3.6;
+  if(!time20&&speed>=20)time20=elapsed;
   peak=Math.max(peak,speed);
   wobble=Math.max(wobble,Math.abs(r.instability.physicalAngle));
   lift=Math.max(lift,r.wheelie);
@@ -59,7 +60,7 @@ function measure(spec:VehicleSpec,setup:Setup,tuck=1){
    max=-Infinity;
   }
  }
- return {peak,theory,elapsed,reason,wobble,lift,fallen:r.fallen,gear:r.gear,rpm:r.engine.rpm,times,shifts};
+ return {peak,theory,elapsed,time20,reason,wobble,lift,fallen:r.fallen,gear:r.gear,rpm:r.engine.rpm,times,shifts};
 }
 
 for(const spec of vehicles){
@@ -104,7 +105,8 @@ for(const spec of vehicles){
  test(spec.id+' | aceleração e escalonamento',()=>{
   const [short,stock,long,extra]=rows;
   assert.ok(short.peak<stock.peak&&stock.peak<long.peak&&long.peak<extra.peak);
-  assert.ok(short.times[0]<=stock.times[0]&&stock.times[0]<=long.times[0]&&long.times[0]<=extra.times[0]);
+  // Compare launches before the first shift. The short R15 shifts just below 40 km/h.
+  assert.ok(short.time20>0&&short.time20<=stock.time20&&stock.time20<=long.time20&&long.time20<=extra.time20);
   assert.ok(extra.elapsed>stock.elapsed);
   baseline[spec.id].forEach((seconds,i)=>{
    if(seconds)assert.ok(stock.times[i]>0&&Math.abs(stock.times[i]-seconds)<.1,stock.times.join('/'));
@@ -153,14 +155,14 @@ for(const spec of vehicles){
  });
 }
 
-// Reference run using the original drivetrain from d6d69a1, seconds to 40/60/100.
+// Reference run with progressive take-up and clutch disengagement on shifts, seconds to 40/60/100.
 // Zero denotes a milestone outside the reach of the stock transmission.
 const baseline:Record<VehicleId,number[]>={
- sahara:[1.68,2.78,6.37],cg150:[2.47,4.2,10.05],pop:[3.55,6.92,0],
- cub:[3.32,5.8,15.63],urban:[3.7,6.6,0],caloi:[6.18,0,0],
- gsx750:[1.33,1.95,3.17],twister:[1.88,3,6.62],r1200gs:[1.28,1.87,3.05],
- xt660r:[1.17,1.80,3.75],tiger800:[1.48,2.17,3.42],africaTwin:[1.2,1.73,2.97],ktm450:[1.22,1.78,3.4],harley:[1.37,2.02,3.98],
- xj6:[2.28,3.17,5.3],r15:[1.67,2.7,5.95],biz:[2.78,4.98,13.92]
+ sahara:[1.93,3.20,7.12],cg150:[2.78,4.68,10.92],pop:[4.15,7.70,0],
+ cub:[3.72,6.38,16.73],urban:[4.28,7.38,0],caloi:[6.82,0,0],
+ gsx750:[1.42,2.02,3.25],twister:[2.15,3.43,7.23],r1200gs:[1.38,1.97,3.37],
+ xt660r:[1.30,2.10,4.23],tiger800:[1.70,2.38,3.80],africaTwin:[1.32,1.85,3.25],ktm450:[1.35,2.07,4.02],harley:[1.58,2.23,4.53],
+ xj6:[2.55,3.43,5.73],r15:[1.92,3.12,6.72],biz:[3.30,5.50,14.87]
 };
 
 test('GSX-R 750 | escala as seis marchas em cada relação final',()=>{

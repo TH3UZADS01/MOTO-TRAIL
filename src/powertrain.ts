@@ -15,6 +15,9 @@ export const ENGINE_TUNING = {
   rpmResponse: 20, // Free or slipping engine reaches 90% of a throttle step in 115 ms.
   rpmFallResponse: 2.5, // Motor livre perde 90% do excesso de giro em cerca de 0,92 s.
   clutchSlipRpm: 700,
+  clutchTakeUpSeconds: 0.25,
+  clutchReleaseSpeed: 3, // m/s
+  shiftClutchHold: 0.075,
   revMatchDuration: 0.3,
   blipThrottle: 0.65,
   revMatchIntensity: 0.32,
@@ -197,7 +200,29 @@ export class Powertrain {
     this.failedStarts.delete(spec.id);
     this.ignition='running';this.rpm=spec.idleRpm;return 'Motor ligado';
   }
-  private shiftTime = 0;
+  private takeUp = 0;
+  private manualLaunch = false;
+  get assistedLever() {
+    const shift = smoothstep(this.shiftCooldown / (this.shiftDelay - ENGINE_TUNING.shiftClutchHold));
+    return Math.max(shift, this.launchLever);
+  }
+  private launchLever = 1;
+  private updateLaunchLever(dt:number, speed:number, throttle:number, lever:number) {
+    const {clutchReleaseSpeed, clutchTakeUpSeconds} = ENGINE_TUNING;
+    const pace = Math.abs(speed);
+    if (pace >= clutchReleaseSpeed || throttle <= 0 || !this.gear || !this.running) {
+      this.manualLaunch = false;
+      this.takeUp = 0;
+    } else if (lever >= 0.8) {
+      // A deliberate release must retain the rider's own timing.
+      this.manualLaunch = true;
+    } else if (!this.shiftCooldown) {
+      this.takeUp = Math.min(1, this.takeUp + dt / clutchTakeUpSeconds);
+    }
+    // Move to the bite point under throttle, then let road speed finish engagement.
+    this.launchLever = this.manualLaunch ? 0 :
+      (1 - smoothstep(pace / clutchReleaseSpeed)) * (1 - 0.5 * this.takeUp);
+  }
   oilRoughness=0;
   private get shiftDelay(){return ENGINE_TUNING.shiftDelay+this.oilRoughness*ENGINE_TUNING.shiftBlend}
   private shiftCooldown = 0;
@@ -449,7 +474,9 @@ export class Powertrain {
     this.cutting = false;
     this.clutch = 0;
     this.lugging = false;
-    this.shiftTime = 0;
+    this.takeUp = 0;
+    this.manualLaunch = false;
+    this.launchLever = 1;
     this.shiftCooldown = 0;
     this.phase = 0;
     this.revMatchTime = 0;
@@ -472,7 +499,6 @@ export class Powertrain {
       this.clearShiftPulse();
       this.gear = 0;
       this.shiftCooldown = this.shiftDelay;
-      this.shiftTime = 0;
       this.clutch = 0;
       this.cancelBlip();
       this.resetLeverRelease();
@@ -487,8 +513,8 @@ export class Powertrain {
     if (direction === -1 && nextRpm > spec.redlineRpm) return false;
     this.shiftFromGear ||= oldGear;
     this.gear = next;
+    this.clutch = 0;
     this.shiftCooldown = this.shiftDelay;
-    this.shiftTime = 0;
     this.limiting = false;
     this.cutting = false;
     if (direction === -1) {
@@ -512,7 +538,11 @@ export class Powertrain {
     automatic = true,
     lever = 0,
   ) {
-    if(!this.running){this.shiftCooldown=Math.max(0,this.shiftCooldown-dt);return}
+    if(!this.running){
+      this.shiftCooldown=Math.max(0,this.shiftCooldown-dt);
+      this.updateLaunchLever(dt,speed,0,lever);
+      return;
+    }
     const previousRpm=this.rpm, previousGear=this.gear;
     if(lever<1)this.updateEngaged(dt,speed,spec,topSpeed,throttle,brake,push,automatic);
     else{
@@ -527,7 +557,12 @@ export class Powertrain {
       this.ratio=clamp((this.rpm-spec.idleRpm)/(spec.redlineRpm-spec.idleRpm),0,1);
       this.updateLimiter(dt,this.rpm,spec,throttle,brake,push);
     }
-    if (this.gear !== previousGear) this.shiftFromGear ||= previousGear;
+    if (this.gear !== previousGear) {
+      this.shiftFromGear ||= previousGear;
+      this.shiftCooldown = this.shiftDelay;
+    }
+    this.updateLaunchLever(dt,speed,throttle,lever);
+    this.clutch = Math.min(this.clutch, 1 - this.assistedLever);
     this.updateShiftPulse(dt, speed, spec, throttle, lever, push);
   }
   private updateEngaged(
@@ -575,7 +610,6 @@ export class Powertrain {
         (wheelRpm >= spec.redlineRpm - 180 || speedKmh >= gearMax)
       ) {
         this.gear++;
-        this.shiftCooldown = this.shiftDelay;
         wheelRpm = this.wheelRpmFromSpeed(speed, spec);
       } else if (
         this.gear > 1 &&
@@ -585,7 +619,6 @@ export class Powertrain {
         const oldGear = this.gear;
         this.gear--;
         downshiftSteps = oldGear - this.gear;
-        this.shiftCooldown = this.shiftDelay;
         wheelRpm = this.wheelRpmFromSpeed(speed, spec);
       }
     }

@@ -3488,9 +3488,6 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       const held = kick||keys.has("KeyB") || pad.starter || touchInputs.starter;
       const clutch =
         keys.has("ShiftLeft") || keys.has("ShiftRight") || touchInputs.clutch ? 1 : pad.clutch;
-      if(foot.riding&&!ride.fallen&&!stopped&&!push&&!explorationBlocking){
-        handLevers={clutchLever:clutch,frontBrake:brake};
-      }
       if (foot.riding && !ride.fallen && !stopped && !explorationBlocking) {
         const safe = safeToStart(
           ride.spec.id,
@@ -3630,6 +3627,9 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
           saveDirt(dirtLevels,clothes.value);
           notify("Lavagem concluída · moto limpa!");
         }
+      }
+      if(foot.riding&&!ride.fallen&&!stopped&&!push&&!explorationBlocking){
+        handLevers={clutchLever:Math.max(clutch,ride.engine.assistedLever),frontBrake:brake};
       }
       wheelieDebugTimer += dt;
       if (wheelieDebugTimer >= 0.25) {

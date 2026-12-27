@@ -115,7 +115,9 @@ test('countersteering follows the skid in both directions without reversing the 
 test('loose ground turns excess drive into recoverable wheelspin and lateral motion',()=>{
  for(const id of ['gsx750','ktm450'] as const){
   const {ride,slide,spin,lift,offset}=launch(id,'terra');
-  assert.ok(spin>.05&&slide<=.32&&(id==='gsx750'?slide>.03&&offset>.02:slide<.03&&offset<.02),JSON.stringify({id,spin,slide,offset})); 
+  // The gradual take-up keeps the KTM closer to grip than a dumped clutch.
+  if(id==='ktm450')assert.ok(spin<clutchStart('terra').spin);
+  assert.ok(spin>(id==='ktm450'?.01:.05)&&slide<=.32&&(id==='gsx750'?slide>.03&&offset>.02:slide<.03&&offset<.02),JSON.stringify({id,spin,slide,offset}));
   assert.ok(lift<.18,JSON.stringify({id,lift}));
   assert.ok(launch(id,'terra',.4).slide<=slide,id);
   for(let i=0;i<60;i++)ride.step(1/60,0,0,0,[]);
