@@ -1,4 +1,5 @@
 import type {Fleet,Request} from './parking.mjs';
+import {roomSpeedLimit,speedVersion} from './ride-limits.mjs';
 import type {BikeStyle} from './bike-style';
 import type {HandLevers} from './rider-hand';
 import type {RoadNotice} from './road-events';
@@ -39,6 +40,10 @@ function legacyAppearance(state:Omit<RiderState,'sequence'>){
 interface Session {trafficEnabled:boolean;trafficDensity:TrafficDensity;code:string;instance:string;id:string;token:string;name:string;vehicleId:VehicleId;url:string;deadline?:number;serverDeadline?:number;reservationMs:number}
 interface Events {bayBlocked?:(x:number,z:number)=>void;haul?:(r:{key:string;amount:number})=>boolean;recovery?:(value:Recovery|null)=>void;checkpoint?:()=>RideCheckpoint;sessionChanged?:(scope:string)=>void;roomPlayers?:(connectedCount:number|undefined)=>void;carpool?:(driverId:string|undefined,walker?:WalkerPose)=>void;carpoolNotice?:(message:string)=>void;impact?:(event:TrafficImpact)=>void;traffic?:(packet:{at?:unknown;cars?:unknown})=>void;clearTraffic?:()=>void;roads?:(notices:RoadNotice[])=>void;horn:(id:string)=>void;status:(text:string)=>void;welcome:(state:RiderState,code:string,id:string,checkpoint?:RideCheckpoint,resumed?:boolean)=>void;players:(players:RemotePlayer[])=>void;ended:()=>void}
 export class RideNetwork {
+ private acknowledged=-1;
+ private wireVersion=1;
+ private retryIndex=0;
+ private retryTimer?:ReturnType<typeof setTimeout>;
  motocrossVersion=0;
  motocrossTiming:MotocrossTiming=1;
  cloudMotocross=false;
@@ -91,8 +96,10 @@ export class RideNetwork {
  get clock(){return Date.now()+this.clockOffset}
  constructor(private events:Events,readonly url=multiplayerUrl){
   window.addEventListener('offline',()=>{if(this.session&&!this.recovery)this.interrupt('offline')});
+  window.addEventListener('online',()=>{if(this.recovery?.cause==='offline')this.retry()});
  }
  get active(){return !!this.session}
+ get retryScheduled(){return this.retryTimer!==undefined}
  get connected(){return this.socket?.readyState===WebSocket.OPEN&&!!this.session&&!this.connecting&&!this.recovery}
  private store(){try{if(this.session)sessionStorage.setItem('ride-room-v2',JSON.stringify(this.session));else sessionStorage.removeItem('ride-room-v2')}catch{}}
  restore(){try{const s=JSON.parse(sessionStorage.getItem('ride-room-v2')||'null');if(s?.token&&s?.code&&s.instance&&s.url===this.url){const pending=!!s.deadline;this.session=s;this.name=s.name;this.vehicleId=s.vehicleId;this.wanted=true;this.interrupt('interrupted');if(!pending)this.retry()}}catch{}}
@@ -101,12 +108,13 @@ export class RideNetwork {
   this.name=name.trim();this.vehicleId=vehicleId;this.wanted=true;this.open(type,code.trim().toUpperCase(),trafficEnabled,trafficDensity);
  }
  private detach(){
+  clearTimeout(this.retryTimer);this.retryTimer=undefined;
   this.assistance=undefined;this.supportsAssistance=this.cloudAssistance=false;
   this.pendingParking?.finish('Conexão interrompida.');this.parking=[];
   ++this.generation;clearTimeout(this.timer);this.connecting=false;
   const ws=this.socket;this.socket=undefined;ws?.close();
  }
- private interrupt(cause:Recovery['cause'],message?:string){
+ private interrupt(cause:Recovery['cause'],message?:string,automatic=true){
   if(!this.session)return;
   this.detach();
   if(!this.recovery){
@@ -120,6 +128,13 @@ export class RideNetwork {
   }
   else this.recovery.attemptFailed=true;
   this.recovery.message=message;
+  if(automatic&&navigator.onLine!==false&&this.wanted){
+   const delay=[600,2000,5000,10000][this.retryIndex];
+   if(delay!==undefined&&delay<this.remaining){
+    this.retryIndex++;
+    this.retryTimer=setTimeout(()=>{this.retryTimer=undefined;if(navigator.onLine!==false)this.retry()},delay);
+   }
+  }
   this.events.recovery?.(this.recovery);
  }
  private finishRecovery(end:NonNullable<Recovery['end']>){
@@ -132,6 +147,7 @@ export class RideNetwork {
  }
  retry(){
   if(!this.session||!this.recovery||this.recovery.end||this.connecting)return;
+  clearTimeout(this.retryTimer);this.retryTimer=undefined;
   if(this.remaining<=0){this.finishRecovery('expired');return}
   this.open('resume',this.session.code);
  }
@@ -166,7 +182,7 @@ export class RideNetwork {
    if(m.type==='error'){
     if(m.fatal&&this.session){
      if(['expired','closed','invalid'].includes(m.reason))this.finishRecovery(m.reason);
-     else this.interrupt('interrupted',m.message);
+     else this.interrupt('interrupted',m.message,m.reason==='busy'||m.reason==='rate');
     }else if(m.fatal)this.fail(m.message);else this.events.status(m.message);
     return;
    }
@@ -201,6 +217,8 @@ export class RideNetwork {
     clearTimeout(this.timer);if(m.world!==WORLD||!m.instance||m.reservationMs!==300000){this.fail('Versão diferente do servidor. Recarregue o jogo.');return}
     if(type==='resume'&&(this.session?.instance!==m.instance||this.session?.id!==m.id||this.session?.code!==m.code)){this.finishRecovery('closed');return}
     this.modernAppearance=m.appearanceVersion>=2;
+    this.wireVersion=m.speedVersion===speedVersion?speedVersion:1;
+    this.acknowledged=-1;this.retryIndex=0;this.lastSent=-Infinity;
     this.customMirrors=m.customMirrors===true;
     this.expeditionJacket=m.expeditionJacket===true;
     this.motocrossVersion=m.motocrossVersion===1?1:0;
@@ -239,6 +257,8 @@ export class RideNetwork {
     if(Number.isFinite(m.at))this.clockOffset=m.at-Date.now();
     const players:RemotePlayer[]=m.players;
     const local=players.find(p=>p.id===this.session?.id);
+    const ack=local?.state.sequence;
+    if(ack!==undefined&&Number.isSafeInteger(ack)&&ack>this.acknowledged&&ack<this.sequence)this.acknowledged=ack;
     this.events.roomPlayers?.(local?.connected===true?players.filter(p=>p.connected===true).length:undefined);
     this.hasPassenger=players.some(p=>p.state.passengerOf===local?.id&&!!local);
     this.events.roads?.(m.roadEvents??[]);
@@ -247,7 +267,8 @@ export class RideNetwork {
    }
   };
   ws.onerror=()=>{};
-  ws.onclose=()=>{if(generation!==this.generation)return;
+  ws.onclose=event=>{if(generation!==this.generation)return;
+   if(this.session&&event?.code)console.warn('[Moto Trail] WebSocket encerrado',event.code,'silêncio (ms)',Math.round(performance.now()-this.lastMessage));
    if(this.session)this.interrupt(navigator.onLine===false?'offline':'interrupted');
    else if(this.wanted)this.fail('Servidor indisponível. Tente entrar novamente.');
   };
@@ -335,13 +356,19 @@ export class RideNetwork {
  }
  private expeditionJacket=false;
  canSendState(now:number,force=false){
-  return this.connected && (force||now-this.lastSent>=100) && (this.socket!.bufferedAmount??0)<=16384;
+  // bufferedAmount can be zero while a proxy queues upstream frames. The
+  // echoed sequence lets us drop obsolete poses until the server catches up.
+  const outstanding=this.sequence-this.acknowledged-1;
+  const interval=outstanding>=8?2000:100;
+  return this.connected && (force||now-this.lastSent>=interval) && (this.socket!.bufferedAmount??0)<=16384;
  }
  send(state:Omit<RiderState,'sequence'>,now:number,force=false,assistance?:AssistanceFrame){
   if(!this.canSendState(now,force))return;
   this.lastSent=now;
   const appearance=this.modernAppearance?state:legacyAppearance(state);
   const {braking,mechanical,...rest}=appearance;
+  rest.speed=Math.max(-1.3,Math.min(roomSpeedLimit(rest.vehicleId,this.wireVersion),rest.speed));
+  if(rest.burnoutSpeed!==undefined)rest.burnoutSpeed=Math.min(rest.burnoutSpeed,50);
   if(!this.expeditionJacket&&rest.parts?.top==='couro')rest.parts={...rest.parts,top:'original'};
   const update:{sequence:number;braking?:boolean}={sequence:this.sequence++};
   if(braking!==undefined&&braking!==this.lastBraking){update.braking=braking;this.lastBraking=braking}

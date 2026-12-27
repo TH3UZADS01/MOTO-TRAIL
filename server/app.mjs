@@ -2,6 +2,7 @@ import {validDelivery,shareDeliveries} from '../src/couriers.mjs';
 import {finishes,validKit,validMirror} from '../src/custom-kit.mjs';
 import {blockedBay,fleets,parkingCommand,restoreParking,releaseGuestBikes,validRegistration} from './parking.mjs';
 import {RoomTraffic} from './traffic.mjs';
+import {roomSpeedLimit,speedVersion} from '../src/ride-limits.mjs';
 import {reservationMs, trackReturnPoint, parkedState, checkpoint} from './ride-reservation.mjs';
 import {roomMotocross} from './motocross.mjs';
 import {motocrossTimingVersion} from '../src/motocross-results.mjs';
@@ -176,21 +177,7 @@ export function validState(s) {
     finite(s.lean, -0.8, 0.8) &&
     finite(s.steer, -1, 1) &&
     (s.barAngle === undefined || finite(s.barAngle, -.7, .7)) &&
-    finite(
-      s.speed,
-      -1.3,
-      s.vehicleId === "gsx750"
-        ? 90
-        : (s.vehicleId === "tiger800" || s.vehicleId === "xj6" || s.vehicleId === "r1200gs" || s.vehicleId === "africaTwin")
-          ? 75
-          : s.vehicleId === "twister" || s.vehicleId === "harley"
-            ? 57
-            : s.vehicleId === "xt660r" || s.vehicleId === "r15" || s.vehicleId === "sahara" || s.vehicleId === "ktm450"
-              ? 51
-              : s.vehicleId === "cg150"
-                ? 40
-                : 38,
-    ) &&
+    finite(s.speed,-1.3,roomSpeedLimit(s.vehicleId)) &&
     Number.isSafeInteger(s.sequence) &&
     s.sequence >= 0
   );
@@ -284,7 +271,7 @@ export function createGameServer({
     res.end(
       JSON.stringify(
         req.url === "/health"
-          ? { ok: true, world: WORLD, assistanceVersion, cloudAssistance:!!assistanceCloud, motocrossVersion:1,carrierVersion:2 }
+          ? { ok: true, world: WORLD, speedVersion, assistanceVersion, cloudAssistance:!!assistanceCloud, motocrossVersion:1,carrierVersion:2 }
           : { error: "Not found" },
       ),
     );
@@ -368,6 +355,7 @@ export function createGameServer({
     let room,
       member,
       count = 0,
+      invalidFrames = 0,
       windowStart = Date.now(),
       joined = false,
       lastHorn = 0;
@@ -394,7 +382,7 @@ export function createGameServer({
         count = 0;
       }
       if (++count > 35)
-        return fail("Muitas mensagens. Reconecte mais tarde.", true);
+        return fail("Muitas mensagens. Reconecte mais tarde.", true, "rate");
       let message;
       try {
         message = JSON.parse(bytes.toString());
@@ -563,8 +551,19 @@ export function createGameServer({
           else room.members.delete(member.id);
           return fail("Não foi possível salvar a sala.", true);
         }
+        // Do not start the client's 10 Hz stream while the first room is
+        // synchronously decoding the lane graph. Queued samples arrive in a burst.
+        if(room.trafficEnabled){
+          if(!room.traffic){
+            const preset=trafficDensities[room.trafficDensity].regionLimit;
+            const regionLimit=Math.min(preset,trafficDriving.regionLimit??preset);
+            room.traffic=new RoomTraffic(Math.max(0,Math.min(4*preset,Math.floor(trafficLimit)||0)),{...trafficDriving,regionLimit});
+          }
+          room.contacts??=new TrafficContacts();
+          activateTraffic(room);
+        }
         send(ws, {
-          type: "welcome",
+          type: "welcome",speedVersion,
           appearanceVersion: 2,
           customMirrors: true,
           expeditionJacket: true,
@@ -587,16 +586,7 @@ export function createGameServer({
           state: compatibleJacket(member.state,member.supportsJacket),
           parking:fleets(room),
         });
-        if(room.trafficEnabled){
-          activateTraffic(room);
-          if(!room.traffic){
-            const preset=trafficDensities[room.trafficDensity].regionLimit;
-            const regionLimit=Math.min(preset,trafficDriving.regionLimit??preset);
-            room.traffic=new RoomTraffic(Math.max(0,Math.min(4*preset,Math.floor(trafficLimit)||0)),{...trafficDriving,regionLimit});
-          }
-          room.contacts??=new TrafficContacts();
-          send(ws,room.traffic.packet());
-        }
+        if(room.trafficEnabled)send(ws,room.traffic.packet());
         broadcast(room);
         if(!confirming)assistance.redeliver(member);
         return;
@@ -770,13 +760,15 @@ export function createGameServer({
         return fail("Estado inválido.", true);
       }
 
+      // A single bad pose must never revoke a healthy connection. Discard it
+      // before touching the authoritative position, checkpoint or sequence.
       if (!validState(message.state)) {
-        console.warn("[MULTIPLAYER] Estado rejeitado:", {
-          campos: Object.keys(message.state ?? {}).length,
-        });
-
-        return fail("Estado inválido.", true);
+        if(++invalidFrames===1)return fail("Estado inválido.");
+        if(invalidFrames>=5)return fail("Estado inválido.",true);
+        return;
       }
+      invalidFrames=0;
+      ws.alive=true;
       const state = message.state;
       if (state.sequence <= (schoolBikes.get(member)??member.state).sequence) return;
       const lesson=state.schoolBike===true;

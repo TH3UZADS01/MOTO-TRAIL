@@ -108,6 +108,41 @@ test('state sampling skips solo, throttled frames and congested sockets',t=>{
  assert.equal(network.canSendState(1100),false);
 });
 
+test('queued snapshots bound outgoing poses and resume with current data, including older speed limits',t=>{
+ const {socket,welcome}=browser(t);
+ const network=makeNetwork(openCareer());
+ t.after(()=>network.leave());
+ network.connect('create','Ana','cg150');welcome(network,'PORTO010');
+ const state={vehicleId:'cg150',x:0,y:12,z:0,heading:1,speed:155/3.6,pitch:0,lean:0,steer:0,burnoutSpeed:61} as const;
+ for(let i=0;i<150;i++)network.send({...state,x:i},1000+i*100);
+ const ws=socket(network),frames=ws.sent.filter(m=>m.type==='state');
+ assert.ok(frames.length<=16&&frames.length>=8);
+ assert.equal((frames[0].state as any).speed,40);
+ assert.equal((frames[0].state as any).burnoutSpeed,50);
+ assert.equal(state.speed,155/3.6);
+ ws.receive({type:'snapshot',world:WORLD,players:[{id:'rider',connected:true,state:frames.at(-1)!.state}]});
+ network.send({...state,x:200},16000);
+ assert.equal((ws.sent.at(-1)!.state as any).x,200);
+});
+
+test('a transport drop retries automatically, and leaving cancels the next retry',t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ const {socket,welcome}=browser(t),store=openCareer(),network=makeNetwork(store);
+ network.connect('create','Ana','pop');welcome(network,'PORTO010');
+ const job=contract(store);
+ socket(network).close();
+ assert.ok(network.retryScheduled);
+ t.mock.timers.tick(600);
+ assert.ok(network.connecting);
+ welcome(network,'PORTO010');
+ assert.equal(socket(network).sent[0].type,'resume');
+ assert.equal(store.state.job?.id,job.id);
+ assert.ok(network.connected);
+ socket(network).close();network.leave();t.mock.timers.tick(30000);
+ assert.equal(network.socket,undefined);
+ assert.equal(network.retryScheduled,false);
+});
+
 test('appearance compatibility is negotiated on entry and resume without changing local clothing',t=>{
  const {socket,welcome}=browser(t);
  const network=makeNetwork(openCareer());

@@ -536,6 +536,26 @@ test('braking state changes replicate, persist when omitted, and reach late join
 });
 test('rate limit terminates flooding sessions',async()=>{const dir=mkdtempSync(join(tmpdir(),'mototrail-online-'));const game=createGameServer({dataDir:dir,origins:[origin]});let c;try{const address=await game.listen(0);c=await client(address.port);c.send(hello('create','Fast'));await c.wait(m=>m.type==='welcome');for(let i=0;i<40;i++)c.send({type:'state',state:state(0,i)});assert.match((await c.wait(m=>m.type==='error')).message,/Muitas/)}finally{c?.ws.terminate();await game.close();if(dir.startsWith(join(tmpdir(),'mototrail-online-')))rmSync(dir,{recursive:true,force:true});}});
 
+test('extra-long gearing and isolated bad poses do not force a new session',async t=>{
+ const dir=mkdtempSync(join(tmpdir(),'mototrail-pose-')),game=createGameServer({dataDir:dir,origins:[origin]});
+ const {port}=await game.listen(0),a=await client(port),b=await client(port);
+ t.after(async()=>{a.ws.terminate();b.ws.terminate();await game.close();rmSync(dir,{recursive:true,force:true})});
+ a.send(hello('create','Ana'));const host=await a.wait(m=>m.type==='welcome');
+ assert.equal(host.speedVersion,2);
+ b.send(hello('join','Beto',{code:host.code}));await b.wait(m=>m.type==='welcome');
+ let sequence=0;
+ for(const [vehicleId,kmh] of [['cg150',155],['xt660r',192],['ktm450',190]]){
+  const frame={...state(-310,sequence++),vehicleId,speed:kmh/3.6};
+  a.send({type:'state',state:frame});
+  await b.wait(m=>m.type==='snapshot'&&m.players.some(p=>p.id===host.id&&p.state.sequence===frame.sequence&&p.state.speed===frame.speed));
+ }
+ a.send({type:'state',state:{...state(-310,sequence++),speed:999}});
+ assert.equal((await a.wait(m=>m.type==='error')).fatal,false);
+ a.send({type:'state',state:state(-309,sequence)});
+ await b.wait(m=>m.type==='snapshot'&&m.players.some(p=>p.id===host.id&&p.state.sequence===sequence&&p.connected));
+ assert.equal(a.ws.readyState,WebSocket.OPEN);
+});
+
 test('large map positions, 100 km/h and horns reach only other riders in the same room, with cooldown',async()=>{
  const dir=mkdtempSync(join(tmpdir(),'mototrail-online-')),game=createGameServer({dataDir:dir,origins:[origin]}),sockets=[];
  try{
