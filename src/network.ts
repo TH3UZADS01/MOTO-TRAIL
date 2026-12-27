@@ -72,7 +72,8 @@ export class RideNetwork {
     clearTimeout(timer);this.pendingParking=undefined;
     if(error)reject(Error(error));else resolve();
    }};
-   this.socket!.send(JSON.stringify({...request,type:'parking',request:id}));
+   const style=request.style&&this.roomStyle({...request.style});
+   this.socket!.send(JSON.stringify({...request,style,type:'parking',request:id}));
   });
  }
  private lastMessage=0;
@@ -199,6 +200,7 @@ export class RideNetwork {
     clearTimeout(this.timer);if(m.world!==WORLD||!m.instance||m.reservationMs!==300000){this.fail('Versão diferente do servidor. Recarregue o jogo.');return}
     if(type==='resume'&&(this.session?.instance!==m.instance||this.session?.id!==m.id||this.session?.code!==m.code)){this.finishRecovery('closed');return}
     this.modernAppearance=m.appearanceVersion>=2;
+    this.customMirrors=m.customMirrors===true;
     this.expeditionJacket=m.expeditionJacket===true;
     this.motocrossVersion=m.motocrossVersion===1?1:0;
     this.motocrossTiming=m.motocrossTiming===2?2:1;
@@ -323,6 +325,13 @@ export class RideNetwork {
  }
  horn(active:boolean){if(this.connected)this.socket!.send(JSON.stringify({type:'horn',active}))}
  private modernAppearance=false;
+ private customMirrors=false;
+ // Older servers close the socket for any mirror option except the BMW pair.
+ // Only adapt outgoing copies, including the style sent with garage requests.
+ private roomStyle<S extends BikeStyle>(copy:S){
+  if(!this.customMirrors&&copy.mirrors!=='r1200gs')delete copy.mirrors;
+  return copy;
+ }
  private expeditionJacket=false;
  canSendState(now:number,force=false){
   return this.connected && (force||now-this.lastSent>=100) && (this.socket!.bufferedAmount??0)<=16384;
@@ -336,7 +345,7 @@ export class RideNetwork {
   const update:{sequence:number;braking?:boolean}={sequence:this.sequence++};
   if(braking!==undefined&&braking!==this.lastBraking){update.braking=braking;this.lastBraking=braking}
   this.socket!.send(JSON.stringify({type:'state',at:this.session?.trafficEnabled?this.clock:undefined,checkpoint:this.events.checkpoint?.(),
-   assistance:this.supportsAssistance?assistance:undefined,state:{...rest,...update,mechanical:this.supportsAssistance?mechanical:undefined}}));
+   assistance:this.supportsAssistance?assistance:undefined,state:{...this.roomStyle(rest),...update,mechanical:this.supportsAssistance?mechanical:undefined}}));
  }
  leave(){
   this.replyToRaceEntry?.(false);

@@ -8,6 +8,11 @@ import type {Obstacle} from './obstacle';
 import type {Fleet,Park,Point} from './parking.mjs';
 
 type Bike=ReturnType<typeof createBike>;
+// Even at zero intensity, adding lights changes the shader program for the scene.
+export function disableBikeLights(bike:Bike){
+ bike.headlight.light.visible=false;
+ bike.brakeLight.glow.visible=false;
+}
 // The walking rig shares a parent with the active bike. Keep its transforms live.
 const hidden=new WeakMap<T.Object3D,boolean>();
 export function hideVehicle(bike:Bike,stored:boolean){
@@ -43,6 +48,7 @@ export class ParkedBikes{
    const stamp=JSON.stringify([v.x,v.z,v.heading,style]);
    if(old?.stamp===stamp)continue;
    const bike=old?.bike??createBike(v.id,style.registration);
+   if(!old)disableBikeLights(bike);
    if(style.registration)bike.licensePlate.setPlate(style.registration);
    bike.rider.visible=false;bike.cargo.visible=!!style.cargo;
    bike.applyStyle(style);bike.dirt.value=style.dirt??0;

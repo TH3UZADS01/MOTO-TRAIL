@@ -36,11 +36,11 @@ function browser(t:TestContext,locks?:unknown){
  const connection={locks,onLine:true};
  set('navigator',connection);set('WebSocket',Socket);set('location',{protocol:'http:'});
  const socket=(network:RideNetwork)=>network.socket as unknown as Socket;
- const welcome=(network:RideNetwork,code:string,place=home,appearanceVersion?:number)=>{
+ const welcome=(network:RideNetwork,code:string,place=home,appearanceVersion?:number,customMirrors?:boolean)=>{
   const resuming=!!network.recovery;
   socket(network).onopen?.();
   socket(network).receive({type:'welcome',world:WORLD,code,instance:code+'-instance',reservationMs:300000,id:'rider',token:'session-token',
-   appearanceVersion,trafficEnabled:true,trafficDensity:'medium',state:{x:place.x,z:place.z}});
+   appearanceVersion,customMirrors,trafficEnabled:true,trafficDensity:'medium',state:{x:place.x,z:place.z}});
   if(resuming)socket(network).receive({type:'resumed'});
  };
  return {socket,welcome,offline:()=>{connection.onLine=false;windowEvents.dispatchEvent(new Event('offline'))},
@@ -130,6 +130,27 @@ test('appearance compatibility is negotiated on entry and resume without changin
  welcome(network,'PORTO010',home,2);
  network.send(state,2000,true);
  assert.deepEqual(socket(network).sent.at(-1)!.state,{...original,sequence:0});
+});
+
+test('mirror support is independent of clothing and renegotiated on resume',t=>{
+ const {socket,welcome}=browser(t);
+ const network=makeNetwork(openCareer());
+ t.after(()=>network.leave());
+ network.connect('create','Ana','pop');
+ welcome(network,'PORTO010',home,2);
+ const state={vehicleId:'pop',x:0,y:0,z:0,heading:0,speed:0,pitch:0,lean:0,steer:0,mirrors:'none'} as const;
+ for(const mirrors of ['none','cub','r1200gs'] as const){
+  const local={...state,mirrors};
+  network.send(local,1000,true);
+  const sent=socket(network).sent.at(-1)!.state as typeof local;
+  assert.equal(sent.mirrors,mirrors==='r1200gs'?mirrors:undefined);
+  assert.equal(local.mirrors,mirrors);
+ }
+ socket(network).onclose?.();
+ network.retry();
+ welcome(network,'PORTO010',home,2,true);
+ network.send(state,2000,true);
+ assert.deepEqual(socket(network).sent.at(-1)!.state,{...state,sequence:0});
 });
 
 test('room occupancy counts only server-confirmed connected members and resets on recovery or leave',t=>{

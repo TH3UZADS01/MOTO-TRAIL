@@ -265,10 +265,11 @@ test('a DETRAN loan is visible to friends without replacing the saved room bike'
  rider.send(hello('create','Ana',{trafficEnabled:false}));
  const w=await rider.wait(m=>m.type==='welcome');
  assert.equal(w.appearanceVersion,2);
+ assert.equal(w.customMirrors,true);
  assert.ok(validState({...state(0),femaleRider:true,jetHelmet:true,parts:{top:'redbull',pants:'baggy',shoes:'jordan',hair:'loose'},riderColors:{shoeTrim:456}}));
  friend.send(hello('join','Beto',{code:w.code}));await friend.wait(m=>m.type==='welcome');
  const observe=seq=>friend.wait(m=>m.type==='snapshot'&&m.players.some(p=>p.id===w.id&&p.state.sequence===seq));
- const own={...state(-17679),z:-7989,speed:0,registration:'BRA2E19'};
+ const own={...state(-17679),z:-7989,speed:0,registration:'BRA2E19',mirrors:'none'};
  rider.send({type:'state',state:own});await observe(0);
  rider.send({type:'state',state:{...state(-17660,1),z:-7985,vehicleId:'cg150',schoolBike:true,color:'#ffcc00',registration:'DTR1A50'}});
  const frame=await observe(1);
@@ -280,6 +281,7 @@ test('a DETRAN loan is visible to friends without replacing the saved room bike'
  const restored=await observe(2);
  assert.equal(restored.players.find(p=>p.id===w.id).state.vehicleId,'cub');
  assert.equal(restored.players.find(p=>p.id===w.id).state.registration,'BRA2E19');
+ assert.equal(restored.players.find(p=>p.id===w.id).state.mirrors,'none');
  assert.equal(restored.parking.find(p=>p.owner===w.id).active.style.registration,'BRA2E19');
 });
 test('a reserved rider resumes at the validated frame, at rest, with private freight and a new credential',async t=>{

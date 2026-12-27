@@ -564,6 +564,7 @@ export function createGameServer({
         send(ws, {
           type: "welcome",
           appearanceVersion: 2,
+          customMirrors: true,
           expeditionJacket: true,
           carrierVersion:2,
           motocrossVersion: 1,
