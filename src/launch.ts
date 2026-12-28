@@ -110,6 +110,9 @@ async function enter(mode:'solo'|'restore'|Room){
   menu.dispose();
   await boot(progress,audio,firstPerson,mode==='solo'?schoolResult:null,assetStart,mode!=='solo');
   progress(100);
+  // Let CSS lay out the instruments behind the opaque loader. The app stays
+  // inert and the ride still starts only after the transition finishes.
+  if(mode==='solo')el('hud').classList.remove('hidden');
   await new Promise(resolve=>setTimeout(resolve,230));
   app.inert=false;
   clearTimeout(photoTimer);

@@ -39,6 +39,17 @@ export class RearViewMirror {
  private active=false;
  private fps:number;
  private lastCapture=-Infinity;
+ private rect?:DOMRect;
+ private observer?:ResizeObserver;
+ private readonly measure=()=>{
+  this.rect=this.showing?this.element.getBoundingClientRect():undefined;
+ };
+ private readonly scheduleMeasure=()=>{
+  if(!this.showing)return;
+  // Re-observe for position-only media query changes as well as size changes.
+  this.observer?.unobserve(this.element);
+  this.observer?.observe(this.element);
+ };
  private width:number;
 
  constructor(private readonly renderer:MirrorRenderer,private readonly element:HTMLElement,options:MirrorOptions={}){
@@ -52,6 +63,10 @@ export class RearViewMirror {
   this.displayMaterial=new T.MeshBasicMaterial({map:this.target.texture,depthTest:false,depthWrite:false,toneMapped:false});
   this.displayScene.add(new T.Mesh(createMirroredQuadGeometry(),this.displayMaterial));
   this.displayCamera.position.z=1;
+  if(typeof ResizeObserver!=='undefined'){
+   this.observer=new ResizeObserver(this.measure);
+   window.addEventListener('resize',this.scheduleMeasure);
+  }
   this.syncVisibility();
  }
 
@@ -112,6 +127,7 @@ export class RearViewMirror {
   const scissor=this.renderer.getScissor(this.scissor);
   const scissorTest=this.renderer.getScissorTest();
   const shadowAutoUpdate=this.renderer.shadowMap.autoUpdate;
+  const updateMatrices=scene.matrixWorldAutoUpdate;
   const previousTarget=this.renderer.getRenderTarget();
   try{
    this.renderer.setRenderTarget(this.target);
@@ -120,8 +136,11 @@ export class RearViewMirror {
    this.renderer.shadowMap.autoUpdate=false;
    if(!this.renderer.autoClear)this.renderer.clear();
    beforeRender?.(this.camera);
+   // The main camera just refreshed this scene. Culling only toggles visibility.
+   if(beforeRender)scene.matrixWorldAutoUpdate=false;
    this.renderer.render(scene,this.camera);
   }finally{
+   scene.matrixWorldAutoUpdate=updateMatrices;
    this.renderer.setRenderTarget(previousTarget);
    this.renderer.setViewport(viewport);
    this.renderer.setScissor(scissor);
@@ -133,8 +152,10 @@ export class RearViewMirror {
 
  renderOverlay(){
   if(!this.enabled||!this.active)return;
-  const rect=this.element.getBoundingClientRect();
-  if(rect.width<=0||rect.height<=0)return;
+  // ResizeObserver reads the fixed HUD slot after CSS layout. Never force
+  // the browser to lay out the entire HUD in the middle of the first draw.
+  const rect=this.observer?this.rect:this.element.getBoundingClientRect();
+  if(!rect||rect.width<=0||rect.height<=0)return;
   const viewport=this.renderer.getViewport(this.viewport);
   const scissor=this.renderer.getScissor(this.scissor);
   const scissorTest=this.renderer.getScissorTest();
@@ -154,7 +175,13 @@ export class RearViewMirror {
   }
  }
 
- dispose(){this.target.dispose();this.displayMaterial.dispose();this.displayScene.traverse(object=>{if(object instanceof T.Mesh)object.geometry.dispose()})}
+ dispose(){
+  if(this.observer){
+   this.observer.disconnect();
+   window.removeEventListener('resize',this.scheduleMeasure);
+  }
+  this.target.dispose();this.displayMaterial.dispose();this.displayScene.traverse(object=>{if(object instanceof T.Mesh)object.geometry.dispose()})
+ }
 
  private createTarget(width:number){
   const target=new T.WebGLRenderTarget(width,width/2,{minFilter:T.LinearFilter,magFilter:T.LinearFilter,depthBuffer:true});
@@ -164,5 +191,9 @@ export class RearViewMirror {
 
  private validateFps(fps:number){if(!Number.isFinite(fps)||fps<1||fps>60)throw new RangeError('Rear mirror FPS must be between 1 and 60.')}
  private validateWidth(width:number){if(!REAR_MIRROR_WIDTHS.some(value=>value===width))throw new RangeError(`Rear mirror width must be one of ${REAR_MIRROR_WIDTHS.join(', ')}.`)}
- private syncVisibility(){this.element.classList.toggle('hidden',!this.enabled||!this.active)}
+ private syncVisibility(){
+  this.element.classList.toggle('hidden',!this.showing);
+  if(this.showing)this.scheduleMeasure();
+  else{this.rect=undefined;this.observer?.unobserve(this.element)}
+ }
 }

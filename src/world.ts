@@ -451,6 +451,8 @@ export function* makeWorldSteps(scene:T.Scene){
  function* chunk(gx:number,gz:number){const group=new StaticCell(),hits:Obstacle[]=[],cx=gx*256,cz=gz*256;let complete=false;
   try{
   const land=yield* terrainSteps(cx,cz,256,terrainSurface(cx,cz)==='sand'?sandMaterial:landMaterial);
+  // Roads and buildings already cover much of this tile. Fill exposed ground last.
+  land.renderOrder=2;
   land.userData.sharedMaterial=true;group.add(land);yield;
   yield* buildRoads(gx,gz,group,hits);yield;buildSpeedHumps(gx,gz,group);yield;
   const closeProps=new T.Group();group.add(closeProps);

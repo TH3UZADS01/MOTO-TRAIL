@@ -64,7 +64,10 @@ export function weatherSky(material: T.MeshBasicMaterial) {
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, {weatherNoise:noise, cloudCover, drift, fairSky});
     shader.vertexShader = 'varying vec3 skyRay;\n' + shader.vertexShader.replace(
-      '#include <begin_vertex>', '#include <begin_vertex>\nskyRay = position;');
+      '#include <begin_vertex>', '#include <begin_vertex>\nskyRay = position;')
+      // Draw the sky last at the far plane. Opaque scenery can now reject
+      // cloud fragments before shading, even beyond the sky sphere radius.
+      .replace('#include <project_vertex>', '#include <project_vertex>\ngl_Position.z=gl_Position.w;');
     shader.fragmentShader = `
       varying vec3 skyRay;
       uniform sampler2D weatherNoise;

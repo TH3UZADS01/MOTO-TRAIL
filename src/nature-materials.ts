@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {surfaceTextures} from './surface-textures';
+import {usePackedARM,surfaceTextures} from './surface-textures';
 import {wetScenery} from './weather-materials';
 
 export type NatureKind='bark'|'rings'|'leaves'|'rock'|'moss';
@@ -14,6 +14,7 @@ export function natureMaterial(kind:NatureKind,color=0xffffff){
   const maps=surfaceTextures(kind==='moss'?'rock':kind);
   material=new T.MeshStandardMaterial({...maps,color,flatShading:true,roughness:1,metalness:0});
   material.name='nature-'+kind;
+  usePackedARM(material);
   wetScenery(material,kind==='moss',kind==='leaves');
   materials.set(key,material);
  }

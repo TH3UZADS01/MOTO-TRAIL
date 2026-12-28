@@ -1,8 +1,51 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
-import {assignLocalBikeLayer,createMirroredQuadGeometry,enableLocalBikeLayer,LOCAL_BIKE_LAYER,REAR_MIRROR_DEFAULTS,rearMirrorCaptureDue,updateRearViewCamera} from '../src/rear-view-mirror';
+import {assignLocalBikeLayer,createMirroredQuadGeometry,enableLocalBikeLayer,LOCAL_BIKE_LAYER,REAR_MIRROR_DEFAULTS,rearMirrorCaptureDue,RearViewMirror,updateRearViewCamera} from '../src/rear-view-mirror';
 import {Ride} from '../src/riding';
+
+test('overlay uses CSS measurements from the observer, including after a resize',t=>{
+ let notify=()=>{},reads=0,top=14,detached=false;
+ const viewport=new EventTarget();
+ Object.assign(globalThis,{window:Object.assign(viewport,{innerHeight:720}),ResizeObserver:class {
+  constructor(fn:()=>void){notify=fn}
+  observe(){} unobserve(){} disconnect(){detached=true}
+ }});
+ t.after(()=>{Reflect.deleteProperty(globalThis,'window');Reflect.deleteProperty(globalThis,'ResizeObserver')});
+ const y:number[]=[];
+ const renderer={
+  autoClear:true,getViewport(){return new T.Vector4()},getScissor(){return new T.Vector4()},
+  getScissorTest(){return false},setViewport(_x:unknown,bottom?:number){if(bottom!==undefined)y.push(bottom)},
+  setScissor(){},setScissorTest(){},render(){}
+ };
+ const slot={classList:{toggle(){}},getBoundingClientRect(){reads++;return {left:10,bottom:top+128,width:256,height:128}}};
+ const mirror=new RearViewMirror(renderer as unknown as T.WebGLRenderer,slot as unknown as HTMLElement);
+ mirror.setActive(true);mirror.renderOverlay();
+ assert.equal(reads,0);
+ notify();mirror.renderOverlay();mirror.renderOverlay();
+ assert.equal(reads,1);
+ top=58;viewport.dispatchEvent(new Event('resize'));notify();mirror.renderOverlay();
+ assert.deepEqual(y,[578,578,534]);
+ mirror.dispose();assert.equal(detached,true);
+});
+
+test('mirror reuses main world transforms and restores automatic updates even on draw failure',()=>{
+ const scene=new T.Scene(),ride=new Ride();
+ const renderer={
+  shadowMap:{autoUpdate:true},autoClear:true,
+  getViewport(){return new T.Vector4()},getScissor(){return new T.Vector4()},
+  getScissorTest(){return false},getRenderTarget(){return null},
+  setRenderTarget(){},setViewport(){},setScissor(){},setScissorTest(){},
+  render(){assert.equal(scene.matrixWorldAutoUpdate,false);throw Error('draw')}
+ };
+ const element={classList:{toggle(){}}} as unknown as HTMLElement;
+ const mirror=new RearViewMirror(renderer as unknown as T.WebGLRenderer,element);
+ mirror.setActive(true);
+ assert.throws(()=>mirror.capture(scene,ride,100,undefined,()=>{}),/draw/);
+ assert.equal(scene.matrixWorldAutoUpdate,true);
+ assert.equal(renderer.shadowMap.autoUpdate,true);
+ mirror.dispose();
+});
 
 test('rear camera follows the bike and points opposite its heading',()=>{
  const ride=new Ride(),camera=new T.PerspectiveCamera(REAR_MIRROR_DEFAULTS.fov,2,.1,REAR_MIRROR_DEFAULTS.far);

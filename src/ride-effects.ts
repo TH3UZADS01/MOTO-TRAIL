@@ -5,6 +5,13 @@ import type {Quality} from './graphics-quality';
 export function motionAmount(speed:number,quality:Quality,enabled:boolean){
  return enabled&&quality==='alto'?T.MathUtils.smoothstep(Math.abs(speed),9,42):0;
 }
+// The outermost sample is three strides from the source pixel. Fade in
+// over the first visible pixel instead of resolving MSAA for subpixel blur.
+export function visibleBlur(amount:number,width:number,height:number){
+ if(!amount)return 0;
+ const radius=amount*.008*3*Math.hypot(width*.5,height*.57);
+ return amount*T.MathUtils.smoothstep(radius,.8,1.5);
+}
 export function shaftAmount(elevation:number,forest:number,clouds:number,mist:number){
  const dawn=1-T.MathUtils.smoothstep(elevation,.15,.48);
  return T.MathUtils.smoothstep(elevation,0,.12)*Math.max(dawn,.62*forest)
@@ -82,11 +89,12 @@ export class RideEffects {
  }
  render(renderer:T.WebGLRenderer,camera:T.PerspectiveCamera,sun:T.DirectionalLight,bike:T.Vector3,blur:number,shafts:number){
   const u=this.uniforms;
+  const {width,height}=renderer.domElement;
+  blur=visibleBlur(blur,width,height);
   u.shafts.value=sun.shadow.map?shafts:0;
   u.blur.value=blur;
   if(!blur&&!u.shafts.value)return;
   if(blur){
-   const {width,height}=renderer.domElement;
    if(!this.frame||this.frame.image.width!==width||this.frame.image.height!==height){
     this.release();
     this.frame=new T.FramebufferTexture(width,height);

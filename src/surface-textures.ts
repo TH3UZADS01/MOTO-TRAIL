@@ -211,3 +211,10 @@ export function textureQuality(value:number){
   texture.needsUpdate=true;
  }
 }
+
+// MeshStandardMaterial defines STANDARD at runtime, but its type omits defines.
+export function usePackedARM(material:T.MeshStandardMaterial){
+ if(material.aoMap&&material.aoMap===material.roughnessMap&&'defines' in material&&material.defines){
+  Object.assign(material.defines,{VALE_PACKED_ARM:1});
+ }
+}

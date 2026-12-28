@@ -203,9 +203,20 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   scene.background = new T.Color(0xd2ded3);
   scene.fog = new T.Fog(0xd2ded3, 150, 780);
   const renderer = createRenderer();
-  renderer.setSize(innerWidth, innerHeight);
-  const startupPreset=qualityPresets[settings.quality==='personalizado'?'medio':settings.quality];
-  renderer.setPixelRatio(pixelRatioFor(innerWidth,innerHeight,devicePixelRatio,startupPreset.pixelRatio*(settings.quality==='personalizado'?settings.customPixelRatio:1)));
+  const viewportSize=new T.Vector2();
+  function sizeCanvas(scale=1){
+    const q=settings.quality;
+    const preset=qualityPresets[q==='personalizado'?'medio':q];
+    const target=preset.pixelRatio*(q==='personalizado'?settings.customPixelRatio:1);
+    const ratio=pixelRatioFor(innerWidth,innerHeight,devicePixelRatio,target,scale);
+    renderer.getSize(viewportSize);
+    if(viewportSize.x===innerWidth&&viewportSize.y===innerHeight&&renderer.getPixelRatio()===ratio)return;
+    // setSize followed by setPixelRatio reallocates the multisampled buffer twice.
+    renderer.setDrawingBufferSize(innerWidth,innerHeight,ratio);
+    renderer.domElement.style.width=innerWidth+'px';
+    renderer.domElement.style.height=innerHeight+'px';
+  }
+  sizeCanvas();
   renderer.outputColorSpace = T.SRGBColorSpace;
   configureWorldColors(renderer);
   renderer.toneMappingExposure = 0.95;
@@ -1588,7 +1599,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     if(q!=='alto')rideEffects.release();
     traffic.setQuality(q);
     adaptiveResolution.reset();
-    renderer.setPixelRatio(pixelRatioFor(innerWidth,innerHeight,devicePixelRatio,preset.pixelRatio*(q==='personalizado'?settings.customPixelRatio:1)));
+    sizeCanvas();
     configureShadows(renderer, sun, preset.shadow);
     rearMirror.setViewDistance(preset.viewDistance);
     camera.camera.far = preset.viewDistance;
@@ -1995,10 +2006,12 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   renderer.domElement.addEventListener("pointerup", () => {
     dragging = false;
   });
+  let resizeTimer=0;
   window.addEventListener("resize", () => {
-    renderer.setSize(innerWidth, innerHeight);
-    const preset=qualityPresets[settings.quality==='personalizado'?'medio':settings.quality];
-    renderer.setPixelRatio(pixelRatioFor(innerWidth,innerHeight,devicePixelRatio,preset.pixelRatio*(settings.quality==='personalizado'?settings.customPixelRatio:1),adaptiveResolution.scale));
+    renderer.domElement.style.width=innerWidth+'px';
+    renderer.domElement.style.height=innerHeight+'px';
+    clearTimeout(resizeTimer);
+    resizeTimer=window.setTimeout(()=>sizeCanvas(adaptiveResolution.scale),100);
     camera.camera.aspect = innerWidth / innerHeight;
     camera.camera.updateProjectionMatrix();
   });
@@ -4304,15 +4317,16 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     world.cull(camera.camera,renderer.shadowMap.needsUpdate?sun.shadow.getFrustum():undefined);
     renderer.render(scene,camera.camera);
     world.restoreView();
+    const sceneEnd=performancePanel.enabled?performance.now():0;
     if(playing&&foot.riding&&settings.quality==='alto'&&!crashView.active){
       const blur=motionAmount(ride.speed,settings.quality,settings.motionBlur&&!reducedMotion.matches);
       const shafts=shaftAmount(day.elevation,forestDensity,weather.clouds,weather.mist);
       rideEffects.render(renderer,camera.camera,sun,bike.root.position,blur,shafts);
     }
     if(settings.adaptiveQuality&&adaptiveResolution.update(presentedFrameMs,Math.min(presentedFrameMs/1000,0.1),settings.targetFps)){
-      const preset=qualityPresets[settings.quality==='personalizado'?'medio':settings.quality];
-      renderer.setPixelRatio(pixelRatioFor(innerWidth,innerHeight,devicePixelRatio,preset.pixelRatio*(settings.quality==='personalizado'?settings.customPixelRatio:1),adaptiveResolution.scale));
+      sizeCanvas(adaptiveResolution.scale);
     }
+    const effectsEnd=performancePanel.enabled?performance.now():0;
     if (playing && foot.riding) {
       rearMirror.capture(scene, ride, now, sun,world.cull);
       world.restoreView();
@@ -4320,6 +4334,9 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     }
     if (performancePanel.enabled) {
       performancePanel.renderMs = performance.now() - renderStart;
+      if(performancePanel.renderMs>1000/settings.targetFps){
+        performancePanel.mark('scene='+(sceneEnd-renderStart).toFixed(1)+' fx='+(effectsEnd-sceneEnd).toFixed(1)+' mirror='+(performance.now()-effectsEnd).toFixed(1));
+      }
       const programs=renderer.info.programs?.length??0;
       if(programs!==lastPrograms){performancePanel.mark('programs='+programs+' '+renderer.info.programs?.at(-1)?.cacheKey.split(',',1)[0]);lastPrograms=programs}
       if(previousGear!==ride.gear){performancePanel.mark('gear='+ride.gear);previousGear=ride.gear}

@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
-import {motionAmount,shaftAmount,RideEffects} from '../src/ride-effects';
+import {motionAmount,visibleBlur,shaftAmount,RideEffects} from '../src/ride-effects';
 import {normalizeSettings} from '../src/settings';
 import {configureShadows,shadowPresets} from '../src/graphics';
 
@@ -14,6 +14,10 @@ test('speed blur is opt-out, high only and smooth above city speeds',()=>{
  assert.equal(motionAmount(9,'alto',true),0);
  assert.ok(motionAmount(18,'alto',true)<motionAmount(32,'alto',true));
  assert.equal(motionAmount(60,'alto',true),1);
+ const slow=motionAmount(13,'alto',true),fast=motionAmount(34,'alto',true);
+ assert.equal(visibleBlur(slow,1280,720),0);
+ assert.equal(visibleBlur(fast,1280,720),fast);
+ assert.ok(visibleBlur(slow,3840,2160)>0);
 });
 test('scattering follows the sun, canopy and cloud cover',()=>{
  assert.equal(shaftAmount(-.2,1,0,0),0);
@@ -42,6 +46,7 @@ test('inactive pass costs no copy or draw and active pass preserves renderer sta
  sun.shadow.map=new T.WebGLRenderTarget(32,32);
  const draw=(b:number,s:number)=>fx.render(renderer as unknown as T.WebGLRenderer,camera,sun,new T.Vector3(),b,s);
  draw(0,0);assert.deepEqual([copies,draws],[0,0]);
+ draw(.01,0);assert.deepEqual([copies,draws],[0,0]);
  draw(0,1);assert.deepEqual([copies,draws],[0,1]);
  draw(1,1);assert.deepEqual([copies,draws],[1,2]);
  assert.ok(renderer.autoClear&&renderer.info.autoReset);

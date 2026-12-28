@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {surfaceTextures} from './surface-textures';
+import {usePackedARM,surfaceTextures} from './surface-textures';
 import {wetScenery} from './weather-materials';
 
 const metres={stucco:1.8,concrete:2.4,timber:1.35,enamel:1.2,terracotta:1.6};
@@ -20,6 +20,7 @@ export function buildingMaterial(kind:Finish,color=0xffffff,home=false){
  const material=new T.MeshStandardMaterial({...surfaceTextures(kind),color,vertexColors:home,
   emissive:home?0x211c16:0,roughness:1,metalness:kind==='enamel'?.24:0});
  material.name='building-'+kind;
+ usePackedARM(material);
  // Furnishings and floors share the indoor lighting but stay dry in the rain.
  const exposed=!home||kind==='terracotta'||kind==='stucco';
  if(exposed)wetScenery(material,false,false);
