@@ -5,7 +5,7 @@ export function ignitionModel(steering:T.Group,y:number,z:number,width:number){
  const root=new T.Group(),key=new T.Group();
  steering.add(root);
  const rubber=new T.MeshStandardMaterial({color:0x191d23});
- const metal=new T.MeshStandardMaterial({color:0xc9ced4,metalness:.46,roughness:.32});
+ const metal=new T.MeshStandardMaterial({color:0x797f84,metalness:.55,roughness:.48});
  const lamp=new T.MeshStandardMaterial({color:0x124838});
  const red=new T.MeshStandardMaterial({color:0xe33921});
  function part(parent:T.Group,geometry:T.BufferGeometry,material:T.Material,x:number,h:number,d:number){
@@ -14,21 +14,21 @@ export function ignitionModel(steering:T.Group,y:number,z:number,width:number){
  }
  const socket=new T.Group();
  root.add(socket,key);
- socket.position.set(0,y+.025,z*.57);
- part(socket,new T.CylinderGeometry(.026,.032,.058,16),rubber,0,-.029,0);
- part(socket,new T.CylinderGeometry(.025,.025,.004,20),metal,0,.002,0);
- part(socket,new T.BoxGeometry(.019,.003,.005),rubber,0,.004,0);
- part(socket,new T.SphereGeometry(.0045,8,6),lamp,-.023,.004,0);
- part(key,new T.BoxGeometry(.012,.035,.003),metal,0,-.006,0);
- part(key,new T.BoxGeometry(.037,.024,.012),rubber,0,.022,0);
- part(key,new T.TorusGeometry(.011,.0018,6,16),metal,.017,.032,0);
- part(key,new T.BoxGeometry(.009,.019,.013),red,0,.022,0);
+ socket.position.set(0,y-.021,z*.57);
+ part(socket,new T.CylinderGeometry(.014,.016,.024,16),rubber,0,-.012,0);
+ part(socket,new T.CylinderGeometry(.011,.011,.002,20),metal,0,.001,0);
+ part(socket,new T.BoxGeometry(.009,.001,.0025),rubber,0,.002,0);
+ part(socket,new T.SphereGeometry(.0016,8,6),lamp,-.012,.001,0);
+ part(key,new T.BoxGeometry(.007,.018,.002),metal,0,-.003,0);
+ const gripHeight=.012;
+ part(key,new T.BoxGeometry(.021,.014,.006),rubber,0,gripHeight,0);
+ part(key,new T.TorusGeometry(.005,.0008,6,16),metal,.009,.017,0);
  const housing=new T.Group();
  root.add(housing);
  housing.position.set(-width+.075,y+.006,z+.024);
  part(housing,new T.BoxGeometry(.036,.045,.047),rubber,0,0,0);
  const button=part(housing,new T.BoxGeometry(.024,.016,.01),red,0,-.009,-.032);
- return {root,socket,update(state:Ignition){
+ return {root,socket,gripHeight,update(state:Ignition){
   root.visible=true;
   key.visible=state.visible;
   key.position.copy(socket.position);
@@ -36,7 +36,7 @@ export function ignitionModel(steering:T.Group,y:number,z:number,width:number){
   key.position.x+=width*(1-state.reach)*Number(state.lift>0);
   key.position.z+=(z-socket.position.z)*(1-state.reach)*Number(state.lift>0);
   key.rotation.y=-state.turn*1.1;
-  lamp.emissive.setHex(state.inserted?0x33ff91:0);
+  lamp.emissive.setHex(state.inserted?0x17965a:0);
   button.position.z=-.026+.006*state.press;
  }};
 }

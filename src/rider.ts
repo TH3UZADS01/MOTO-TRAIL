@@ -543,7 +543,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
    const press=side===-1&&!fallen?ignition?.press??0:0;
    if(reach&&controls&&ignition){
     keyTarget.copy(controls.socket.position);
-    keyTarget.y+=.023+ignition.lift;
+    keyTarget.y+=controls.gripHeight+ignition.lift;
     keyTarget.applyQuaternion(steering.quaternion).add(steering.position);
     keyTarget.y-=seatLift;
     l.hand.position.lerp(keyTarget,reach);
