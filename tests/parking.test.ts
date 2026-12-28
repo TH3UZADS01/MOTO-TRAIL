@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as T from 'three';
 import {move,lots,occupants,fee,type Fleet} from '../src/parking.mjs';
 import {createBike,disposeBike} from '../src/vehicle-models';
-import {hideVehicle} from '../src/parked-bikes';
+import {disableBikeLights,hideVehicle} from '../src/parked-bikes';
 import {applyBikePose} from '../src/bike-pose';
 import {vehicles} from '../src/vehicles';
 import {validateCareer} from '../src/save-schema';
@@ -85,6 +85,34 @@ test('solo: both beach bays, vacancy on departure, return, transfer and storage'
  assert.deepEqual(saved.finance!.parking!.list.map(v=>[v.id,v.home,v.slot]),[['ktm450',6,1],['pop',0,0]]);
  apply({action:'store',home:0,id:'pop'},dest);
  assert.equal(p.list.length,1);
+});
+test('parking keeps local lights in the render pass without lighting the garage',()=>{
+ const bike=createBike('cg150');
+ const {light}=bike.headlight, mount=light.parent;
+ const visibleLights=()=>{
+  const lights:T.Light[]=[];
+  bike.root.traverseVisible(o=>{if(o instanceof T.Light)lights.push(o)});
+  return lights;
+ };
+ const before=visibleLights();
+ assert.equal(before.length,2);
+ bike.headlight.update(1,true);
+ bike.brakeLight.update(1,1);
+ for(let i=0;i<2;i++){
+  hideVehicle(bike,true);
+  assert.deepEqual(visibleLights().map(l=>l.id).sort(),before.map(l=>l.id).sort());
+  assert.ok(before.every(l=>l.intensity===0));
+ }
+ hideVehicle(bike,false);
+ assert.equal(light.parent,mount);
+ assert.equal(light.target.parent,mount);
+ bike.headlight.update(1,true);
+ assert.ok(light.intensity>0);
+ disableBikeLights(bike);
+ hideVehicle(bike,true);
+ hideVehicle(bike,false);
+ assert.equal(visibleLights().length,0);
+ disposeBike(bike);
 });
 test('every parked model rests on the stand and retracts it for riding',()=>{
  for(const spec of vehicles){
