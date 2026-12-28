@@ -55,6 +55,12 @@ export class DayCycle {
   this.overcast.setHex(0x192538).lerp(this.daytimeCloud,s.daylight);
   this.horizon.lerp(this.overcast,obscured).addScalar(flash*.24);
   this.zenith.lerp(this.overcast.multiplyScalar(.43),w.clouds).lerp(this.horizon,w.mist*.88).addScalar(flash*.4);
+  // Mix the actual sky after cloud, mist and coastal tinting. Retain cool
+  // diffuse light under the canopy even when the sun is below the horizon.
+  this.ambient.color.lerp(this.zenith,.23*s.daylight).lerp(this.horizon,.22*s.daylight);
+  this.ambient.groundColor.lerp(this.horizon,.18*s.daylight+.06);
+  this.ambient.intensity*=1.32+.12*(1-s.daylight);
+  this.key.intensity*=1-.08*sunPower;
   const fog=this.scene.fog as T.Fog;
   fog.color.copy(this.horizon);
   fog.near=T.MathUtils.lerp(T.MathUtils.lerp(65,150,s.daylight),9,w.visibility);

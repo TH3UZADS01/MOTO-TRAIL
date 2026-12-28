@@ -20,12 +20,19 @@ function makeNoise() {
 }
 
 const noise = {value: makeNoise()};
+// Bike footprint in metres. An empty contact vector disables it in flight.
+export const bikeContact={value:new T.Vector4()};
 const wetness = {value: 0};
 
 // Trees and boulders use the same rain state as the road, without puddles.
 export function wetScenery(material:T.MeshStandardMaterial,moss:boolean,leaves:boolean){
  material.customProgramCacheKey=()=>moss?'mossy-rock':leaves?'wet-leaves':'wet-scenery';
  material.onBeforeCompile=shader=>{
+  if(leaves)shader.fragmentShader=shader.fragmentShader.replace('#include <aomap_fragment>',`
+   #include <aomap_fragment>
+   // The lower faces inside each crown see less sky.
+   reflectedLight.indirectDiffuse*=.82+.18*dot(normal,viewMatrix[1].xyz);
+  `);
   shader.uniforms.sceneryWet=wetness;
   shader.fragmentShader='uniform float sceneryWet;\n'+shader.fragmentShader.replace(
    '#include <roughnessmap_fragment>',`
@@ -88,13 +95,13 @@ export function weatherSky(material: T.MeshBasicMaterial) {
 
 export function wetRoad(material: T.MeshStandardMaterial, dirt: boolean) {
   material.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, {weatherNoise:noise, wetness, skyColor, earth:{value:Number(dirt)}});
+    Object.assign(shader.uniforms, {bikeContact, weatherNoise:noise, wetness, skyColor, earth:{value:Number(dirt)}});
     shader.vertexShader = 'varying vec2 roadPosition;\n' + shader.vertexShader.replace(
       '#include <project_vertex>', '#include <project_vertex>\nroadPosition = (modelMatrix * vec4(transformed, 1.)).xz;');
     shader.fragmentShader = `
       varying vec2 roadPosition;
       uniform sampler2D weatherNoise;
-      uniform float wetness, earth;
+      uniform vec4 bikeContact;\n      uniform float wetness, earth;
       uniform vec3 skyColor;
     ` + shader.fragmentShader.replace('#include <map_fragment>', `
       #include <map_fragment>
@@ -116,6 +123,14 @@ export function wetRoad(material: T.MeshStandardMaterial, dirt: boolean) {
       #include <normal_fragment_maps>
       normal = normalize(mix(normal, dryPlaneNormal, puddle * .9));
     `).replace('#include <opaque_fragment>', `
+      vec2 offset=roadPosition-bikeContact.xy;
+      if(dot(offset,offset)<2.56 && dot(bikeContact.zw,bikeContact.zw)>.5){
+        float along=dot(offset,bikeContact.zw);
+        float across=dot(offset,vec2(bikeContact.w,-bikeContact.z));
+        vec2 body=vec2(across*1.65,along*.78);
+        vec2 tyre=vec2(across*5.,(abs(along)-.66)*3.4);
+        outgoingLight*=1.-.36*max(0.,1.-dot(body,body))-.48*max(0.,1.-dot(tyre,tyre));
+      }
       // Schlick approximation for reflected skylight. Three's specular
       // lighting above also responds to real headlamps at the new roughness.
       float grazing = 1. - saturate(dot(normalize(vViewPosition), normal));

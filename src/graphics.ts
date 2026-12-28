@@ -39,6 +39,20 @@ export function configureWorldColors(renderer:T.WebGLRenderer){
   }
   chunks.lights_fragment_begin=lights;
  }
+ // Fog is already in display space here. Grade only the world, fading
+ // out at the horizon so the gradient still meets the sky exactly.
+ if(!chunks.fog_fragment.includes('valeLuma')){
+  chunks.fog_fragment=chunks.fog_fragment.replace('gl_FragColor.rgb = mix(',`
+   #ifdef TONE_MAPPING
+    float valeLuma=dot(gl_FragColor.rgb,vec3(.2126,.7152,.0722));
+    float warmth=clamp(.45+2.8*(fogColor.r-fogColor.b)+.32*fogColor.g,0.,1.);
+    float shade=1.-smoothstep(.06,.47,valeLuma);
+    vec3 cool=vec3(.009,.026,.055)*shade*(.55+.45*fogColor.b);
+    vec3 amber=vec3(.072,.024,-.052)*warmth;
+    gl_FragColor.rgb+=cool+amber*(1.-shade)*(1.-smoothstep(.62,.98,valeLuma));
+   #endif
+   gl_FragColor.rgb = mix(`);
+ }
  chunks.tonemapping_pars_fragment=chunks.tonemapping_pars_fragment.replace(slot,grade);
  renderer.toneMapping=chunks.tonemapping_pars_fragment.includes(grade)?T.CustomToneMapping:T.ACESFilmicToneMapping;
 }
@@ -50,7 +64,7 @@ export function surfaceMaterial(kind:SurfaceKind,color:number,vertexColors=false
  return material;
 }
 export function worldUV(geometry:T.BufferGeometry,meters=5){const p=geometry.attributes.position,uv=[];for(let i=0;i<p.count;i++)uv.push(p.getX(i)/meters,p.getZ(i)/meters);geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));}
-export function enableShadows(root:T.Object3D){root.traverse(o=>{if(o instanceof T.Mesh&&!o.userData.noShadow){o.receiveShadow=true;if(!(o instanceof T.InstancedMesh)&&o.geometry.type!=='PlaneGeometry'&&o.geometry.type!=='BufferGeometry'){o.geometry.computeBoundingSphere();const r=(o.geometry.boundingSphere?.radius??0)*Math.max(o.scale.x,o.scale.y,o.scale.z);o.castShadow=r>.4}}})}
+export function enableShadows(root:T.Object3D,minRadius=.4){root.traverse(o=>{if(o instanceof T.Mesh&&!o.userData.noShadow){o.receiveShadow=true;if(!(o instanceof T.InstancedMesh)&&o.geometry.type!=='PlaneGeometry'&&o.geometry.type!=='BufferGeometry'){o.geometry.computeBoundingSphere();const r=(o.geometry.boundingSphere?.radius??0)*Math.max(o.scale.x,o.scale.y,o.scale.z);o.castShadow=r>minRadius}}})}
 export function makeSky(scene:T.Scene){
  const g=new T.SphereGeometry(440,32,16),colors=new T.Float32BufferAttribute(new Float32Array(g.attributes.position.count*3),3);
  g.setAttribute('color',colors);
@@ -59,4 +73,4 @@ export function makeSky(scene:T.Scene){
  sky.userData.noShadow=true;sky.renderOrder=-100;scene.add(sky);return sky;
 }
 export const shadowPresets={'ultra-baixo':{size:512,range:24},baixo:{size:1024,range:32},medio:{size:1536,range:45},alto:{size:2048,range:55}};
-export function configureShadows(renderer:T.WebGLRenderer,sun:T.DirectionalLight,quality:keyof typeof shadowPresets){const preset=shadowPresets[quality],size=Math.min(renderer.capabilities.maxTextureSize,preset.size);renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;sun.castShadow=true;if(sun.shadow.mapSize.x!==size){sun.shadow.map?.dispose();sun.shadow.map=null;sun.shadow.mapSize.set(size,size)}const c=sun.shadow.camera;c.left=c.bottom=-preset.range;c.right=c.top=preset.range;c.near=1;c.far=330;c.updateProjectionMatrix();sun.shadow.bias=-.00008;sun.shadow.normalBias=.025;sun.shadow.needsUpdate=true;textureQuality(Math.min(renderer.capabilities.getMaxAnisotropy(),quality==='baixo'?2:quality==='medio'?4:8));}
+export function configureShadows(renderer:T.WebGLRenderer,sun:T.DirectionalLight,quality:keyof typeof shadowPresets){const preset=shadowPresets[quality],size=Math.min(renderer.capabilities.maxTextureSize,preset.size);renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;sun.castShadow=true;if(sun.shadow.mapSize.x!==size){sun.shadow.map?.dispose();sun.shadow.map=null;sun.shadow.mapSize.set(size,size)}const c=sun.shadow.camera;c.left=c.bottom=-preset.range;c.right=c.top=preset.range;c.near=1;c.far=330;c.updateProjectionMatrix();sun.shadow.bias=-.00008;sun.shadow.normalBias=Math.min(.025,preset.range/size*.55);sun.shadow.needsUpdate=true;textureQuality(Math.min(renderer.capabilities.getMaxAnisotropy(),quality==='baixo'?2:quality==='medio'?4:8));}

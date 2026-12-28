@@ -25,9 +25,21 @@ export function buildingMaterial(kind:Finish,color=0xffffff,home=false){
  if(exposed)wetScenery(material,false,false);
  const weather=material.onBeforeCompile;
  const roof=kind==='terracotta';
- material.customProgramCacheKey=()=>roof?'building-roof':exposed?'building-wet':'building-dry';
+ material.customProgramCacheKey=()=>kind==='stucco'?'building-wall':roof?'building-roof':exposed?'building-wet':'building-dry';
  material.onBeforeCompile=(shader,renderer)=>{
   if(exposed)weather.call(material,shader,renderer);
+  // Box UVs span a complete wall before the metre-based texture projection.
+  if(kind==='stucco'){
+   shader.vertexShader='varying vec2 wallUV;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+    '#include <begin_vertex>\nwallUV=uv;');
+   shader.fragmentShader='varying vec2 wallUV;\n'+shader.fragmentShader.replace('#include <aomap_fragment>',`
+    #include <aomap_fragment>
+    vec2 edge=min(wallUV,1.-wallUV);
+    float corner=1.-smoothstep(0.,.055,edge.x);
+    float eave=1.-smoothstep(0.,.14,edge.y);
+    reflectedLight.indirectDiffuse*=1.-.2*corner-.34*eave;
+   `);
+  }
   shader.uniforms.finishScale={value:1/metres[kind]};
   // Project each flat face in metres, including scaled unit boxes in city batches.
   // Use a single projection per face so normal maps retain their tangent frame.

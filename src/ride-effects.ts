@@ -1,0 +1,113 @@
+import * as T from 'three';
+import {FullScreenQuad} from 'three/examples/jsm/postprocessing/Pass.js';
+import type {Quality} from './graphics-quality';
+
+export function motionAmount(speed:number,quality:Quality,enabled:boolean){
+ return enabled&&quality==='alto'?T.MathUtils.smoothstep(Math.abs(speed),9,42):0;
+}
+export function shaftAmount(elevation:number,forest:number,clouds:number,mist:number){
+ const dawn=1-T.MathUtils.smoothstep(elevation,.15,.48);
+ return T.MathUtils.smoothstep(elevation,0,.12)*Math.max(dawn,.62*forest)
+  *(1-T.MathUtils.smoothstep(Math.max(clouds,mist*.75),.1,.75))*(1+.55*mist);
+}
+
+// Reuse the opaque depth buffer and the sun's packed orthographic shadow map.
+// Depth protects the cockpit. In chase view also mask the projected rider
+// with a soft margin, so the entire road doesn't snap into focus at the bike.
+export class RideEffects {
+ private frame?:T.FramebufferTexture;
+ private direction=new T.Vector3();
+ private uniforms={
+  frame:{value:null as T.Texture|null},depth:{value:0},blur:{value:0},shafts:{value:0},
+  sunMap:{value:null as T.Texture|null},toShadow:{value:new T.Matrix4()},
+  sunView:{value:new T.Vector3()},inverseProjection:{value:new T.Matrix4()},
+  bikeView:{value:new T.Vector3()},upView:{value:new T.Vector3()},
+ };
+ private quad=new FullScreenQuad(new T.ShaderMaterial({
+  uniforms:this.uniforms,depthWrite:false,transparent:true,premultipliedAlpha:true,toneMapped:false,
+  vertexShader:`
+   uniform float depth;
+   uniform mat4 inverseProjection;
+   varying vec2 sampleUV;
+   varying vec3 ray;
+   void main(){
+    sampleUV=uv;
+    ray=(inverseProjection*vec4(position.xy,1.,1.)).xyz;
+    gl_Position=vec4(position.xy,depth,1.);
+   }`,
+  fragmentShader:`
+   #include <packing>
+   varying vec2 sampleUV;
+   varying vec3 ray;
+   uniform sampler2D frame,sunMap;
+   uniform float blur,shafts;
+   uniform mat4 toShadow;
+   uniform vec3 sunView,bikeView,upView;
+   void main(){
+    vec3 dir=normalize(ray);
+    float clearance=length(cross(dir,bikeView));
+    float mask=smoothstep(1.65,2.45,clearance);
+    vec2 delta=sampleUV-vec2(.5,.57);
+    float strength=blur*mask*smoothstep(.16,.52,length(delta));
+    vec3 light=vec3(0.);
+    float air=shafts*mask*smoothstep(-.5,.03,dot(dir,upView));
+    if(air>.001){
+     float forward=max(0.,dot(dir,sunView));
+     vec3 stepRay=mat3(toShadow)*dir*2.6;
+     float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
+     vec3 pos=toShadow[3].xyz+stepRay*(.7+jitter);
+     float lit=0.;
+     for(int i=0;i<8;i++){
+      float z=unpackRGBAToDepth(texture2D(sunMap,pos.xy));
+      lit+=step(pos.z,z);
+      pos+=stepRay;
+     }
+     light=vec3(1.,.73,.4)*air*(.003+.021*pow(forward,5.))*lit;
+    }
+    if(strength>.001){
+     vec2 stride=delta*(.008*strength);
+     vec3 color=texture2D(frame,sampleUV).rgb;
+     for(int i=1;i<=3;i++){
+      color+=texture2D(frame,sampleUV+float(i)*stride).rgb;
+      color+=texture2D(frame,sampleUV-float(i)*stride).rgb;
+     }
+     gl_FragColor=vec4(color/7.+light,1.);
+    }else gl_FragColor=vec4(light,0.);
+   }`
+ }));
+ release(){
+  this.frame?.dispose();
+  this.frame=undefined;
+  this.uniforms.frame.value=null;
+ }
+ render(renderer:T.WebGLRenderer,camera:T.PerspectiveCamera,sun:T.DirectionalLight,bike:T.Vector3,blur:number,shafts:number){
+  const u=this.uniforms;
+  u.shafts.value=sun.shadow.map?shafts:0;
+  u.blur.value=blur;
+  if(!blur&&!u.shafts.value)return;
+  if(blur){
+   const {width,height}=renderer.domElement;
+   if(!this.frame||this.frame.image.width!==width||this.frame.image.height!==height){
+    this.release();
+    this.frame=new T.FramebufferTexture(width,height);
+    this.frame.magFilter=this.frame.minFilter=T.LinearFilter;
+   }
+   renderer.copyFramebufferToTexture(this.frame);
+   u.frame.value=this.frame;
+  }
+  u.sunMap.value=sun.shadow.map?.texture??null;
+  u.toShadow.value.multiplyMatrices(sun.shadow.matrix,camera.matrixWorld);
+  u.inverseProjection.value.copy(camera.projectionMatrixInverse);
+  u.sunView.value.subVectors(sun.position,sun.target.position).transformDirection(camera.matrixWorldInverse);
+  u.upView.value.set(0,1,0).transformDirection(camera.matrixWorldInverse);
+  u.bikeView.value.copy(bike).addScaledVector(this.direction.set(0,1,0),.95).applyMatrix4(camera.matrixWorldInverse);
+  const close=u.bikeView.value.length()<2.6;
+  if(close)u.bikeView.value.set(0,100,0);
+  u.depth.value=this.direction.set(0,0,close?-3.8:-1.6).applyMatrix4(camera.projectionMatrix).z;
+  const clear=renderer.autoClear,reset=renderer.info.autoReset;
+  renderer.autoClear=false;
+  renderer.info.autoReset=false;
+  try{this.quad.render(renderer)}
+  finally{renderer.autoClear=clear;renderer.info.autoReset=reset}
+ }
+}

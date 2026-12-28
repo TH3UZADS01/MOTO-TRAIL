@@ -61,6 +61,9 @@ import { applyBikePose } from "./bike-pose";
 import { cameraControlNames, cameraControls, cameraValue, firstPersonControls, loadBikeCameraPreferences, saveBikeCameraPreferences, type FirstPersonControl } from "./camera-preferences";
 import { coastalBlend } from "./coast";
 import { loadColors, applyBikeColor } from "./paint";
+import {RideEffects,motionAmount,shaftAmount} from './ride-effects';
+import {biomeAt} from './biomes';
+import {bikeContact} from './weather-materials';
 import { makeSky, configureShadows, enableShadows, configureWorldColors } from "./graphics";
 import "./phone.css";
 import {candidates,lent} from './carrier';
@@ -306,7 +309,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   dressLocalRider();
   assignLocalBikeLayer(bike.root);
   applyBikeColor(bike, bikeColors[settings.vehicle]);
-  enableShadows(bike.root);
+  enableShadows(bike.root,.2);
   scene.add(bike.root);
   let ride = new Ride();
   let personal:{bike:typeof bike;ride:Ride;stored:boolean}|undefined;
@@ -433,7 +436,11 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   updateMissionHud();
   if (import.meta.env.DEV) {
     const q = new URLSearchParams(location.search).get("quality");
-    if (q === "baixo" || q === "medio" || q === "alto") settings.quality = q;
+    if (q === "ultra-baixo" || q === "baixo" || q === "medio" || q === "alto") {
+      settings.quality = q;
+      const preset=qualityPresets[q];
+      rearMirror.setConfiguration({width:settings.rearMirrorWidth=preset.mirrorWidth,fps:settings.rearMirrorFps=preset.mirrorFps});
+    }
   }
   ride.fuel.bind(career);
   function flushLocalProgress(){
@@ -1163,7 +1170,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     dressLocalRider();
     assignLocalBikeLayer(bike.root);
     applyBikeColor(bike, bikeColors[settings.vehicle]);
-    enableShadows(bike.root);
+    enableShadows(bike.root,.2);
     scene.add(bike.root);
     ride.spec = getVehicle(id);
     ride.engine.stop();
@@ -1573,10 +1580,12 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
           break;
       }
     });
+  const rideEffects=new RideEffects();
   const adaptiveResolution=new AdaptiveResolution();
   function quality() {
     const q = settings.quality;
     const preset=qualityPresets[q==='personalizado'?'medio':q];
+    if(q!=='alto')rideEffects.release();
     traffic.setQuality(q);
     adaptiveResolution.reset();
     renderer.setPixelRatio(pixelRatioFor(innerWidth,innerHeight,devicePixelRatio,preset.pixelRatio*(q==='personalizado'?settings.customPixelRatio:1)));
@@ -1589,6 +1598,13 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   }
   quality();
   (el("quality") as HTMLSelectElement).value = settings.quality;
+  const motionBlur=el('motion-blur') as HTMLInputElement;
+  motionBlur.checked=settings.motionBlur;
+  motionBlur.onchange=()=>{
+    settings.motionBlur=motionBlur.checked;
+    if(!motionBlur.checked)rideEffects.release();
+    save(settings);
+  };
   (el("adaptive-quality") as HTMLInputElement).checked=settings.adaptiveQuality;
   el("adaptive-quality").onchange=e=>{settings.adaptiveQuality=(e.target as HTMLInputElement).checked;adaptiveResolution.reset();save(settings)};
   (el("target-fps") as HTMLSelectElement).value=String(settings.targetFps);
@@ -2237,7 +2253,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     loan.riderRig.setFemale(settings.femaleRider);
     loan.riderRig.setFullFace(settings.fullFace,settings.trailHelmet,settings.jetHelmet,settings.stormHelmet);
     dressLocalRider(loan.riderRig);
-    assignLocalBikeLayer(loan.root);enableShadows(loan.root);
+    assignLocalBikeLayer(loan.root);enableShadows(loan.root,.2);
     personal={bike,ride,stored:foot.stored};
     scene.remove(bike.root);
     bike=loan;ride=schoolRide();scene.add(bike.root);
@@ -3160,6 +3176,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     c.fill();
   }
 
+  let forestDensity=0;
   let lastPresented=-Infinity,presentedFrames=0,lastShadow=-Infinity,lastPrograms=0;
   const shadowFocus=new T.Vector3(),frontView=new RenderView(),backView=new RenderView();
   const visibleToRider=(x:number,y:number,z:number,r:number)=>
@@ -4184,6 +4201,9 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         ),
         route = nearestTravelRoute(ride.x, ride.z, ride.y),
         progress = ((route.index / (road.length - 1)) * roadLength) / 1000;
+      if(settings.quality==='alto'){
+        forestDensity=route.track===interior.forest?1-T.MathUtils.smoothstep(route.distance,8,48):biomeAt(ride.x,ride.z).forest;
+      }
       updateRadars(route,ride,driving(),radarDay());
       el("fuel-level").textContent =
         `${fuel.toFixed(1)} L · ${Math.round(ratio * 100)}%${ratio < 0.2 ? " · RESERVA" : ""}`;
@@ -4279,9 +4299,16 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     }
     frontView.set(camera.camera);
     npc.applyView(camera.camera.position,visibleToRider);
+    if(ride.airborne||foot.stored||ride.fallen)bikeContact.value.setScalar(0);
+    else bikeContact.value.set(ride.x,ride.z,Math.sin(ride.heading),Math.cos(ride.heading));
     world.cull(camera.camera,renderer.shadowMap.needsUpdate?sun.shadow.getFrustum():undefined);
     renderer.render(scene,camera.camera);
     world.restoreView();
+    if(playing&&foot.riding&&settings.quality==='alto'&&!crashView.active){
+      const blur=motionAmount(ride.speed,settings.quality,settings.motionBlur&&!reducedMotion.matches);
+      const shafts=shaftAmount(day.elevation,forestDensity,weather.clouds,weather.mist);
+      rideEffects.render(renderer,camera.camera,sun,bike.root.position,blur,shafts);
+    }
     if(settings.adaptiveQuality&&adaptiveResolution.update(presentedFrameMs,Math.min(presentedFrameMs/1000,0.1),settings.targetFps)){
       const preset=qualityPresets[settings.quality==='personalizado'?'medio':settings.quality];
       renderer.setPixelRatio(pixelRatioFor(innerWidth,innerHeight,devicePixelRatio,preset.pixelRatio*(settings.quality==='personalizado'?settings.customPixelRatio:1),adaptiveResolution.scale));
@@ -4417,6 +4444,9 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   world.cull(camera.camera,sun.shadow.getFrustum());
   renderer.render(scene,camera.camera);
   world.restoreView();
+  if(settings.quality==='alto'){
+    rideEffects.render(renderer,camera.camera,sun,bike.root.position,settings.motionBlur&&!reducedMotion.matches?1:0,1);
+  }
   rearMirror.setActive(true);
   try{rearMirror.capture(scene,ride,performance.now(),sun,world.cull)}
   finally{world.restoreView();rearMirror.setActive(false)}
