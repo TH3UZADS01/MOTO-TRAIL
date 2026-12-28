@@ -81,6 +81,7 @@ export const waterY=(z:number)=>12+Math.max(0,riverEnd-650*MAP_SCALE-z)*.003;
 // The flat bottom is narrower than the surface. Extend each mesh into the
 // banks so the terrain itself cuts the shoreline, including on bends.
 export const riverBedWidth=22,riverWidth=52;
+export const creekX=(z:number)=>horizons.creek.x+18*Math.sin((z-horizons.creek.z)/120);
 export const creekWidth=48,creekHalfLength=600;
 export const river=Array.from({length:Math.ceil((riverEnd-riverStart)/8)+1},(_,i)=>{const z=Math.min(riverEnd,riverStart+i*8);return new T.Vector3(riverX(z),waterY(z),z)});
 export type Bridge={x:number;z:number;dx:number;dz:number;halfLength:number;width:number;track:string};

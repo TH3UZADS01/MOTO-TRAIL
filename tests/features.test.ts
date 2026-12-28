@@ -11,7 +11,14 @@ import * as T from 'three';
 test('gamepad deadzone, analog triggers, edge buttons and disconnect',()=>{
  const c=new Controller(),pad={id:'test-pad',connected:true,mapping:'standard',axes:[.5,0,0,0],buttons:Array.from({length:16},()=>({pressed:false,value:0,touched:false}))} as Gamepad;
  assert.equal(axis(.1,.14),0);assert.ok(axis(.5,.14)>.4);pad.buttons[7].value=.4;pad.buttons[3].pressed=true;
- const input=c.poll(.14,1,[pad]);assert.equal(input.throttle,.4);assert.ok(input.turn<0);assert.equal(input.camera,true);assert.equal(c.poll(.14,1,[pad]).camera,false);assert.equal(c.poll(.14,1,[]).disconnected,true);assert.equal(c.poll(.14,1,[]).throttle,0);
+ pad.buttons[15].pressed=true;
+ const input=c.poll(.14,1,[pad]);
+ assert.ok(input.next && input.rightHeld);
+ const held=c.poll(.14,1,[pad]);
+ assert.ok(!held.next && held.rightHeld);
+ pad.buttons[15].pressed=false;
+ assert.equal(c.poll(.14,1,[pad]).rightHeld,false);
+ assert.equal(input.throttle,.4);assert.ok(input.turn<0);assert.equal(input.camera,true);assert.equal(c.poll(.14,1,[pad]).camera,false);assert.equal(c.poll(.14,1,[]).disconnected,true);assert.equal(c.poll(.14,1,[]).throttle,0);
 });
 test('touch direction buttons match keyboard steering direction',()=>{assert.equal(touchSteering(true,false),1);assert.equal(touchSteering(false,true),-1);assert.equal(touchSteering(false,false),0)});
 test('cruise control activates by speed, smooths throttle and cancels manual input',()=>{

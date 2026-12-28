@@ -254,7 +254,8 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   else if (!career.state.owned.includes(settings.vehicle)||lent(career.state,settings.vehicle))
     settings.vehicle = career.state.owned.find(id=>!lent(career.state,id))??career.state.owned[0];
   let highBeam=false,headlightOn=false;
-  let beamPress:"key"|"touch"|undefined;
+  type BeamSource = "key" | "touch" | "pad";
+  let beamPress:BeamSource|undefined;
   let beamTimer:number|undefined;
   const beamButton=touchControls.querySelector<HTMLButtonElement>('[data-touch-action="beam"]')!;
   function setBeam(high:boolean){
@@ -268,7 +269,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     beamTimer=undefined;
     beamPress=undefined;
   }
-  function startBeamPress(source:"key"|"touch"){
+  function startBeamPress(source:BeamSource){
     if(beamPress||!canUseBeam())return;
     beamPress=source;
     beamTimer=window.setTimeout(()=>{
@@ -279,7 +280,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       notify(headlightOn?"Farol ligado":"Farol desligado");
     },450);
   }
-  function releaseBeamPress(source:"key"|"touch"){
+  function releaseBeamPress(source:BeamSource){
     if(beamPress!==source)return;
     const shortPress=beamTimer!==undefined;
     cancelBeamPress();
@@ -3234,6 +3235,8 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       undefined,
       settings.postureButton,
     );
+    if (beamPress === "pad" && (!pad.connected || !canUseBeam() || training.active || document.querySelector("dialog[open]")))
+      cancelBeamPress();
     story.update(person(),playing?dt:0);
     if(story.ui.dialog.open||pad.start&&!story.ui.prompt.hidden){
       if(story.ui.dialog.open)story.ui.pad(pad.next||pad.shiftDown,pad.previous||pad.shiftUp,pad.start,pad.pause);
@@ -3349,7 +3352,12 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       notify("Controle desconectado. Passeio pausado.");
     }
     if (playing && pad.previous) training.active?training.signal(1):changeMount();
-    if (playing && pad.next) training.active?training.signal(-1):changePush();
+    if (playing && pad.next) {
+      if (training.active) training.signal(-1);
+      else if (foot.riding) startBeamPress("pad");
+      else changePush();
+    }
+    if (!pad.rightHeld) releaseBeamPress("pad");
     const explorationBlocking = explorationPanel.isOpen;
     if (explorationBlocking && (pad.pause || pad.start))
       explorationPanel.close();

@@ -11,7 +11,7 @@ import {coastalHeight,shoreline} from './coast';
 import {biomeColor} from './biomes';
 import {surfaceMaterial,worldUV} from './graphics';
 import * as T from 'three';
-import {interior,horizons,tracks,mainPlan,places,villages,stations,viewpoints,specials,lake,bridges,riverX,riverStart,riverEnd,riverBedWidth,riverWidth,creekWidth,creekHalfLength,waterY,original,MAP_SCALE,BRISA_VIADUCT,type Track} from './map-layout';
+import {interior,horizons,tracks,mainPlan,places,villages,stations,viewpoints,specials,lake,bridges,riverX,riverStart,riverEnd,riverBedWidth,riverWidth,creekX,creekWidth,creekHalfLength,waterY,original,MAP_SCALE,BRISA_VIADUCT,type Track} from './map-layout';
 export {villages,stations,viewpoints,specials,bridges};
 export const SIZE=80000,STEP=8;
 export const LOOKOUT={...viewpoints[0],radius:18};
@@ -92,7 +92,7 @@ function shelf(x:number,z:number){
  }
  visit(shelfTree);return {distance:Math.sqrt(distance),x:px,z:pz};
 }
-export const creekX=(z:number)=>creek.x+18*Math.sin((z-creek.z)/120);
+export {creekX};
 export const creekBlend=(z:number)=>1-smooth(Math.abs(z-creek.z),650,920);
 export function highlands(x:number){return smooth(origin.x-x,20*unit,26*unit)}
 export function plateau(x:number,z:number){

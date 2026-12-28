@@ -2,7 +2,7 @@ import {terrainNoise} from './terrain-noise';
 import {coastalBlend,shoreline} from './coast';
 import * as T from 'three';
 import {town} from './alem-da-rodovia';
-import {villages} from './map-layout';
+import {villages,tracks,riverStart,riverEnd,riverX,riverWidth,horizons,creekX,creekWidth,creekHalfLength} from './map-layout';
 export const BIOME_TUNING={dryCenterX:3800,dryCenterZ:-2200,dryRadius:1700,forestNorth:-1700,transition:900,detailDistance:420};
 export type BiomeWeights={forest:number;pasture:number;dry:number;urban:number;coast:number};
 // Continuous weights also drive vegetation probabilities: no hard biome borders.
@@ -32,10 +32,32 @@ export function plantAt(x:number,z:number,r:number):Plant{const b=biomeAt(x,z);i
 export const isTree=(kind:Plant)=>kind==='broadleaf'||kind==='pine'||kind==='palm';
 export const detailVerge=56;
 
-// Keep roadside details, then fade into sparse patches. Both noise fields
-// are world-space, so camera distance and chunk reloads cannot move scenery.
-export function keepWildDetail(x:number,z:number,roadDistance:number){
- if(roadDistance<=28)return true;
+// Keep the existing density in mountain views. Index the winding passes once
+// so distant scenery candidates need no extra nearest-road searches.
+const scenicRoads=new Set(['ridge','serra-cobre','aguias-serra','pe-da-serra']);
+const scenicCells=new Set<string>(),cellSize=64;
+const reach=BIOME_TUNING.detailDistance;
+for(const track of tracks){
+ if(!scenicRoads.has(track.id))continue;
+ let last:T.Vector3|undefined;
+ for(const p of track.points){
+  if(last&&last.distanceToSquared(p)<32**2)continue;
+  last=p;
+  for(let i=Math.floor((p.x-reach)/cellSize);i<=Math.floor((p.x+reach)/cellSize);i++)
+   for(let j=Math.floor((p.z-reach)/cellSize);j<=Math.floor((p.z+reach)/cellSize);j++)
+    if(((i+.5)*cellSize-p.x)**2+((j+.5)*cellSize-p.z)**2<=reach**2)scenicCells.add(i+','+j);
+ }
+}
+export const wildVerge=40;
+export function wildDetailArea(x:number,z:number,roadDistance:number){
+ return roadDistance<wildVerge
+  ||(z>=riverStart&&z<=riverEnd&&Math.abs(x-riverX(z))<riverWidth/2+wildVerge)
+  ||(Math.abs(z-horizons.creek.z)<=creekHalfLength&&Math.abs(x-creekX(z))<creekWidth/2+wildVerge)
+  ||scenicCells.has(Math.floor(x/cellSize)+','+Math.floor(z/cellSize));
+}
+export function keepWildDetail(x:number,z:number,roadDistance:number,kind?:Plant){
+ if(!wildDetailArea(x,z,roadDistance))return false;
+ if(roadDistance<=28||kind==='shrub'||kind==='cactus')return true;
  const grove=terrainNoise(x/72,z/72);
  const density=.23+.20*grove;
  const threshold=T.MathUtils.lerp(1,density,T.MathUtils.smoothstep(roadDistance,28,detailVerge));

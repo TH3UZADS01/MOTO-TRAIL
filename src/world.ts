@@ -20,7 +20,7 @@ import {channelGeometry,inlandWater} from './inland-water';
 import {vegetationFactory} from './vegetation';
 import {natureMaterial} from './nature-materials';
 import {basinNear,shoreDistance} from './interior-terrain';
-import {biomeAt,BIOME_TUNING,isTree,keepWildDetail,plantAt,detailVerge} from './biomes';
+import {biomeAt,BIOME_TUNING,keepWildDetail,plantAt,detailVerge,wildDetailArea} from './biomes';
 import {enableShadows,surfaceMaterial,worldUV} from './graphics';
 import {prepareSurfaceTextures} from './surface-textures';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
@@ -297,7 +297,10 @@ export function* makeWorldSteps(scene:T.Scene){
  addPavement(ribbon(trail,3,0xb8aa7d,.075));
  const lakeWater=waters.lake;
  for(const p of lakes){yield;const g=new T.CircleGeometry(p.r+6,96);g.rotateX(-Math.PI/2);g.translate(p.x,12,p.z);worldUV(g,7);const water=new T.Mesh(g,lakeWater);scene.add(water);
-  for(let i=0;i<28;i++){const a=i*2.39996,r=lakeRadius(p.r,a)+5+i%9,x=p.x+Math.cos(a)*r,z=p.z+Math.sin(a)*r;if(nearRoute(x,z,15)||deepWater(x,z))continue;
+  for(let i=0;i<28;i++){const a=i*2.39996,r=lakeRadius(p.r,a)+5+i%9,x=p.x+Math.cos(a)*r,z=p.z+Math.sin(a)*r;
+   // The footpath from the lookout is built locally, outside the road index.
+   const distance=Math.min(nearestRoute(x,z,detailVerge).distance,p===shore?nearest(x,z,trail).distance:Infinity);
+   if(distance<15||!wildDetailArea(x,z,distance)||deepWater(x,z))continue;
    if(i%3===0){const stone=new T.Mesh(rock,natureMaterial('moss',0x938c76));stone.position.set(x,height(x,z)+.18,z);stone.scale.set(1.1,.65,.8);scene.add(stone);fixed.push(rockObstacle(stone))}
    else for(let j=0;j<3;j++)box(x+j*.18,height(x,z)+.5,z+.12*j,.08,1+j*.13,.08,0x818b58);
   }}
@@ -472,7 +475,7 @@ export function* makeWorldSteps(scene:T.Scene){
     // Finish the original random draw first so rocks, shrubs and all
     // subsequent candidates keep their exact positions.
     const r=rand(),rotation=rand()*Math.PI*2,tint=rand(),kind=plantAt(x,z,r);
-    if((isTree(kind)||kind==='grass')&&!keepWildDetail(x,z,distance))continue;
+    if(!keepWildDetail(x,z,distance,kind))continue;
     samples.push({x,y:height(x,z),z,s,r,rotation,tint,kind});
    }else{
     const yaw=rand()*6;

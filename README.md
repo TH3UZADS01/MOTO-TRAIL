@@ -56,6 +56,8 @@ O Simcade é o único modelo de pilotagem. A aderência de cada roda, a transfer
 | Alternar primeira/terceira pessoa | C | Y / triângulo |
 | Olhar | Arrastar cenário | Analógico direito |
 | Buzina | H | LB / L1 |
+| Farol na moto (segure para ligar ou desligar, toque para alternar alto e baixo) | L | Direcional → |
+| Empurrar ou soltar a moto a pé | P | Direcional → |
 | Subir / reduzir marcha (câmbio manual) | PageUp / PageDown | Direcional ↑ / ↓ |
 | Pausa | Esc ou botão da tela | Start / Options |
 | Continuar | Botão do menu | A / cruz |
