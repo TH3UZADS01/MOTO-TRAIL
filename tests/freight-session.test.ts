@@ -4,6 +4,8 @@ import {maintenanceFor} from '../src/maintenance';
 import {prioritizeJob,acceptJob,arrive,carriedKg,loadCareer,offer,openCareer} from '../src/career';
 import {destination} from '../src/adventures';
 import {RideNetwork,WORLD} from '../src/network';
+import {validState} from '../server/app.mjs';
+import {RiderPosture} from '../src/rider-posture';
 import {specials,villages} from '../src/map-layout';
 import {Navigation} from '../src/navigation';
 import {observeLocalCommits,progressKey as saveKey,setBootOwner,profileKey} from '../src/save-store';
@@ -106,6 +108,25 @@ test('state sampling skips solo, throttled frames and congested sockets',t=>{
  assert.ok(network.canSendState(1100));
  Object.assign(socket(network),{bufferedAmount:17000});
  assert.equal(network.canSendState(1100),false);
+});
+
+test('slow turns and full trail compression fit the room without changing local physics',t=>{
+ const {socket,welcome}=browser(t);
+ const network=makeNetwork(openCareer());
+ t.after(()=>network.leave());
+ network.connect('create','Ana','xt660r');welcome(network,'PORTO010');
+ for(const direction of [-1,1]){
+  const pose=new RiderPosture();
+  for(let i=0;i<120;i++)pose.step(1/60,'xt660r',5,-.52*direction,1,0,true,0,0,0,0,direction);
+  const original=pose.sideLean;
+  const state={vehicleId:'xt660r',x:0,y:12,z:0,heading:1,speed:5,pitch:0,lean:-.52*direction,steer:direction} as const;
+  for(const extra of [{pose},{frontCompression:.1725,rearCompression:.1725}]){
+   assert.equal(validState({...state,...extra,sequence:1}),false);
+   network.send({...state,...extra},1000,true);
+   assert.equal(validState(socket(network).sent.at(-1)!.state),true);
+  }
+  assert.equal(pose.sideLean,original);
+ }
 });
 
 test('queued snapshots bound outgoing poses and resume with current data, including older speed limits',t=>{

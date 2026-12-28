@@ -369,6 +369,12 @@ export class RideNetwork {
   const {braking,mechanical,...rest}=appearance;
   rest.speed=Math.max(-1.3,Math.min(roomSpeedLimit(rest.vehicleId,this.wireVersion),rest.speed));
   if(rest.burnoutSpeed!==undefined)rest.burnoutSpeed=Math.min(rest.burnoutSpeed,50);
+  // Trail suspension and slow counterweight can exceed the room's visual
+  // limits. Clamp only the transmitted copy, never the local simulation.
+  if(rest.frontCompression!==undefined)rest.frontCompression=Math.max(-.16,Math.min(.16,rest.frontCompression));
+  if(rest.rearCompression!==undefined)rest.rearCompression=Math.max(-.16,Math.min(.16,rest.rearCompression));
+  if(rest.pose&&Math.abs(rest.pose.sideLean)>.55)
+   rest.pose={...rest.pose,sideLean:Math.sign(rest.pose.sideLean)*.55};
   if(!this.expeditionJacket&&rest.parts?.top==='couro')rest.parts={...rest.parts,top:'original'};
   const update:{sequence:number;braking?:boolean}={sequence:this.sequence++};
   if(braking!==undefined&&braking!==this.lastBraking){update.braking=braking;this.lastBraking=braking}

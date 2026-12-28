@@ -1423,6 +1423,43 @@ async function upgradeWorkshopAndXj6(pg:PGlite){
   await pg.exec(await readFile(new URL('../supabase/migrations/'+file+'.sql',import.meta.url),'utf8'));
 }
 
+test('044: replay a painted XT purchase, box, gearing and cam without allowing free parts',async t=>{
+ const seed=profileStore(storage(),null).read();
+ seed.data.career.money=50000;
+ const {pg,a,owner}=await cloudFixture(t,seed,true);
+ await pg.exec('reset role');
+ await migrate041(pg);
+ for(const file of ['042_workshop_mirror_choices','043_workshop_prices'])
+  await pg.exec(await readFile(new URL('../supabase/migrations/'+file+'.sql',import.meta.url),'utf8'));
+ await pg.exec('set role authenticated');
+ let prev=(await a.read(owner))!.document;
+ const changes=[
+  (s:Career)=>buyVehicle(s,'xt660r','#242932'),
+  (s:Career)=>changeBox(s,'xt660r','buy'),
+  (s:Career)=>installPart(s,'xt660r','gearing','xlong'),
+  (s:Career)=>installPart(s,'xt660r','engine','cam'),
+ ];
+ const steps=changes.map(change=>{
+  const document=structuredClone(prev); document.revision++;
+  change(document.data.career as Career);
+  const action=operationBetween(prev,document);
+  prev=document;
+  return {id:crypto.randomUUID(),origin:1,document,action};
+ });
+ await assert.rejects(a.resolve!(owner,1,steps),RejectedProgress);
+ const migration=await readFile(new URL('../supabase/migrations/044_dealership_color.sql',import.meta.url),'utf8');
+ await pg.exec('reset role');await pg.exec(migration);await pg.exec(migration);await pg.exec('set role authenticated');
+ for(const patch of [{color:'#ffeeZZ'},{color:null},{box:true}]){
+  const bad=structuredClone(steps[0]);
+  Object.assign(bad.document.data.career.garage.xt660r!,patch);
+  await assert.rejects(a.resolve!(owner,1,[bad]),RejectedProgress);
+ }
+ const saved=await a.resolve!(owner,1,steps);
+ assert.equal(saved?.cloudRevision,5);
+ assert.deepEqual(saved?.document.data.career.garage.xt660r,prev.data.career.garage.xt660r);
+ assert.equal(saved?.document.data.career.money,15191.6);
+});
+
 test('041: all bike prices, maintenance, resale and freight match the current client',async t=>{
  const {pg}=await cloudFixture(t,profileStore(storage(),null).read(),true);
  await pg.exec('reset role');

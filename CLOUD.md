@@ -2,6 +2,12 @@
 
 O menu principal e o menu de pausa abrem **Moto Trail Cloud**. O visitante pode começar o passeio diretamente. No controle, Y ou triângulo abre o painel a partir desses menus, o direcional percorre os campos, A ou X seleciona e Start fecha. A entrada de texto usa o teclado do dispositivo.
 
+## Compra de moto com cor da concessionária
+
+Depois da 043, aplique `supabase/migrations/044_dealership_color.sql` no SQL Editor do Supabase. A migração permite que a compra de uma moto nova inclua a cor escolhida na prévia. Ela mantém a cobrança da oficina e não altera os saves existentes.
+
+Se a compra ficou pendente, guarde o backup de recuperação e compare as duas versões. Quando a cópia deste dispositivo tiver o progresso desejado, escolha **Manter progresso deste dispositivo** após aplicar a migração. Confira o salvamento confirmado antes de trocar de dispositivo.
+
 ## Ativar o serviço
 
 1. Crie um projeto Supabase dedicado ao jogo. Em **Project Settings → API Keys**, copie a chave **publishable**. Copie a URL HTTPS do projeto no painel **Connect**.
