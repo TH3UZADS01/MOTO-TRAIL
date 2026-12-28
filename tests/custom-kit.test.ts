@@ -59,7 +59,24 @@ test('all bikes accept, switch and remove touring equipment without duplicate me
    const display=b.steering.getObjectByName('kit-gps')!.getObjectsByProperty('isMesh',true)
     .find(o=>o instanceof Mesh&&o.material instanceof MeshBasicMaterial) as Mesh<import('three').BufferGeometry,MeshBasicMaterial>;
    const height=display.parent!.position.y;
-   assert.ok(height>=.06&&height<=.10,`${id}: GPS cradle height ${height}`);
+   if(id==='xt660r'){
+    b.body.updateWorldMatrix(true,true);
+    const cradle=new Box3().setFromObject(display.parent!,true);
+    assert.ok(cradle.min.y>1.24&&cradle.max.z<.23,JSON.stringify(cradle));
+    for(const end of plugs.filter(o=>o.name==='endWeight')){
+     const centre=new Box3().setFromObject(end,true).getCenter(new Vector3());
+     assert.ok(centre.distanceTo(new Vector3(Math.sign(centre.x)*.391,1.197,.186))<.003);
+    }
+    const cases=b.body.getObjectByName('kit-saddles')!;
+    cases.traverse(o=>{
+     if(!(o instanceof Mesh))return;
+     const p=o.geometry.attributes.position;
+     for(let i=0;i<p.count;i++){
+      const v=o.localToWorld(new Vector3().fromBufferAttribute(p,i));
+      if(v.y<.975)assert.ok(Math.abs(v.x)>.25,'clear both XT exhausts');
+     }
+    });
+   }else assert.ok(height>=.06&&height<=.10,`${id}: GPS cradle height ${height}`);
    const map=display.material.map!;
    assert.equal(map.image,screen);
    assert.deepEqual(labels,['108','km/h']);
@@ -151,9 +168,9 @@ test('both wheel options follow each axle and its rim tape without changing tyre
  }
 });
 
-test('Titan and Pop chrome tips follow the measured grip axes through steering',()=>{
+test('Titan, Pop and XT chrome tips follow the measured grip axes through steering',()=>{
  // Independent reference points on the centreline of each rubber grip (mm).
- for(const id of ['cg150','pop'] as const){
+ for(const id of ['cg150','pop','xt660r'] as const){
   const bike=createBike(id);
   try{
    bike.applyStyle({kit:{barEnds:'pcx'}});
@@ -162,8 +179,8 @@ test('Titan and Pop chrome tips follow the measured grip axes through steering',
    const p=chrome.geometry.attributes.position;
    for(const side of [-1,1]){
     const titan=id==='cg150';
-    const outer=titan?new Vector3(side*345,998,165):new Vector3(side*(side<0?369:381),998,163);
-    const inner=outer.clone().add(titan?new Vector3(-side*75,12,29):new Vector3(-side*80,10,24));
+    const outer=id==='xt660r'?new Vector3(side*371.5,1198,193):titan?new Vector3(side*345,998,165):new Vector3(side*(side<0?369:381),998,163);
+    const inner=outer.clone().add(id==='xt660r'?new Vector3(-side*80,4,28):titan?new Vector3(-side*75,12,29):new Vector3(-side*80,10,24));
 
     const centre=new Vector3();
     let count=0;

@@ -90,7 +90,7 @@ function webbing(g:T.Group,m:T.Material,points:XYZ[],width:number){
 const gripMount:Record<VehicleId,[number,number,number,number,number,number]>={
  pop:[.304,1.002,.18,.15,0,1.25],cub:[.30,1.013,.203,.12,0,1.13],cg150:[.277,1.004,.182,.2,-.04,1.23],
  sahara:[.334,1.226,.13,.34,-.13,1.52],gsx750:[.278,.843,.348,.54,-.38,1.65],twister:[.34,.961,.258,.29,0,1.55],
- r1200gs:[.378,1.157,.251,.37,-.04,1.52],xt660r:[.34,1.15,.23,.35,0,1.6],tiger800:[.38,1.2,.23,.36,0,1.6],africaTwin:[.333,1.147,.178,.36,0,1.69],ktm450:[.39,1.21,.222,.27,0,1.56],
+ r1200gs:[.378,1.157,.251,.37,-.04,1.52],xt660r:[.323,1.2,.2095,.345,-.048,1.6],tiger800:[.38,1.2,.23,.36,0,1.6],africaTwin:[.333,1.147,.178,.36,0,1.69],ktm450:[.39,1.21,.222,.27,0,1.56],
  biz:[.249,.988,.238,.15,0,1.05],r15:[.275,.815,.28,.15,-.12,1.15],xj6:[.35,1.03,.30,.25,0,1.08],harley:[.277,1.041,.122,.55,-.20,1.55],urban:[.30,1.02,.21,0,0,1],caloi:[.30,1.12,.21,0,0,1]
 };
 function handguards(group:T.Group,id:VehicleId,materials:Record<string,T.Material>){
@@ -123,7 +123,7 @@ const gripEnds:Record<VehicleId,GripFit>={
  gsx750:[[-340,818,313],[340,818,313],-.42,-.58],
  twister:[[-402,960,237],[402,961,236.5],-.014,-.458],
  r1200gs:[[-458,1152,211],[458,1152,211],-.09,-.50],
- xt660r:[[-412,1130,190],[412,1130,190],-.05,-.4],tiger800:[[-450,1200,210],[450,1200,210],-.06,-.4],africaTwin:[[-406,1141,141],[406,1141,141],-.073,-.443],
+ xt660r:[[-372,1198,193],[371,1198,193],-.048,-.345],tiger800:[[-450,1200,210],[450,1200,210],-.06,-.4],africaTwin:[[-406,1141,141],[406,1141,141],-.073,-.443],
  ktm450:[[-463,1209,207.5],[463,1208,207],.02,-.20],
  biz:[[-306,988,229],[306,988,229],-.14,0],
  r15:[[-329,812,278],[333,812,278],-.14,-.12],
@@ -275,12 +275,13 @@ export function touringKit(id:VehicleId,bike:Bike,fits:readonly RimFit[],cargo:T
    for(const part of guards.children)if(part.name==='endWeight'||part.name==='endPlug')part.visible=!k.barEnds;
   }
   // The R15 uses a central stem mount on the upper triple clamp.
-  const stem=id==='r15';
-  if(k.gps)show('gps',steering,stem?[0,.884,.393]:[0,gripY,gripZ],g=>{
+  const stem=id==='r15',xt=id==='xt660r';
+  if(k.gps)show('gps',steering,stem?[0,.884,.393]:xt?[0,1.143,.299]:[0,gripY,gripZ],g=>{
    if(stem)rod(g,dark,[0,-.012,0],[0,.022,0],.023);
+   else if(xt)rod(g,dark,[.081,0,0],[.105,0,0],.017);
    else rod(g,dark,[-.15,0,0],[.15,0,0],.012);
-   const x=id==='gsx750'?.166:.136,y=id==='gsx750'?.098:.071;
-   const frame=new T.Group();frame.position.set(stem?0:x,stem?.09:y,stem?.023:-.057);frame.rotation.set(stem?.86:.68,Math.PI,0);g.add(frame);
+   const x=xt?.104:id==='gsx750'?.166:.136,y=xt?.159:id==='gsx750'?.098:.071;
+   const frame=new T.Group();frame.position.set(stem?0:x,stem?.09:y,stem?.023:xt?-.129:-.057);frame.rotation.set(stem?.86:.68,Math.PI,0);g.add(frame);
    // Attach the short arm to the pivot on the back of the tilted cradle.
    const pivot=new T.Vector3(0,0,-.027).applyQuaternion(frame.quaternion).add(frame.position);
    rod(g,steel,[stem?0:.093,0,0],[pivot.x,pivot.y,pivot.z],.014);
@@ -299,8 +300,14 @@ export function touringKit(id:VehicleId,bike:Bike,fits:readonly RimFit[],cargo:T
   });
   if(k.saddles&&id!=='africaTwin')show('saddles',body,[0,passengerY-.16,passengerZ],g=>{
    for(const s of [-1,1]){
-    const bag=new T.Group();g.add(bag);bag.position.x=s*.256;bag.rotation.x=-.09;
-    for(const z of [-.11,.11])rod(bag,strap,[-s*.16,.09,z],[-s*.06,.026,z],.014);
+    const bag=new T.Group();g.add(bag);bag.position.x=s*(xt?.36:.256);bag.rotation.x=-.09;
+    for(const z of [-.11,.11]){
+     if(xt){
+      // Bridge both high silencers before dropping to the inner case walls.
+      rod(g,strap,[s*.11,.155,z],[s*.27,.155,z],.012);
+      rod(g,strap,[s*.27,.155,z],[s*.285,.05,z],.012);
+     }else rod(bag,strap,[-s*.16,.09,z],[-s*.06,.026,z],.014);
+    }
     shellShape(bag,cloth,[[-.123,.123,.275,.04],[-.101,.164,.343,.054],[-.065,.182,.378,.055],[.069,.177,.39,.05],[.115,.144,.357,.05]]);
     shellShape(bag,dark,[[.058,.184,.396,.05],[.081,.19,.402,.057],[.122,.159,.378,.052],[.135,.112,.311,.04]]);
     box(bag,strap,.026,.124,.255,s*.091,-.022,0,.013);

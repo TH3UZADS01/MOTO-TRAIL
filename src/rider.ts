@@ -260,7 +260,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   const leg=rigidChain(hipJoint,thighSkin,piece('shin'),boot,label+' Leg',
    .49,.47,.064*size,.052*size,new T.Vector3(0,-.035,0),.48,Math.PI-.09);
   const hand=new T.Group(),foot=new T.Group();root.add(hand,foot);foot.scale.copy(boot.scale);
-  const lever:{reach:number;pull:number;move?:(amount:number)=>void}={reach:0,pull:0};
+  const lever:{enabled:boolean;reach:number;pull:number;move?:(amount:number)=>void}={enabled:true,reach:0,pull:0};
   const gripCenter=new T.Vector3(side*gripHalfWidth,handleY,gripLocalZ+side*(gripSlope?.sideOffsetZ??0));
   const gripRotation=new T.Quaternion();
   if(gripSlope){
@@ -532,7 +532,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
     l.hand.quaternion.slerp(reverseWrist,reverseBlend);
    }
    if(l.hand.rotation.x===0)l.hand.rotation.x=0;
-   const pressure=fallen||!levers||side===1&&reverseBlend>.05?undefined:
+   const pressure=fallen||!levers||!l.lever.enabled||side===1&&reverseBlend>.05?undefined:
     (side===1?levers.clutchLever:levers.frontBrake)??0;
    placeArm(l,twist,stand,false,0,pressure,dt);
   }

@@ -66,14 +66,16 @@ function join(parts:T.BufferGeometry[]){
 // In grip coordinates, +X runs from the hinge towards the bar end. Leave
 // clearance for the ring and little fingers when the lever is fully pulled.
 function blade(){
+ const tip=new T.Vector3(.145,0,.046);
  const curve=new T.CatmullRomCurve3([
   new T.Vector3(),new T.Vector3(.025,0,.009),new T.Vector3(.061,0,.012),
-  new T.Vector3(.086,0,.016),new T.Vector3(.123,0,.036),new T.Vector3(.143,0,.039)
+  new T.Vector3(.086,0,.016),new T.Vector3(.123,0,.032),
+  new T.Vector3(.136,0,.036),tip
  ]);
  return join([
   new T.CylinderGeometry(.011,.011,.011,12),
   new T.TubeGeometry(curve,16,.0056,8,false),
-  new T.SphereGeometry(.0085,10,6).translate(.143,0,.034)
+  new T.SphereGeometry(.0085,10,6).translate(tip.x,tip.y,tip.z)
  ]);
 }
 
@@ -94,7 +96,10 @@ export function bindHandlebarLevers(id:VehicleId,steering:T.Group,rig:RiderRig){
  const base=new T.MeshStandardMaterial({color:0x35383c,metalness:.36,roughness:.52});
  const handle=bladeTemplate.clone(),housing=bracketTemplate.clone();
  const axis=new T.Vector3(0,1,-.27).normalize();
- return rig.limbs.map(({side,gripCenter,gripRotation,lever})=>{
+ return rig.limbs.filter(({side,lever})=>{
+  lever.enabled=!(id==='biz'&&side===1);
+  return lever.enabled;
+ }).map(({side,gripCenter,gripRotation,lever})=>{
   const mount=new T.Group();
   mount.name=side===1?'Clutch perch':'Front brake perch';
   mount.quaternion.copy(gripRotation);
