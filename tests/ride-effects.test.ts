@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
-import {motionAmount,visibleBlur,shaftAmount,RideEffects} from '../src/ride-effects';
+import {motionAmount,MotionHistory,shaftAmount,RideEffects} from '../src/ride-effects';
 import {normalizeSettings} from '../src/settings';
 import {configureShadows,shadowPresets} from '../src/graphics';
 
@@ -10,10 +10,26 @@ test('speed blur is opt-out and smooth above city speeds',()=>{
  assert.equal(motionAmount(9,true),0);
  assert.ok(motionAmount(18,true)<motionAmount(32,true));
  assert.equal(motionAmount(60,true),1);
- const slow=motionAmount(13,true),fast=motionAmount(34,true);
- assert.equal(visibleBlur(slow,1280,720),0);
- assert.equal(visibleBlur(fast,1280,720),fast);
- assert.ok(visibleBlur(slow,3840,2160)>0);
+ assert.equal(motionAmount(-32,true),motionAmount(32,true));
+});
+test('reprojection tracks lateral motion at screen center, depth, turns and frame time',()=>{
+ const c=new T.PerspectiveCamera(90,1,.04,900),h=new MotionHistory();
+ c.position.set(-18000,2,7500);
+ const step=(t:number)=>{c.updateMatrixWorld();return h.advance(c,t)};
+ const x=(distance:number)=>new T.Vector3(0,0,-distance).applyMatrix4(h.reprojection).x;
+ assert.equal(step(0),0);
+ c.position.x+=.5;
+ const fast=step(1000/60)*x(5);
+ assert.ok(Math.abs(fast-.05)<1e-8);
+ assert.ok(Math.abs(x(50)/x(5)-.1)<1e-8);
+ c.position.x+=1;
+ assert.ok(Math.abs(step(1000/20)*x(5)-fast)<1e-8);
+ step(65);assert.ok(Math.abs(x(5))<1e-8);
+ c.rotation.y=.1;step(81);assert.ok(x(5)<-.09);
+ assert.equal(step(300),0);
+ c.position.z+=20;assert.equal(step(316),0);
+ c.rotation.y+=Math.PI;assert.equal(step(332),0);
+ h.reset();assert.equal(step(348),0);
 });
 test('live quality changes preserve blur radius, scale sampling and keep shafts high only',()=>{
  const fx=new RideEffects(),camera=new T.PerspectiveCamera(),sun=new T.DirectionalLight();
@@ -25,8 +41,8 @@ test('live quality changes preserve blur radius, scale sampling and keep shafts 
    const {blur,pairs,shafts}=mesh.material.uniforms;
    draws.push([blur.value,pairs.value,shafts.value]);
   }};
- for(const [q,count] of [['alto',3],['ultra-baixo',1],['baixo',1],['medio',2],['personalizado',2]] as const){
-  const draw=(enabled:boolean,shafts:number)=>fx.render(renderer as unknown as T.WebGLRenderer,camera,sun,new T.Vector3(),motionAmount(42,enabled),shafts,q);
+ for(const [q,count] of [['alto',6],['ultra-baixo',2],['baixo',3],['medio',4],['personalizado',4]] as const){
+  const draw=(enabled:boolean,shafts:number)=>fx.render(renderer as unknown as T.WebGLRenderer,camera,sun,new T.Vector3(),motionAmount(42,enabled)||null,shafts,q);
   draw(normalizeSettings({quality:q},'medio').motionBlur,1);
   assert.deepEqual(draws.pop(),[1,count,q==='alto'?1:0]);
   draw(normalizeSettings({quality:q,motionBlur:false},'medio').motionBlur,0);
@@ -55,19 +71,33 @@ test('shadow maps follow preset and device limits on a live quality change',()=>
  configureShadows(renderer as T.WebGLRenderer,sun,'alto');
  assert.equal(sun.shadow.mapSize.x,1024);
 });
-test('inactive pass costs no copy or draw and active pass preserves renderer state',()=>{
- let copies=0,draws=0;
+test('depth is captured in a single scene draw, restored after cuts and skipped when disabled',()=>{
+ let bound:T.WebGLRenderTarget|null=null,scenes=0,draws=0;
+ const scene=new T.Scene(),fx=new RideEffects(),camera=new T.PerspectiveCamera(),sun=new T.DirectionalLight();
  const renderer={autoClear:true,info:{autoReset:true},domElement:{width:640,height:360},
-  copyFramebufferToTexture(){copies++},render(){draws++;assert.equal(this.autoClear,false)}};
- const fx=new RideEffects(),camera=new T.PerspectiveCamera(),sun=new T.DirectionalLight();
- sun.shadow.map=new T.WebGLRenderTarget(32,32);
- const draw=(b:number,s:number)=>fx.render(renderer as unknown as T.WebGLRenderer,camera,sun,new T.Vector3(),b,s,'alto');
- draw(0,0);assert.deepEqual([copies,draws],[0,0]);
- draw(.01,0);assert.deepEqual([copies,draws],[0,0]);
- draw(0,1);assert.deepEqual([copies,draws],[0,1]);
- fx.render(renderer as unknown as T.WebGLRenderer,camera,sun,null,0,1,'alto');
- assert.deepEqual([copies,draws],[0,2]);
- draw(1,1);assert.deepEqual([copies,draws],[1,3]);
+  getContext:()=>({getContextAttributes:()=>({antialias:true})}),
+  getRenderTarget:()=>bound,setRenderTarget:(t:T.WebGLRenderTarget|null)=>{bound=t},
+  render(obj:T.Scene|T.Mesh){
+   if(obj===scene){scenes++;return}
+   draws++;assert.equal(this.autoClear,false);
+  }};
+ const gl=renderer as unknown as T.WebGLRenderer;
+ const draw=(b:number,t:number)=>{
+  const exposure=fx.renderScene(gl,scene,camera,b,t);
+  assert.equal(bound,null);
+  fx.render(gl,camera,sun,new T.Vector3(),exposure,0,'alto');
+  return exposure;
+ };
+ assert.equal(draw(0,0),null);
+ assert.equal(draws,0);
+ assert.equal(draw(1,16),0);
  assert.ok(renderer.autoClear&&renderer.info.autoReset);
- fx.release();sun.shadow.map.dispose();
+ assert.ok(draw(1,32)!>0);
+ assert.equal(draw(0,48),null);
+ assert.equal(draw(1,64),0);
+ assert.deepEqual([scenes,draws],[5,3]);
+ renderer.render=()=>{assert.ok(bound?.depthTexture);throw Error('interrupted')};
+ assert.throws(()=>draw(1,80),/interrupted/);
+ assert.equal(bound,null);
+ fx.release();
 });
