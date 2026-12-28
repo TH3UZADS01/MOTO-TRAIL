@@ -208,12 +208,6 @@ function buildBike(id:VehicleId){
   bar(steering,silver,[side*.23,handleY,gripZ],[side*.34,handleY+.22,gripZ+.03],.009).name='FactoryMirror';
   ell(steering,black,side*.34,handleY+.24,gripZ+.03,moped?.08:.06,.04,.025).name='FactoryMirror';
  }
- // Instrument cluster sits beneath the first-person eye line.
- const dashY=handleY+(moped?.04:.145);
- const dial=mesh(steering,new T.CircleGeometry(.065,24),black,0,dashY,-.14);dial.rotation.x=-Math.PI/2;
- dial.name='Instrument';
- for(let i=0;i<7;i++){const a=i/6*Math.PI;box(steering,white,Math.cos(a)*.047,dashY+.003,-.14-Math.sin(a)*.047,.007,.004,.012)}
- bar(steering,paint,[0,dashY+.008,-.14],[.03,dashY+.008,-.17],.004);
  const riderRig=createRider(steering,spec.eyeHeight,handleY,cub?0x49705a:moped?0x527f9a:0xb77d43,.22,0,gripZ),rider=riderRig.root;body.add(rider);
  return {root,body,steering,wheels,rider,riderRig,paintMaterials:[paint]};
 }

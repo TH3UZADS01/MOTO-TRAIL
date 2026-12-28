@@ -3858,7 +3858,8 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         playing && !refueling ? ride.brakeInput : 0,
         handLevers,ignition,
       );
-    bike.instruments(ignition.inserted&&!foot.stored&&activeBattery().batteryCharge>0?brightness:0,ride.speed,ride.engine.rpm);
+    bike.instruments(ignition.inserted&&!foot.stored&&activeBattery().batteryCharge>0?brightness:0,
+      ride.speed,ride.engine.indicatedRpm,ride.gear);
     bike.brakeLight.update(playing && !refueling ? ride.brakeInput : 0, dt);
     if (!ride.fallen)
       applyBikePose(

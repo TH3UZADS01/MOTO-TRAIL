@@ -2,7 +2,47 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import * as T from 'three';
 import {Ignition} from '../src/ignition';
+import {bindInstruments,instrumentReading} from '../src/instruments';
 import {createBike,disposeBike} from '../src/vehicle-models';
+
+test('cluster follows HUD units, neutral, gear changes and rolling with engine off',()=>{
+ assert.deepEqual(instrumentReading(0,1400,0),{kmh:0,rpm:1400,gear:'N'});
+ assert.deepEqual(instrumentReading(20,6255,3),{kmh:72,rpm:6300,gear:'3'});
+ assert.deepEqual(instrumentReading(20,4832,4),{kmh:72,rpm:4800,gear:'4'});
+ assert.deepEqual(instrumentReading(-1,0,0),{kmh:4,rpm:0,gear:'N'});
+});
+
+test('LCD refreshes on a gear or RPM change at constant speed and blanks with the key off',()=>{
+ const body=new T.Group(),bars=new T.Group();
+ body.add(bars);
+ const update=bindInstruments('sahara',body,bars);
+ const screen=body.getObjectByName('Instrument') as T.Mesh<T.PlaneGeometry,T.MeshBasicMaterial>;
+ const labels:string[]=[];
+ const context={fillRect(){},fillText(value:string){labels.push(value)}};
+ const previous=Object.getOwnPropertyDescriptor(globalThis,'document');
+ Object.defineProperty(globalThis,'document',{configurable:true,value:{
+  createElement:()=>({getContext:()=>context})
+ }});
+ try{
+  update(1,20,5000,3);
+  assert.deepEqual(labels,['72','km/h','3','5000 RPM']);
+  labels.length=0;
+  update(.4,20,5000,3);
+  assert.deepEqual(labels,[]);
+  update(1,20,5000,4);
+  assert.ok(labels.includes('4'));
+  update(1,20,4200,4);
+  assert.ok(labels.includes('4200 RPM'));
+  update(0,20,4200,4);
+  assert.ok(screen.material.color.r<.01);
+  update(1,20,4200,4);
+  assert.equal(screen.material.color.r,1);
+ }finally{
+  if(previous)Object.defineProperty(globalThis,'document',previous);
+  else Reflect.deleteProperty(globalThis,'document');
+  screen.material.dispose();screen.geometry.dispose();
+ }
+});
 
 test('KTM keeps the original bars without a dashboard',()=>{
  const bike=createBike('ktm450');
