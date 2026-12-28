@@ -17,7 +17,7 @@ import {Drift} from './drift';
 import {BODY_TUNING,bodyDragMultiplier,clamp,counterweightBlend} from './body-control';
 import {Fuel} from './fuel';
 import {getVehicle,frontAbsModels,type VehicleSpec} from './vehicles';
-import {nearestTravelRoute,groundOnRoute,contactSurface,SIZE,cliffAt,deepWater} from './terrain';
+import {nearestTravelRoute,groundOnRoute,contactSurface,SIZE,cliffAt} from './terrain';
 import {AIR_WHEEL_TUNING,VERTICAL_TUNING,VerticalPhysics} from './vertical-physics';
 import {groundWithSpeedHumps} from './speed-humps';
 import type {Obstacle} from './world';
@@ -555,9 +555,7 @@ export class Ride {
      this.distance+=Math.hypot(dx,dz)*contacts.time;
      x=this.x;z=this.z;
     }
-    // The riverbed can drop away faster than the tyres descend. Decks are
-    // already excluded by deepWater, so don't use bed height as a bypass.
-    const terrainObstacle=deepWater(x,z)||(cliffAt(x,z)&&this.y<=this.groundAt(x,z)+.35);
+    const terrainObstacle=cliffAt(x,z)&&this.y<=this.groundAt(x,z)+.35;
     const hit=hitObject||terrainObstacle||Math.abs(x)>SIZE/2-30||Math.abs(z)>SIZE/2-30;
     if(hit){
       if(burnout)this.heading=previousHeading;

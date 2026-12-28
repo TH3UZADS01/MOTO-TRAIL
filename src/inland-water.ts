@@ -90,18 +90,21 @@ export function inlandWater(){
     float shimmer=smoothstep(.65,1.,.55*a+.45*b);
     float foam=clamp((froth+.25*shimmer+smoothstep(.68,.97,bank)*(.12+.1*b))*detail+surf*(.68+.28*a*detail),0.,1.);
     vec3 water=mix(vec3(.018,.17,.22),vec3(.15,.36,.29),smoothstep(.18,.96,bank));
-    float opacity=.78-.29*bank;
+    float opacity=.31-.11*bank;
     #ifdef WATER_SEA
      water=mix(vec3(.012,.107,.19),vec3(.025,.35,.39),bank);
-     opacity=.94-.23*bank;
+     opacity=.34-.14*bank;
     #elif defined(WATER_RIVER)
      water=mix(vec3(.012,.15,.21),vec3(.042,.32,.29),bank);
-     opacity=.89-.18*bank;
+     opacity=.32-.12*bank;
     #elif defined(WATER_POOL)
      water=mix(water,diffuseColor.rgb,.45);
     #endif
     diffuseColor.rgb=mix(water*(1.+.065*(a+b)*detail+.08*swell+.045*chop),vec3(.79,.97,.94),foam);
-    diffuseColor.a=mix(.97,mix(opacity,1.,foam),closeWater)*fade;
+    // Keep the bed visible through nearby water and retain colour at grazing angles.
+    float grazing=1.-abs(dot(normal,normalize(vViewPosition)));
+    opacity+=.24*grazing*grazing;
+    diffuseColor.a=mix(mix(.82,opacity,closeWater),1.,foam)*fade;
    `);
   };
   return mat;

@@ -1,4 +1,4 @@
-import {cliffAt,deepWater,ground,nearestRoute,SIZE} from './terrain';
+import {cliffAt,ground,nearestRoute,SIZE} from './terrain';
 import {blocked,overlapsHeight,type Obstacle} from './obstacle';
 import type {Ride} from './riding';
 import {boostSpeed} from './assistance-rules.mjs';
@@ -15,7 +15,7 @@ export class OnFoot {
  private clock=0;private velocity=0;private vertical=0;private anchor={x:0,z:0};
  get riding(){return this.mode==='RIDING'}
  private clear(x:number,z:number,r:number,obs:readonly Obstacle[],y=this.y){
-  return Math.max(Math.abs(x),Math.abs(z))<SIZE/2-30&&!cliffAt(x,z)&&!deepWater(x,z)&&!obs.some(o=>overlapsHeight(o,y,y+1.7)&&blocked(o,x,z,r));
+  return Math.max(Math.abs(x),Math.abs(z))<SIZE/2-30&&!cliffAt(x,z)&&!obs.some(o=>overlapsHeight(o,y,y+1.7)&&blocked(o,x,z,r));
  }
  private beside(b:Ride,side=this.side,heading=b.heading,x=b.x,z=b.z,pushing=false){
   const lateral=pushing?PUSH_STANCE.lateral:.72,forward=pushing?PUSH_STANCE.forward:b.spec.wheelbase*.09;

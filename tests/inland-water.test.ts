@@ -2,7 +2,9 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import {dam} from '../src/alem-da-rodovia';
-import {height,deepWater,creekX,lakes} from '../src/terrain';
+import {height,ground,deepWater,creekX,lakes,waterSurfaceAt,terrain} from '../src/terrain';
+import {shoreline as seaShore} from '../src/coast';
+import {OnFoot} from '../src/on-foot';
 import {river,riverWidth,riverX,waterY,horizons,creekWidth,creekHalfLength} from '../src/map-layout';
 import {Ride} from '../src/riding';
 import {reservoir,tailwater,shoreline} from '../src/interior-terrain';
@@ -33,7 +35,7 @@ test('animated channel edges end inside the banks or the receiving lake',()=>{
  }
 });
 
-test('the formerly uncovered bed blocks riders without blocking dry banks',()=>{
+test('riders can enter the deep riverbed from either bank',()=>{
  const z=200,x=riverX(z);
  for(const side of [-1,1]){
   assert.ok(height(x+side*17,z)<waterY(z)-1);
@@ -43,10 +45,41 @@ test('the formerly uncovered bed blocks riders without blocking dry banks',()=>{
   bike.x=x+side*28;bike.z=z;bike.heading=-side*Math.PI/2;bike.contact();
   for(let i=0;i<30;i++){
    bike.speed=22;bike.step(1/60,0,0,0,[]);
-   assert.ok(!deepWater(bike.x,bike.z));
+   assert.equal(bike.impact,0);
   }
-  assert.ok(Math.abs(bike.x-x)<26);
+  assert.ok(deepWater(bike.x,bike.z));
+  assert.ok(Math.abs(bike.x-x)<19);
  }
+});
+
+test('bikes and walkers move through deep sea, lake and reservoir water on the bed',()=>{
+ for(const {x,z} of [{x:seaShore(0)+12,z:0},...lakes,reservoir]){
+  assert.ok(deepWater(x,z));
+  assert.ok(ground(x,z)<waterSurfaceAt(x,z)!);
+  const bike=new Ride();
+  bike.x=x;bike.z=z;bike.heading=Math.PI/2;bike.contact();
+  bike.speed=6;
+  for(let i=0;i<15;i++)bike.step(1/60,0,0,0,[]);
+  assert.ok(bike.x>x+1);
+  assert.equal(bike.impact,0);
+  bike.speed=0;
+  const foot=new OnFoot();
+  assert.ok(foot.mount(bike,[]));
+  for(let i=0;i<90;i++)foot.step(1/60,bike,0,0,[]);
+  const start=foot.x;
+  for(let i=0;i<60;i++)foot.step(1/60,bike,1,0,[]);
+  assert.ok(foot.x>start+2);
+ }
+});
+
+test('the visible riverbed has a mineral tint instead of meadow green',()=>{
+ const z=200,x=Math.round(riverX(z)/8)*8;
+ const bed=terrain(x,z,16);
+ try{
+  const {position,color}=bed.geometry.attributes;
+  assert.ok(position.getY(4)<waterY(z));
+  assert.ok(color.getX(4)>color.getY(4)&&color.getY(4)>color.getZ(4));
+ }finally{bed.geometry.dispose();bed.material.dispose()}
 });
 
 test('dam crest stays dry and level between the two shorelines',()=>{

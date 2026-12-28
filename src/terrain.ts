@@ -265,7 +265,7 @@ function terrainGround(x:number,z:number,referenceY?:number){
  const ramp=viaductPosition(x,z);
  return ramp&&ramp.nearest.distance<=viaduct.width/2&&referenceY>=base+ramp.lift-1.15?base+ramp.lift:base;
 }
-// Visible water at a tyre, independent of the deeper collision boundary.
+// Visible water at a tyre, including shallows outside the deep-water mask.
 export function waterSurfaceAt(x:number,z:number):number|undefined{
  if(inForestFord(x,z))return height(x,z)+pavementLift+.095;
  if(onFord(x,z)&&Math.abs(z-ford.z)<13){
@@ -306,6 +306,9 @@ export function* terrainSteps(cx=0,cz=0,size=256,material?:T.MeshStandardMateria
    const c=biomeColor(x,z),basin=basinNear(x,z,25);
    if(basin&&shoreDistance(basin,x,z)<25)c.setHex(0xcbb782);
    else if(lakes.some(l=>Math.abs(x-l.x)<l.r+35&&Math.abs(z-l.z)<l.r+35)&&h<17)c.setHex(0xc8b782);
+   else if((z>=riverStart&&z<=riverEnd&&h<waterY(z)&&Math.abs(x-riverX(z))<riverWidth/2)||
+           (Math.abs(z-creek.z)<=creekHalfLength&&h<42&&Math.abs(x-creekX(z))<creekWidth/2))
+    c.setHex(0xa79a80);
    else{
     const slope=Math.abs(sample(x+STEP,z)-h)+Math.abs(sample(x,z+STEP)-h);
     if(h>145)c.lerp(peak,.53);
