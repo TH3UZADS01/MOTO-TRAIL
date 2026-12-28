@@ -1596,7 +1596,6 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   function quality() {
     const q = settings.quality;
     const preset=qualityPresets[q==='personalizado'?'medio':q];
-    if(q!=='alto')rideEffects.release();
     traffic.setQuality(q);
     adaptiveResolution.reset();
     sizeCanvas();
@@ -4320,10 +4319,10 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     renderer.render(scene,camera.camera);
     world.restoreView();
     const sceneEnd=performancePanel.enabled?performance.now():0;
-    if(playing&&foot.riding&&settings.quality==='alto'&&!crashView.active){
-      const blur=motionAmount(ride.speed,settings.quality,settings.motionBlur&&!reducedMotion.matches);
-      const shafts=shaftAmount(day.elevation,forestDensity,weather.clouds,weather.mist);
-      rideEffects.render(renderer,camera.camera,sun,bike.root.position,blur,shafts);
+    if(playing&&foot.riding&&!crashView.active){
+      const blur=motionAmount(ride.speed,settings.motionBlur&&!reducedMotion.matches);
+      const shafts=settings.quality==='alto'?shaftAmount(day.elevation,forestDensity,weather.clouds,weather.mist):0;
+      if(blur||shafts)rideEffects.render(renderer,camera.camera,sun,bike.root.position,blur,shafts,settings.quality);
     }
     if(settings.adaptiveQuality&&adaptiveResolution.update(presentedFrameMs,Math.min(presentedFrameMs/1000,0.1),settings.targetFps)){
       sizeCanvas(adaptiveResolution.scale);
@@ -4463,9 +4462,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   world.cull(camera.camera,sun.shadow.getFrustum());
   renderer.render(scene,camera.camera);
   world.restoreView();
-  if(settings.quality==='alto'){
-    rideEffects.render(renderer,camera.camera,sun,bike.root.position,settings.motionBlur&&!reducedMotion.matches?1:0,1);
-  }
+  rideEffects.render(renderer,camera.camera,sun,bike.root.position,settings.motionBlur&&!reducedMotion.matches?1:0,1,settings.quality);
   rearMirror.setActive(true);
   try{rearMirror.capture(scene,ride,performance.now(),sun,world.cull)}
   finally{world.restoreView();rearMirror.setActive(false)}

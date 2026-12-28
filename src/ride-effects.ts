@@ -2,9 +2,11 @@ import * as T from 'three';
 import {FullScreenQuad} from 'three/examples/jsm/postprocessing/Pass.js';
 import type {Quality} from './graphics-quality';
 
-export function motionAmount(speed:number,quality:Quality,enabled:boolean){
- return enabled&&quality==='alto'?T.MathUtils.smoothstep(Math.abs(speed),9,42):0;
+export function motionAmount(speed:number,enabled:boolean){
+ return enabled?T.MathUtils.smoothstep(Math.abs(speed),9,42):0;
 }
+// Sample both sides of the same blur radius at every quality.
+const blurPairs:Record<Quality,number>={'ultra-baixo':1,baixo:1,medio:2,personalizado:2,alto:3};
 // The outermost sample is three strides from the source pixel. Fade in
 // over the first visible pixel instead of resolving MSAA for subpixel blur.
 export function visibleBlur(amount:number,width:number,height:number){
@@ -25,7 +27,7 @@ export class RideEffects {
  private frame?:T.FramebufferTexture;
  private direction=new T.Vector3();
  private uniforms={
-  frame:{value:null as T.Texture|null},depth:{value:0},blur:{value:0},shafts:{value:0},
+  frame:{value:null as T.Texture|null},depth:{value:0},blur:{value:0},pairs:{value:3},shafts:{value:0},
   sunMap:{value:null as T.Texture|null},toShadow:{value:new T.Matrix4()},
   sunView:{value:new T.Vector3()},inverseProjection:{value:new T.Matrix4()},
   bikeView:{value:new T.Vector3()},upView:{value:new T.Vector3()},
@@ -48,6 +50,7 @@ export class RideEffects {
    varying vec3 ray;
    uniform sampler2D frame,sunMap;
    uniform float blur,shafts;
+   uniform int pairs;
    uniform mat4 toShadow;
    uniform vec3 sunView,bikeView,upView;
    void main(){
@@ -72,13 +75,14 @@ export class RideEffects {
      light=vec3(1.,.73,.4)*air*(.003+.021*pow(forward,5.))*lit;
     }
     if(strength>.001){
-     vec2 stride=delta*(.008*strength);
+     vec2 stride=delta*(.024*strength/float(pairs));
      vec3 color=texture2D(frame,sampleUV).rgb;
      for(int i=1;i<=3;i++){
+      if(i>pairs)break;
       color+=texture2D(frame,sampleUV+float(i)*stride).rgb;
       color+=texture2D(frame,sampleUV-float(i)*stride).rgb;
      }
-     gl_FragColor=vec4(color/7.+light,1.);
+     gl_FragColor=vec4(color/float(2*pairs+1)+light,1.);
     }else gl_FragColor=vec4(light,0.);
    }`
  }));
@@ -87,11 +91,12 @@ export class RideEffects {
   this.frame=undefined;
   this.uniforms.frame.value=null;
  }
- render(renderer:T.WebGLRenderer,camera:T.PerspectiveCamera,sun:T.DirectionalLight,bike:T.Vector3,blur:number,shafts:number){
+ render(renderer:T.WebGLRenderer,camera:T.PerspectiveCamera,sun:T.DirectionalLight,bike:T.Vector3,blur:number,shafts:number,quality:Quality){
   const u=this.uniforms;
   const {width,height}=renderer.domElement;
   blur=visibleBlur(blur,width,height);
-  u.shafts.value=sun.shadow.map?shafts:0;
+  u.shafts.value=quality==='alto'&&sun.shadow.map?shafts:0;
+  u.pairs.value=blurPairs[quality];
   u.blur.value=blur;
   if(!blur&&!u.shafts.value)return;
   if(blur){
