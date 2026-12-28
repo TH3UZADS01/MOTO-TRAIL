@@ -52,7 +52,7 @@ export function instruction(j:Job){
   case 'taxi':return 'Leve o passageiro na garupa e pare no destino';
   case 'food':return 'Entregue a refeição no prazo para ganhar bônus';
   case 'mail':return 'Pare em cada endereço para entregar as cartas';
-  case 'mechanic':return 'Peça incluída · no destino, desça da moto e pressione G para fazer o reparo';
+  case 'mechanic':return 'Peça incluída · no destino, desça da moto e pressione F / A / ✕ para fazer o reparo';
   case 'guide':return 'Desça da moto em cada ponto turístico para apresentar o local';
   default:return j.pickup?'Retire o item':'Entregue a carga';
  }

@@ -44,10 +44,8 @@ export class Conversation{
   this.prompt.className='story-prompt';this.prompt.onclick=open;this.prompt.hidden=true;
   this.dialog.addEventListener('close',clear);
   window.addEventListener('keydown',e=>{
-   if(!this.dialog.open){
-    if(e.code==='KeyU'&&!e.repeat&&!this.prompt.hidden&&!document.querySelector('dialog[open]'))open();
-    else return;
-   }else if(!e.repeat){
+   if(!this.dialog.open)return;
+   if(!e.repeat){
     if(e.key==='Escape')this.dialog.close();
     else if(e.key==='Enter'||e.key===' ')this.pad(false,false,true,false);
     else if(e.key.toLowerCase()==='p')this.dialog.querySelector<HTMLButtonElement>('[data-skip]')?.click();

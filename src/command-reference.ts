@@ -1,3 +1,4 @@
+const interaction = 'Abastecer, abrir oficina ou conveniência, conversar, trabalhar, encontrar caramelo, pegar carona ou pedir e aceitar ajuda. Segure para lavar a moto';
 type CommandGroup = [title:string, commands:[keys:string[], action:string][]];
 
 const keyboard:CommandGroup[] = [
@@ -29,13 +30,9 @@ const keyboard:CommandGroup[] = [
  ]],
  ['Interação', [
   [['V'], 'Montar, descer ou levantar a moto depois de uma queda'],
-  [['J'], 'Pegar carona ou descer da garupa com a moto parada'],
-  [['Y'], 'Pedir, oferecer ou aceitar assistência multiplayer quando o aviso aparecer'],
   [['Esc'], 'Recusar um pedido ou cancelar a assistência multiplayer'],
   [['P'], 'Pegar ou soltar a moto para empurrar a pé'],
-  [['E'], 'Abrir abastecimento na bomba ou segurar para lavar, a pé'],
-  [['F'], 'Encontrar caramelo próximo'],
-  [['G'], 'Abrir trabalhos e oficina quando disponíveis'],
+  [['F'], interaction],
   [['R'], 'Reposicionar na estrada'],
  ]],
  ['Menus e mapa', [
@@ -70,9 +67,8 @@ const gamepad:CommandGroup[] = [
  ]],
  ['Interação', [
   [['Direcional ←'], 'Montar, descer ou levantar a moto depois de uma queda'],
-  [['Direcional →'], 'Pegar ou soltar a moto para empurrar a pé'],
-  [['X'], 'Abrir abastecimento na bomba ou segurar para lavar, a pé'],
-  [['A'], 'Abrir trabalhos e oficina quando disponíveis'],
+  [['Direcional →'], 'Empurrar ou soltar a moto a pé. Na moto, toque para alternar o farol ou segure para ligar e desligar'],
+  [['A','/','✕'], interaction],
  ]],
  ['Menus', [
   [['Start / Menu'], 'Pausar, continuar ou fechar exploração, oficina ou abastecimento'],

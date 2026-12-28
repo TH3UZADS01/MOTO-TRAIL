@@ -146,7 +146,7 @@ export function createStory(scene:T.Scene,places:Places,api:Api){
   const show=!s?.paused&&![10,12,14].includes(step)&&distance(player,target)<5&&api.canTalk()&&!ui.dialog.open;
   ui.prompt.hidden=!show;
   if(show){
-   const label=(step===2?'Zé da Peça':step===6?'Policial':step===5?'Regularizar a Pop':'Seu Firmino')+' · U / A';
+   const label=(step===2?'Zé da Peça':step===6?'Policial':step===5?'Regularizar a Pop':'Seu Firmino')+' · F / A / ✕';
    if(ui.prompt.textContent!==label)ui.prompt.textContent=label;
   }
  }

@@ -55,6 +55,8 @@ O Simcade é o único modelo de pilotagem. A aderência de cada roda, a transfer
 | Empurrar para trás | Segurar Q | Segurar B / círculo |
 | Alternar primeira/terceira pessoa | C | Y / triângulo |
 | Olhar | Arrastar cenário | Analógico direito |
+| Interagir (abastecer, oficina, conveniência, conversas, carona e assistência) | F | A (Xbox) / ✕ (PlayStation) |
+| Lavar a moto junto à mangueira | Segurar F | Segurar A / ✕ |
 | Buzina | H | LB / L1 |
 | Farol na moto (segure para ligar ou desligar, toque para alternar alto e baixo) | L | Direcional → |
 | Empurrar ou soltar a moto a pé | P | Direcional → |
@@ -107,17 +109,17 @@ Abra o mapa com **M** e use **Filtrar** para exibir uma categoria na lista, no m
 
 ## Profissões e necessidades
 
-Abra **M** e procure a profissão pelo local. O ponto de mototáxi, o restaurante, os Correios e a agência de turismo ficam nas vilas. Para trabalhar como mecânico, vá à oficina e escolha **Trabalhar como mecânico**. Pare na frente do estabelecimento e pressione **G** (ou **A** no controle). Os depósitos oferecem fretes e expedições. Siga os marcadores dourados do GPS. A recompensa entra depois da última etapa. Para cancelar, abra **Viagens e carga** no menu de pausa.
+Abra **M** e procure a profissão pelo local. O ponto de mototáxi, o restaurante, os Correios e a agência de turismo ficam nas vilas. Para trabalhar como mecânico, vá à oficina e escolha **Trabalhar como mecânico**. Pare na frente do estabelecimento e pressione **F** (ou **A / ✕** no controle). Os depósitos oferecem fretes e expedições. Siga os marcadores dourados do GPS. A recompensa entra depois da última etapa. Para cancelar, abra **Viagens e carga** no menu de pausa.
 
 - **Mototáxi** leva um passageiro até a vila. A garupa precisa estar livre e o Caramelo sai do banco durante a corrida.
 - **Entregador de comida** ganha 5% de bônus por pontualidade. O prazo continua correndo durante a pausa.
 - **Carteiro** entrega cartas em três endereços.
-- **Mecânico** retira uma peça na oficina. No destino, desça da moto e use **G** para escolher o reparo de acordo com o defeito.
+- **Mecânico** retira uma peça na oficina. No destino, desça da moto e use **F** para escolher o reparo de acordo com o defeito.
 - **Guia de expedições** faz três paradas turísticas. Desça da moto em cada uma.
 
 No menu de pausa, abra **Mochila e necessidades** para consumir itens ou desativar o sistema. A mochila comporta oito itens. Compre água, marmitas e café nas conveniências dos postos e no cardápio dos restaurantes das vilas. O café alivia o cansaço por cinco minutos de jogo ativo. Fome ou sede acima de 85% e energia abaixo de 15% reduzem o ritmo da caminhada.
 
-Use **G** na sala de uma casa sua para comer, beber, descansar no sofá ou tomar banho e limpar a roupa. No modo solo, descansar no sofá adianta 4 horas e garante pelo menos 70% de energia. Dormir na cama adianta 6 horas e recupera toda a energia.
+Use **F** na sala de uma casa sua para comer, beber, descansar no sofá ou tomar banho e limpar a roupa. No modo solo, descansar no sofá adianta 4 horas e garante pelo menos 70% de energia. Dormir na cama adianta 6 horas e recupera toda a energia.
 
 Abaixo de 25% de energia, a visão começa a fechar. O café suspende a sonolência por cinco minutos. Com energia zerada, você perde até R$ 1.000 e acorda com 100% de energia, 90% de fome e 90% de sede. A moto acompanha você até a casa mais próxima. Se ela estiver à venda, você acorda na entrada. No modo solo, passam seis horas. Durante uma carona entre jogadores, o apagão aguarda o fim da carona.
 
@@ -125,17 +127,17 @@ Abaixo de 25% de energia, a visão começa a fechar. O café suspende a sonolên
 
 Use **Mapa → Cidades e vilas → Costa da Brisa**. A cidade tem três acessos pela Estrada da Brisa, a Avenida Beira-Mar, a Rua das Palmeiras e um calçadão na Praia da Brisa. Procure os quatro pontos de trabalho nas fachadas da avenida.
 
-A casa de praia custa **R$ 75.000**. Compre na entrada usando **G**. O portão externo e o portão da garagem abrem automaticamente. As duas vagas aceitam duas motos suas ou uma de cada jogador da sala.
+A casa de praia custa **R$ 75.000**. Compre na entrada usando **F**. O portão externo e o portão da garagem abrem automaticamente. As duas vagas aceitam duas motos suas ou uma de cada jogador da sala.
 
 ## Casas e garagens
 
-A casa da Vila do Ipê já é sua. Em São Bento do Horizonte, há uma casa com garagem na Avenida do Agreste, perto da praça, por R$ 36.000. Abra o mapa com **M** para encontrar as outras casas à venda. Vá a pé até a fachada e pressione **G** (ou **A** no controle) para consultar o preço e comprar. A compra libera as duas entradas e fica salva na carreira.
+A casa da Vila do Ipê já é sua. Em São Bento do Horizonte, há uma casa com garagem na Avenida do Agreste, perto da praça, por R$ 36.000. Abra o mapa com **M** para encontrar as outras casas à venda. Vá a pé até a fachada e pressione **F** (ou **A / ✕** no controle) para consultar o preço e comprar. A compra libera as duas entradas e fica salva na carreira.
 
-No modo solo, aproxime-se da cama no quarto, pressione **G** e escolha **Dormir 6 horas**. Cama e sofá só funcionam no modo solo. A concessionária compra e vende motos.
+No modo solo, aproxime-se da cama no quarto, pressione **F** e escolha **Dormir 6 horas**. Cama e sofá só funcionam no modo solo. A concessionária compra e vende motos.
 
-No multiplayer, você pode visitar a casa de outro jogador da sala enquanto ele estiver dentro e as portas estiverem abertas. A placa mostra **VISITA**. Use **G** na sala para comer, beber água ou tomar banho. Na garagem, cada jogador pode guardar, puxar e trocar apenas as próprias motos. Quando o último dono presente sair ou desconectar, os visitantes voltam à entrada e as motos estacionadas dos visitantes voltam às respectivas coleções.
+No multiplayer, você pode visitar a casa de outro jogador da sala enquanto ele estiver dentro e as portas estiverem abertas. A placa mostra **VISITA**. Use **F** na sala para comer, beber água ou tomar banho. Na garagem, cada jogador pode guardar, puxar e trocar apenas as próprias motos. Quando o último dono presente sair ou desconectar, os visitantes voltam à entrada e as motos estacionadas dos visitantes voltam às respectivas coleções.
 
-Entre a pé na garagem, pressione **G** (ou **A** no controle) e escolha **Puxar moto**. A moto aparece na primeira vaga livre. As casas comuns têm uma vaga e a Costa da Brisa tem duas. Para devolver uma moto, pare dentro da faixa amarela e desça ou solte a moto depois de empurrá-la. O cavalete baixa automaticamente. Aproxime-se e use **V** para montar ou **P** para empurrar. Use **Guardar moto** na vaga ou a até 8 m dela para devolver a moto à coleção. **Trocar moto** coloca outra moto guardada na mesma vaga, mesmo com a garagem cheia.
+Entre a pé na garagem, pressione **F** (ou **A / ✕** no controle) e escolha **Puxar moto**. A moto aparece na primeira vaga livre. As casas comuns têm uma vaga e a Costa da Brisa tem duas. Para devolver uma moto, pare dentro da faixa amarela e desça ou solte a moto depois de empurrá-la. O cavalete baixa automaticamente. Aproxime-se e use **V** para montar ou **P** para empurrar. Use **Guardar moto** na vaga ou a até 8 m dela para devolver a moto à coleção. **Trocar moto** coloca outra moto guardada na mesma vaga, mesmo com a garagem cheia.
 
 A coleção mostra a localização de cada moto. **Transportar para esta garagem** custa R$ 10 mais R$ 4 por quilômetro em linha reta, com o total arredondado para cima em reais. Confira o preço antes de confirmar o débito na carteira. Conclua o serviço ativo antes de mover a moto do trabalho pelo menu.
 
@@ -157,7 +159,7 @@ Circuito contínuo de aproximadamente 20,1 km, medido em metros no terreno, em u
 
 Exploração: o botão **Locais** no topo lista todos os pontos de interesse, marcando os descobertos e os que faltam. A primeira descoberta é salva localmente e toca um breve sinal musical apenas no próprio jogo; revisitar locais ou conectar-se a outros jogadores não retransmite o áudio.
 
-Gasolina: tanques separados por moto, salvos a cada cinco segundos e ao pausar/sair. Um circuito consome aproximadamente metade do tanque em ritmo normal. Velocidade, aceleração e subida aumentam o consumo; empurrar não gasta. Pare perto da bomba, desça da moto e aperte E ou X/quadrado. Escolha R$ 10, R$ 20, R$ 50 ou **Completar tanque** para conferir o volume antes de confirmar o pagamento. Você também pode digitar o valor em reais ou ajustar com o direcional em passos de R$ 1,00. A bomba mostra o volume com duas casas decimais e limita a compra pelo saldo da carteira e pelo espaço no tanque. Postos separados por cerca de 4 km. Se esvaziar, o menu de pausa oferece 0,7 L de emergência; não é necessário resetar a posição. Recuperar ou trocar de moto não enche o tanque.
+Gasolina: tanques separados por moto, salvos a cada cinco segundos e ao pausar/sair. Um circuito consome aproximadamente metade do tanque em ritmo normal. Velocidade, aceleração e subida aumentam o consumo; empurrar não gasta. Pare perto da bomba, desça da moto e aperte F ou A / ✕. Escolha R$ 10, R$ 20, R$ 50 ou **Completar tanque** para conferir o volume antes de confirmar o pagamento. Você também pode digitar o valor em reais ou ajustar com o direcional em passos de R$ 1,00. A bomba mostra o volume com duas casas decimais e limita a compra pelo saldo da carteira e pelo espaço no tanque. Postos separados por cerca de 4 km. Se esvaziar, o menu de pausa oferece 0,7 L de emergência; não é necessário resetar a posição. Recuperar ou trocar de moto não enche o tanque.
 
 Partículas leves saem do pneu traseiro em movimento: poeira marrom na terra e fragmentos verdes na grama. A emissão acompanha a velocidade, cessa ao parar e é limitada a um pool reutilizável de 96 partículas; ao trocar de superfície, o efeito anterior é limpo.
 
@@ -204,6 +206,6 @@ Segure Espaço ou R3 para travar a roda traseira. Esterce em movimento para derr
 
 ### Lava-jato e oficina
 
-No mapa (M), escolha **Lava-jato** seguido do nome do posto. Estacione na área sinalizada, desça (V) e caminhe até a mangueira. Segure **E**, **X** no controle ou **Lavar** na tela. O jato percorre a moto automaticamente e você pode arrastar para mirar. Soltar o comando interrompe a lavagem sem perder a limpeza feita. O lava-jato limpa apenas a moto. Para limpar a roupa, use **Tomar banho e lavar a roupa** na sala de casa.
+No mapa (M), escolha **Lava-jato** seguido do nome do posto. Estacione na área sinalizada, desça (V) e caminhe até a mangueira. Segure **F** no teclado, **A / ✕** no controle ou **Lavar** na tela. O jato percorre a moto automaticamente e você pode arrastar para mirar. Soltar o comando interrompe a lavagem sem perder a limpeza feita. O lava-jato limpa apenas a moto. Para limpar a roupa, use **Tomar banho e lavar a roupa** na sala de casa.
 
-Pare na **Oficina**, pressione **G** ou toque no botão da oficina e escolha **Personalizar**. Gire a prévia para conferir a pintura, o acabamento, os frisos e a cor do baú instalado. O preço mostrado cobre o pacote visual e só é cobrado ao aplicar a pintura. Para instalar um baú, abra **Serviços**.
+Pare na **Oficina**, pressione **F** ou toque no botão da oficina e escolha **Personalizar**. Gire a prévia para conferir a pintura, o acabamento, os frisos e a cor do baú instalado. O preço mostrado cobre o pacote visual e só é cobrado ao aplicar a pintura. Para instalar um baú, abra **Serviços**.

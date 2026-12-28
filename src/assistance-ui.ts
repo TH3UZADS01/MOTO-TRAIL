@@ -26,7 +26,7 @@ export function assistanceUi(scene:T.Scene,act:()=>void,dismiss:()=>void){
    active.requester?'Vá para o outro lado da moto e segure o avanço':'Pegue a moto · P / toque · Segure a embreagem e avance'):
    candidate?.name??'';
   confirm.hidden=!!active&&!pendingReceiver;
-  confirm.textContent=pendingReceiver?'Aceitar · Y':jump?'Pedir chupeta · Y':'Oferecer empurrão · Y';
+  confirm.textContent=pendingReceiver?'Aceitar · F / A / ✕':jump?'Pedir chupeta · F / A / ✕':'Oferecer empurrão · F / A / ✕';
   refuse.hidden=!active;refuse.textContent=pendingReceiver?'Recusar · Esc':'Cancelar · Esc';
   bar.hidden=!charging;
   if(charging&&!active.paused)bar.value=T.MathUtils.clamp(1-((active.until??clock)-clock)/jumpDuration,0,1);

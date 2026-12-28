@@ -21,6 +21,27 @@ test('gamepad deadzone, analog triggers, edge buttons and disconnect',()=>{
  assert.equal(input.throttle,.4);assert.ok(input.turn<0);assert.equal(input.camera,true);assert.equal(c.poll(.14,1,[pad]).camera,false);assert.equal(c.poll(.14,1,[]).disconnected,true);assert.equal(c.poll(.14,1,[]).throttle,0);
 });
 test('touch direction buttons match keyboard steering direction',()=>{assert.equal(touchSteering(true,false),1);assert.equal(touchSteering(false,true),-1);assert.equal(touchSteering(false,false),0)});
+test('A / cross interacts once per press and stays held for washing, X / square does neither',()=>{
+ const controller=new Controller();
+ const buttons=Array.from({length:16},()=>({pressed:false,value:0,touched:false}));
+ const pad={id:'standard',connected:true,mapping:'standard',axes:[],buttons} as Gamepad;
+ function read(connected=true){
+  const {start,interactHeld}=controller.poll(.14,1,connected?[pad]:[]);
+  return [start,interactHeld];
+ }
+ buttons[2].pressed=true;
+ assert.deepEqual(read(),[false,false]);
+ buttons[2].pressed=false;
+ buttons[0].pressed=true;
+ assert.deepEqual(read(),[true,true]);
+ assert.deepEqual(read(),[false,true]);
+ buttons[0].pressed=false;
+ assert.deepEqual(read(),[false,false]);
+ buttons[0].pressed=true;
+ assert.deepEqual(read(),[true,true]);
+ assert.deepEqual(read(false),[false,false]);
+});
+
 test('cruise control activates by speed, smooths throttle and cancels manual input',()=>{
  const cruise=new CruiseControl();
  assert.equal(cruise.activate(19),false);

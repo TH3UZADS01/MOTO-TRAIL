@@ -455,8 +455,7 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
   if(tab!=='visual'&&tab!=='preview')organize();
  }
  prompt.onclick=open;
- window.addEventListener('keydown',e=>{if(e.code==='KeyG'&&!e.repeat&&!prompt.hidden&&document.querySelector('#hud')?.classList.contains('hidden')===false)open()});
- return {bindDispatch(fn:NonNullable<typeof dispatch>){dispatch=fn},dialog,open,manage,bank,classifieds,backpack,bindSchool(view:NonNullable<typeof training>){training=view},endVisit(){if(dialog.open&&(mode==='Garagem'||mode==='Casa'||mode==='Descansar'))close()},roomChanged(){
+ return {prompt,bindDispatch(fn:NonNullable<typeof dispatch>){dispatch=fn},dialog,open,manage,bank,classifieds,backpack,bindSchool(view:NonNullable<typeof training>){training=view},endVisit(){if(dialog.open&&(mode==='Garagem'||mode==='Casa'||mode==='Descansar'))close()},roomChanged(){
   if(!dialog.open||(mode!=='Casa'&&mode!=='Descansar'))return;
   if(resting)close();else render();
  },refreshGarage(){if(dialog.open&&mode==='Garagem')render()},isGarageActive:()=>dialog.open&&mode==='Garagem',clearFreight(){
@@ -506,7 +505,7 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
   mode=repair&&player.walking()?'Reparo':action?.mode??(entrance?'Conveniência':workplace?jobLocations[workplace.profession]:dealer?'Concessionária':shop?'Oficina':!j&&nearNpc?'Ajudar motociclista':!j&&depot?'Fretes':'');
   site=repair?target(j!):(action?.mode==='Garagem'?action.home.garage:action?.home.entry)||entrance||workplace||dealer||shop||(nearNpc?npc.site:null)||depot||null;
   if(training?.nearby(p)&&!inside){mode='Autoescola';site=schoolDoor}
-  prompt.hidden=!active||!mode||!canOpen()||(inside&&mode!=='Reparo');  prompt.textContent=(mode==='Oficina'?'Oficina · Mecânico':action?.mode==='Casa à venda'?'Casa · '+cash(homePrices[action.home.index]):action?.mode==='Descansar'?(solo()?'Dormir 6 h':'Descanso pausado'):mode)+' · G / A';
+  prompt.hidden=!active||!mode||!canOpen()||(inside&&mode!=='Reparo');  prompt.textContent=(mode==='Oficina'?'Oficina · Mecânico':action?.mode==='Casa à venda'?'Casa · '+cash(homePrices[action.home.index]):action?.mode==='Descansar'?(solo()?'Dormir 6 h':'Descanso pausado'):mode)+' · F / A / ✕';
   if(active&&parked()&&j&&!repair&&(j.profession!=='guide'||player.walking())&&
      (j.profession!=='taxi'||(!player.walking()&&player.seatFree()))&&id()===j.vehicle&&arriving&&!busy&&freightAvailable()){
    busy=true;

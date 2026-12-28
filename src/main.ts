@@ -155,7 +155,9 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   touchControls.innerHTML =
     '<div class="touch-steering"><button type="button" data-touch="left" aria-label="Virar à esquerda">◀</button><button type="button" data-touch="right" aria-label="Virar à direita">▶</button></div><div class="touch-body"><button type="button" data-touch="clutch" aria-label="Segurar a embreagem">EMB</button><button type="button" data-touch="forward" aria-label="Inclinar corpo para frente">&#8597;</button><button type="button" data-touch="back" aria-label="Inclinar corpo para trás">&#8595;</button></div><div class="touch-utilities"><button type="button" data-touch="push" aria-label="Empurrar para trás">Ré</button><button type="button" data-touch="drift" aria-label="Segurar freio traseiro">Derrapar</button><button type="button" data-touch="refuel" aria-label="Abastecer" class="hidden">⛽</button><button type="button" data-touch-action="collect" aria-label="Encontrar caramelo" class="hidden">🐕</button></div><div class="touch-engine"><button type="button" data-touch="starter" aria-label="Ligar ou desligar motor">Motor</button></div><div class="touch-beam"><button type="button" data-touch-action="beam" aria-label="Farol alto" aria-pressed="false">Baixo</button></div><div class="touch-left-extras"><button type="button" data-touch="horn" aria-label="Buzinar">H</button><button type="button" data-touch-action="cruise" aria-label="Ativar controle de cruzeiro" class="cruise-control-button">CRZ</button></div><div class="touch-camera"><button type="button" data-touch-action="camera" aria-label="Alternar câmera">◉</button></div><div class="touch-pedals"><button type="button" data-touch="brake" aria-label="Frear">FREIO</button><button type="button" data-touch="throttle" aria-label="Acelerar">ACELERAR</button></div><div id="touch-shifts" class="touch-shifts hidden"><button type="button" data-touch-action="shift-down" aria-label="Reduzir marcha">−</button><button type="button" data-touch-action="shift-up" aria-label="Subir marcha">+</button></div>';
   document.body.appendChild(touchControls);
+  let washInput: "keyboard" | "gamepad" | undefined;
   const clearTouchInputs = () => {
+    washInput = undefined;
     cancelBeamPress();
     touchInputs.starter = false;
     touchInputs.horn = false;
@@ -372,7 +374,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   missionInteraction.id = "mission-interaction";
   missionInteraction.className = "mission-interaction hidden";
   missionInteraction.type = "button";
-  missionInteraction.textContent = "Encontrar caramelo · F";
+  missionInteraction.textContent = "Encontrar caramelo · F / A / ✕";
   document.body.appendChild(missionInteraction);
   const worldCaramelos = new Map(
     CARAMELOS_POSITIONS.map((spot) => {
@@ -1801,7 +1803,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       towDialog.close();
       if(phone.dialog.open)phone.dialog.close();else resume();
       syncGps();
-      notify('Guincho · −'+cash(quote.price)+' · '+(where==='pump'?'Desça com V para abastecer':'Abra a oficina com G'));
+      notify('Guincho · −'+cash(quote.price)+' · '+(where==='pump'?'Desça com V para abastecer':'Abra a oficina com F / A / ✕'));
     },rescue());
   }
   el("recover").onclick = () => {
@@ -1847,7 +1849,6 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       return;
     }
     if (phone.dialog.open || towDialog.open || cloudMenu.dialog.open || network.recovery || roadLife.dialog.open || fuelDialog.open || chart.dialog.open) return;
-    if(e.code==='KeyY'&&!e.repeat&&playing&&(network.assistance||assistCandidate())){assistAction();return}
     if(e.code==='Escape'&&network.assistance&&!e.repeat){assistDismiss();return}
     if (
       [
@@ -1876,10 +1877,6 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     }
     if (playing && e.code === "KeyV") {
       changeMount();
-      return;
-    }
-    if (playing && e.code === "KeyJ") {
-      changeCarpool();
       return;
     }
     if (playing && e.code === "KeyP") {
@@ -1914,7 +1911,11 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         );
       }
     }
-    if (e.code === "KeyF" && playing) collectNearbyCaramelo();
+    if (e.code === "KeyF" && playing && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      e.preventDefault();
+      interact("keyboard");
+      return;
+    }
     if (e.code === "KeyR" && playing && !foot.stored && !garageBusy && !network.passengerOf) {
       if(personal){training.cancel();return}
       deactivateCruise();
@@ -1931,6 +1932,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   });
   window.addEventListener("keyup", (e) => {
     if(e.code==="KeyL")releaseBeamPress("key");
+    if (e.code === "KeyF" && washInput === "keyboard") washInput = undefined;
     keys.delete(e.code);
     if (e.code === "KeyH") updateHorn();
   });
@@ -2365,10 +2367,11 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     if(personal){training.cancel();return}
     if (!playing || crashView.active) return;
     if(garageBusy||selectParked(false))return;
-    if (network.passengerOf || (!foot.riding && !foot.near(ride))) {
+    if (network.passengerOf) {
       changeCarpool();
       return;
     }
+    if (!foot.riding && !foot.near(ride)) return;
     deactivateCruise();
     if (ride.fallen) {
       if (foot.riding || !foot.near(ride) || !ride.crash?.bike.sleeping) return;
@@ -2584,8 +2587,23 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   fillTank.onclick=()=>setPumpAmount(pumpEstimate().fullCents);
   fuelDialog.querySelector<HTMLButtonElement>(".pump-cancel")!.onclick =
     () => fuelDialog.close();
-  let serviceHeld = false,
-    pumpBusy = false;
+  let touchServiceHeld = false, pumpBusy = false;
+
+  // Consume each press once. Only washing continues while the button is held.
+  function interact(source: "keyboard" | "gamepad") {
+    if (!playing || network.recovery || explorationPanel.isOpen || document.querySelector("dialog[open]")) return;
+    if (!story.ui.prompt.hidden) return story.interact();
+    if (pumpInReach()) return openPump();
+    if (bike.dirt.value > 0 && washInReach()) {
+      washInput = source;
+      return;
+    }
+    if (nearbyCaramelo) return collectNearbyCaramelo();
+    if (!roadLife.prompt.hidden) return roadLife.open();
+    if ((network.assistance?.phase === "pending" && !network.assistance.requester) || assistCandidate())
+      return assistAction();
+    if (network.passengerOf || nearbyDriver()) changeCarpool();
+  }
   function openPump() {
     const {limit} = pumpEstimate();
     if (!limit) {
@@ -3238,9 +3256,9 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     if (beamPress === "pad" && (!pad.connected || !canUseBeam() || training.active || document.querySelector("dialog[open]")))
       cancelBeamPress();
     story.update(person(),playing?dt:0);
-    if(story.ui.dialog.open||pad.start&&!story.ui.prompt.hidden){
-      if(story.ui.dialog.open)story.ui.pad(pad.next||pad.shiftDown,pad.previous||pad.shiftUp,pad.start,pad.pause);
-      else story.interact();
+    if (!pad.interactHeld && washInput === "gamepad") washInput = undefined;
+    if(story.ui.dialog.open){
+      story.ui.pad(pad.next||pad.shiftDown,pad.previous||pad.shiftUp,pad.start,pad.pause);
       remoteRiders.render(now,dt,day.night,camera.camera.position,network.session?.id,bike,network.passengerOf,weather.wet);
       sendPlayerState();
       renderer.render(scene,camera.camera);
@@ -3339,13 +3357,9 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       if(el("intro").classList.contains("hidden"))renderer.render(scene,camera.camera);
       return;
     }
-    if (
-      pad.start &&
-      playing &&
-      !(document.querySelector(".career-action") as HTMLButtonElement).hidden
-    ) {
-      roadLife.open();
-      return;
+    if (pad.start && playing && !explorationPanel.isOpen) {
+      interact("gamepad");
+      if (!playing || document.querySelector("dialog[open]")) return;
     }
     if (pad.disconnected && playing) {
       pause();
@@ -3460,16 +3474,15 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         );
       }
       if (!pump && !atWash) touchInputs.refuel = false;
-      const pressing = keys.has("KeyE") || pad.refuel || touchInputs.refuel;
-      if (pump && pressing && !serviceHeld) openPump();
-      serviceHeld = pressing;
+      if (pump && touchInputs.refuel && !touchServiceHeld) openPump();
+      touchServiceHeld = touchInputs.refuel;
       const service =
         foot.mode === "WALKING" &&
         Math.abs(ride.speed) < 0.5 &&
         !ride.fallen &&
         throttle === 0 &&
         !push &&
-        (keys.has("KeyE") || pad.refuel || touchInputs.refuel);
+        (touchInputs.refuel || (washInput === "keyboard" && keys.has("KeyF")) || (washInput === "gamepad" && pad.interactHeld));
       refueling = fuelDialog.open;
       washing = service && !!washInReach() && bike.dirt.value>0;
       if(!washing)washPass.reset();
@@ -3739,7 +3752,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       nearbyCaramelo = nearby?.id;
       missionInteraction.classList.toggle("hidden", !nearby);
       if (nearby)
-        missionInteraction.textContent = `Encontrar ${nearby.label} · F`;
+        missionInteraction.textContent = `Encontrar ${nearby.label} · F / A / ✕`;
       const touchCollect = touchControls.querySelector<HTMLButtonElement>(
         '[data-touch-action="collect"]',
       );
@@ -4199,17 +4212,17 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       pushButton.textContent =
         foot.mode === "PUSHING" ? "Soltar moto · P" : "Empurrar moto · P";
       carpoolButton.hidden=!playing||(!network.passengerOf&&!nearbyDriver());
-      carpoolButton.textContent=network.passengerOf?"Descer da garupa · V":"Pegar carona · J";
+      carpoolButton.textContent=network.passengerOf?"Descer da garupa · F / A / ✕":"Pegar carona · F / A / ✕";
       if(atWash){
         el("fuel-hint").textContent=bike.dirt.value===0?"Moto limpa":
           foot.riding?"Lava-jato · desça da moto com V":
           washing?`Lavando ${washPass.progress(bike.dirt.value)}% · arraste para mirar`:
-          washInReach()?"Segure E / X ou Lavar · moto":"Caminhe até a mangueira do lava-jato";
+          washInReach()?"Segure F / A / ✕ ou Lavar":"Caminhe até a mangueira do lava-jato";
       }else if (station || pumpInReach())
         el("fuel-hint").textContent = foot.riding
           ? "Desça da moto · V"
           : pumpInReach()
-              ? "E / X · escolher valor e abastecer"
+              ? "F / A / ✕ · escolher valor e abastecer"
               : "Aproxime a moto e caminhe até a bomba";
       el("route-progress").textContent =
         route.track.id === "main"
