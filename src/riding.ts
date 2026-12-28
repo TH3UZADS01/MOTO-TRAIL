@@ -1,5 +1,4 @@
 import * as T from 'three';
-import {inForestFord} from './alem-da-rodovia';
 import {CrashState,type CrashKind} from './crash';
 import {SimcadeHandling,leanLimit} from './simcade';
 import {SteeringInstability} from './steering-instability';
@@ -17,11 +16,17 @@ import {Drift} from './drift';
 import {BODY_TUNING,bodyDragMultiplier,clamp,counterweightBlend} from './body-control';
 import {Fuel} from './fuel';
 import {getVehicle,frontAbsModels,type VehicleSpec} from './vehicles';
-import {nearestTravelRoute,groundOnRoute,contactSurface,SIZE,cliffAt} from './terrain';
+import {nearestTravelRoute,groundOnRoute,contactSurface,SIZE,cliffAt,waterSurfaceAt} from './terrain';
 import {AIR_WHEEL_TUNING,VERTICAL_TUNING,VerticalPhysics} from './vertical-physics';
 import {groundWithSpeedHumps} from './speed-humps';
 import type {Obstacle} from './world';
 const CRASH_SPEED=35/3.6; // Closing speed perpendicular to the obstacle, in m/s.
+// Gameplay estimates in metres above the tyre contact plane, upright and unloaded.
+export const intakeHeights:Record<VehicleSpec['id'],number>={
+  caloi:.43,urban:.49,biz:.54,cub:.56,pop:.58,cg150:.64,harley:.60,
+  twister:.68,xj6:.70,r15:.71,gsx750:.73,xt660r:.76,sahara:.79,
+  ktm450:.82,tiger800:.84,r1200gs:.86,africaTwin:.88
+};
 export const BRAKING_TUNING={deceleration:7.5,inputResponse:20,gripReserve:.96};
 const TUCKED_REAR_BRAKE_GAIN=.30;
 const TUCKED_REAR_BRAKE_RELEASE_THRESHOLD=.01;
@@ -114,7 +119,24 @@ export class Ride {
   sandAt?:(x:number,z:number)=>boolean;
   eventObstacles:Obstacle[]=[];softGround=false;
   equipment=factory();cargoLoad=0;
-  engine=new Powertrain();engineThrottle=0;
+  engine=new Powertrain(()=>this.intakeSubmerged);engineThrottle=0;
+  get waterDepth(){
+    const level=waterSurfaceAt(this.x,this.z);
+    return level===undefined?0:Math.max(0,level-this.y);
+  }
+  get intakeHeight(){
+    // The chassis pitches around its centre, but a wheelie pivots around the rear axle.
+    const {id,wheelRadius,wheelbase}=this.spec;
+    const lift=wheelbase*.5*Math.sin(this.wheelie);
+    const height=intakeHeights[id];
+    const upright=height+(wheelRadius-height)*(1-Math.cos(this.wheelie))+lift;
+    const compression=(this.suspension.front.travel+this.suspension.rear.travel)*.5;
+    return upright*Math.cos(this.pitch)*Math.cos(this.lean)-compression;
+  }
+  get intakeSubmerged(){
+    const depth=this.waterDepth;
+    return depth>0&&depth>=this.intakeHeight;
+  }
   drift=new Drift();
   suspension=new Suspension();
   burnoutSpeed=0;
@@ -241,7 +263,7 @@ export class Ride {
   }
   parkedIdle(dt:number){
     if(!this.engine.running||this.fallen)return;
-    if(this.equipment.motor<=0||this.fuel.get(this.spec.id)<=0){this.engine.stop();return}
+    if(this.equipment.motor<=0||this.fuel.get(this.spec.id)<=0||this.intakeSubmerged){this.engine.stop();this.engineThrottle=0;return}
     this.engine.rpm=this.spec.idleRpm;this.engine.ratio=0;this.engine.clutch=0;
     this.engineThrottle=0;this.engine.limiting=this.engine.cutting=this.engine.lugging=false;
     this.updatePlug(dt);
@@ -287,6 +309,8 @@ export class Ride {
     if(this.wheelie<=BODY_TUNING.airborneThreshold)this.wheelieHeld=bodyInput<-.25;
     const heldBack=this.wheelieHeld&&this.wheelie>BODY_TUNING.airborneThreshold&&bodyInput<=0?-1:clamp(bodyInput,-1,1);
     this.bodyLean+=(heldBack-this.bodyLean)*(1-Math.exp(-BODY_TUNING.response*dt));
+    const depth=this.waterDepth;
+    if(depth>0&&depth>=this.intakeHeight&&(this.engine.running||this.engine.ignition==='starting'))this.engine.stop();
     throttle=Math.max(0,Math.min(1,throttle));if(this.engine.running&&(this.fuel.get(this.spec.id)<=0||this.equipment.motor<=0))this.engine.stop();
     if(!this.engine.running)throttle=0;
     const before=this.distance;
@@ -494,8 +518,8 @@ export class Ride {
         debugRequestedLongitudinalForce=serviceBrakeDeceleration*mass;
         debugAppliedLongitudinalForce=dt>0?appliedBrake/dt*mass:0;
     }
-    // Local water resistance, independent of tyre grip and surface tuning.
-    if(!this.airborne&&inForestFord(this.x,this.z))this.speed*=Math.exp(-.19*dt);
+    // Preserve the old .19/s drag at the 9.5 cm ford. Cap drag once fully immersed.
+    if(depth>0)this.speed*=Math.exp(-2*Math.min(depth,1.5)*dt);
     speedAfterIntegration=this.speed;
     if(burnout||push||this.speed<=0){
      const weight=(baseMass+this.cargoLoad)*9.81,bias=this.spec.centerOfMassRearDistance/this.spec.wheelbase;

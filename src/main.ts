@@ -3604,7 +3604,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       if(pushing&&pushClutch&&!boost&&pushEffort>0){
         const ok=ride.engine.bumpStart(ride.spec,ride.speed,ride.equipment.motor,ride.fuel.get(ride.spec.id),ride.equipment.maintenance?.plugWear??0);
         if(ok){sound.ignitionSound('bump');notify('Pegou no tranco!')}
-        else{
+        else if(!ride.intakeSubmerged){
           if(pushEffort>=.5)failedBump=settings.vehicle;
           notify(ride.speed*3.6<bumpSpeed(ride.spec.id)?'Alcance '+bumpSpeed(ride.spec.id)+' km/h antes de soltar a embreagem.':'Motor não pegou. Tente novamente.');
         }
@@ -4166,7 +4166,9 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       : ride.speed < -0.02
         ? "EMPURRANDO"
         : `${ride.spec.gears === 1 ? "SEM CÂMBIO" : `${ride.gear || "N"} · ${settings.transmission === "automatic" ? "AUTO" : "MANUAL"}`} · ${Math.round(ride.engine.indicatedRpm / 100) * 100} RPM${ride.engine.limiting ? " · CORTE" : ""}${ride.engine.lugging ? " · ENGASGANDO" : ""}${ride.drift.active && ride.speed > 0.5 ? " · DERRAPADA" : ""}`;
-    if (gearIndicator.textContent !== gearText) gearIndicator.textContent = gearText;
+    const submerged=!ride.engine.running&&!ride.fallen&&(fordContact||foot.mode==='PUSHING')&&ride.intakeSubmerged;
+    const status=submerged?'0 RPM · ENTRADA DE AR SUBMERSA':gearText;
+    if (gearIndicator.textContent !== status) gearIndicator.textContent = status;
     if (hudTimer > 0.15) {
       hudTimer = 0;
       mapHeading = NaN;

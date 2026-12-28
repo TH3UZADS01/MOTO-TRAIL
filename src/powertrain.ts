@@ -34,6 +34,7 @@ const smoothstep = (value: number) => {
   return t * t * (3 - 2 * t);
 };
 export class Powertrain {
+  constructor(private readonly intakeSubmerged=()=>false){}
   private blipEnabled = true;
   get autoBlip() {
     return this.blipEnabled;
@@ -149,7 +150,7 @@ export class Powertrain {
     return this.gear===2;
   }
   bumpStart(spec:VehicleSpec,speed:number,health:number,fuel:number,plugWear:number,random=Math.random){
-    if(this.running||this.gear!==2||speed*3.6<bumpSpeed(spec.id)||health<=0||fuel<=0)return false;
+    if(this.running||this.gear!==2||speed*3.6<bumpSpeed(spec.id)||health<=0||fuel<=0||this.intakeSubmerged())return false;
     const start=plugStart(health,plugWear,this.failedStarts.get(spec.id)??0);
     this.crankFails=random()<start.chance;
     this.finishStart(spec,plugWear,fuel);
@@ -170,6 +171,11 @@ export class Powertrain {
   starter(dt:number,held:boolean,spec:VehicleSpec,health:number,fuel:number,safeGear:boolean,random=Math.random,plugWear=0,battery?:Battery,kick=false){
     const pressed=held&&!this.starterHeld;this.starterHeld=held;
     if(!held){this.cancelStarter();return}
+    if(this.intakeSubmerged()){
+      this.stop();
+      if(pressed)return 'Entrada de ar submersa · retire a moto da água';
+      return;
+    }
     if(pressed&&this.running){this.stop();return 'Motor desligado'}
     if(pressed){
       if(health<=0)return 'Motor quebrado · repare na oficina';
