@@ -20,7 +20,7 @@ const keyboard:CommandGroup[] = [
   [['K','+','W','+','Shift'], 'Para empinar, incline para trás, acelere e solte a embreagem (opcional nas motos fortes)'],
   [['<kbd id="command-posture-key">T</kbd>'], 'Alternar entre sentado e em pé'],
   [['X'], 'Alternar o controle de cruzeiro'],
-  [['B'], 'Segurar para dar partida. Pressionar novamente para desligar'],
+  [['B'], 'Toque para colocar ou tirar a chave e desligar. Segure para dar partida'],
   [['H'], 'Buzinar'],
   [['L'], 'Toque para alternar alto e baixo. Segure para ligar ou desligar o farol'],
  ]],
@@ -58,7 +58,7 @@ const gamepad:CommandGroup[] = [
   [['Direcional ↓'], 'Reduzir marcha no câmbio manual. Da 1ª, entra em neutro com a moto parada'],
   [['Analógico esquerdo ↓','+','RT','+','RB'], 'Para empinar, incline para trás, acelere e solte a embreagem (opcional nas motos fortes)'],
   [['<kbd id="command-posture-button">L3</kbd>'], 'Alternar entre sentado e em pé'],
-  [['<kbd id="command-starter-button">Voltar / View</kbd>'], 'Segurar para dar partida. Pressionar novamente para desligar'],
+  [['<kbd id="command-starter-button">Voltar / View</kbd>'], 'Toque para colocar ou tirar a chave e desligar. Segure para dar partida'],
   [['LB'], 'Buzinar'],
  ]],
  ['Câmera', [

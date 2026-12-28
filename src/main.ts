@@ -73,6 +73,7 @@ import { makeWorldProgressively, obstacles } from "./world";
 import { createBike, disposeBike } from "./vehicle-models";
 import { vehicles, getVehicle, type VehicleId } from "./vehicles";
 import {hasPedal} from './battery';
+import {Ignition} from "./ignition";
 import { bumpSpeed,safeToStart } from "./starter";
 import { Controller, touchSteering } from "./input";
 import { AeroPostureControl, manualPosture } from "./aero-posture-control";
@@ -153,7 +154,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   const touchControls = document.createElement("div");
   touchControls.id = "touch-controls";
   touchControls.innerHTML =
-    '<div class="touch-steering"><button type="button" data-touch="left" aria-label="Virar à esquerda">◀</button><button type="button" data-touch="right" aria-label="Virar à direita">▶</button></div><div class="touch-body"><button type="button" data-touch="clutch" aria-label="Segurar a embreagem">EMB</button><button type="button" data-touch="forward" aria-label="Inclinar corpo para frente">&#8597;</button><button type="button" data-touch="back" aria-label="Inclinar corpo para trás">&#8595;</button></div><div class="touch-utilities"><button type="button" data-touch="push" aria-label="Empurrar para trás">Ré</button><button type="button" data-touch="drift" aria-label="Segurar freio traseiro">Derrapar</button><button type="button" data-touch="refuel" aria-label="Abastecer" class="hidden">⛽</button><button type="button" data-touch-action="collect" aria-label="Encontrar caramelo" class="hidden">🐕</button></div><div class="touch-engine"><button type="button" data-touch="starter" aria-label="Ligar ou desligar motor">Motor</button></div><div class="touch-beam"><button type="button" data-touch-action="beam" aria-label="Farol alto" aria-pressed="false">Baixo</button></div><div class="touch-left-extras"><button type="button" data-touch="horn" aria-label="Buzinar">H</button><button type="button" data-touch-action="cruise" aria-label="Ativar controle de cruzeiro" class="cruise-control-button">CRZ</button></div><div class="touch-camera"><button type="button" data-touch-action="camera" aria-label="Alternar câmera">◉</button></div><div class="touch-pedals"><button type="button" data-touch="brake" aria-label="Frear">FREIO</button><button type="button" data-touch="throttle" aria-label="Acelerar">ACELERAR</button></div><div id="touch-shifts" class="touch-shifts hidden"><button type="button" data-touch-action="shift-down" aria-label="Reduzir marcha">−</button><button type="button" data-touch-action="shift-up" aria-label="Subir marcha">+</button></div>';
+    '<div class="touch-steering"><button type="button" data-touch="left" aria-label="Virar à esquerda">◀</button><button type="button" data-touch="right" aria-label="Virar à direita">▶</button></div><div class="touch-body"><button type="button" data-touch="clutch" aria-label="Segurar a embreagem">EMB</button><button type="button" data-touch="forward" aria-label="Inclinar corpo para frente">&#8597;</button><button type="button" data-touch="back" aria-label="Inclinar corpo para trás">&#8595;</button></div><div class="touch-utilities"><button type="button" data-touch="push" aria-label="Empurrar para trás">Ré</button><button type="button" data-touch="drift" aria-label="Segurar freio traseiro">Derrapar</button><button type="button" data-touch="refuel" aria-label="Abastecer" class="hidden">⛽</button><button type="button" data-touch-action="collect" aria-label="Encontrar caramelo" class="hidden">🐕</button></div><div class="touch-engine"><button type="button" data-touch="starter" aria-label="Toque para colocar ou retirar a chave. Segure para dar partida">Chave</button></div><div class="touch-beam"><button type="button" data-touch-action="beam" aria-label="Farol alto" aria-pressed="false">Baixo</button></div><div class="touch-left-extras"><button type="button" data-touch="horn" aria-label="Buzinar">H</button><button type="button" data-touch-action="cruise" aria-label="Ativar controle de cruzeiro" class="cruise-control-button">CRZ</button></div><div class="touch-camera"><button type="button" data-touch-action="camera" aria-label="Alternar câmera">◉</button></div><div class="touch-pedals"><button type="button" data-touch="brake" aria-label="Frear">FREIO</button><button type="button" data-touch="throttle" aria-label="Acelerar">ACELERAR</button></div><div id="touch-shifts" class="touch-shifts hidden"><button type="button" data-touch-action="shift-down" aria-label="Reduzir marcha">−</button><button type="button" data-touch-action="shift-up" aria-label="Subir marcha">+</button></div>';
   document.body.appendChild(touchControls);
   let washInput: "keyboard" | "gamepad" | undefined;
   const clearTouchInputs = () => {
@@ -292,6 +293,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   progress(54);
   const profileId=localProgress().read().progressId;
   const registration=(id:VehicleId)=>plate(profileId,id);
+  let ignition=new Ignition();
   let bike = createBike(settings.vehicle,registration(settings.vehicle));
   bike.dirt.value = dirtLevels[settings.vehicle];
   bike.riderRig.clothingDirt.value=localProgress().read().data.clothingDirt??0;
@@ -1151,6 +1153,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     disposeBike(bike);
     settings.vehicle = id;
     setBeam(false);
+    ignition=new Ignition();
     bike = createBike(id,registration(id));
     bike.dirt.value = dirtLevels[id];
     bike.riderRig.clothingDirt.value=clothingDirt;
@@ -1494,7 +1497,8 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     touchControls.querySelectorAll<HTMLButtonElement>("[data-touch]"),
   )) {
     const control = button.dataset.touch as keyof typeof touchInputs;
-    const release = () => {
+    const release = (event:PointerEvent) => {
+      if(control==="starter"&&event.type==="pointercancel")ignition.cancel(false);
       touchInputs[control] = false;
       if (control === "horn") updateHorn();
       button.classList.remove("pressed");
@@ -1503,6 +1507,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       event.preventDefault();
       event.stopPropagation();
       touchInputs[control] = true;
+      if(control==="starter"&&playing)ignition.begin();
       if (control === "horn") updateHorn();
       button.classList.add("pressed");
       button.setPointerCapture(event.pointerId);
@@ -1618,7 +1623,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     aeroPosture.cancel();
     rearBrakeTuckContext = false;
     deactivateCruise();
-    ride.engine.cancelStarter();
+    ignition.cancel();ride.engine.cancelStarter();
     sound.setStarting(false);
     saveTravel();
     if (!ride.fallen) ride.resetBody();
@@ -1740,7 +1745,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     resume();
     if(schoolResult){notify(schoolResult);schoolResult=null}
     else if (!ride.engine.running && !cancelingFreight)
-      notify("Segure B ou o botão de partida do controle para ligar");
+      notify("Toque em B ou no botão de partida para colocar a chave. Segure para ligar.");
   };
   el("resume").onclick = resume;
   el("pause").onclick = pause;
@@ -1869,6 +1874,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       return;
     if(e.code==="KeyL"){if(!e.repeat)startBeamPress("key");return}
     if(playing&&training.active&&(e.code==='KeyZ'||e.code==='KeyY'))training.signal(e.code==='KeyZ'?1:-1);
+    if(e.code==="KeyB"&&!e.repeat&&playing)ignition.begin();
     keys.add(e.code);
     if (e.repeat) return;
     if (e.code === settings.postureKey) {
@@ -2384,7 +2390,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     if (!foot.mount(ride, nearbyObstacles())) return;
     aeroPosture.cancel();
     rearBrakeTuckContext = false;
-    ride.engine.cancelStarter();
+    ignition.cancel();ride.engine.cancelStarter();
     sound.setStarting(false);
 
     ride.drift.reset();
@@ -2790,7 +2796,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   let storyBlocks:typeof obstacles=[],lastStoryX=Infinity,lastStoryZ=Infinity;
   const story=createStory(scene,destinations(sites),{
     state:()=>career.state,save:fn=>career.changeNow(fn),
-    clear:()=>{keys.clear();clearTouchInputs();ride.engine.cancelStarter();sound.setStarting(false);deactivateCruise();padHorn=false;updateHorn();accumulator=0},
+    clear:()=>{keys.clear();clearTouchInputs();ignition.cancel();ride.engine.cancelStarter();sound.setStarting(false);deactivateCruise();padHorn=false;updateHorn();accumulator=0},
     engine:()=>{void sound.startFirmino()},
     canTalk:()=>playing&&!training.active&&!network.recovery&&!network.passengerOf&&!ride.fallen&&
       !stop.order&&(!foot.riding||Math.abs(ride.speed)<.3)&&!document.querySelector('dialog[open]'),
@@ -3287,7 +3293,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     }
     if (roadLife.dialog.open || towDialog.open || phone.dialog.open) {
       const activeDialog=towDialog.open?towDialog:roadLife.dialog.open?roadLife.dialog:phone.dialog;
-      ride.engine.cancelStarter();
+      ignition.cancel();ride.engine.cancelStarter();
       sound.setStarting(false);
       const actions = Array.from(
         activeDialog.querySelectorAll<HTMLButtonElement>(
@@ -3526,7 +3532,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       )
         rearBrakeTuckContext = true;
       const kick=!personal&&hasPedal(ride.spec.id)&&keys.has('KeyU')&&!ride.engine.running;
-      const held = kick||keys.has("KeyB") || pad.starter || touchInputs.starter;
+      const held = keys.has("KeyB") || pad.starter || touchInputs.starter;
       const clutch =
         keys.has("ShiftLeft") || keys.has("ShiftRight") || touchInputs.clutch ? 1 : pad.clutch;
       if (foot.riding && !ride.fallen && !stopped && !explorationBlocking) {
@@ -3536,20 +3542,29 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
           settings.transmission === "automatic",
           clutch,
         );
+        if(pad.disconnected)ignition.cancel();
+        const action=ignition.update(dt,held,ride.engine.running);
+        if(action.changed){
+          if(!ignition.inserted)ride.engine.stop();
+          notify(ignition.inserted?"Chave colocada · segure para dar partida":"Chave retirada");
+        }
+        if(action.missing)notify("Toque uma vez para colocar a chave");
         const message = ride.engine.starter(
           ride.engine.ignition === "starting" ? elapsed : 0,
-          held,
+          action.crank||kick,
           ride.spec,
           ride.equipment.motor,
           ride.fuel.get(ride.spec.id),
           safe,Math.random,ride.equipment.maintenance?.plugWear??0,
           personal?undefined:activeBattery(),kick,
         );
+        if(ride.engine.pedal)ignition.press=0;
+        if(message&&message!=='Dando partida…')notify(message);
         const draw=ride.engine.takeDraw();
         if(draw)adjustBattery(-draw);
         if(message==='Bateria descarregada')sound.ignitionSound('relay');
         if(message==='Dando partida…'&&ride.engine.pedal)sound.ignitionSound('kick');
-      } else ride.engine.cancelStarter(held);
+      } else {ignition.cancel(held);ride.engine.cancelStarter(held||kick)}
       const localBike=!personal;
       const pushReady=foot.mode==='PUSHING'&&pushGears()&&!stopped;
       const holdingClutch=clutch>.8||touchInputs.push;
@@ -3841,7 +3856,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         ride.landingImpact,ride.engine.kickStroke,
         foot.riding && !ride.pushing ? ride.gear : undefined,
         playing && !refueling ? ride.brakeInput : 0,
-        handLevers,
+        handLevers,ignition,
       );
     bike.brakeLight.update(playing && !refueling ? ride.brakeInput : 0, dt);
     if (!ride.fallen)

@@ -4,6 +4,8 @@ import {trailHelmetGeometry} from './trail-helmet';
 import {jetHelmet} from './jet-helmet';
 import {stormHelmet} from './storm-helmet';
 import {wardrobe} from './rider-outfit';
+import {ignitionModel} from './ignition-model';
+import type {Ignition} from './ignition';
 import {handGeometry,type HandLevers} from './rider-hand';
 import {joint,rigidChain} from './rider-anatomy';
 import {cornerWeight,pivotCounterweight,seatedCornerLean,tankTuckWeight} from './rider-posture';
@@ -388,7 +390,13 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   }
   previousGear=gear;
  }
- function update(speed:number,steer:number,dt:number,firstPerson=false,bodyInput=0,throttle=0,fallen=false,wheelie=0,chassisLean=0,burnout=false,pose?:import('./rider-posture').RiderPose,wheelieImpulse=0,airborne=false,verticalVelocity=0,landingImpact=0,kick=0,gear?:number,brake=0,levers?:HandLevers){
+ let controls:ReturnType<typeof ignitionModel>|undefined;
+ const keyTarget=new T.Vector3(),keyRotation=new T.Quaternion(),keyAngles=new T.Euler();
+ function update(speed:number,steer:number,dt:number,firstPerson=false,bodyInput=0,throttle=0,fallen=false,wheelie=0,chassisLean=0,burnout=false,pose?:import('./rider-posture').RiderPose,wheelieImpulse=0,airborne=false,verticalVelocity=0,landingImpact=0,kick=0,gear?:number,brake=0,levers?:HandLevers,ignition?:Ignition){
+  if(ignition){
+   controls??=ignitionModel(steering,handleY,gripLocalZ,gripHalfWidth);
+   controls.update(ignition);
+  }else if(controls)controls.root.visible=false;
   pedals(Math.max(0,dt),fallen||speed<-.05?undefined:gear,brake);
   reverseBlend=T.MathUtils.lerp(reverseBlend,!fallen&&speed<-.05?1:0,1-Math.exp(-8*Math.max(0,dt)));
   reversePhase+=Math.max(0,-speed)*Math.max(0,dt)*7;
@@ -485,12 +493,12 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
    // Invert the chassis roll at the same pivot used by Ride. On a high
    // saddle, keep the boot closer until the lean brings the ground in reach.
    const roll=burnout||pivotWeight>.01?chassisLean:0;
-   const reach=Math.max(0,seatLift)*(1-T.MathUtils.smoothstep(-side*roll,0,BODY_TUNING.burnoutLean*.8));
-   const x=side*(BODY_TUNING.pivotLateral-reach*.87);
+   const legReach=Math.max(0,seatLift)*(1-T.MathUtils.smoothstep(-side*roll,0,BODY_TUNING.burnoutLean*.8));
+   const x=side*(BODY_TUNING.pivotLateral-legReach*.87);
    ankle.set(
     T.MathUtils.lerp(side*.21,x*Math.cos(roll)+ankleHeight*Math.sin(roll),leftStop),
     T.MathUtils.lerp(.3,ankleHeight*Math.cos(roll)-x*Math.sin(roll)-seatLift,leftStop),
-    T.MathUtils.lerp(pegZ,BODY_TUNING.pivotForward-reach*1.95,leftStop)
+    T.MathUtils.lerp(pegZ,BODY_TUNING.pivotForward-legReach*1.95,leftStop)
    );
    l.knee.set(side*(kneeWidth+inside*RIDER_TUNING.kneeOpening+leftStop*.20)+hips.position.x*.4,.60+rise*.48-leftStop*.15,.16*size+stand*.12+(pose?.absorption??0)*.8-RIDER_TUNING.seatSetback*.45+leftStop*.05);if(leftStop>0){straightKnee.copy(hip).lerp(ankle,.5);straightKnee.z+=.1;l.knee.lerp(straightKnee,leftStop*.75)}
    if(kneeOut>0){
@@ -531,10 +539,27 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
     hand.lerp(reverseHand,reverseBlend);l.hand.position.copy(hand);
     l.hand.quaternion.slerp(reverseWrist,reverseBlend);
    }
+   const reach=side===1&&!fallen&&reverseBlend<.05?ignition?.reach??0:0;
+   const press=side===-1&&!fallen?ignition?.press??0:0;
+   if(reach&&controls&&ignition){
+    keyTarget.copy(controls.socket.position);
+    keyTarget.y+=.023+ignition.lift;
+    keyTarget.applyQuaternion(steering.quaternion).add(steering.position);
+    keyTarget.y-=seatLift;
+    l.hand.position.lerp(keyTarget,reach);
+    l.hand.position.y+=.078*Math.sin(Math.PI*reach);
+    keyRotation.setFromEuler(keyAngles.set(.24,-.38-ignition.turn*1.1,.14,'YXZ')).premultiply(steering.quaternion);
+    l.hand.quaternion.slerp(keyRotation,reach);
+   }
+   if(press){
+    l.hand.position.addScaledVector(a.set(.036,.008,.006).applyQuaternion(steering.quaternion),press);
+    l.hand.rotateX(-.23*press);
+    l.hand.rotateY(.21*press);
+   }
    if(l.hand.rotation.x===0)l.hand.rotation.x=0;
    const pressure=fallen||!levers||!l.lever.enabled||side===1&&reverseBlend>.05?undefined:
     (side===1?levers.clutchLever:levers.frontBrake)??0;
-   placeArm(l,twist,stand,false,0,pressure,dt);
+   placeArm(l,twist,stand,false,.68*Math.sin(Math.PI*reach),reach?undefined:pressure,dt);
   }
  }
  // Blend the existing articulated rider into a standing or walking gait.
