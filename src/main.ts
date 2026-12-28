@@ -4216,7 +4216,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         route = nearestTravelRoute(ride.x, ride.z, ride.y),
         progress = ((route.index / (road.length - 1)) * roadLength) / 1000;
       if(settings.quality==='alto'){
-        forestDensity=route.track===interior.forest?1-T.MathUtils.smoothstep(route.distance,8,48):biomeAt(ride.x,ride.z).forest;
+        forestDensity=foot.riding&&route.track===interior.forest?1-T.MathUtils.smoothstep(route.distance,8,48):biomeAt(avatar.x,avatar.z).forest;
       }
       updateRadars(route,ride,driving(),radarDay());
       el("fuel-level").textContent =
@@ -4319,10 +4319,10 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     renderer.render(scene,camera.camera);
     world.restoreView();
     const sceneEnd=performancePanel.enabled?performance.now():0;
-    if(playing&&foot.riding&&!crashView.active){
-      const blur=motionAmount(ride.speed,settings.motionBlur&&!reducedMotion.matches);
+    if(playing&&!crashView.active){
+      const blur=motionAmount(ride.speed,foot.riding&&settings.motionBlur&&!reducedMotion.matches);
       const shafts=settings.quality==='alto'?shaftAmount(day.elevation,forestDensity,weather.clouds,weather.mist):0;
-      if(blur||shafts)rideEffects.render(renderer,camera.camera,sun,bike.root.position,blur,shafts,settings.quality);
+      if(blur||shafts)rideEffects.render(renderer,camera.camera,sun,foot.riding?bike.root.position:null,blur,shafts,settings.quality);
     }
     if(settings.adaptiveQuality&&adaptiveResolution.update(presentedFrameMs,Math.min(presentedFrameMs/1000,0.1),settings.targetFps)){
       sizeCanvas(adaptiveResolution.scale);

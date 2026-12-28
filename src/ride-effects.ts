@@ -16,7 +16,7 @@ export function visibleBlur(amount:number,width:number,height:number){
 }
 export function shaftAmount(elevation:number,forest:number,clouds:number,mist:number){
  const dawn=1-T.MathUtils.smoothstep(elevation,.15,.48);
- return T.MathUtils.smoothstep(elevation,0,.12)*Math.max(dawn,.62*forest)
+ return T.MathUtils.smoothstep(elevation,0,.12)*Math.max(.32+.68*dawn,.85*forest)
   *(1-T.MathUtils.smoothstep(Math.max(clouds,mist*.75),.1,.75))*(1+.55*mist);
 }
 
@@ -56,23 +56,27 @@ export class RideEffects {
    void main(){
     vec3 dir=normalize(ray);
     float clearance=length(cross(dir,bikeView));
-    float mask=smoothstep(1.65,2.45,clearance);
+    float mask=dot(bikeView,bikeView)<.01?1.:smoothstep(1.65,2.45,clearance);
     vec2 delta=sampleUV-vec2(.5,.57);
     float strength=blur*mask*smoothstep(.16,.52,length(delta));
     vec3 light=vec3(0.);
-    float air=shafts*mask*smoothstep(-.5,.03,dot(dir,upView));
+    float forward=max(0.,dot(dir,sunView));
+    float air=shafts*mask*smoothstep(-.42,.06,dot(dir,upView))*smoothstep(.08,.68,forward);
     if(air>.001){
-     float forward=max(0.,dot(dir,sunView));
-     vec3 stepRay=mat3(toShadow)*dir*2.6;
+     // Integrate illuminated air along the view ray. Canopies and buildings
+     // break up the beam using the same shadow depths as the road.
+     vec3 stepRay=mat3(toShadow)*dir*3.6;
      float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
-     vec3 pos=toShadow[3].xyz+stepRay*(.7+jitter);
+     vec3 pos=toShadow[3].xyz+stepRay*(.35+jitter);
      float lit=0.;
      for(int i=0;i<8;i++){
+      if(any(lessThan(pos,vec3(0.)))||any(greaterThan(pos,vec3(1.))))break;
       float z=unpackRGBAToDepth(texture2D(sunMap,pos.xy));
-      lit+=step(pos.z,z);
+      lit+=smoothstep(-.0006,.0006,z-pos.z)*(1.-float(i)*.055);
       pos+=stepRay;
      }
-     light=vec3(1.,.73,.4)*air*(.003+.021*pow(forward,5.))*lit;
+     vec3 tint=mix(vec3(1.,.71,.36),vec3(1.,.89,.68),smoothstep(.1,.65,dot(sunView,upView)));
+     light=tint*air*(.007+.045*pow(forward,5.))*lit;
     }
     if(strength>.001){
      vec2 stride=delta*(.024*strength/float(pairs));
@@ -91,7 +95,7 @@ export class RideEffects {
   this.frame=undefined;
   this.uniforms.frame.value=null;
  }
- render(renderer:T.WebGLRenderer,camera:T.PerspectiveCamera,sun:T.DirectionalLight,bike:T.Vector3,blur:number,shafts:number,quality:Quality){
+ render(renderer:T.WebGLRenderer,camera:T.PerspectiveCamera,sun:T.DirectionalLight,bike:T.Vector3|null,blur:number,shafts:number,quality:Quality){
   const u=this.uniforms;
   const {width,height}=renderer.domElement;
   blur=visibleBlur(blur,width,height);
@@ -113,9 +117,10 @@ export class RideEffects {
   u.inverseProjection.value.copy(camera.projectionMatrixInverse);
   u.sunView.value.subVectors(sun.position,sun.target.position).transformDirection(camera.matrixWorldInverse);
   u.upView.value.set(0,1,0).transformDirection(camera.matrixWorldInverse);
-  u.bikeView.value.copy(bike).addScaledVector(this.direction.set(0,1,0),.95).applyMatrix4(camera.matrixWorldInverse);
-  const close=u.bikeView.value.length()<2.6;
-  if(close)u.bikeView.value.set(0,100,0);
+  if(bike)u.bikeView.value.copy(bike).addScaledVector(this.direction.set(0,1,0),.95).applyMatrix4(camera.matrixWorldInverse);
+  const close=!!bike&&u.bikeView.value.length()<2.6;
+  if(!bike)u.bikeView.value.set(0,0,0);
+  else if(close)u.bikeView.value.set(0,100,0);
   u.depth.value=this.direction.set(0,0,close?-3.8:-1.6).applyMatrix4(camera.projectionMatrix).z;
   const clear=renderer.autoClear,reset=renderer.info.autoReset;
   renderer.autoClear=false;

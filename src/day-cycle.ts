@@ -24,16 +24,17 @@ export class DayCycle {
  weather=sampleWeather(0,startHour,0);
  private readonly overcast=new T.Color();
   private readonly daytimeCloud=new T.Color(0x9babb6);
- private focus=new T.Vector3();private sunDisk:T.Mesh;private moonDisk:T.Mesh;private stars:T.Points;private direction=new T.Vector3();private horizon=new T.Color();private zenith=new T.Color();
+ private focus=new T.Vector3();private solar=new T.Vector4();private moonDisk:T.Mesh;private stars:T.Points;private direction=new T.Vector3();private horizon=new T.Color();private zenith=new T.Color();
  state=sampleDay(0);private lastSky=-Infinity;
  constructor(private scene:T.Scene,private key:T.DirectionalLight,private ambient:T.HemisphereLight,private sky:T.Mesh){
-  weatherSky(sky.material as T.MeshBasicMaterial);
-  const disk=(color:number,r:number)=>{const m=new T.Mesh(new T.SphereGeometry(r,12,8),new T.MeshBasicMaterial({color,fog:false,toneMapped:false}));m.userData.noShadow=true;scene.add(m);return m};this.sunDisk=disk(0xffe8af,5);this.moonDisk=disk(0xd9e7ff,3.5);
+  weatherSky(sky.material as T.MeshBasicMaterial,this.solar);
+  this.moonDisk=new T.Mesh(new T.SphereGeometry(3.5,12,8),new T.MeshBasicMaterial({color:0xd9e7ff,fog:false,toneMapped:false}));
+  this.moonDisk.userData.noShadow=true;scene.add(this.moonDisk);
   const positions:number[]=[];let seed=724;for(let i=0;i<180;i++){seed=(seed*1664525+1013904223)>>>0;const a=seed/4294967296*Math.PI*2;seed=(seed*1664525+1013904223)>>>0;const y=.12+seed/4294967296*.88,r=Math.sqrt(1-y*y);positions.push(Math.cos(a)*r*400,y*400,Math.sin(a)*r*400)}const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(positions,3));this.stars=new T.Points(g,new T.PointsMaterial({color:0xdce8ff,size:1.3,transparent:true,opacity:0,depthWrite:false,fog:false,toneMapped:false}));this.stars.userData.noShadow=true;scene.add(this.stars);
  }
  update(timeMs:number,x:number,y:number,z:number,coast:number,fogFar:number,weatherTime=timeMs,preview?:WeatherPreview,reducedMotion=false){
   const s=this.state=sampleDay(timeMs),t=DAY_TUNING;this.direction.set(Math.cos(s.angle)*.85,s.elevation,Math.cos(s.angle)*.45).normalize();
-  this.focus.set(x,y,z);this.sunDisk.position.copy(this.direction).multiplyScalar(Math.min(390,fogFar*.92)).add(this.focus);this.moonDisk.position.copy(this.direction).multiplyScalar(-Math.min(390,fogFar*.92)).add(this.focus);this.sunDisk.visible=s.elevation>-.06;this.moonDisk.visible=s.elevation<.06;this.stars.position.set(x,y,z);(this.stars.material as T.PointsMaterial).opacity=(1-s.daylight)*.7;
+  this.focus.set(x,y,z);this.moonDisk.position.copy(this.direction).multiplyScalar(-Math.min(390,fogFar*.92)).add(this.focus);this.moonDisk.visible=s.elevation<.06;this.stars.position.set(x,y,z);(this.stars.material as T.PointsMaterial).opacity=(1-s.daylight)*.7;
   // Reuse the existing shadow-casting directional light for sun OR moon.
   this.key.position.copy(this.direction).multiplyScalar(s.elevation>=0?140:-140);this.key.position.y=Math.max(12,this.key.position.y);this.key.position.add(this.focus);this.key.target.position.set(x,y,z);
   const sunPower=T.MathUtils.smoothstep(s.elevation,0,.3),moonPower=T.MathUtils.smoothstep(-s.elevation,0,.25);
@@ -49,7 +50,7 @@ export class DayCycle {
   this.key.intensity*=1-.87*obscured;
   this.ambient.intensity+=.16*obscured*s.daylight+.85*flash;
   const diskScale=1-T.MathUtils.smoothstep(obscured,.15,.65);
-  this.sunDisk.scale.setScalar(diskScale);
+  this.solar.set(this.direction.x,this.direction.y,this.direction.z,diskScale*T.MathUtils.smoothstep(s.elevation,-.04,.05));
   this.moonDisk.scale.setScalar(diskScale);
   (this.stars.material as T.PointsMaterial).opacity*=1-obscured;
   this.overcast.setHex(0x192538).lerp(this.daytimeCloud,s.daylight);

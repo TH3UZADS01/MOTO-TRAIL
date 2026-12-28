@@ -6,6 +6,22 @@ import {DayCycle} from '../src/day-cycle';
 import {timeOfDay,startTime} from '../src/world-clock';
 import {usePackedARM} from '../src/surface-textures';
 
+test('the sky follows the sun direction at 09:50 and fades the corona under clouds and at night',()=>{
+ const scene=new T.Scene(),key=new T.DirectionalLight(),sky=makeSky(scene);
+ scene.fog=new T.Fog(0,10,600);scene.background=new T.Color();
+ const cycle=new DayCycle(scene,key,new T.HemisphereLight(),sky);
+ const shader={...T.ShaderLib.basic,uniforms:{}} as Parameters<typeof sky.material.onBeforeCompile>[0];
+ sky.material.onBeforeCompile(shader,{} as T.WebGLRenderer);
+ const solar=shader.uniforms.solar.value as T.Vector4;
+ const update=(h:number,weather:'clear'|'storm'|'fog')=>cycle.update(timeOfDay(h)-startTime,135,25,250,0,600,0,weather);
+ update(9+50/60,'clear');
+ assert.equal(solar.w,1);
+ assert.ok(new T.Vector3(solar.x,solar.y,solar.z).distanceTo(key.position.clone().sub(key.target.position).normalize())<1e-6);
+ update(12,'storm');assert.equal(solar.w,0);
+ update(12,'fog');assert.equal(solar.w,0);
+ update(23,'clear');assert.equal(solar.w,0);
+});
+
 test('reuse only a shared occlusion and roughness map and keep the fallback for separate maps',()=>{
  const a=new T.Texture(),b=new T.Texture();
  const packed=new T.MeshStandardMaterial({aoMap:a,roughnessMap:a});

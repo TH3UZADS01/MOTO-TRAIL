@@ -36,7 +36,9 @@ test('live quality changes preserve blur radius, scale sampling and keep shafts 
 });
 test('scattering follows the sun, canopy and cloud cover',()=>{
  assert.equal(shaftAmount(-.2,1,0,0),0);
- assert.equal(shaftAmount(1,0,0,0),0);
+ assert.ok(shaftAmount(1,0,0,0)>0);
+ assert.ok(shaftAmount(.16,0,0,0)>shaftAmount(1,0,0,0));
+ assert.ok(shaftAmount(.8,1,0,0)>shaftAmount(.8,0,0,0));
  assert.ok(shaftAmount(.8,1,0,0)>0);
  assert.ok(shaftAmount(.16,0,0,0)>shaftAmount(.16,0,.4,0));
  assert.equal(shaftAmount(.16,1,1,0),0);
@@ -63,7 +65,9 @@ test('inactive pass costs no copy or draw and active pass preserves renderer sta
  draw(0,0);assert.deepEqual([copies,draws],[0,0]);
  draw(.01,0);assert.deepEqual([copies,draws],[0,0]);
  draw(0,1);assert.deepEqual([copies,draws],[0,1]);
- draw(1,1);assert.deepEqual([copies,draws],[1,2]);
+ fx.render(renderer as unknown as T.WebGLRenderer,camera,sun,null,0,1,'alto');
+ assert.deepEqual([copies,draws],[0,2]);
+ draw(1,1);assert.deepEqual([copies,draws],[1,3]);
  assert.ok(renderer.autoClear&&renderer.info.autoReset);
  fx.release();sun.shadow.map.dispose();
 });
