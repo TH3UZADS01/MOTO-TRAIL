@@ -1,5 +1,12 @@
 import * as T from 'three';
 const boundsPoint=new T.Vector3();
+const viewport=new T.Vector4();
+
+// Point sprites use framebuffer pixels. Keep the compact-screen appearance
+// and scale larger views without increasing emission or particle lifetime.
+export function tireParticleScale(width:number,height:number){
+ return Math.max(1,Math.min(width,height)/600);
+}
 
 export const TIRE_PARTICLE_CONFIG={capacity:288,dustSmokeMultiplier:3,minimumSpeed:.5,dirtParticlesPerMeter:.9,grassParticlesPerMeter:.55,maximumParticlesPerSecond:32} as const;
 const SMOKE_COLOR=new T.Color(0xe8e8e8);
@@ -20,8 +27,9 @@ export function tireParticleEmissionRate(surface:string,speed:number){
 export class TireParticles {
  private readonly geometry=new T.BufferGeometry();
  private readonly material=new T.ShaderMaterial({
-  uniforms:{},
-  vertexShader:`attribute vec4 particleColor;
+  uniforms:{viewportScale:{value:1}},
+  vertexShader:`uniform float viewportScale;
+attribute vec4 particleColor;
 attribute float particleSize;
 attribute float particleLeaf;
 attribute float particleRotation;
@@ -31,7 +39,7 @@ varying float vRotation;
 void main(){
  vec4 viewPosition=modelViewMatrix*vec4(position,1.0);
  gl_Position=projectionMatrix*viewPosition;
- gl_PointSize=clamp(particleSize*(300.0/max(1.0,-viewPosition.z)),1.0,particleLeaf==0.0?112.0:12.0);
+ gl_PointSize=clamp(particleSize*(300.0*viewportScale/max(1.0,-viewPosition.z)),1.0,viewportScale*(particleLeaf==0.0?112.0:12.0));
  vColor=particleColor;
  vLeaf=particleLeaf;
  vRotation=particleRotation;
@@ -86,6 +94,10 @@ void main(){
   this.geometry.setAttribute('particleRotation',new T.BufferAttribute(new Float32Array(this.rotations.length),1).setUsage(T.DynamicDrawUsage));
   this.geometry.setDrawRange(0,0);
   this.points=new T.Points(this.geometry,this.material);
+  this.points.onBeforeRender=renderer=>{
+   renderer.getCurrentViewport(viewport);
+   this.material.uniforms.viewportScale.value=tireParticleScale(viewport.z,viewport.w);
+  };
 
   this.points.renderOrder=1;
   this.scene.add(this.points);

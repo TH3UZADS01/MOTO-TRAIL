@@ -2,7 +2,31 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import {routes,surface} from '../src/terrain';
-import {TireParticles,tireParticleEmissionRate,TIRE_PARTICLE_CONFIG} from '../src/tire-particles';
+import {TireParticles,tireParticleEmissionRate,tireParticleScale,TIRE_PARTICLE_CONFIG} from '../src/tire-particles';
+
+test('tyre sprites keep compact screens unchanged and scale with the rendered short edge',()=>{
+ assert.equal(tireParticleScale(844*1.5,390*1.5),1);
+ assert.equal(tireParticleScale(390,844),1);
+ assert.equal(tireParticleScale(1920,1080),1.8);
+ assert.equal(tireParticleScale(2560,1080),1.8);
+ assert.equal(tireParticleScale(2560,1440),2.4);
+});
+
+test('resizing and switching render targets refresh sprite scale without changing the plume',()=>{
+ const fx=new TireParticles(new T.Scene(),()=>.5);
+ try{
+  fx.update('terra',20,new T.Object3D(),0,.1);
+  const count=fx.count;
+  assert.ok(count>0);
+  const material=fx.points.material as T.ShaderMaterial;
+  for(const [w,h,scale] of [[1920,1080,1.8],[512,192,1],[1280,720,1.2]]){
+   const renderer={getCurrentViewport:(v:T.Vector4)=>v.set(0,0,w,h)} as T.WebGLRenderer;
+   fx.points.onBeforeRender(renderer,new T.Scene(),new T.Camera(),fx.points.geometry,material,new T.Group());
+   assert.equal(material.uniforms.viewportScale.value,scale);
+   assert.equal(fx.count,count);
+  }
+ }finally{fx.dispose()}
+});
 
 test('emission rate follows speed and stops on asphalt or at rest',()=>{
  assert.equal(tireParticleEmissionRate('asfalto',20),0);

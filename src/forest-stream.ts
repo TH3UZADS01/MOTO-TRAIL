@@ -43,19 +43,24 @@ export function forestStream(scene:T.Scene,waters=inlandWater()){
    const x=ride.x+offset*sx,z=ride.z+offset*sz;
    const y=riding&&!ride.airborne&&(i?ride.frontWheelGrounded:ride.rearWheelGrounded)?waterSurfaceAt(x,z):undefined;
    if(!i)rearWet=y!==undefined;
-   if(y===undefined||speed<.35){travel[i]=0;continue}
-   travel[i]+=Math.min(speed,16)*dt;
+   // During a burnout the bike stands still, but the rear tyre moves water.
+   const spinning=i===0&&ride.burnoutSpeed>0;
+   const wheelSpeed=spinning?ride.burnoutSpeed:speed;
+   if(y===undefined||wheelSpeed<.35){travel[i]=0;continue}
+   // Limit sustained spray to 15 bursts/s in the existing 96-drop pool.
+   travel[i]+=Math.min(wheelSpeed,spinning?5.4:16)*dt;
    if(travel[i]<.36)continue;
    travel[i]%=.36;
    rings[nextRing++%rings.length].set(x,z,0);
    wakeOrigin.set(x,z);
-   const force=Math.min(1,speed/12);
+   const force=Math.min(1,wheelSpeed/12);
    for(let k=0;k<6;k++){
     const drop=pool[nextDrop++%pool.length];
-    const lateral=(k%2?1:-1)*(.5+Math.random()*2.6)*(.4+force);
-    const back=-Math.sign(ride.speed)*force*(1+Math.random()*3);
+    const lateral=(k%2?1:-1)*(.5+Math.random()*2.6)*(spinning?.25+.25*force:.4+force);
+    const back=spinning?-(2+force*(1+Math.random()*3)):-Math.sign(ride.speed)*force*(1+Math.random()*3);
+    const up=spinning?1.6+force*(1+Math.random()*2.2):.6+Math.random()*3.4*force;
     drop.p.set(x,y+.02,z);
-    drop.v.set(sz*lateral+sx*back,.6+Math.random()*3.4*force,-sx*lateral+sz*back);
+    drop.v.set(sz*lateral+sx*back,up,-sx*lateral+sz*back);
     drop.life=2*drop.v.y/9.81;
    }
   }
