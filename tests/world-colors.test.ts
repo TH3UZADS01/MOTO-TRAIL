@@ -19,7 +19,16 @@ test('the sky follows the sun direction at 09:50 and fades the corona under clou
  assert.ok(new T.Vector3(solar.x,solar.y,solar.z).distanceTo(key.position.clone().sub(key.target.position).normalize())<1e-6);
  update(12,'storm');assert.equal(solar.w,0);
  update(12,'fog');assert.equal(solar.w,0);
- update(23,'clear');assert.equal(solar.w,0);
+ const lunar=shader.uniforms.lunar;
+ update(12,'clear');assert.equal(lunar.value,0);
+ update(4+2/60,'clear');
+ assert.equal(solar.w,0);assert.equal(lunar.value,1);
+ const moon=new T.Vector3(-solar.x,-solar.y,-solar.z);
+ assert.ok(moon.distanceTo(key.position.clone().sub(key.target.position).normalize())<1e-6);
+ update(4,'storm');assert.equal(lunar.value,0);
+ update(4,'fog');assert.equal(lunar.value,0);
+ update(5.8,'clear');assert.ok(lunar.value>0&&lunar.value<1);
+ update(23,'clear');assert.equal(solar.w,0);assert.equal(lunar.value,1);
 });
 
 test('reuse only a shared occlusion and roughness map and keep the fallback for separate maps',()=>{

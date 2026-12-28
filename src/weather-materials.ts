@@ -60,9 +60,28 @@ export function updateWeatherMaterials(w: Weather, timeMs: number, horizon: T.Co
   drift.value = (timeMs / 480000) % 1;
 }
 
-export function weatherSky(material: T.MeshBasicMaterial,solar:T.Vector4) {
+// Share the PNG between cameras. Decode at the size needed by the sky,
+// keeping the full-resolution source off the GPU.
+const moonMap={value:null as T.Texture|null};
+function loadMoon(){
+  if(moonMap.value || typeof document==='undefined')return;
+  const url='/moon.png';
+  if(typeof createImageBitmap==='function'){
+    const texture=moonMap.value=new T.Texture();
+    new T.ImageBitmapLoader().setOptions({
+      resizeWidth:256,resizeHeight:256,resizeQuality:'high',imageOrientation:'flipY',premultiplyAlpha:'none'
+    }).load(url,bitmap=>{
+      texture.image=bitmap;
+      texture.needsUpdate=true;
+    });
+  }else moonMap.value=new T.TextureLoader().load(url);
+  moonMap.value.colorSpace=T.SRGBColorSpace;
+}
+
+export function weatherSky(material: T.MeshBasicMaterial,solar:T.Vector4,lunar:{value:number}) {
+  loadMoon();
   material.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, {weatherNoise:noise, cloudCover, drift, fairSky,solar:{value:solar}});
+    Object.assign(shader.uniforms, {weatherNoise:noise, cloudCover, drift, fairSky,solar:{value:solar},lunar,moonMap});
     shader.vertexShader = 'varying vec3 skyRay;\n' + shader.vertexShader.replace(
       '#include <begin_vertex>', '#include <begin_vertex>\nskyRay = (modelMatrix*vec4(position,1.)).xyz-cameraPosition;')
       // Draw the sky last at the far plane. Opaque scenery can now reject
@@ -70,13 +89,14 @@ export function weatherSky(material: T.MeshBasicMaterial,solar:T.Vector4) {
       .replace('#include <project_vertex>', '#include <project_vertex>\ngl_Position.z=gl_Position.w;');
     shader.fragmentShader = `
       varying vec3 skyRay;
-      uniform sampler2D weatherNoise;
+      uniform sampler2D weatherNoise,moonMap;
+      uniform float lunar;
       uniform float cloudCover, drift, fairSky;
       uniform vec4 solar;
     ` + shader.fragmentShader.replace('#include <color_fragment>', `
       #include <color_fragment>
       vec3 ray = normalize(skyRay);
-      float transmission=solar.w;
+      float transmission=1.;
       if (ray.y > 0.) {
         vec2 uv = ray.xz / (ray.y + .12) * .055 + vec2(drift, 0.);
         if (fairSky > .001) {
@@ -100,7 +120,7 @@ export function weatherSky(material: T.MeshBasicMaterial,solar:T.Vector4) {
       vec3 offsetRay=ray-solar.xyz;
       float radius=length(offsetRay);
       float edge=max(.001,fwidth(radius));
-      if(transmission>.001 && radius<.65){
+      if(solar.w>.001 && radius<.65){
         float noon=smoothstep(.02,.5,solar.y);
         vec3 gold=mix(vec3(1.,.39,.105),vec3(1.,.83,.55),noon);
         float core=1.-smoothstep(.014-edge,.016+edge,radius);
@@ -111,9 +131,30 @@ export function weatherSky(material: T.MeshBasicMaterial,solar:T.Vector4) {
         vec2 sector=vec2(dot(spoke,tangent),dot(spoke,cross(solar.xyz,tangent)));
         float scatter=texture2D(weatherNoise,sector*.092+vec2(drift,.37)).r;
         float rays=smoothstep(.36,.89,scatter)*.44*exp(-radius*6.)*smoothstep(.012,.055,radius);
-        float fade=transmission*(1.-smoothstep(.42,.65,radius));
+        float fade=solar.w*transmission*(1.-smoothstep(.42,.65,radius));
         diffuseColor.rgb+=gold*(glow+rays)*fade;
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.3,1.16,1.02),core*transmission);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.3,1.16,1.02),core*solar.w*transmission);
+      }
+      if(lunar>.001){
+        // The moon follows the night light, opposite the sun. A fixed axis
+        // perpendicular to its orbit keeps the texture upright at the zenith.
+        vec3 moon=-solar.xyz;
+        float distanceToMoon=length(ray-moon);
+        if(distanceToMoon<.36){
+          float visibility=lunar*transmission*smoothstep(-.01,.035,ray.y);
+          float rim=max(0.,distanceToMoon-.036);
+          float halo=.23*exp(-rim*105.)+.085*exp(-rim*18.);
+          diffuseColor.rgb+=vec3(.50,.72,1.)*halo*visibility*(1.-smoothstep(.24,.36,distanceToMoon));
+          if(distanceToMoon<.040){
+            vec3 right=normalize(vec3(.45,0.,-.85));
+            vec3 up=cross(right,moon);
+            vec2 uv=.5+vec2(dot(ray,right),dot(ray,up))/.080;
+            vec4 disk=texture2D(moonMap,uv);
+            vec3 silver=vec3(.13,.16,.21)+disk.rgb*vec3(1.25,1.32,1.42);
+            float limb=1.-smoothstep(.035,.037,distanceToMoon);
+            diffuseColor.rgb=mix(diffuseColor.rgb,silver,disk.a*visibility*limb);
+          }
+        }
       }
     `);
   };
