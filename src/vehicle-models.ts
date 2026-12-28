@@ -8,6 +8,7 @@ import {createImportedBike} from './imported-bike';
 import {bindSteering,rakeDegrees} from './steering';
 import {bindDirt} from './bike-dirt';
 import {makeHeadlight} from './headlight';
+import {bindInstruments} from './instruments';
 import {bindHandlebarLevers} from './handlebar-levers';
 import {createSahara} from './sahara';
 import {createCG150} from './cg150';
@@ -97,6 +98,8 @@ export function createBike(id:VehicleId='pop',registration=plate('Moto Trail',id
  function applyStyle(style:import('./bike-style').BikeStyle={}){
   paintStyle(style);touring.apply(style);mirrors(style.mirrors,!!style.kit?.guards);
  }
+ const instruments=bindInstruments(id,bike.body,bike.steering);
+ instruments(0,0);
  const dirt=bindDirt(bike.body,[bike.rider,passengerPetAnchor,headlight.lens,brakeLight.lens],bike.wheels);
  const touring=touringKit(id,bike,rimFits[id],cargo,passengerPetAnchor,passengerY,passengerZ,headlight,brakeLight.lens,shell);
  const licensePlate=mountPlate(bike.body,id,registration);
@@ -122,7 +125,7 @@ export function createBike(id:VehicleId='pop',registration=plate('Moto Trail',id
    rearAssembly.position.copy(pivot).applyAxisAngle(axis,angle).negate().add(pivot);
   }
  }
- return {...bike,levers,touring,licensePlate,stand,contactOffsets:contactOffsets[id],applyStyle,setSuspension,headlight,brakeLight,passengerSeat,passengerPetAnchor,pet,cargo,dirt,roll,setSteering:bindSteering(bike.steering,id)};
+ return {...bike,instruments,levers,touring,licensePlate,stand,contactOffsets:contactOffsets[id],applyStyle,setSuspension,headlight,brakeLight,passengerSeat,passengerPetAnchor,pet,cargo,dirt,roll,setSteering:bindSteering(bike.steering,id)};
 }
 function createBrakeLight(body:T.Group,rearZ:number,glowScale=1){
  const imported=body.getObjectByName('Body_TailLens') as T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>|undefined;
@@ -208,6 +211,7 @@ function buildBike(id:VehicleId){
  // Instrument cluster sits beneath the first-person eye line.
  const dashY=handleY+(moped?.04:.145);
  const dial=mesh(steering,new T.CircleGeometry(.065,24),black,0,dashY,-.14);dial.rotation.x=-Math.PI/2;
+ dial.name='Instrument';
  for(let i=0;i<7;i++){const a=i/6*Math.PI;box(steering,white,Math.cos(a)*.047,dashY+.003,-.14-Math.sin(a)*.047,.007,.004,.012)}
  bar(steering,paint,[0,dashY+.008,-.14],[.03,dashY+.008,-.17],.004);
  const riderRig=createRider(steering,spec.eyeHeight,handleY,cub?0x49705a:moped?0x527f9a:0xb77d43,.22,0,gripZ),rider=riderRig.root;body.add(rider);
