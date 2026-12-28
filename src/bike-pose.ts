@@ -2,7 +2,7 @@ import * as T from 'three';
 import {BODY_TUNING,clamp} from './body-control';
 // Rotate around the rear axle, not the centre: the rear tyre stays on its original contact.
 const terrainQ=new T.Quaternion(),liftQ=new T.Quaternion(),pivot=new T.Vector3(),offset=new T.Vector3(),xAxis=new T.Vector3(1,0,0),euler=new T.Euler();
-export function applyBikePose(bike:{riderRig?:{alignSupportFoot:(roll:number,compression:number,pitchDelta:number)=>void;clearInsideLeg?:(roll:number,compression:number,pitchDelta:number)=>void};stand?:T.Group;contactOffsets?:[number,number];body:T.Group;wheels:T.Group[];setSuspension?:(front:number,rear:number)=>void},pitch:number,lean:number,wheelie:number,stopPose=0,front=0,rear=0,wheelbase=1,fallen=false,pushSide=0,dismount=0){
+export function applyBikePose(bike:{riderRig?:{restSide?:number;alignSupportFoot:(roll:number,compression:number,pitchDelta:number)=>void;clearInsideLeg?:(roll:number,compression:number,pitchDelta:number)=>void};stand?:T.Group;contactOffsets?:[number,number];body:T.Group;wheels:T.Group[];setSuspension?:(front:number,rear:number)=>void},pitch:number,lean:number,wheelie:number,stopPose=0,front=0,rear=0,wheelbase=1,fallen=false,pushSide=0,dismount=0){
  const pitchDelta=Math.atan2(rear-front,wheelbase);
  pitch+=pitchDelta;
  if(fallen&&wheelie<BODY_TUNING.loopOutAngle)lean*=1.7;
@@ -13,7 +13,7 @@ export function applyBikePose(bike:{riderRig?:{alignSupportFoot:(roll:number,com
  if(bike.stand)bike.stand.visible=supported>.85;
  const correction=supported/Math.cos(BODY_TUNING.parkLean);
  bike.setSuspension?.(front-(bike.contactOffsets?.[1]??0)*correction,rear-(bike.contactOffsets?.[0]??0)*correction);
- const rest=T.MathUtils.lerp(clamp(stopPose,0,1)*.08,BODY_TUNING.parkLean,parked);
+ const rest=T.MathUtils.lerp(clamp(stopPose,0,1)*.08*(bike.riderRig?.restSide??1),BODY_TUNING.parkLean,parked);
  const roll=lean-rest*(1-Math.abs(pushSide))-.27*pushSide;
  const angle=Math.max(0,wheelie);terrainQ.setFromEuler(euler.set(-pitch,0,roll));liftQ.setFromAxisAngle(xAxis,-angle);
  pivot.copy(bike.wheels[0].position);offset.copy(pivot).applyQuaternion(liftQ).negate().add(pivot).applyQuaternion(terrainQ);

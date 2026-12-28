@@ -373,17 +373,26 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   placeChest();
  }
  let previousGear:number|undefined,shiftTime=0,shiftDirection=0,shiftPitch=0,brakePitch=0;
- function pedals(dt:number,gear:number|undefined,brake:number){
+ const transferDuration=.34;
+ let transfer=0,stoppedShift=false;
+ function pedals(dt:number,gear:number|undefined,brake:number,canTransfer:boolean){
   // Local +Z points to the toes: positive pitch presses the pedal down.
   if(gear===undefined){
    shiftTime=shiftPitch=brakePitch=0;
+   stoppedShift=false;
+   transfer=0;
   }else{
    if(previousGear!==undefined&&gear!==previousGear){
     // Neutral to first is a downstroke, first to neutral is a half lift.
     shiftDirection=previousGear===0&&gear===1?1:previousGear===1&&gear===0?-.5:Math.sign(previousGear-gear);
     shiftTime=.25;
+    stoppedShift=canTransfer;
    }
-   shiftTime=Math.max(0,shiftTime-dt);
+   if(!canTransfer||shiftTime===0)stoppedShift=false;
+   // A second shift can reuse the planted right boot, even during the return.
+   const wait=stoppedShift?(1-transfer)*transferDuration:0;
+   transfer=T.MathUtils.clamp(transfer+(stoppedShift?dt:-dt)/transferDuration,0,1);
+   shiftTime=Math.max(0,shiftTime-Math.max(0,dt-wait));
    const stroke=Math.sin(Math.PI*shiftTime/.25);
    shiftPitch=T.MathUtils.damp(shiftPitch,.32*shiftDirection*stroke,38,dt);
    brakePitch=T.MathUtils.damp(brakePitch,.26*T.MathUtils.clamp(brake,0,1),20,dt);
@@ -397,7 +406,9 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
    controls??=ignitionModel(steering,handleY,gripLocalZ,gripHalfWidth);
    controls.update(ignition);
   }else if(controls)controls.root.visible=false;
-  pedals(Math.max(0,dt),fallen||speed<-.05?undefined:gear,brake);
+  const canTransfer=Math.abs(speed)<=.12&&!burnout&&!airborne&&!wheelie&&!kick;
+  if(burnout||airborne||wheelie||kick)transfer=0;
+  pedals(Math.max(0,dt),fallen||speed<-.05?undefined:gear,brake,canTransfer);
   reverseBlend=T.MathUtils.lerp(reverseBlend,!fallen&&speed<-.05?1:0,1-Math.exp(-8*Math.max(0,dt)));
   reversePhase+=Math.max(0,-speed)*Math.max(0,dt)*7;
   // Fade the normal left-hand stop lean without pulling either foot off
@@ -489,7 +500,12 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
    const side=l.side,inside=side*steer>0&&lean*steer<0?tankTuckWeight(foreAft)*Math.abs(lean)/RIDER_TUNING.maxLean:0;
    const kneeOut=side===insideSide?corner:0;
    hip.set(side*.12+hips.position.x,.84+rise-.032*corner,hips.position.z+.01);
-   const leftStop=Math.max((1-stand)*stopPose*(side===1?leftSupport:1-leftSupport),(1-stand)*dabPose*(side===insideSide?1:0));
+   // Overlap both soles on the ground before lifting either boot.
+   const support=side===1?leftSupport:1-leftSupport;
+   const planted=side===1?support*(1-T.MathUtils.smoothstep(transfer,.52,1)):
+    Math.max(support,T.MathUtils.smoothstep(transfer,0,.48));
+   const dab=side===insideSide?dabPose*(side===1&&transfer>0?planted:1):0;
+   const leftStop=(1-stand)*Math.max(stopPose*planted,dab);
    // Invert the chassis roll at the same pivot used by Ride. On a high
    // saddle, keep the boot closer until the lean brings the ground in reach.
    const roll=burnout||pivotWeight>.01?chassisLean:0;
@@ -795,6 +811,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   root,head,headRollPivot,setFullFace,setFemale,setOutfit,neck,neckPivot,hips,torso,limbs,eye,update,alignSupportFoot,clearInsideLeg,
   setExtraTuckPitch(radians:number){extraTuckPitch=radians},
   get lean(){return lean},get foreAft(){return foreAft},get stopPose(){return stopPose},
+  get restSide(){return 1-2*T.MathUtils.smoothstep(transfer,.23,.77)},
   get restPose(){return stopPose*(1-pivotWeight)}
  };
 }

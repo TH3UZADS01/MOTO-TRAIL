@@ -1,7 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {Group,Vector3} from 'three';
+import {Box3,Group,Vector3} from 'three';
 import {createRider} from '../src/rider';
+import {applyBikePose} from '../src/bike-pose';
+import {createBike,disposeBike} from '../src/vehicle-models';
 
 function rider(){
  const rig=createRider(new Group());
@@ -56,7 +58,61 @@ test('right brake follows pressure independently, yields to kick start and reset
 test('a supporting boot stays planted while the other foot brakes',()=>{
  const {left,right,ride}=rider();
  ride(120,0,0,0);
- ride(8,1,1,0);
+ ride(8,0,1,0);
  assert.ok(Math.abs(left.foot.rotation.x)<1e-5);
  assert.ok(right.foot.rotation.x>.2);
+});
+
+test('stopped shifts plant the right boot, work the left pedal and restore the original lean',()=>{
+ for(const id of ['pop','africaTwin'] as const)for(const fps of [30,60,120]){
+  const bike=createBike(id),rig=bike.riderRig;
+  try{
+   const left=rig.limbs.find(l=>l.side===1)!,right=rig.limbs.find(l=>l.side===-1)!;
+   const sole=(l:typeof left)=>new Box3().setFromObject(l.leg.tip,true).min.y;
+   const tick=(gear:number)=>{
+    rig.update(0,0,1/fps,false,0,0,false,0,0,false,undefined,0,false,0,0,0,gear,1);
+    applyBikePose(bike,0,0,0,rig.restPose);
+    bike.root.updateMatrixWorld(true);
+   };
+   for(let i=0;i<fps*2;i++)tick(0);
+   for(const gear of [1,2,1,0]){
+    let stroke=false,both=false;
+    for(let i=0;i<fps*1.1;i++){
+     tick(gear);
+     const l=sole(left),r=sole(right);
+     assert.ok(Math.min(Math.abs(l),Math.abs(r))<.003,id+' lost support '+i+' '+l+' '+r);
+     if(l<.003&&r<.003)both=true;
+     if(Math.abs(left.foot.rotation.x)>.12){
+      assert.ok(both&&l>.10&&Math.abs(r)<.003);
+      assert.ok(bike.body.rotation.z>.07);
+      assert.equal(Math.sign(left.foot.rotation.x),gear===1?1:-1);
+      stroke=true;
+     }
+    }
+    assert.ok(stroke&&sole(left)<.003&&sole(right)>.1&&bike.body.rotation.z<-.07);
+   }
+  }finally{disposeBike(bike)}
+ }
+});
+
+test('quick shifts reuse the supporting foot and dismount cancels the transfer',()=>{
+ const {rig,left,right,ride}=rider();
+ ride(120,1,0,0);
+ ride(29,2,0,0);
+ ride(8,3,0,0);
+ assert.ok(right.plantWeight>.99&&left.foot.rotation.x<-.25);
+ ride(1,undefined,0,0);
+ assert.equal(rig.restSide,1);
+ assert.ok(left.plantWeight>.99);
+});
+
+test('the kick starter and reverse take priority over a stationary shift',()=>{
+ for(const [speed,kick] of [[0,1],[-1,0]]){
+  const {rig,ride}=rider();
+  ride(120,1,0,0);
+  ride(26,2,0,0);
+  assert.equal(rig.restSide,-1);
+  ride(1,2,0,speed,kick);
+  assert.equal(rig.restSide,1);
+ }
 });
