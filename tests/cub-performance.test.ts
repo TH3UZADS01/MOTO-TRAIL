@@ -11,11 +11,11 @@ test('Super Cub C125 reproduces the Honda power and torque figures',()=>{
   const peakPower=engine.torqueAtRpm(7500,spec)*2*Math.PI*7500/60;
   assert.ok(Math.abs(peakPower-7200)<1);
   assert.equal(engine.torqueAtRpm(6250,spec),10.4);
-  assert.deepEqual(spec.gearRatios,[2.5,1.55,1.15,1.10]);
-  assert.ok(Math.abs(engine.speedAtRedline(spec,4)*3.6-100.28)<.05);
+  assert.equal(spec.redlineRpm,9000);
+  assert.ok(engine.torqueAtRpm(9000,spec)*2*Math.PI*9000/60<peakPower);
 });
 
-test('Super Cub C125 pulls past 95 km/h in fourth and gets there faster when tucked',()=>{
+test('Super Cub C125 reaches 105 km/h upright and 120 km/h tucked in fourth',()=>{
   const spec=getVehicle('cub');
   const road=routes.find(route=>route.id==='rodovia-poente')!;
   const {x,z}=road.points[400];
@@ -28,19 +28,19 @@ test('Super Cub C125 pulls past 95 km/h in fourth and gets there faster when tuc
     ride.x=x;
     ride.z=z;
     ride.contact();
-    let time90=0,timeToCut=0;
-    for(let tick=1;tick<=60*50;tick++){
+    let time90=0;
+    for(let tick=1;tick<=60*100;tick++){
       ride.x=x;
       ride.z=z;
       ride.step(1/60,1,0,0,[],false,tuck,true);
       if(!time90&&ride.speed*3.6>=90)time90=tick/60;
-      if(ride.gear===4&&ride.engine.limiting){timeToCut=tick/60;break}
+      if(ride.gear===4)assert.equal(ride.engine.limiting,false);
     }
     const speed=ride.speed*3.6;
     assert.equal(ride.fallen,false);
     assert.equal(ride.gear,4);
     assert.ok(time90>10&&time90<25,`0–90 km/h: ${time90}s`);
-    assert.ok(speed>=95&&speed<=105,`top speed: ${speed} km/h`);
+    assert.ok(Math.abs(speed-(tuck?120:105))<1,`top speed: ${speed} km/h`);
     return time90;
   }
   const upright=run(0);

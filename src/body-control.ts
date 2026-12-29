@@ -12,7 +12,7 @@ export const BODY_TUNING={
  coastReturnTorque:.65
 };
 export const clamp=(n:number,min:number,max:number)=>Math.max(min,Math.min(max,n));
-export function bodyDragMultiplier(lean:number){return 1-BODY_TUNING.tuckDragReduction*clamp(lean,0,1)}
+export function bodyDragMultiplier(lean:number,reduction:number=BODY_TUNING.tuckDragReduction){return 1-reduction*clamp(lean,0,1)}
 
 // Fade the manoeuvre in after push-off, then out as road speed increases (m/s).
 export function counterweightBlend(speed:number,wheelie=0){

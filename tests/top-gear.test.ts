@@ -8,7 +8,7 @@ const setups=['short','original','long','xlong'] as const;
 type Setup=Prep['gearing'];
 const targets:Record<VehicleId,[number,number,number,number]>={
  sahara:[143.2,154.7,165,172],cg150:[121.7,131.4,145,155],pop:[88.7,95.8,115,132],
- cub:[95.1,98.5,112,125],urban:[106.5,115.1,124.9,132.6],caloi:[60.2,65,73.1,76.8],
+ cub:[118.2,120,121.9,121.3],urban:[106.5,115.1,124.9,132.6],caloi:[60.2,65,73.1,76.8],
  gsx750:[277,299,310,316],twister:[138.3,145.2,158,167],r1200gs:[190.2,205.1,218,225],
  xt660r:[162,175,186,192],tiger800:[195,211,224,232],africaTwin:[194,209.7,220,228],ktm450:[155.7,167.9,180,190],harley:[166.6,178.8,190,197],
  xj6:[197.1,211.6,222,230],r15:[139.1,150.1,160,168],biz:[96.2,100.6,115,130]
@@ -104,7 +104,13 @@ for(const spec of vehicles){
 
  test(spec.id+' | aceleração e escalonamento',()=>{
   const [short,stock,long,extra]=rows;
-  assert.ok(short.peak<stock.peak&&stock.peak<long.peak&&long.peak<extra.peak);
+  if(spec.id==='cub'){
+   // The Cub runs out of power before it runs out of gear. Taller gearing
+   // raises its theoretical limit but moves the engine below peak power.
+   assert.ok(short.theory<stock.theory&&stock.theory<long.theory&&long.theory<extra.theory);
+   assert.ok(rows.every(row=>row.reason==='estável'&&row.rpm<spec.redlineRpm));
+   assert.ok(short.peak<stock.peak&&stock.peak<long.peak&&long.peak>extra.peak);
+  }else assert.ok(short.peak<stock.peak&&stock.peak<long.peak&&long.peak<extra.peak);
   // Compare launches before the first shift. The short R15 shifts just below 40 km/h.
   assert.ok(short.time20>0&&short.time20<=stock.time20&&stock.time20<=long.time20&&long.time20<=extra.time20);
   assert.ok(extra.elapsed>stock.elapsed);
@@ -159,11 +165,34 @@ for(const spec of vehicles){
 // Zero denotes a milestone outside the reach of the stock transmission.
 const baseline:Record<VehicleId,number[]>={
  sahara:[1.93,3.20,7.12],cg150:[2.78,4.68,10.92],pop:[4.15,7.70,0],
- cub:[3.72,6.38,16.73],urban:[3.53,5.82,13.95],caloi:[7.95,11.93,0],
+ cub:[3.2,5.57,17.23],urban:[3.53,5.82,13.95],caloi:[7.95,11.93,0],
  gsx750:[1.42,2.02,3.25],twister:[2.15,3.43,7.23],r1200gs:[1.38,1.97,3.37],
  xt660r:[1.30,2.10,4.23],tiger800:[1.70,2.38,3.80],africaTwin:[1.32,1.85,3.25],ktm450:[1.35,2.07,4.02],harley:[1.58,2.23,4.53],
  xj6:[2.55,3.43,5.73],r15:[1.92,3.12,6.72],biz:[3.30,5.50,14.87]
 };
+
+test('Super Cub C125 | corte nas três primeiras e quarta limitada pelo arrasto no plano',()=>{
+ const spec=vehicles.find(v=>v.id==='cub')!;
+ const r=bike(spec,'original');
+ assert.equal(spec.redlineRpm,9000);
+ for(const [index,target] of [32,64,90,125].entries()){
+  const gear=index+1;
+  assert.ok(Math.abs(r.engine.speedAtRedline(spec,gear)*3.6-target)<.1);
+  if(gear===4)break;
+  r.gear=gear;
+  for(let frame=0;frame<60*60;frame++){
+   tick(r,false,0);
+   if(r.engine.cutting)break;
+  }
+  assert.ok(r.engine.cutting&&Math.abs(r.speed*3.6-target)<.5,'marcha '+gear);
+ }
+ for(const tuck of [0,1]){
+  const row=measure(spec,'original',tuck);
+  assert.equal(row.reason,'estável');
+  assert.deepEqual(row.shifts,[1,2,3,4]);
+  assert.ok(Math.abs(row.peak-(tuck?120:105))<1&&row.rpm<spec.redlineRpm,JSON.stringify(row));
+ }
+});
 
 test('GSX-R 750 | escala as seis marchas em cada relação final',()=>{
  const spec=vehicles.find(v=>v.id==='gsx750')!;

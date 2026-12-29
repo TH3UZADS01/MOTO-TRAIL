@@ -622,9 +622,13 @@ export class Powertrain {
     let wheelRpm = this.wheelRpmFromSpeed(speed, spec);
     let downshiftSteps = 0;
     if (automatic && this.shiftCooldown === 0) {
+      // Long sprockets can put the Cub's third-gear limiter beyond its
+      // available power. Shift at the stock road speed in that case.
+      const shiftRpm = (spec.redlineRpm - 180) *
+        (spec.id === "cub" && this.gear === 3 ? Math.min(1, this.finalRatioScale) : 1);
       if (
         this.gear < spec.gears &&
-        (wheelRpm >= spec.redlineRpm - 180 || speedKmh >= gearMax)
+        (wheelRpm >= shiftRpm || speedKmh >= gearMax)
       ) {
         this.gear++;
         wheelRpm = this.wheelRpmFromSpeed(speed, spec);

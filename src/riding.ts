@@ -396,7 +396,7 @@ export class Ride {
     const coastForce=this.engine.updateEngineBrake(dt,this.spec,this.speed,this.engineThrottle,!push&&!burnout&&!servicing&&this.fuel.get(this.spec.id)>0)*(this.rearWheelGrounded?1:0);
     const windHeading=this.airborne?this.flightHeading:this.heading;
     const airSpeed=this.speed-this.windX*Math.sin(windHeading)-this.windZ*Math.cos(windHeading);
-    const aero=this.spec.aerodynamicDrag*bodyDragMultiplier(this.bodyLean)*(1+.75*loadRatio)/(1+loadRatio);
+    const aero=this.spec.aerodynamicDrag*bodyDragMultiplier(this.bodyLean,this.spec.tuckDragReduction)*(1+.75*loadRatio)/(1+loadRatio);
     const windDrag=Math.sign(airSpeed)*airResistance(airSpeed,aero,this.spec.maxSpeed);
     if(this.airborne){
       this.speed=Math.max(0,this.speed-windDrag*dt);

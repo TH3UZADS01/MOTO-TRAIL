@@ -26,6 +26,7 @@ export interface VehicleSpec {
   note: string;
   maxSpeed: number; // Nominal reference for tuning. Gearing sets the actual road speed at cutoff.
   aerodynamicDrag: number;
+  tuckDragReduction?: number;
   power: number;
   engineBrake: { peakNm: number; exponent: number; response: number };
   wheelbase: number;
@@ -213,21 +214,23 @@ export const vehicles: VehicleSpec[] = [
     id: "cub",
     engineBrake: { peakNm: 3.5, exponent: 1.2, response: 5 },
     name: "Honda Super Cub C125",
+    tuckDragReduction: 0.384,
     note: "Clássica de escudo creme · 9,8 cv · 4 marchas",
     maxSpeed: 105 / 3.6,
-    aerodynamicDrag: 0.0032,
+    aerodynamicDrag: 0.002655,
     power: 0.9,
     wheelbase: 1.22,
     eyeHeight: 1.46,
     gears: 4,
-    gearRatios: [2.5, 1.55, 1.15, 1.10],
+    // At 9,000 rpm the stock gears reach 32, 64, 90 and 125 km/h.
+    gearRatios: [3.6498, 1.8249, 1.2977, 0.93434],
     finalDrive: 3.428 * 2.5,
     wheelRadius: 0.295,
     idleRpm: 1350,
     stallRpm: 980,
     clutchEngagementRpm: 1700,
     peakPowerRpm: 7500,
-    redlineRpm: 8500,
+    redlineRpm: 9000,
     cutFrequencyHz: 5,
     torqueCurve: [
       { rpm: 1350, torqueNm: 5 },
@@ -237,6 +240,7 @@ export const vehicles: VehicleSpec[] = [
       { rpm: 7500, torqueNm: (7200 * 60) / (2 * Math.PI * 7500) },
       { rpm: 8000, torqueNm: 8.55 },
       { rpm: 8500, torqueNm: 7.85 },
+      { rpm: 9000, torqueNm: 7.0 },
     ],
     gearMinSpeedKmh: [0, 15, 25, 38],
     centerOfMassHeight: 0.59,
@@ -526,8 +530,12 @@ vehicles.push({
   centerOfMassHeight:.54,centerOfMassRearDistance:.67,wheelieAssist:.69,
   audio:"r15",pitch:1
 });
+const cub = vehicles.find(v=>v.id==="cub")!;
 vehicles.push({
-  ...vehicles.find(v=>v.id==="cub")!,
+  ...cub,
+  // The Biz retains its original cutoff, torque curve and standard tuck drag.
+  redlineRpm:8500,torqueCurve:cub.torqueCurve.filter(point=>point.rpm<=8500),
+  aerodynamicDrag:0.0032,tuckDragReduction:undefined,
   id:"biz",name:"Honda Biz 125 2018",note:"125 cc · semiautomática · 4 marchas",
   mass:100,wheelbase:1.272,wheelRadius:.252,eyeHeight:1.46,maxSpeed:105/3.6,
   gearRatios:[2.5,1.55,1.15,.953],
