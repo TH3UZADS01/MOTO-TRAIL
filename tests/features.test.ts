@@ -30,7 +30,14 @@ test('A / cross interacts once per press and stays held for washing, X / square 
   return [start,interactHeld];
  }
  buttons[2].pressed=true;
- assert.deepEqual(read(),[false,false]);
+ const first=controller.poll(.14,1,[pad]);
+ assert.ok(first.phone&&!first.start&&!first.interactHeld);
+ assert.equal(controller.poll(.14,1,[pad]).phone,false);
+ buttons[2].pressed=false;
+ assert.equal(controller.poll(.14,1,[pad]).phone,false);
+ buttons[2].pressed=true;
+ assert.equal(controller.poll(.14,1,[pad]).phone,true);
+ assert.equal(controller.poll(.14,1,[]).phone,false);
  buttons[2].pressed=false;
  buttons[0].pressed=true;
  assert.deepEqual(read(),[true,true]);

@@ -36,6 +36,7 @@ const keyboard:CommandGroup[] = [
   [['R'], 'Reposicionar na estrada'],
  ]],
  ['Menus e mapa', [
+  [['N'], 'Abrir ou fechar o celular'],
   [['Esc'], 'Pausar, continuar ou fechar o mapa ou painel de exploração'],
   [['M'], 'Abrir ou fechar o mapa'],
   [['Enter','/','Espaço'], 'Abrir o mapa com o minimapa em foco'],
@@ -70,7 +71,17 @@ const gamepad:CommandGroup[] = [
   [['Direcional →'], 'Empurrar ou soltar a moto a pé. Na moto, toque para alternar o farol ou segure para ligar e desligar'],
   [['A','/','✕'], interaction],
  ]],
+ ['Mapa aberto', [
+  [['Direcional ←','/','Direcional →'], 'Navegar entre os controles do mapa'],
+  [['Direcional ↑','/','Direcional ↓'], 'Alterar a opção de filtro, destino ou percurso'],
+  [['Analógico esquerdo'], 'Mover o mapa'],
+  [['RT','/','R2'], 'Aproximar o mapa'],
+  [['LT','/','L2'], 'Afastar o mapa'],
+  [['A','/','✕'], 'Confirmar ou avançar para a próxima opção'],
+  [['B','/','○'], 'Fechar o mapa'],
+ ]],
  ['Menus', [
+  [['X','/','□'], 'Abrir ou fechar o celular'],
   [['Start / Menu'], 'Pausar, continuar ou fechar exploração, oficina ou abastecimento'],
   [['A'], 'Continuar, confirmar o abastecimento ou acionar o botão em foco na oficina'],
   [['B'], 'Cancelar o abastecimento'],

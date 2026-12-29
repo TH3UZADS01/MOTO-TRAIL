@@ -418,6 +418,50 @@ test('carpool shares one seat, keeps the parked bike and releases the passenger 
   await guest.wait(m=>m.type==='snapshot'&&m.players.some(p=>p.id===d.id&&!p.connected)&&m.players.some(p=>p.id===g.id&&!p.state.passengerOf));
  }finally{for(const ws of sockets)ws.terminate();await game.close();rmSync(dir,{recursive:true,force:true})}
 });
+test('only one nearby walker can ride a running bike and both personal bikes survive return and disconnect',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'mototrail-bike-loan-'));
+ const game=createGameServer({dataDir:dir,origins:[origin],trafficEnabled:false}),clients=[];
+ try{
+  const {port}=await game.listen(0);
+  async function enter(name,code){
+   const c=await client(port);clients.push(c);
+   c.send(hello(code?'join':'create',name,{code}));
+   return Object.assign(c,await c.wait(m=>m.type==='welcome'));
+  }
+  const owner=await enter('Dona'),guest=await enter('Piloto',owner.code),other=await enter('Amigo',owner.code);
+  const walker=x=>({x,y:12,z:0,heading:0,blend:1,side:1,phase:0,stride:0,hold:0});
+  const park=(c,x,seq,walk,rpm=0)=>c.send({type:'state',loanReady:true,state:{
+   ...state(x,seq),vehicleId:c===owner?'cg150':'cub',speed:0,walker:walker(walk),rpm}});
+  const snapshot=(c,seq)=>other.wait(m=>m.type==='snapshot'&&m.players.some(p=>p.id===c.id&&p.state.sequence===seq));
+  const take=c=>c.send({type:'bikeLoan',action:'take',owner:owner.id});
+  const event=(c,action)=>c.wait(m=>m.type==='bikeLoan'&&m.action===action);
+  park(owner,-310,1,-312);park(guest,-304,1,-309);park(other,-305,1,-309);
+  await snapshot(owner,1);take(guest);await guest.wait(m=>m.type==='carpoolResult');
+  park(owner,-310,2,-312,1500);park(guest,-304,2,-304);
+  await snapshot(owner,2);take(guest);await guest.wait(m=>m.type==='carpoolResult');
+  park(guest,-304,3,-309);take(guest);
+  const start=await event(guest,'start');await event(owner,'lent');
+  assert.equal(start.state.vehicleId,'cg150');
+  take(other);await other.wait(m=>m.type==='carpoolResult');
+  const send=(sequence,extra={})=>guest.send({type:'state',loanKey:start.key,loanDone:!!extra.walker,
+   state:{...state(-305,sequence),vehicleId:'cg150',rpm:2000,...extra}});
+  send(4);
+  const live=await snapshot(guest,4);
+  assert.equal(live.players.find(p=>p.id===owner.id).state.stored,true);
+  assert.equal(live.players.find(p=>p.id===guest.id).state.x,-305);
+  assert.equal(live.parking.find(f=>f.owner===guest.id).list.find(v=>v.id==='cub').x,-304);
+  send(5,{walker:walker(-306),speed:0});
+  const returned=await event(owner,'returned'),end=await event(guest,'end');
+  assert.equal(returned.state.x,-305);assert.equal(returned.state.rpm,0);
+  assert.equal(end.state.vehicleId,'cub');assert.equal(end.state.x,-304);
+  for(const c of [owner,guest])c.send({type:'bikeLoan',action:'ack'});
+  send(6); // delayed packets cannot replace the rider's own bike
+  park(owner,-305,3,-307,1500);park(guest,-304,7,-306);
+  await snapshot(owner,3);take(guest);await event(guest,'start');
+  guest.ws.terminate();
+  assert.equal((await event(owner,'returned')).state.vehicleId,'cg150');
+ }finally{for(const c of clients)c.ws.terminate();await game.close();rmSync(dir,{recursive:true,force:true})}
+});
 test('the room starts the wildlife crossing once for both riders',async()=>{
  const dir=mkdtempSync(join(tmpdir(),'mototrail-animals-'));
  const game=createGameServer({dataDir:dir,origins:[origin],trafficEnabled:false}),sockets=[];

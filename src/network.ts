@@ -13,6 +13,7 @@ export const multiplayerUrl=import.meta.env?.VITE_MULTIPLAYER_URL||(import.meta.
 export type WalkerPose={x:number;y:number;z:number;heading:number;blend:number;side:number;phase:number;stride:number;hold:number};
 export type CrashPose={bike:{p:number[];q:number[]};rider:{p:number[];q:number[]}};
 export interface RiderState extends BikeStyle,HandLevers {
+ canBorrow?:boolean;borrowed?:boolean;
  mechanical?:MechanicalSymptoms;
  stormHelmet?: boolean;
  gaze?: {yaw:number;pitch:number};
@@ -39,7 +40,20 @@ function legacyAppearance(state:Omit<RiderState,'sequence'>){
 }
 interface Session {trafficEnabled:boolean;trafficDensity:TrafficDensity;code:string;instance:string;id:string;token:string;name:string;vehicleId:VehicleId;url:string;deadline?:number;serverDeadline?:number;reservationMs:number}
 interface Events {bayBlocked?:(x:number,z:number)=>void;haul?:(r:{key:string;amount:number})=>boolean;recovery?:(value:Recovery|null)=>void;checkpoint?:()=>RideCheckpoint;sessionChanged?:(scope:string)=>void;roomPlayers?:(connectedCount:number|undefined)=>void;carpool?:(driverId:string|undefined,walker?:WalkerPose)=>void;carpoolNotice?:(message:string)=>void;impact?:(event:TrafficImpact)=>void;traffic?:(packet:{at?:unknown;cars?:unknown})=>void;clearTraffic?:()=>void;roads?:(notices:RoadNotice[])=>void;horn:(id:string)=>void;status:(text:string)=>void;welcome:(state:RiderState,code:string,id:string,checkpoint?:RideCheckpoint,resumed?:boolean)=>void;players:(players:RemotePlayer[])=>void;ended:()=>void}
+export type BikeLoan =
+ | {action:'start';key:string;owner:string;name:string;state:RiderState;fuel?:number}
+ | {action:'lent';name:string}
+ | {action:'end'|'returned';state?:RiderState;fuel?:number};
 export class RideNetwork {
+ loanChanged?:(event:BikeLoan)=>void;
+ loanStatus?:()=>{loanReady?:boolean;loanDone?:boolean;loanFuel?:number};
+ private loanKey?:string;
+ borrow(owner:string){
+  if(this.connected)this.socket!.send(JSON.stringify({type:'bikeLoan',action:'take',owner}));
+ }
+ returnLoan(){
+  if(this.connected&&this.loanKey)this.socket!.send(JSON.stringify({type:'bikeLoan',action:'return'}));
+ }
  private acknowledged=-1;
  private wireVersion=1;
  private retryIndex=0;
@@ -108,6 +122,8 @@ export class RideNetwork {
   this.name=name.trim();this.vehicleId=vehicleId;this.wanted=true;this.open(type,code.trim().toUpperCase(),trafficEnabled,trafficDensity);
  }
  private detach(){
+  this.loanKey=undefined;
+  this.loanChanged?.({action:'end'});
   clearTimeout(this.retryTimer);this.retryTimer=undefined;
   this.assistance=undefined;this.supportsAssistance=this.cloudAssistance=false;
   this.pendingParking?.finish('Conexão interrompida.');this.parking=[];
@@ -242,6 +258,13 @@ export class RideNetwork {
     }).catch(()=>{});
    }
    if(m.type==='assist'&&this.supportsAssistance){this.readAssistance(m);return}
+   if(m.type==='bikeLoan'){
+    const ended=m.action==='returned'||m.action==='end';
+    if(ended){this.loanKey=undefined;ws.send(JSON.stringify({type:'bikeLoan',action:'ack'}))}
+    if(m.action==='start')this.loanKey=m.key;
+    this.loanChanged?.(m);
+    return;
+   }
    if(m.type==='carpoolResult'&&typeof m.message==='string')this.events.carpoolNotice?.(m.message);
    if(m.type==='horn'&&typeof m.id==='string')this.events.horn(m.id);
    if(m.type==='traffic'&&this.session?.trafficEnabled){this.events.traffic?.(m);return}
@@ -378,7 +401,7 @@ export class RideNetwork {
   if(!this.expeditionJacket&&rest.parts?.top==='couro')rest.parts={...rest.parts,top:'original'};
   const update:{sequence:number;braking?:boolean}={sequence:this.sequence++};
   if(braking!==undefined&&braking!==this.lastBraking){update.braking=braking;this.lastBraking=braking}
-  this.socket!.send(JSON.stringify({type:'state',at:this.session?.trafficEnabled?this.clock:undefined,checkpoint:this.events.checkpoint?.(),
+  this.socket!.send(JSON.stringify({type:'state',loanKey:this.loanKey,...this.loanStatus?.(),at:this.session?.trafficEnabled?this.clock:undefined,checkpoint:this.events.checkpoint?.(),
    assistance:this.supportsAssistance?assistance:undefined,state:{...this.roomStyle(rest),...update,mechanical:this.supportsAssistance?mechanical:undefined}}));
  }
  leave(){

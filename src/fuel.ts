@@ -32,6 +32,10 @@ export class Fuel {
   return bounded((typeof saved==='number'&&Number.isFinite(saved)?saved:this.initial[id])+(this.delta[id]??0),id);
  }
  get(id:VehicleId){return this.level(id,this.store?.state)}
+ limitTo(id:VehicleId,litres:number){
+  if(Number.isFinite(litres)&&litres>=0&&litres<this.get(id))
+   this.delta[id]=(this.delta[id]??0)+litres-this.get(id);
+ }
  ratio(id:VehicleId){return this.get(id)/capacities[id]}
  consume(id:VehicleId,meters:number,dt:number,throttle:number,speed:number,pitch:number,push:boolean,rpm=getVehicle(id).idleRpm,load=0){
   if(push||dt<=0)return;

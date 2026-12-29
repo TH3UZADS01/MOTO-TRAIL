@@ -4,6 +4,10 @@ import {Navigation,roadPath,type RoutePreference,type RoadPath,type Destination,
 import type {Track} from './map-layout';
 import {travelFare,travelRate} from './fast-travel';
 import {cash} from './career';
+import type {Controller} from './input';
+
+type MapPad=ReturnType<Controller['poll']>;
+const clampZoom=(value:number)=>Math.max(.65,Math.min(160,value));
 
 export type MapFilters=Record<string,Destination[]>;
 type Travel={
@@ -185,7 +189,7 @@ export function worldMap(roads:Track[],filters:MapFilters,gps:Navigation,player:
   const nearest=sites.reduce((a,b)=>Math.hypot(a.x-p.x,a.z-p.z)<Math.hypot(b.x-p.x,b.z-p.z)?a:b);
   if(Math.hypot(nearest.x-p.x,nearest.z-p.z)*scale<12)pick(nearest);
   else if(category.value===all)pick({...p,name:'Ponto marcado'})};
- const magnify=(factor:number)=>{zoom=Math.max(.65,Math.min(160,zoom*factor));draw()};
+ const magnify=(factor:number)=>{zoom=clampZoom(zoom*factor);draw()};
  canvas.onwheel=e=>{e.preventDefault();magnify(e.deltaY<0?1.35:1/1.35)};
  function action(key:string,fn:()=>void){dialog.querySelector<HTMLButtonElement>('[data-'+key+']')!.onclick=fn}
  action('in',()=>magnify(1.5));action('out',()=>magnify(1/1.5));action('close',()=>dialog.close());
@@ -196,7 +200,40 @@ export function worldMap(roads:Track[],filters:MapFilters,gps:Navigation,player:
  new ResizeObserver(()=>{
   if(dialog.open&&(canvas.clientWidth!==w||canvas.clientHeight!==h))draw();
  }).observe(canvas);
- return {dialog,get filtered(){return category.value===all?null:filters[category.value]},clearDestination(site:Destination){
+ function pad(input:MapPad,dt:number){
+  if(input.pause||input.push){dialog.close();return}
+  const horizontal=Number(input.next)-Number(input.previous);
+  const vertical=Number(input.shiftDown)-Number(input.shiftUp);
+  if(horizontal||vertical||input.start){
+   const items=Array.from(dialog.querySelectorAll<HTMLButtonElement|HTMLSelectElement>('button:enabled,select:enabled'))
+    .filter(item=>item.getClientRects().length);
+   const index=items.findIndex(item=>item===document.activeElement);
+   const active=items[index];
+   if(!active)category.focus();
+   else if(horizontal){
+    items[(index+horizontal+items.length)%items.length].focus();
+   }else if(active instanceof HTMLSelectElement){
+    const count=active.options.length;
+    if(count>1){
+     active.selectedIndex=(active.selectedIndex+(vertical||1)+count)%count;
+     active.dispatchEvent(new Event('change',{bubbles:true}));
+    }
+   }else if(input.start)active.click();
+   else items[(index+vertical+items.length)%items.length].focus();
+   return;
+  }
+  const nextZoom=clampZoom(zoom*4**((input.throttle-input.brake)*dt));
+  if(!input.turn&&!input.body&&nextZoom===zoom)return;
+  // Pan in screen units so zooming doesn't change the stick's apparent speed.
+  if(scale>0){
+   const step=Math.min(w,h)*dt/scale;
+   if(input.turn)center.x=Math.max(bounds.left,Math.min(bounds.right,center.x-input.turn*step));
+   if(input.body)center.z=Math.max(bounds.top,Math.min(bounds.bottom,center.z-input.body*step));
+  }
+  zoom=nextZoom;
+  draw();
+ }
+ return {dialog,pad,get filtered(){return category.value===all?null:filters[category.value]},clearDestination(site:Destination){
   if(selected?.x===site.x&&selected.z===site.z){
    resetPreview();info.textContent='Selecione um local ou toque perto de uma estrada.';
   }

@@ -21,6 +21,8 @@ button {
   font: inherit;
   cursor: pointer;
 }
+.world-chart button:focus,
+.world-chart select:focus,
 button:focus-visible,
 a:focus-visible,
 select:focus-visible {

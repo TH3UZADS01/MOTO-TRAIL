@@ -184,6 +184,14 @@ export function validState(s) {
 }
 // A loan bike is visible in the room but never becomes a garage or reconnect vehicle.
 const schoolBikes=new WeakMap();
+// A loan is tied to both live connections. Never serialize it into a reservation.
+const loans=new WeakMap(), available=new WeakSet(), returning=new WeakSet();
+function canBorrow(p){
+ const s=p.state,w=s.walker;
+ return !!p.socket&&!p.offlineAt&&available.has(p)&&!loans.has(p)&&!returning.has(p)&&
+  !schoolBikes.has(p)&&!p.passengerOf&&!p.stored&&!s.fallen&&!s.airborne&&
+  s.vehicleId!=='caloi'&&s.rpm>0&&Math.abs(s.speed)<=.12&&w?.blend>=.99&&w.hold<=.05;
+}
 function compatibleJacket(state,supportsJacket){
  if(supportsJacket||state.parts?.top!=='couro')return state;
  return {...state,parts:{...state.parts,top:'original'}};
@@ -193,10 +201,12 @@ const publicMember = (p) => ({
   name: p.name,
   connected: !!p.socket && !p.offlineAt,
   state: {
-    ...(schoolBikes.get(p)??p.state),
-    stored:!!p.stored&&!schoolBikes.has(p),
+    ...(loans.get(p)?.driver===p?loans.get(p).state:schoolBikes.get(p)??p.state),
+    canBorrow:canBorrow(p)||undefined,
+    borrowed:loans.get(p)?.driver===p||undefined,
+    stored:loans.get(p)?.owner===p||!!p.stored&&!schoolBikes.has(p)&&!loans.has(p),
     passengerOf:p.passengerOf,
-    braking: !!(schoolBikes.get(p)?.braking ?? p.state.braking ?? (p.state.brake ?? 0) > 0.05),
+    braking: !!(loans.get(p)?.state.braking ?? schoolBikes.get(p)?.braking ?? p.state.braking ?? (p.state.brake ?? 0) > 0.05),
   },
 });
 export function createGameServer({
@@ -300,6 +310,26 @@ export function createGameServer({
       ws.send(JSON.stringify(data));
   };
   const assistance=roomAssistance(send,{...assistanceCloud,persist:persistDeparture});
+  function finishLoan(member){
+    const loan=loans.get(member);
+    if(!loan)return;
+    const {driver,owner,returnState:point}=loan;
+    for(const p of [owner,driver]){
+      loans.delete(p);available.delete(p);returning.add(p);
+    }
+    const {x,y,z,heading}=point;
+    owner.state={...owner.state,x,y,z,heading,speed:0,rpm:0,headlightOn:false,highBeam:false};
+    owner.returnState=owner.state;
+    const w=point.walker;
+    const walker=w&&Math.hypot(w.x-x,w.z-z)<2?w:
+      {...driver.state.walker,x:x+Math.cos(heading)*.85,y,z:z-Math.sin(heading)*.85};
+    driver.state={...driver.state,walker};
+    driver.returnState=driver.state;
+    if(owner.checkpoint&&loan.fuel!==undefined)owner.checkpoint.fuel=Math.min(owner.checkpoint.fuel,loan.fuel);
+    send(owner.socket,{type:'bikeLoan',action:'returned',state:owner.state,fuel:loan.fuel});
+    send(driver.socket,{type:'bikeLoan',action:'end',state:driver.state});
+    dirty=true;
+  }
   function roomRoads(room, now) {
     room.roadEvents = (room.roadEvents ?? []).filter((e) => e.until > now);
     for(const e of room.roadEvents){
@@ -321,7 +351,15 @@ export function createGameServer({
       world: WORLD,
       at: Date.now(),
       roadEvents: roomRoads(r, Date.now()),
-      parking:fleets(r),
+      // Render the driver's personal bike as parked only during the loan.
+      // Do not add a garage entry to the persisted fleet.
+      parking:fleets(r).map(f=>{
+        const loan=loans.get(r.members.get(f.owner));
+        if(!loan)return f;
+        if(loan.driver.id===f.owner&&f.active)f.list=[...f.list,f.active];
+        f.active=null;
+        return f;
+      }),
       motocross:motocross.snapshot(r,Date.now()),
       players: [...r.members.values()].map(player=>({
         ...publicMember(player),assistVersion:assistance.supports(player)?assistanceVersion:undefined,
@@ -348,6 +386,8 @@ export function createGameServer({
       x:anchor.x+side*1.15*Math.cos(anchor.heading),y:anchor.y,z:anchor.z-side*1.15*Math.sin(anchor.heading)}};
   }
   function releaseCarpool(room,member){
+    finishLoan(member);
+    available.delete(member);returning.delete(member);
     dropPassenger(member,room.members.get(member.passengerOf));
     for(const passenger of room.members.values())if(passenger.passengerOf===member.id)dropPassenger(passenger,member);
   }
@@ -605,6 +645,32 @@ export function createGameServer({
         }
         send(ws,{type:"resumed",parking:fleets(room),haul:member.haul,state:compatibleJacket(member.state,member.supportsJacket)});broadcast(room);assistance.redeliver(member);return;
       }
+      if(message.type==='bikeLoan'){
+        if(message.action==='ack'){returning.delete(member);return}
+        if(message.action==='return'){
+          if(loans.get(member)?.driver===member)finishLoan(member);
+          return;
+        }
+        const owner=room.members.get(message.owner),w=member.state.walker;
+        if(message.action!=='take'||!owner||owner===member||!canBorrow(owner)||
+          !w||w.blend<.99||w.hold>.05||member.state.fallen||member.passengerOf||
+          schoolBikes.has(member)||loans.has(member)||returning.has(member)||
+          [...room.members.values()].some(p=>p.passengerOf===member.id||p.passengerOf===owner.id)||
+          Math.hypot(w.x-owner.state.x,w.z-owner.state.z)>1.55||Math.abs(w.y-owner.state.y)>.8){
+          send(ws,{type:'carpoolResult',message:'Aproxime-se de uma moto livre com o motor ligado.'});return;
+        }
+        assistance.suspend(room,member);assistance.suspend(room,owner);
+        const state={...owner.state,walker:undefined,sequence:member.state.sequence};
+        const loan={driver:member,owner,state,returnState:state,trackedAt:now,fuel:owner.checkpoint?.fuel,
+          started:now,key:randomBytes(8).toString('hex')};
+        loans.set(owner,loan);loans.set(member,loan);
+        send(owner.socket,{type:'bikeLoan',action:'lent',name:member.name});
+        send(ws,{type:'bikeLoan',action:'start',state,name:owner.name,key:loan.key,owner:owner.id,fuel:loan.fuel});
+        broadcast(room);return;
+      }
+      if(loans.has(member)&&['parking','assist','carpool','motocrossEnter','motocrossLap'].includes(message.type)){
+        send(ws,{type:'carpoolResult',message:'Aguarde a devolução da moto.'});return;
+      }
       if(message.type==='motocrossEnter'){
         const {key,token,account}=message;
         const register=async()=>{
@@ -668,7 +734,7 @@ export function createGameServer({
         }else if(message.action==='board'){
           const driver=room.members.get(message.driverId),walker=member.state.walker;
           if(member.passengerOf||member.state.fallen||!walker||walker.blend<.9||walker.hold>.1)return answer('Desça da sua moto para pegar carona.');
-          if(!driver?.socket||schoolBikes.has(driver)||schoolBikes.has(member)||driver===member||driver.passengerOf||driver.state.walker||driver.state.fallen||
+          if(!driver?.socket||loans.has(driver)||schoolBikes.has(driver)||schoolBikes.has(member)||driver===member||driver.passengerOf||driver.state.walker||driver.state.fallen||
             driver.state.vehicleId==='caloi'||Math.abs(driver.state.speed)>1||driver.state.burnoutSpeed>.2||
             Math.hypot(driver.state.x-walker.x,driver.state.z-walker.z)>2.8||Math.abs(driver.state.y-walker.y)>1.5)
             return answer('Chegue perto da moto parada do seu amigo.');
@@ -770,7 +836,18 @@ export function createGameServer({
       invalidFrames=0;
       ws.alive=true;
       const state = message.state;
-      if (state.sequence <= (schoolBikes.get(member)??member.state).sequence) return;
+      const loan=loans.get(member);
+      if(returning.has(member)||message.loanKey!==(loan?.driver===member?loan.key:undefined))return;
+      const current=loan?.driver===member?loan.state:schoolBikes.get(member)??member.state;
+      if (state.sequence <= current.sequence) return;
+      if(loan?.owner===member){
+        if(state.walker){
+          member.state={...member.state,walker:state.walker,sequence:state.sequence};
+          trackReturnPoint(member,member.state,now);
+        }
+        return;
+      }
+      if(loan&&(state.vehicleId!==loan.owner.state.vehicleId||state.schoolBike))return;
       const lesson=state.schoolBike===true;
       if(lesson&&(state.vehicleId!=='cg150'||state.walker||member.passengerOf||
         Math.abs(state.x+17660)>25||state.z< -8018||state.z> -7872))return;
@@ -779,13 +856,13 @@ export function createGameServer({
         send(ws,{type:'bayBlocked',x:member.state.x,z:member.state.z});
         return;
       }
-      if(!lesson&&(member.stored&&!state.walker||member.parked?.some(v=>v.id===state.vehicleId)&&!member.stored))return;
-      if(!member.stored&&member.parked?.length&&member.state.vehicleId!==state.vehicleId&&state.walker)return;
+      if(!loan&&!lesson&&(member.stored&&!state.walker||member.parked?.some(v=>v.id===state.vehicleId)&&!member.stored))return;
+      if(!loan&&!member.stored&&member.parked?.length&&member.state.vehicleId!==state.vehicleId&&state.walker)return;
       if(awaitFallUntil>now && !state.fallen)return;
       if(state.fallen)awaitFallUntil=0;
       // Compare against the car frame the rider actually saw, within the recent server history.
       const rideAt=Number.isFinite(message.at)?Math.max(lastRideAt,now-300,Math.min(now,message.at)):now;
-      const hit=!lesson&&room.contacts?.detect(member.state,state,lastRideAt,rideAt);
+      const hit=!lesson&&room.contacts?.detect(current,state,lastRideAt,rideAt);
       lastRideAt=rideAt;
       if(hit){
         const fresh=hit.carId!==lastCarId || now-lastContactAt>450;
@@ -859,7 +936,7 @@ export function createGameServer({
         braking:
           state.braking ??
           (state.brake === undefined
-            ? member.state.braking
+            ? current.braking
             : state.brake > 0.05),
         petUnlocked: state.petUnlocked ?? member.state.petUnlocked ?? false,
         revMatchSequence:
@@ -879,6 +956,19 @@ export function createGameServer({
       };
       room.updated = now;
       member.lastSeen = now;
+      if(loan){
+        loan.state=member.state;
+        member.state=previous;
+        trackReturnPoint(loan,loan.state,now);
+        // A remote player cannot empty a tank in a single forged frame.
+        if(loan.fuel!==undefined&&Number.isFinite(message.loanFuel)&&message.loanFuel>=0){
+          const floor=loan.owner.checkpoint.fuel-(now-loan.started)*.0001;
+          loan.fuel=Math.min(loan.fuel,Math.max(floor,message.loanFuel));
+        }
+        if(state.fallen||message.loanDone&&state.walker?.blend===1&&Math.abs(state.speed)<=.12)finishLoan(member);
+        return;
+      }
+      if(message.loanReady===true&&!lesson)available.add(member);else available.delete(member);
       if(lesson){
         assistance.suspend(room,member);
         member.state.schoolBike=true;

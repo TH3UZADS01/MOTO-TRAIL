@@ -112,6 +112,9 @@ export class RemoteRiders {
   this.trace?.('join='+p.state.vehicleId+' '+(performance.now()-start).toFixed(1)+'ms');
  }
  private applyFrame(peer:Peer,p:RemotePlayer,now:number){
+   // Switching between identical models can still change bikes and locations.
+   const last=peer.frames.at(-1)?.state;
+   if(last&&(!!last.borrowed!==!!p.state.borrowed||!!last.stored!==!!p.state.stored))peer.frames.length=0;
    if(peer.name!==p.name||peer.connected!==p.connected){this.label(p.name+(p.connected?'':' · reconectando'),peer.label);peer.name=p.name;peer.connected=p.connected;}
    peer.assistVersion=p.assistVersion;
    const sequence=p.state.revMatchSequence??0;if(sequence>peer.blipSequence&&p.connected)peer.blipTime=ENGINE_TUNING.revMatchDuration;peer.blipSequence=sequence;

@@ -146,6 +146,26 @@ test('queued snapshots bound outgoing poses and resume with current data, includ
  assert.equal((ws.sent.at(-1)!.state as any).x,200);
 });
 
+test('borrowed bike frames use a temporary key and never change the reconnect vehicle',t=>{
+ const {socket,welcome}=browser(t),network=makeNetwork(openCareer());
+ t.after(()=>network.leave());
+ network.connect('create','Ana','pop');welcome(network,'PORTO010');
+ const ws=socket(network),actions:string[]=[];
+ network.loanChanged=e=>actions.push(e.action);
+ network.borrow('owner');
+ assert.deepEqual(ws.sent.at(-1),{type:'bikeLoan',action:'take',owner:'owner'});
+ const state={vehicleId:'cg150',x:0,y:12,z:0,heading:1,speed:0,pitch:0,lean:0,steer:0} as const;
+ ws.receive({type:'bikeLoan',action:'start',key:'temp',state});
+ network.send(state,1000,true);
+ assert.equal(ws.sent.at(-1)?.loanKey,'temp');
+ assert.equal(network.session?.vehicleId,'pop');
+ ws.receive({type:'bikeLoan',action:'end'});
+ assert.deepEqual(ws.sent.at(-1),{type:'bikeLoan',action:'ack'});
+ network.send({...state,vehicleId:'pop'},1200,true);
+ assert.equal(ws.sent.at(-1)?.loanKey,undefined);
+ assert.deepEqual(actions,['start','end']);
+});
+
 test('a transport drop retries automatically, and leaving cancels the next retry',t=>{
  t.mock.timers.enable({apis:['setTimeout']});
  const {socket,welcome}=browser(t),store=openCareer(),network=makeNetwork(store);

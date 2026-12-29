@@ -324,6 +324,8 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   scene.add(bike.root);
   let ride = new Ride();
   let personal:{bike:typeof bike;ride:Ride;stored:boolean}|undefined;
+  let friendBike:{color?:string;ignition:Ignition;light:boolean;beam:boolean}|undefined;
+  let lentHere=false;
   const camera = new FollowCamera(obstacles),
     sound = new Sound(),
     controller = new Controller();
@@ -1146,6 +1148,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     return world.homes.find(home=>(ownsHome(career.state,home.index)||visiting(home.index))&&home.inGarage(foot));
   }
   function chooseVehicle(id: VehicleId): boolean {
+    if(friendBike||lentHere)return false;
     if(lent(career.state,id))return false;
     if(personal)training.cancel();
     deactivateCruise();
@@ -1700,9 +1703,9 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         trailHelmet: settings.trailHelmet,
         jetHelmet: settings.jetHelmet,
         stormHelmet: settings.stormHelmet,
-        schoolBike:personal?true:undefined,
+        schoolBike:personal&&!friendBike?true:undefined,
         vehicleId: ride.spec.id,
-        color: personal?schoolYellow:bikeColors[settings.vehicle],
+        color: friendBike?friendBike.color:personal?schoolYellow:bikeColors[settings.vehicle],
         bodyLean: ride.bodyLean,
         wheelie: ride.wheelie,
         fallen: ride.fallen,
@@ -1786,6 +1789,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   towDialog.setAttribute('aria-label','Chamar guincho');
   document.body.append(towDialog);
   function transportUnavailable(){
+    if(friendBike||lentHere)return 'Aguarde a devolução da moto.';
     if(assistanceLocked())return 'Desconecte os cabos da chupeta primeiro.';
     if(personal)return 'Encerre a atividade na autoescola primeiro.';
     if(!started)return 'Inicie o passeio primeiro.';
@@ -1838,6 +1842,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     },rescue());
   }
   el("recover").onclick = () => {
+    if(friendBike){network.returnLoan();resume();return}
     if(personal){training.cancel();resume();return}
     if(foot.stored||garageBusy){notify("Retire uma moto na garagem.");return}
     if (network.passengerOf) {
@@ -2096,7 +2101,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       active:foot.stored?null:{id,x:ride.x,z:ride.z,heading:ride.heading,style:appearance(id)}}];
   }
   function parkedNear(){
-    if(foot.mode!=='WALKING'||network.passengerOf)return;
+    if(foot.mode!=='WALKING'||network.passengerOf||friendBike||lentHere)return;
     return fleetPlayers().find(p=>p.owner===garageOwner())?.list.find(v=>
       career.state.owned.includes(v.id)&&Math.hypot(foot.x-v.x,foot.z-v.z)<1.55);
   }
@@ -2112,6 +2117,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     ride.eventObstacles=parkedBikes.hits.length||shared.length?roadEvents.hits.concat(parkedBikes.hits,shared):roadEvents.hits;
   }
   async function garageAction(request:ParkingRequest){
+    if(friendBike||lentHere)throw Error('Aguarde a devolução da moto.');
     if(garageBusy)throw Error('Aguarde a operação anterior.');
     const {id,action,home}=request;
     if(lent(career.state,id)||request.replace&&lent(career.state,request.replace))throw Error('Moto emprestada à transportadora.');
@@ -2256,31 +2262,41 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     id=>plugUsage.get(id)?.hot(performance.now())??false,
   );
   function borrowSchoolBike(){
-    if(personal||garageBusy||network.passengerOf||network.hasPassenger)return false;
+    if(personal||lentHere||garageBusy||network.passengerOf||network.hasPassenger)return false;
     flushLocalProgress();
     const loan=createBike('cg150','DTR1A50');
     markSchoolBike(loan);
+    useTemporaryBike(loan,schoolRide(),foot.stored);
+    foot.reset();headlightOn=true;setBeam(false);
+    el('vehicle-current').textContent='Autoescola · CG 150 DETRAN';
+    return true;
+  }
+  function useTemporaryBike(loan:typeof bike,temp:Ride,stored:boolean){
     loan.cargo.visible=false;
     loan.riderRig.clothingDirt.value=bike.riderRig.clothingDirt.value;
     loan.riderRig.setFemale(settings.femaleRider);
     loan.riderRig.setFullFace(settings.fullFace,settings.trailHelmet,settings.jetHelmet,settings.stormHelmet);
     dressLocalRider(loan.riderRig);
     assignLocalBikeLayer(loan.root);enableShadows(loan.root,.2);
-    personal={bike,ride,stored:foot.stored};
+    personal={bike,ride,stored};
     scene.remove(bike.root);
-    bike=loan;ride=schoolRide();scene.add(bike.root);
-    foot.stored=false;foot.reset();crashView.reset();fallEventHandled=false;
-    sound.vehicle='cg150';headlightOn=true;setBeam(false);
+    bike=loan;ride=temp;scene.add(bike.root);
+    foot.stored=false;crashView.reset();fallEventHandled=false;
+    sound.vehicle=temp.spec.id;
     camera.initialized=false;mapHeading=NaN;keys.clear();clearTouchInputs();
-    el('vehicle-current').textContent='Autoescola · CG 150 DETRAN';
-    return true;
   }
-  function returnSchoolBike(message:string,reload:boolean){
+  function restorePersonalBike(){
     if(!personal)return;
     deactivateCruise();keys.clear();clearTouchInputs();crashView.reset();fallEventHandled=false;
     scene.remove(bike.root);disposeBike(bike);
     bike=personal.bike;ride=personal.ride;foot.stored=personal.stored;personal=undefined;
     scene.add(bike.root);sound.vehicle=settings.vehicle;sound.setStarting(false);
+    camera.initialized=false;mapHeading=NaN;
+    el('vehicle-current').textContent='Moto atual · '+ride.spec.name;
+  }
+  function returnSchoolBike(message:string,reload:boolean){
+    if(!personal||friendBike)return;
+    restorePersonalBike();
     headlightOn=false;setBeam(false);
     returnToSchool(foot,ride,nearbyObstacles());
     camera.initialized=false;mapHeading=NaN;refreshCareer();notify(message);
@@ -2293,6 +2309,63 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     }catch{/* The scene is already restored if storage is unavailable. */}
   }
   const training=schoolView(scene,career,borrowSchoolBike,returnSchoolBike);
+  network.loanStatus=()=>friendBike
+    ?{loanDone:foot.mode==='WALKING',loanFuel:ride.fuel.get(ride.spec.id)}
+    :{loanReady:!personal&&!lentHere&&!garageBusy&&!foot.stored&&!network.assistance&&
+       !career.state.job&&foot.mode==='WALKING'&&ride.engine.running};
+  network.loanChanged=event=>{
+    if(event.action==='lent'){
+      lentHere=true;foot.stored=true;
+      ride.engine.stop();headlightOn=false;setBeam(false);
+      if(foot.mode!=='WALKING')foot.disembark(ride.x,ride.z,ride.heading,nearbyObstacles(),ride.y);
+      notify(event.name+' pegou sua moto ligada.');
+      return;
+    }
+    if(event.action==='start'){
+      const s=event.state;
+      if(!playing||personal||garageBusy||foot.mode!=='WALKING'||career.state.job){
+        network.returnLoan();return;
+      }
+      const temp=new Ride();
+      temp.spec=getVehicle(s.vehicleId);
+      temp.x=s.x;temp.y=s.y;temp.z=s.z;temp.heading=s.heading;
+      temp.engine.reset(temp.spec.idleRpm);temp.engine.ignition='running';temp.contact();
+      if(s.gear!==undefined&&s.gear>=0&&s.gear<=temp.spec.gears)temp.gear=s.gear;
+      if(event.fuel!==undefined)temp.fuel.limitTo(s.vehicleId,event.fuel);
+      const stored=foot.stored;
+      foot.stored=false;
+      if(!foot.mount(temp,nearbyObstacles(undefined,event.owner))){
+        foot.stored=stored;network.returnLoan();notify('Aproxime-se pela lateral da moto.');return;
+      }
+      flushLocalProgress();
+      friendBike={color:s.color,ignition,light:headlightOn,beam:highBeam};
+      const loan=createBike(s.vehicleId,s.registration);
+      loan.applyStyle(s);if(s.color)applyBikeColor(loan,s.color);
+      Object.assign(temp.equipment,{kit:s.kit,mirrors:s.mirrors,rimColor:s.rimColor,boxColor:s.boxColor,finish:s.finish});
+      loan.dirt.value=s.dirt??0;
+      useTemporaryBike(loan,temp,stored);
+      ignition=new Ignition();ignition.inserted=true;headlightOn=!!s.headlightOn;setBeam(!!s.highBeam);
+      deactivateCruise();
+      el('vehicle-current').textContent='Moto de '+event.name+' · '+ride.spec.name;
+      notify('Moto de '+event.name+' · pare e desça para devolver.');
+      return;
+    }
+    if(lentHere){
+      lentHere=false;foot.stored=false;
+      if(event.state){
+        const {x,y,z,heading}=event.state;
+        Object.assign(ride,{x,y,z,heading,speed:0});ride.contact();
+        if(event.fuel!==undefined)ride.fuel.limitTo(ride.spec.id,event.fuel);
+        notify('Sua moto foi devolvida com o motor desligado.');
+      }
+    }
+    if(!friendBike||!personal)return;
+    const drop=event.state?.walker??ride;
+    restorePersonalBike();
+    ignition=friendBike.ignition;headlightOn=friendBike.light;setBeam(friendBike.beam);friendBike=undefined;
+    if(foot.mode!=='WALKING')foot.disembark(drop.x,drop.z,drop.heading,nearbyObstacles(),drop.y);
+    notify('Moto devolvida. Sua moto continua onde você a deixou.');
+  };
   roadLife.bindSchool(training);
   roomChanged=()=>roadLife.roomChanged();
   const petToggle = el("pet-active") as HTMLInputElement;
@@ -2358,12 +2431,24 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   let taxiPassenger:ReturnType<typeof createRider>|undefined;
   let taxiPassengerActive=false;
   const passengerPosition = new T.Vector3();
+  function nearbyLoan(){
+    if(!network.connected||foot.mode!=='WALKING'||personal||lentHere||ride.fallen||garageBusy||
+       network.passengerOf||network.hasPassenger||network.assistance||career.state.job)return;
+    let closest=1.55,owner:string|undefined;
+    for(const [id,p] of remoteRiders.peers){
+      const s=p.frames.at(-1)?.state;
+      if(!p.connected||!s?.canBorrow||Math.abs(foot.y-s.y)>.8)continue;
+      const d=Math.hypot(foot.x-s.x,foot.z-s.z);
+      if(d<=closest){closest=d;owner=id}
+    }
+    return owner;
+  }
   function nearbyDriver() {
-    if (!network.connected || foot.mode !== "WALKING" || ride.fallen) return;
+    if (!network.connected || foot.mode !== "WALKING" || ride.fallen||lentHere||personal) return;
     let nearest = 2.8, driverId: string | undefined;
     for (const [id, peer] of remoteRiders.peers) {
       const rider = peer.frames.at(-1)?.state;
-      if (!peer.connected || !rider || rider.walker || rider.fallen || rider.passengerOf ||
+      if (!peer.connected || !rider || rider.borrowed || rider.walker || rider.fallen || rider.passengerOf ||
           rider.vehicleId === "caloi" || Math.abs(rider.speed) > 1 || (rider.burnoutSpeed ?? 0) > .2) continue;
       const distance = Math.hypot(foot.x - rider.x, foot.z - rider.z);
       if (Math.abs(foot.y - rider.y) <= 1.5 && distance <= nearest) {
@@ -2377,15 +2462,17 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     if(assistanceLocked()){cancelPhysicalAssistance();return}
     if (!playing || !network.connected) return;
     if (network.passengerOf) return network.carpool();
+    const owner=nearbyLoan();
+    if(owner)return network.borrow(owner);
     if(career.state.job?.profession==='taxi')return notify('Conclua a corrida de mototáxi primeiro');
     const driver = nearbyDriver();
     if (driver) network.carpool(driver);
   }
-  function nearbyObstacles(pushingWith?:string) {
+  function nearbyObstacles(pushingWith?:string,borrowFrom?:string) {
     const hits = obstacles.concat(ride.eventObstacles,police.hits);
     if (npc.site) hits.push({ ...npc.site, r: 0.65 });
     for (const [id,p] of remoteRiders.peers) {
-      if(!p.frames.at(-1)?.state.stored)hits.push({
+      if(id!==borrowFrom&&!p.frames.at(-1)?.state.stored)hits.push({
         x: p.bike.root.position.x,
         z: p.bike.root.position.z,
         r: id===pushingWith?0.3:0.6,
@@ -2398,9 +2485,11 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   let lifting: {crash:typeof ride.crash;elapsed:number;duration:number;upright:T.Quaternion}|undefined;
   function changeMount() {
     if(assistanceLocked()){cancelPhysicalAssistance();return}
-    if(personal){training.cancel();return}
+    if(lentHere)return notify('Sua moto está com outro jogador.');
+    if(personal&&!friendBike){training.cancel();return}
+    if(friendBike&&!foot.riding)return;
     if (!playing || crashView.active) return;
-    if(garageBusy||selectParked(false))return;
+    if(garageBusy||(!friendBike&&selectParked(false)))return;
     if (network.passengerOf) {
       changeCarpool();
       return;
@@ -2563,7 +2652,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     }catch{}
   }
   const pumpInReach = () =>
-    !network.passengerOf && foot.mode === "WALKING" &&
+    !friendBike && !lentHere && !network.passengerOf && foot.mode === "WALKING" &&
     world.pumps.some(
       (p) =>
         Math.hypot(p.x - foot.x, p.z - foot.z) <= 3 &&
@@ -2626,6 +2715,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   // Consume each press once. Only washing continues while the button is held.
   function interact(source: "keyboard" | "gamepad") {
     if (!playing || network.recovery || explorationPanel.isOpen || document.querySelector("dialog[open]")) return;
+    if(nearbyLoan())return changeCarpool();
     if (!story.ui.prompt.hidden) return story.interact();
     if (pumpInReach()) return openPump();
     if (bike.dirt.value > 0 && washInReach()) {
@@ -2976,6 +3066,10 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     phone.dialog.close();
   }}));
   let resumeAfterPhone=false;
+  function togglePhone(){
+    if(phone.dialog.open&&!document.querySelector('dialog[open]:not(.trail-phone)'))phone.dialog.close();
+    else if(playing||!el('panel').classList.contains('hidden'))openPhone();
+  }
   function openPhone(){
     if(!started||network.recovery||explorationPanel.isOpen||document.querySelector('dialog[open]'))return;
     resumeAfterPhone=playing;
@@ -3002,8 +3096,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   window.addEventListener('keydown',e=>{
     if(e.code!=='KeyN'||e.repeat||e.ctrlKey||e.altKey||e.metaKey||
        (e.target instanceof HTMLElement&&e.target.closest('input,textarea,select,[contenteditable]')))return;
-    if(phone.dialog.open&&!document.querySelector('dialog[open]:not(.trail-phone)'))phone.dialog.close();
-    else if(playing||!el('panel').classList.contains('hidden'))openPhone();
+    togglePhone();
   });
   routeCanvas.tabIndex = 0;
   routeCanvas.setAttribute("role", "button");
@@ -3320,6 +3413,13 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       renderer.render(scene, camera.camera);
       return;
     }
+    // The phone stays open underneath the map.
+    if (chart.dialog.open) {
+      chart.pad(pad, dt);
+      renderer.render(scene, camera.camera);
+      return;
+    }
+    if (pad.phone) togglePhone();
     if (roadLife.dialog.open || towDialog.open || phone.dialog.open) {
       const activeDialog=towDialog.open?towDialog:roadLife.dialog.open?roadLife.dialog:phone.dialog;
       ignition.cancel();ride.engine.cancelStarter();
@@ -4101,9 +4201,9 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         trailHelmet: settings.trailHelmet,
         jetHelmet: settings.jetHelmet,
         stormHelmet: settings.stormHelmet,
-        schoolBike:personal?true:undefined,
+        schoolBike:personal&&!friendBike?true:undefined,
         vehicleId: ride.spec.id,
-        color: personal?schoolYellow:bikeColors[settings.vehicle],
+        color: friendBike?friendBike.color:personal?schoolYellow:bikeColors[settings.vehicle],
         bodyLean: ride.bodyLean,
         wheelie: ride.wheelie,
         fallen: ride.fallen,
@@ -4263,8 +4363,10 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         );
       pushButton.textContent =
         foot.mode === "PUSHING" ? "Soltar moto · P" : "Empurrar moto · P";
-      carpoolButton.hidden=!playing||(!network.passengerOf&&!nearbyDriver());
-      carpoolButton.textContent=network.passengerOf?"Descer da garupa · F / A / ✕":"Pegar carona · F / A / ✕";
+      const loanOwner=nearbyLoan();
+      carpoolButton.hidden=!playing||(!loanOwner&&!network.passengerOf&&!nearbyDriver());
+      carpoolButton.textContent=network.passengerOf?"Descer da garupa · F / A / ✕":
+        loanOwner?"Pilotar moto ligada · F / A / ✕":"Pegar carona · F / A / ✕";
       if(atWash){
         el("fuel-hint").textContent=bike.dirt.value===0?"Moto limpa":
           foot.riding?"Lava-jato · desça da moto com V":
