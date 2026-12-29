@@ -89,7 +89,7 @@ Seletores no menu inicial e na pausa; escolha salva localmente. Trocar de moto p
 - Pop 110i ES: aproximação estilizada, ajuste de jogo até 115 km/h.
 - Cub clássica: amarela, escudo creme, banco curto marrom, bagageiro, rodas raiadas e farol redondo; até 82,8 km/h.
 - Honda ML 125 de 1987 com motor OHV de 124 cm³, 11 cv, cinco marchas e tanque de 12 L. Atinge cerca de 115 km/h na simulação.
-- Caloi XR: quadro aberto branco/vermelho, pedais, motor exposto, guidão alto, farol retangular e rodas raiadas; até 57,5 km/h.
+- Vespa com câmbio automático, 42 kg e velocidade máxima original de cerca de 65 km/h.
 
 Todos são modelos procedurais estilizados, não réplicas dimensionais certificadas. Valores de desempenho e transmissão são ajustes de jogo, não fichas técnicas dos veículos fotografados. Não foi inferido um ano específico para as três referências novas. Os modelos possuem geometria distinta e recursos GPU são descartados ao trocar.
 
@@ -163,7 +163,7 @@ Gasolina: tanques separados por moto, salvos a cada cinco segundos e ao pausar/s
 
 Partículas leves saem do pneu traseiro em movimento: poeira marrom na terra e fragmentos verdes na grama. A emissão acompanha a velocidade, cessa ao parar e é limitada a um pool reutilizável de 96 partículas; ao trocar de superfície, o efeito anterior é limpo.
 
-Áudio gravado CC0 da BigSoundBank: motor, aceleração, vento e buzina. Loops editados localmente em mono 22.050 Hz, com remoção de DC, filtragem, normalização e emendas suavizadas. Duas camadas por motor; crossfade por carga, reprodução suavizada por rotação/marcha e perfis de timbre por moto. Caloi usa gravação-base diferente. Não há oscilador sintetizando motor, vento ou buzina. Os sons não são gravações autênticas de cada modelo. Veja CREDITS.md.
+Áudio gravado CC0 da BigSoundBank: motor, aceleração, vento e buzina. Loops editados localmente em mono 22.050 Hz, com remoção de DC, filtragem, normalização e emendas suavizadas. Duas camadas por motor; crossfade por carga, reprodução suavizada por rotação/marcha e perfis de timbre por moto. Vespa usa gravação-base diferente. Não há oscilador sintetizando motor, vento ou buzina. Os sons não são gravações autênticas de cada modelo. Veja CREDITS.md.
 
 ## Organização
 

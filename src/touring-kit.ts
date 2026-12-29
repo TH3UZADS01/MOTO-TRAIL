@@ -13,7 +13,7 @@ const anchors:Record<VehicleId,[number,number,number]>={
  pop:[1.02,.24,.632],cub:[1.03,.23,.417],cg150:[1.04,.22,.91],
  sahara:[1.25,.21,1.14],gsx750:[.89,.34,.97],twister:[.98,.30,.892],
  r1200gs:[1.16,.28,1.10],xt660r:[1.18,.35,1.02],tiger800:[1.2,.38,1.06],africaTwin:[1.17,.18,1.065],ktm450:[1.21,.27,.96],
- biz:[.988,.238,.76],r15:[.815,.28,.933],xj6:[1.03,.30,1.01],harley:[1.10,.16,.85],urban:[1.049,.185,.901],caloi:[1.12,.21,.423]
+ biz:[.988,.238,.76],r15:[.815,.28,.933],xj6:[1.03,.30,1.01],harley:[1.10,.16,.85],urban:[1.049,.185,.901],caloi:[.91,.15,.304]
 };
 const stockGlass:Partial<Record<VehicleId,string>>={
  r15:'Body_Windshield',sahara:'Body_Windshield',gsx750:'Body_Matte__662F2F2F__spec_trans',
@@ -91,7 +91,7 @@ const gripMount:Record<VehicleId,[number,number,number,number,number,number]>={
  pop:[.304,1.002,.18,.15,0,1.25],cub:[.30,1.013,.203,.12,0,1.13],cg150:[.277,1.004,.182,.2,-.04,1.23],
  sahara:[.334,1.226,.13,.34,-.13,1.52],gsx750:[.278,.843,.348,.54,-.38,1.65],twister:[.34,.961,.258,.29,0,1.55],
  r1200gs:[.378,1.157,.251,.37,-.04,1.52],xt660r:[.323,1.2,.2095,.345,-.048,1.6],tiger800:[.38,1.2,.23,.36,0,1.6],africaTwin:[.333,1.147,.178,.36,0,1.69],ktm450:[.39,1.21,.222,.27,0,1.56],
- biz:[.249,.988,.238,.15,0,1.05],r15:[.275,.815,.28,.15,-.12,1.15],xj6:[.35,1.03,.30,.25,0,1.08],harley:[.277,1.041,.122,.55,-.20,1.55],urban:[.298,1.046,.185,.33,-.06,1.3],caloi:[.30,1.12,.21,0,0,1]
+ biz:[.249,.988,.238,.15,0,1.05],r15:[.275,.815,.28,.15,-.12,1.15],xj6:[.35,1.03,.30,.25,0,1.08],harley:[.277,1.041,.122,.55,-.20,1.55],urban:[.298,1.046,.185,.33,-.06,1.3],caloi:[.245,.908,.158,.29,0,1.31]
 };
 function handguards(group:T.Group,id:VehicleId,materials:Record<string,T.Material>){
  const [width,,,sweep,slope,reach]=gripMount[id];
@@ -119,7 +119,7 @@ const gripEnds:Record<VehicleId,GripFit>={
  sahara:[[-392,1218,117],[370,1218,122],-.043,-.419],
  cub:[[-371,1012,196.5],[371,1012,196.5],-.012,-.15],
  urban:[[-356,1045,165],[356,1045,165],-.08,-.33],
- caloi:[[-360,1120,210],[360,1120,210],0,0],
+ caloi:[[-303,908,142],[303,908,142],0,-.29],
  gsx750:[[-340,818,313],[340,818,313],-.42,-.58],
  twister:[[-402,960,237],[402,961,236.5],-.014,-.458],
  r1200gs:[[-458,1152,211],[458,1152,211],-.09,-.50],
@@ -244,7 +244,7 @@ export function touringKit(id:VehicleId,bike:Bike,fits:readonly RimFit[],cargo:T
   const lip=new T.CatmullRomCurve3(edge.map(i=>new T.Vector3().fromBufferAttribute(p,i)));
   part(g,new T.TubeGeometry(lip,36,.0028,5),material(0x50626d,.23,.29));
   for(const s of [-1,1]){
-   rod(g,dark,[s*.085,-.085,-.05],[s*.113,.065,-.065]);
+   rod(g,dark,[s*(id==='caloi'?.048:.085),-.085,-.05],[s*.113,.065,-.065]);
    box(g,steel,.02,.02,.018,s*.113,.065,-.065);
   }
  }
@@ -278,13 +278,14 @@ export function touringKit(id:VehicleId,bike:Bike,fits:readonly RimFit[],cargo:T
   const stem=id==='r15',xt=id==='xt660r',ml=id==='urban';
   if(k.gps)show('gps',steering,stem?[0,.884,.393]:ml?[0,1.046,.233]:xt?[0,1.143,.299]:[0,gripY,gripZ],g=>{
    if(stem)rod(g,dark,[0,-.012,0],[0,.022,0],.023);
+   else if(id==='caloi')rod(g,dark,[.093,0,0],[.093,0,.054],.012);
    else if(ml)rod(g,dark,[.134,0,0],[.159,0,0],.017);
    else if(xt)rod(g,dark,[.081,0,0],[.105,0,0],.017);
    else rod(g,dark,[-.15,0,0],[.15,0,0],.012);
-   const x=ml?.208:xt?.104:id==='gsx750'?.166:.136,y=ml?.098:xt?.159:id==='gsx750'?.098:.071;
+   const x=id==='caloi'?.137:ml?.208:xt?.104:id==='gsx750'?.166:.136,y=ml?.098:xt?.159:id==='gsx750'?.098:.071;
    const frame=new T.Group();frame.position.set(stem?0:x,stem?.09:y,stem?.023:ml?-.057:xt?-.129:-.057);frame.rotation.set(stem?.86:.68,Math.PI,0);g.add(frame);
    // Keep the ML cradle between the mirror stem and the left instrument.
-   if(ml)frame.scale.set(.83,.83,1);
+   if(ml||id==='caloi')frame.scale.set(.83,.83,1);
    // Attach the short arm to the pivot on the back of the tilted cradle.
    const pivot=new T.Vector3(0,0,-.027).applyQuaternion(frame.quaternion).add(frame.position);
    rod(g,steel,[stem?0:ml?.146:.093,0,0],[pivot.x,pivot.y,pivot.z],.014);
@@ -324,9 +325,10 @@ export function touringKit(id:VehicleId,bike:Bike,fits:readonly RimFit[],cargo:T
     box(bag,ruby,.077,.026,.012,0,.086,-.201);
    }
   });
-  if(k.tankBag)show('tankBag',body,[0,tankY,ml?.026:.085],g=>{
+  if(k.tankBag)show('tankBag',body,[0,tankY,ml?.026:id==='caloi'?0:.085],g=>{
    // Leave clearance below the GPS clamp at full steering lock.
    if(ml)g.scale.set(.94,.78,.92);
+   if(id==='caloi')g.scale.set(.58,.95,.8);
    shellShape(g,dark,[[-.042,.161,.19,.05],[.005,.225,.258,.059],[.024,.226,.26,.06]]);
    shellShape(g,cloth,[[.018,.224,.26,.061],[.055,.211,.245,.058],[.087,.186,.198,.056,.013]]);
    shellShape(g,strap,[[.073,.204,.225,.06,.009],[.082,.204,.225,.06,.009],[.095,.181,.201,.055,.013]]);

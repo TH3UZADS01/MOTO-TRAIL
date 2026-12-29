@@ -21,7 +21,7 @@ const mounts:Record<VehicleId,[Mount,Mount]>={
  xj6:[[-197,1049,364],[197,1049,364]],
  harley:[[-220,1107,214],[221,1107,214]],
  gsx750:[[-137,981,597],[137,981,597]],
- caloi:[[-230,1120,210],[230,1120,210]],
+ caloi:[[-196,905,188],[196,905,188]],
  urban:[[-207,1050,260],[203,1060,260]],
 };
 
@@ -134,8 +134,8 @@ function donorTemplate(id:Donor,build:Factory){
   parent.updateWorldMatrix(true,true);
   for(const i of [0,1]){
    const mount=new T.Group();
-   // The Cub has a single right-hand mirror.
-   const source=id==='cub'?1:i,origin=point(mounts[id][source]);
+   // The Cub and Vespa supply one mirror. Reflect it for the other side.
+   const source=id==='cub'||id==='caloi'?1:i,origin=point(mounts[id][source]);
    if(source!==i)mount.scale.x=-1;
    for(const mesh of parent.children){
     if(!(mesh instanceof T.Mesh))continue;

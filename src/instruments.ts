@@ -117,16 +117,19 @@ function dial(id:VehicleId,body:T.Group,steering:T.Group,tach=false){
  const tank=id==='harley',twin=id==='cg150',biz=id==='biz';
  const gsx=id==='gsx750',xj=id==='xj6';
  const mount=tank?body.getObjectByName('Speedometer')!:gsx?body:steering;
- const radius=tank?.043:twin?.038:biz?.041:gsx?.045:xj?.037:.065;
+ const radius=id==='caloi'?.041:tank?.043:twin?.038:biz?.041:gsx?.045:xj?.037:.065;
  const face=new T.Mesh(new T.CircleGeometry(radius,48),new T.MeshBasicMaterial());
  if(tank)face.position.set(0,.004,-.003);
  else if(gsx)face.position.set(-.015,.916,.588);
  else if(xj)face.position.set(-.052,1.014,.487).sub(steering.position);
  else if(twin)face.position.set(tach?-.066:.068,1.009,.397).sub(steering.position);
  else if(biz)face.position.set(.001,1.032,.210).sub(steering.position);
- else face.position.set(0,id==='caloi'?1.16:1.165,-.14);
+ else if(id==='caloi'){
+  face.position.set(0,1.001,.214).sub(steering.position);
+  face.scale.y=.48;
+ }else face.position.set(0,1.165,-.14);
  face.rotation.y=Math.PI;
- face.rotateX(tank?-.99:twin?-.66:biz?-1.01:gsx?-.77:xj?-.54:-.83);
+ face.rotateX(id==='caloi'?-1.24:tank?-.99:twin?-.66:biz?-1.01:gsx?-.77:xj?-.54:-.83);
  mount.add(face);
  const limit=getVehicle(id).redlineRpm;
  const maximum=tach?(twin?12000:16000):tank?240:twin?160:biz?120:80;

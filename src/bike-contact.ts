@@ -8,7 +8,7 @@ const tyres:Record<VehicleId,[number,number,number,number]>={
  // rear radius, rear half-width, front radius, front half-width
  sahara:[.326,.062,.363,.052],cg150:[.310,.061,.307,.058],
  pop:[.257,.030,.275,.030],cub:[.320,.039,.320,.029],
- urban:[.304,.045,.304,.039],caloi:[.290,.025,.290,.025],
+ urban:[.304,.045,.304,.039],caloi:[.221,.043,.221,.043],
  gsx750:[.311,.088,.291,.051],twister:[.314,.082,.290,.050],
  r1200gs:[.327,.068,.319,.068],africaTwin:[.330,.056,.340,.046],
  xt660r:[.318,.080,.347,.060],tiger800:[.320,.067,.350,.049],

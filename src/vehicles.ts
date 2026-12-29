@@ -292,16 +292,16 @@ export const vehicles: VehicleSpec[] = [
   {
     id: "caloi",
     engineBrake: { peakNm: 0.65, exponent: 1.4, response: 6 },
-    name: "Caloi XR 50 2T",
-    note: "AV10 · dois tempos · transmissão automática",
-    maxSpeed: 57.5 / 3.6,
+    name: "Vespa",
+    note: "Dois tempos · transmissão automática",
+    maxSpeed: 65 / 3.6,
     aerodynamicDrag: 0.0143,
     power: 0.68,
     wheelbase: 1.12,
     eyeHeight: 1.43,
     gears: 1,
     gearRatios: [2.8],
-    finalDrive: 4.078995,
+    finalDrive: 4.078995 * 57.5 / 65,
     wheelRadius: 0.268,
     idleRpm: 1500,
     stallRpm: 1000,
@@ -542,5 +542,5 @@ export const frontAbsModels:ReadonlySet<VehicleId>=new Set(['tiger800','sahara',
 
 // Fuel and freight use the original reference speeds shared with the database.
 export function economySpeed(spec:VehicleSpec){
- return spec.id==='urban'?92/3.6:spec.id==='pop'?91.53/3.6:spec.maxSpeed;
+ return spec.id==='caloi'?57.5/3.6:spec.id==='urban'?92/3.6:spec.id==='pop'?91.53/3.6:spec.maxSpeed;
 }

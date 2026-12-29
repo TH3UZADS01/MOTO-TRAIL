@@ -13,7 +13,6 @@ import {bindHandlebarLevers} from './handlebar-levers';
 import {createSahara} from './sahara';
 import {createCG150} from './cg150';
 import {createCub} from './cub';
-import {createRider} from './rider';
 import * as T from 'three';
 import {createPop} from './vehicle';
 import {getVehicle,type VehicleId} from './vehicles';
@@ -25,7 +24,11 @@ const contactOffsets:Record<VehicleId,[number,number]>={
  r1200gs:[-.0016,-.0039],xt660r:[-.0055,-.003],tiger800:[-.0052,.0001],africaTwin:[-.0041,-.0006],biz:[-.0017,-.0008],r15:[-.0028,-.0013],xj6:[-.0043,-.0023],harley:[-.0051,.0002],ktm450:[-.0051,-.0041]
 };
 function baseBike(id:VehicleId){
- return id==='urban'||id==='xt660r'||id==='tiger800'||id==='gsx750'||id==='twister'||id==='r1200gs'||id==='africaTwin'||id==='ktm450'||id==='biz'||id==='r15'||id==='xj6'||id==='harley'?createImportedBike(id):id==='sahara'?createSahara():id==='cub'?createCub():buildBike(id);
+ if(id==='sahara')return createSahara();
+ if(id==='cub')return createCub();
+ if(id==='cg150')return createCG150();
+ if(id==='pop')return createPop();
+ return createImportedBike(id);
 }
 export function createBike(id:VehicleId='pop',registration=plate('Moto Trail',id)){
  const bike=baseBike(id),brakeLight=createBrakeLight(bike.body,bike.wheels[0].position.z-(id==='pop'?.115:id==='cg150'?.135:id==='cub'?.14:id==='sahara'?.16:id==='ktm450'?.18:0),id==='r1200gs'||id==='gsx750'?.08:1);
@@ -47,7 +50,7 @@ export function createBike(id:VehicleId='pop',registration=plate('Moto Trail',id
  const mounts:Record<VehicleId,[number,number,number,number]>={
   pop:[.857,-.66,.868,-1.00], cub:[.854,-.65,.866,-.99],
   cg150:[.891,-.67,.946,-1.04], biz:[.826,-.584,.84,-.91], r15:[.906,-.63,.927,-.915], xj6:[.934,-.69,.97,-1.03], harley:[.834,-.61,.96,-1.07], ktm450:[1.03,-.565,1.06,-.90], sahara:[1.073,-.655,1.145,-1.055],
-  urban:[.838,-.603,.899,-.975], caloi:[.81,-.65,.824,-1.01],
+  urban:[.838,-.603,.899,-.975], caloi:[.819,-.488,.821,-.864],
   gsx750:[.9,-.65,.93,-.95],twister:[.905,-.68,.916,-1.055], xt660r:[1,-.675,1.04,-1.045],tiger800:[1,-.68,1.03,-1.05],africaTwin:[1.00,-.54,1.025,-.88],r1200gs:[1.077,-.70,1.107,-1.09]
  };
  const [passengerY,passengerZ,rackY,tailZ]=mounts[id];
@@ -56,7 +59,7 @@ export function createBike(id:VehicleId='pop',registration=plate('Moto Trail',id
  const rackZ=Math.min(tailZ,petZ-.368);
  const passengerSeat=new T.Object3D();
  passengerSeat.name='passenger-seat';
- passengerSeat.position.set(0,passengerY,passengerZ-(id==='africaTwin'?.13:.025));
+ passengerSeat.position.set(0,passengerY,passengerZ-(id==='africaTwin'||id==='caloi'?.13:.025));
  bike.body.add(passengerSeat);
  passengerPetAnchor.position.set(0,passengerY,petZ);
  passengerPetAnchor.rotation.set(CARAMELO_PET_TUNING.rotation.x,CARAMELO_PET_TUNING.rotation.y,CARAMELO_PET_TUNING.rotation.z);
@@ -138,78 +141,4 @@ function createBrakeLight(body:T.Group,rearZ:number,glowScale=1){
  let intensity=0;
  return {lens,glow,update(brake:number,dt:number){const target=T.MathUtils.clamp(brake,0,1);intensity=T.MathUtils.lerp(intensity,target,1-Math.exp(-18*Math.max(0,dt)));material.emissiveIntensity=.12+intensity*2.8;glow.intensity=intensity*1.6*glowScale}};
 }
-function buildBike(id:VehicleId){
- if(id==='cg150')return createCG150();
- if(id==='pop')return createPop();
- const spec=getVehicle(id),cub=id==='cub',moped=id==='caloi';
- const root=new T.Group(),body=new T.Group(),steering=new T.Group(),wheels:T.Group[]=[];
- root.add(body);body.add(steering);steering.position.z=spec.wheelbase/2;
- const mat=(color:number)=>new T.MeshStandardMaterial({color,roughness:.55});
- const paint=mat(cub?0xeebf29:0xbb2634),white=mat(0xf0e9d4),black=mat(0x20272b),silver=mat(0xb6c2c3),seat=mat(cub?0x76503a:0x263038),lamp=mat(0xffe4aa),amber=mat(0xe9a126);
- seat.name='Seat';white.name='Frame';
- function mesh(parent:T.Object3D,g:T.BufferGeometry,m:T.Material,x:number,y:number,z:number){const o=new T.Mesh(g,m);o.position.set(x,y,z);o.castShadow=true;parent.add(o);return o}
- function ell(parent:T.Object3D,m:T.Material,x:number,y:number,z:number,a:number,b:number,c:number){const o=mesh(parent,new T.SphereGeometry(1,16,10),m,x,y,z);o.scale.set(a,b,c);return o}
- function box(parent:T.Object3D,m:T.Material,x:number,y:number,z:number,a:number,b:number,c:number){return mesh(parent,new T.BoxGeometry(a,b,c),m,x,y,z)}
- function bar(parent:T.Object3D,m:T.Material,a:number[],b:number[],r:number){const v=new T.Vector3(...a),w=new T.Vector3(...b);const o=mesh(parent,new T.CylinderGeometry(r,r,v.distanceTo(w),8),m,0,0,0);o.position.copy(v).add(w).multiplyScalar(.5);o.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),w.sub(v).normalize());return o}
- function panel(parent:T.Object3D,m:T.Material,outline:number[][],depth:number){const s=new T.Shape();outline.forEach(([z,y],i)=>i?s.lineTo(z,y):s.moveTo(z,y));s.closePath();const g=new T.ExtrudeGeometry(s,{depth,bevelEnabled:true,bevelSegments:2,steps:1,bevelSize:.02,bevelThickness:.02});g.rotateY(-Math.PI/2);g.translate(depth/2,0,0);return mesh(parent,g,m,0,0,0)}
- function wheel(parent:T.Object3D,z:number,r:number){const g=new T.Group();g.position.set(0,r,z);parent.add(g);const tire=mesh(g,new T.TorusGeometry(r-.035,.035,8,32),black,0,0,0);tire.rotation.y=Math.PI/2;const rim=mesh(g,new T.TorusGeometry(r-.065,.012,6,32),silver,0,0,0);rim.rotation.y=Math.PI/2;
-  bar(g,silver,[-.055,0,0],[.055,0,0],.058);for(let i=0;i<(cub||moped?24:5);i++){const a=i/(cub||moped?24:5)*Math.PI*2;bar(g,silver,[0,0,0],[0,Math.cos(a)*(r-.065),Math.sin(a)*(r-.065)],cub||moped?.004:.017)}wheels.push(g);}
- const rear=-spec.wheelbase/2,front=spec.wheelbase/2,radius=moped?.29:.28;
- wheel(body,rear,radius);wheel(steering,0,radius);
- const frontAssembly=new T.Group(),rearAssembly=new T.Group();frontAssembly.name='FrontSuspension';rearAssembly.name='RearSuspension';
- steering.add(frontAssembly);body.add(rearAssembly);
- for(const x of [-.07,.07]){
-  bar(steering,silver,[x,.50,-.13*(.50-radius)/(.92-radius)],[x,.92,-.13],.020);
-  bar(frontAssembly,silver,[x,radius,0],[x,.62,-.13*(.62-radius)/(.92-radius)],.026);
-  bar(rearAssembly,silver,[x,radius,rear],[x,.7,-.35],.022);bar(rearAssembly,black,[x,radius,rear],[x,.32,0],.025)}
- // Fenders are curved arcs, not rectangular body blocks.
- for(const [parent,z] of [[rearAssembly,rear],[frontAssembly,0]] as [T.Group,number][]){const f=mesh(parent,new T.TorusGeometry(radius+.04,.055,8,28,Math.PI*.85),moped?silver:paint,0,radius,z);f.rotation.y=Math.PI/2;f.rotation.z=.24;}
- ell(body,silver,0,.34,.02,moped?.105:.16,.12,.18);
- for(let y=.31;y<.45;y+=.023)bar(body,black,[-.12,y,.12],[.12,y,.12],.007);
- bar(body,black,[.18,.26,.07],[.18,.25,rear-.16],moped?.025:.045);
- bar(body,silver,[.19,.27,-.16],[.19,.26,rear-.12],moped?.016:.031);
- const handleY=moped?1.12:1.02,gripZ=.21-front;
- if(moped){
-  // Open white pressed frame, exposed engine/belt, bicycle cranks and high handlebar.
-  bar(body,white,[0,.69,-.32],[0,.38,.15],.065);bar(body,white,[0,.38,.15],[0,.88,.45],.055);
-  panel(body,white,[[-.58,.63],[-.2,.62],[.15,.42],[.15,.35],[-.32,.47],[-.65,.52]],.14);
-  panel(body,paint,[[-.5,.59],[-.2,.58],[.05,.43],[-.2,.47]],.152);
-  ell(body,seat,0,.77,-.27,.145,.055,.36);bar(body,silver,[-.19,.32,-.08],[.19,.32,-.08],.015);
-  for(const side of [-1,1]){bar(body,silver,[side*.19,.32,-.08],[side*.19,.22,-.18],.014);box(body,black,side*.23,.22,-.18,.12,.025,.06)}
-  const pulley=mesh(body,new T.TorusGeometry(.09,.012,6,24),black,-.13,.32,-.15);pulley.rotation.y=Math.PI/2;
-  panel(steering,paint,[[-.12,.82],[-.12,1.08],[.045,1.06],[.065,.8]],.28);
-  box(steering,silver,0,.91,.068,.25,.14,.025);box(steering,lamp,0,.91,.085,.21,.105,.01).name='Steering_Headlamp';
- }else if(cub){
-  // Short brown saddle, separate rear luggage rack, cream leg shield and round headlight.
-  ell(body,paint,0,.58,-.35,.17,.18,.3);ell(body,seat,0,.755,-.22,.185,.065,.245);
-  panel(body,white,[[-.04,.28],[.14,.33],[.42,.88],[.32,.97],[.22,.83],[.05,.55],[-.12,.43]],.25);
-  ell(body,white,-.175,.53,-.35,.022,.12,.19);ell(body,white,.175,.53,-.35,.022,.12,.19);
-  for(const x of [-.15,.15])bar(body,silver,[x,.77,-.48],[x,.77,-.84],.013);
-  for(let z=-.82;z<=-.48;z+=.065)bar(body,silver,[-.15,.77,z],[.15,.77,z],.01);
-  ell(steering,paint,0,1,-.08,.16,.13,.14);
-  const ring=mesh(steering,new T.CylinderGeometry(.105,.105,.05,24),silver,0,1,.055);ring.rotation.x=Math.PI/2;
-  const light=mesh(steering,new T.CircleGeometry(.088,24),lamp,0,1,.084);
-  light.name='Steering_Headlamp';
-  for(const s of [-1,1])ell(steering,amber,s*.19,1,.015,.035,.04,.035);
- }else{
-  // Full red leg fairing, longer two-place saddle, alloy wheels and wide angular lamp.
-  panel(body,paint,[[-.02,.24],[.23,.28],[.48,.86],[.38,1.0],[.2,.85],[.04,.51],[-.13,.4]],.25);
-  ell(body,paint,0,.58,-.35,.18,.17,.37);ell(body,seat,0,.78,-.27,.185,.06,.43);
-  panel(body,white,[[.2,.65],[.32,.8],[.25,.7],[.15,.74]],.275);
-  ell(steering,paint,0,1.02,-.09,.255,.125,.14);ell(steering,lamp,0,1.04,.037,.18,.075,.025).name='Steering_Headlamp';
-  for(const s of [-1,1])ell(steering,amber,s*.2,1.01,.015,.047,.05,.028);
-  for(const s of [-1,1])bar(body,silver,[s*.17,.77,-.56],[s*.17,.77,-.82],.013);
- }
- for(const side of [-1,1]){
-  // Finish the bend before the perch, outside the path of the moving lever.
-  bar(steering,silver,[side*(moped?.08:.13),moped?.92:handleY,-.12],[side*.205,handleY,gripZ],.016);
-  bar(steering,silver,[side*.20,handleY,gripZ],[side*.27,handleY,gripZ],.013);
-  bar(steering,black,[side*.26,handleY,gripZ],[side*.36,handleY,gripZ],.017);
-  bar(steering,silver,[side*.23,handleY,gripZ],[side*.34,handleY+.22,gripZ+.03],.009).name='FactoryMirror';
-  ell(steering,black,side*.34,handleY+.24,gripZ+.03,moped?.08:.06,.04,.025).name='FactoryMirror';
- }
- const riderRig=createRider(steering,spec.eyeHeight,handleY,cub?0x49705a:moped?0x527f9a:0xb77d43,.22,0,gripZ),rider=riderRig.root;body.add(rider);
- return {root,body,steering,wheels,rider,riderRig,paintMaterials:[paint]};
-}
-
 export function disposeBike(bike:ReturnType<typeof createBike>){bike.touring.dispose();const geometries=new Set<T.BufferGeometry>(),materials=new Set<T.Material>(),textures=new Set<T.Texture>();bike.root.traverse(o=>{if(o instanceof T.Mesh){geometries.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material])materials.add(m)}});geometries.forEach(g=>g.dispose());materials.forEach(m=>{if(m instanceof T.MeshStandardMaterial){if(m.map)textures.add(m.map);if(m.roughnessMap)textures.add(m.roughnessMap)}m.dispose()});textures.forEach(t=>{if(!t.userData.sharedAsset)t.dispose()});}

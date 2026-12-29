@@ -49,7 +49,7 @@ function travellerGeometry(name:keyof typeof traveller,shape?:typeof openFace,fa
 // Radians, metres and response tuning shared by local and remote riders.
 export const RIDER_TUNING={bodyScale:.85,seatSetback:.15,intensity:.30,response:7,maxLean:.28,fullEffectSpeed:12,counterweightLean:.39,steerSpeedScale:5.8,hipShift:.22,kneeOpening:.10,upperArmLength:.335,forearmLength:.305,wristOffset:.045,throttleWrist:.85,throttleElbowDrop:.08,throttleElbowBack:.10,wheelieSideShift:.34,wheelieSideLean:.18,wheelieSideResponse:6,wheelieResponse:7,wheelieHipShift:.14,wheelieTorsoLean:.60,wheelieKneeExtension:.9,headRollFactor:.4,headRollMax:20*Math.PI/180,headRollDeadZone:3*Math.PI/180,headRollTimeConstant:.15};
 export type RiderRig=ReturnType<typeof createRider>;
-export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacketColor=0xc88b48,kneeWidth=.22,seatLift=0,gripLocalZ=-.12,gripHalfWidth=.31,seatedForwardLean=0,pegZ=-.05,gripSlope?:{drop:number;sweep:number;sideOffsetZ?:number}){
+export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacketColor=0xc88b48,kneeWidth=.22,seatLift=0,gripLocalZ=-.12,gripHalfWidth=.31,seatedForwardLean=0,pegZ=-.05,gripSlope?:{drop:number;sweep:number;sideOffsetZ?:number},pegWidth=.21,pegHeight=.3){
  const root=new T.Group(),head=new T.Group(),headRollPivot=new T.Group(),headModel=new T.Group();root.name='animated-rider';
  // Scale anatomy around the saddle, not the rig: grip and ground targets stay in bike space.
  const size=RIDER_TUNING.bodyScale;
@@ -534,8 +534,8 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
    const legReach=Math.max(0,seatLift)*(1-T.MathUtils.smoothstep(-side*roll,0,BODY_TUNING.burnoutLean*.8));
    const x=side*(BODY_TUNING.pivotLateral-legReach*.87);
    ankle.set(
-    T.MathUtils.lerp(side*.21,x*Math.cos(roll)+ankleHeight*Math.sin(roll),leftStop),
-    T.MathUtils.lerp(.3,ankleHeight*Math.cos(roll)-x*Math.sin(roll)-seatLift,leftStop),
+    T.MathUtils.lerp(side*pegWidth,x*Math.cos(roll)+ankleHeight*Math.sin(roll),leftStop),
+    T.MathUtils.lerp(pegHeight,ankleHeight*Math.cos(roll)-x*Math.sin(roll)-seatLift,leftStop),
     T.MathUtils.lerp(pegZ,BODY_TUNING.pivotForward-legReach*1.95,leftStop)
    );
    l.knee.set(side*(kneeWidth+inside*RIDER_TUNING.kneeOpening+leftStop*.20)+hips.position.x*.4,.60+rise*.48-leftStop*.15,.16*size+stand*.12+(pose?.absorption??0)*.8-RIDER_TUNING.seatSetback*.45+leftStop*.05);if(leftStop>0){straightKnee.copy(hip).lerp(ankle,.5);straightKnee.z+=.1;l.knee.lerp(straightKnee,leftStop*.75)}
