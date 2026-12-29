@@ -27,6 +27,12 @@ Cada parcela de financiamento vencida recebe uma multa única de 2% a partir do 
 
 Se a parcela mais antiga de uma moto ficar em aberto por mais de 14 dias, o banco recolhe a moto no 15º dia de atraso, inclusive ao dormir. A entrada e os pagamentos anteriores não são devolvidos. O contrato e o seguro são encerrados, e um trabalho em andamento com essa moto é cancelado. Sem outra moto, você recebe a Pop inicial. Casas não são recolhidas.
 
+### Publicação de mudanças no Moto Trail Cloud
+
+Antes de publicar o cliente, confira no Supabase de destino as migrações e os limites efetivos das funções alteradas. Aplique as migrações pendentes na ordem e valide os limites com consultas sem gravação. Registre o resultado junto com o deploy. O push do cliente não aplica SQL.
+
+A [migração 045](supabase/migrations/045_ml125.sql) mantém a chave `urban` da ML 125 e eleva a capacidade para 12 litros em `moto_valid_data` e `settled_purchase`. Verifique se 3 e 12 litros são aceitos e 12,01 é recusado. Para testar o reenvio de um abastecimento pendente em banco local, rode `node --import tsx --test --test-name-pattern="045:" tests/cloud-offline.test.ts`.
+
 Para contas do Moto Trail Cloud, aplique a [migração 006](supabase/migrations/006_finance.sql) após a 005, seguida da [007](supabase/migrations/007_overdue_loans.sql), da [008](supabase/migrations/008_economy.sql), da [009](supabase/migrations/009_ktm450.sql), da [010](supabase/migrations/010_ktm450_price.sql), da [011](supabase/migrations/011_home_rentals.sql), da [012](supabase/migrations/012_autopay.sql), da [013](supabase/migrations/013_recurring_rent.sql), da [014](supabase/migrations/014_parking.sql), da [015](supabase/migrations/015_double_rent.sql), da [016](supabase/migrations/016_shared_freight.sql), da [017](supabase/migrations/017_harley.sql) e da [018](supabase/migrations/018_conflict_recovery.sql). Consulte [CLOUD.md](CLOUD.md).
 
 

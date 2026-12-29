@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {ProgressSync,type SyncBackend} from '../src/cloud-sync';
 import {LocalProgressStore,profileStore,progressKey,profileKey} from '../src/save-store';
 import type {ProgressSave,ProgressData} from '../src/save-schema';
-import type {Snapshot} from '../src/cloud-progress';
+import {RejectedProgress,type Snapshot} from '../src/cloud-progress';
 import {buyVehicle,type Career} from '../src/career';
 import {initial} from '../src/finance';
 import {operationBetween,type PendingOperation} from '../src/cloud-operations';
@@ -43,6 +43,49 @@ function device(t:TestContext,db:SyncBackend,disk=storage()){
  }
  return {disk,sync,change,disconnect(){online=false;sync.offline()},connect(){online=true}};
 }
+
+test('a rejected recovery keeps the actual error and both saves until an explicit retry',async t=>{
+ const {db,head}=database();
+ const {sync,change,disk}=device(t,db);
+ await sync.sync({boot:true});
+ const remote=head();
+ change(d=>{d.nickname='Local'});
+ const local=sync.local!;
+ db.replace=async()=>{throw new RejectedProgress('Histórico recusado')};
+ await assert.rejects(sync.resolve('local',local,remote),RejectedProgress);
+ sync.stop();
+ const reopened=device(t,db,disk).sync;
+ await reopened.sync({boot:true});
+ assert.equal(reopened.state,'conflict');
+ assert.equal(reopened.message,'Histórico recusado');
+ assert.deepEqual(reopened.local,local);
+ assert.deepEqual(head(),remote);
+ db.replace=(id,rev,doc)=>db.commit(id,rev,doc,false,'retry',{kind:'checkpoint'});
+ await reopened.resolve('local',local,remote);
+ assert.equal(reopened.state,'clean');
+ assert.deepEqual(head().document,local);
+});
+
+test('a lost reply is distinguished from an unchanged server without replaying the choice',async t=>{
+ for(const committed of [false,true]){
+  const {db,head,counts}=database();
+  const {sync,change}=device(t,db);
+  await sync.sync({boot:true});
+  const remote=head();
+  change(d=>{d.nickname='Local'});
+  const local=sync.local!;
+  db.replace=async(id,rev,doc)=>{
+   if(committed)await db.commit(id,rev,doc,false,'once',{kind:'checkpoint'});
+   throw Error('Sem conexão');
+  };
+  await assert.rejects(sync.resolve('local',local,remote),/Sem conexão/);
+  await sync.sync({inspect:true});
+  assert.equal(sync.state,committed?'clean':'conflict');
+  if(!committed)assert.match(sync.message,/versão anterior/);
+  assert.deepEqual(sync.local,local);
+  assert.equal(counts.writes,Number(committed));
+ }
+});
 
 test('Pix settles only a confirmed bank change, preserves the next autosave and never resends offline',async t=>{
  const server=database(),doc=server.head().document;

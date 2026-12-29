@@ -1423,6 +1423,42 @@ async function upgradeWorkshopAndXj6(pg:PGlite){
   await pg.exec(await readFile(new URL('../supabase/migrations/'+file+'.sql',import.meta.url),'utf8'));
 }
 
+test('045: retry a pending ML refuel after upgrading the server without double payment',async t=>{
+ const seed=profileStore(storage(),null).read();
+ seed.data.career.money=500;
+ seed.data.career.owned.push('urban');
+ seed.data.career.garage.urban={...factory(),km:12};
+ seed.data.career.tanks={urban:2.94};
+ const {pg,owner,a}=await cloudFixture(t,seed,true);
+ await pg.exec('reset role');
+ await migrate041(pg);
+ for(const file of ['042_workshop_mirror_choices','043_workshop_prices','044_dealership_color'])
+  await pg.exec(await readFile(new URL('../supabase/migrations/'+file+'.sql',import.meta.url),'utf8'));
+ await pg.exec('set role authenticated');
+ const disk=storage(),store=profileStore(disk,owner);
+ const sync=new ProgressSync(owner,disk,a,()=>true);t.after(()=>sync.stop());
+ await sync.sync({boot:true});
+ const before=store.read();
+ const local=store.update(d=>{d.career.tanks!.urban=4.94;d.career.money-=14});
+ sync.record(before,local);
+ await sync.sync({inspect:true});
+ assert.equal(sync.state,'conflict');
+ const old=(await a.read(owner))!;
+ assert.equal(old.document.data.career.money,500);
+ await assert.rejects(sync.resolve('local',local,old),RejectedProgress);
+ assert.deepEqual(store.read(),local);
+ await pg.exec('reset role');
+ await pg.exec(await readFile(new URL('../supabase/migrations/045_ml125.sql',import.meta.url),'utf8'));
+ await pg.exec('set role authenticated');
+ await sync.resolve('local',local,old);
+ await sync.sync({boot:true});
+ assert.equal(sync.state,'clean',sync.message);
+ const saved=(await a.read(owner))!.document;
+ assert.equal(saved.data.career.tanks!.urban,4.94);
+ assert.equal(saved.data.career.money,486);
+ assert.deepEqual(store.read(),saved);
+});
+
 test('045: ML accepts legacy fuel levels and up to 12 liters in the urban slot',async t=>{
  const seed=profileStore(storage(),null).read();
  const {pg}=await cloudFixture(t,seed,true);

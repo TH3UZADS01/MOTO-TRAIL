@@ -9,7 +9,8 @@ import workshopPrices from './workshop-prices.json';
 
 type Disk=Pick<Storage,'getItem'|'setItem'|'removeItem'> & Partial<Pick<Storage,'key'|'length'>>;
 type Branch={local:ProgressSave;ops:PendingOperation[];base?:Snapshot|null;request?:PendingOperation|null;overflow?:boolean;damagedJournal?:string|null};
-type Resolution={local:ProgressSave;target:ProgressSave;revision:number};
+type Resolution={local:ProgressSave;target:ProgressSave;revision:number;expected?:number}
+ |{local:ProgressSave;expected:number;rejected:string};
 export type PixRequest={mode:'open'}|{mode:'lookup'|'send';key:string;cents:number};
 export type PixResult={key:string;name:string|null;limit:number;delta:number;
  history:{id:string;sent:string;amount:number;handle:string;received:boolean}[]};
@@ -342,7 +343,12 @@ export class ProgressSync {
   const local=this.local,base=this.confirmed;
   const intent=readJson<Resolution>(this.disk,this.key('cloud-resolution'));
   if(intent){
-   if(row.cloudRevision===intent.revision&&same(row.document,intent.target)&&same(local,intent.local)){
+   const unchanged=same(local,intent.local);
+   if('rejected' in intent){
+    if(unchanged&&row.cloudRevision===intent.expected&&!same(local,row.document)){
+     this.status('conflict',intent.rejected);return;
+    }
+   }else if(row.cloudRevision===intent.revision&&same(row.document,intent.target)&&unchanged){
     if(allowInstall){this.install(row);return}
     if(!same(local,row.document)){
      this.status('incoming','Envio confirmado. Carregue o progresso da nuvem para finalizar.');return;
@@ -350,7 +356,10 @@ export class ProgressSync {
    }
    this.disk.removeItem(this.key('cloud-resolution'));
    if(!same(local,row.document)){
-    this.status('conflict','O envio não pôde ser confirmado para estas versões. Confira as cópias novamente.');return;
+    const message=!unchanged?'O progresso local mudou durante o envio. Compare as cópias antes de escolher.':
+     row.cloudRevision===intent.expected?'O envio não foi confirmado. A nuvem continua na versão anterior. Confira as cópias e tente novamente.':
+     'A versão da nuvem difere do envio. Compare as cópias antes de escolher.';
+    this.status('conflict',message);return;
    }
   }
   const choice=readJson<{remote:number;local:ProgressSave;archive?:boolean}>(this.disk,this.key('cloud-restore'));
@@ -476,9 +485,18 @@ export class ProgressSync {
    }
    // Retain both sides even if the connection drops after PostgreSQL commits.
    this.archiveBranch(head.document,{local:head.document,ops:[],base:head},false);
-   this.disk.setItem(this.key('cloud-resolution'),JSON.stringify({local,target,revision}));
+   const key=this.key('cloud-resolution');
+   const pending=JSON.stringify({local,target,revision,expected});
+   this.disk.setItem(key,pending);
    this.disk.removeItem(this.key('cloud-restore'));
-   const saved=await send();
+   // A validation failure is definitive. Only an ambiguous reply needs
+   // the target document for recovery after a lost connection.
+   let saved:Snapshot|null;
+   try{saved=await send()}catch(error){
+    if(error instanceof RejectedProgress&&this.disk.getItem(key)===pending)
+     this.disk.setItem(key,JSON.stringify({local,expected,rejected:error.message}));
+    throw error;
+   }
    if(!saved){
     this.remote=await this.db.read(this.owner);
     throw new RejectedProgress('A revisão da conta mudou. Compare as cópias novamente.');
