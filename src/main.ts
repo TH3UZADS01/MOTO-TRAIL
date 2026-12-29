@@ -61,7 +61,7 @@ import { applyBikePose } from "./bike-pose";
 import { cameraControlNames, cameraControls, cameraValue, firstPersonControls, loadBikeCameraPreferences, saveBikeCameraPreferences, type FirstPersonControl } from "./camera-preferences";
 import { coastalBlend } from "./coast";
 import { loadColors, applyBikeColor } from "./paint";
-import {RideEffects,motionAmount,shaftAmount} from './ride-effects';
+import {RideEffects,motionAmount,shaftAmount,shaftQuality} from './ride-effects';
 import {biomeAt} from './biomes';
 import {bikeContact} from './weather-materials';
 import { makeSky, configureShadows, enableShadows, configureWorldColors } from "./graphics";
@@ -3448,7 +3448,10 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       const lens=phone.lens;
       if(lens){
         lens.update(phoneView,camera.camera,dt);
-        renderer.render(scene,phoneView);
+        const rays=shaftQuality(settings.quality)?rideEffects.visibleShafts(phoneView,sun,
+          shaftAmount(day.elevation,forestDensity,weather.clouds,weather.mist)):0;
+        const exposure=rideEffects.renderScene(renderer,scene,phoneView,0,now,rays);
+        if(rays)rideEffects.render(renderer,phoneView,sun,null,exposure,rays,settings.quality);
         phone.frame(renderer.domElement);
       }else renderer.render(scene, camera.camera);
       return;
@@ -4321,7 +4324,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         ),
         route = nearestTravelRoute(ride.x, ride.z, ride.y),
         progress = ((route.index / (road.length - 1)) * roadLength) / 1000;
-      if(settings.quality==='alto'){
+      if(shaftQuality(settings.quality)){
         forestDensity=foot.riding&&route.track===interior.forest?1-T.MathUtils.smoothstep(route.distance,8,48):biomeAt(avatar.x,avatar.z).forest;
       }
       updateRadars(route,ride,driving(),radarDay());
@@ -4426,13 +4429,12 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     world.cull(camera.camera,renderer.shadowMap.needsUpdate?sun.shadow.getFrustum():undefined);
     const activeEffects=playing&&!crashView.active;
     const blurAmount=motionAmount(ride.speed,activeEffects&&foot.riding&&settings.motionBlur&&!reducedMotion.matches);
-    const blur=rideEffects.renderScene(renderer,scene,camera.camera,blurAmount,now);
+    const shafts=activeEffects&&shaftQuality(settings.quality)?rideEffects.visibleShafts(camera.camera,sun,
+      shaftAmount(day.elevation,forestDensity,weather.clouds,weather.mist)):0;
+    const blur=rideEffects.renderScene(renderer,scene,camera.camera,blurAmount,now,shafts);
     world.restoreView();
     const sceneEnd=performancePanel.enabled?performance.now():0;
-    if(activeEffects){
-      const shafts=settings.quality==='alto'?shaftAmount(day.elevation,forestDensity,weather.clouds,weather.mist):0;
-      if(blurAmount||shafts)rideEffects.render(renderer,camera.camera,sun,foot.riding?bike.root.position:null,blur,shafts,settings.quality);
-    }
+    if(blur!==null)rideEffects.render(renderer,camera.camera,sun,foot.riding?bike.root.position:null,blur,shafts,settings.quality);
     if(settings.adaptiveQuality&&adaptiveResolution.update(presentedFrameMs,Math.min(presentedFrameMs/1000,0.1),settings.targetFps)){
       sizeCanvas(adaptiveResolution.scale);
     }
@@ -4570,7 +4572,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   renderer.shadowMap.needsUpdate=true;
   world.cull(camera.camera,sun.shadow.getFrustum());
   const warmBlur=settings.motionBlur&&!reducedMotion.matches;
-  const exposure=rideEffects.renderScene(renderer,scene,camera.camera,warmBlur?1:0,NaN);
+  const exposure=rideEffects.renderScene(renderer,scene,camera.camera,warmBlur?1:0,NaN,shaftQuality(settings.quality)?1:0);
   world.restoreView();
   rideEffects.render(renderer,camera.camera,sun,bike.root.position,exposure,1,settings.quality);
   rearMirror.setActive(true);

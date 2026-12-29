@@ -51,6 +51,27 @@ const skyColor = {value: new T.Color()};
 const cloudCover = {value: 0};
 const fairSky = {value: 0};
 const drift = {value: 0};
+export const cloudUniforms={weatherNoise:noise,cloudCover,drift,fairSky};
+// Sky shading and the light mask must agree on the moving gaps in the clouds.
+export const cloudShader=`
+ uniform sampler2D weatherNoise;
+ uniform float cloudCover,drift,fairSky;
+ vec2 cloudField(vec3 ray){
+  if(ray.y<=0.)return vec2(0.);
+  vec2 uv=ray.xz/(ray.y+.12)*.055+vec2(drift,0.);
+  vec2 clouds=vec2(0.);
+  if(fairSky>.001){
+   vec2 streak=uv*vec2(.65,1.35);
+   float haze=.68*texture2D(weatherNoise,streak).r+.32*texture2D(weatherNoise,streak*3.).r;
+   clouds.x=smoothstep(.56,.85,haze)*smoothstep(.0,.18,ray.y);
+  }
+  if(cloudCover>.001){
+   float n=texture2D(weatherNoise,uv).r*.55+texture2D(weatherNoise,uv*2.).r*.28
+          +texture2D(weatherNoise,uv*5.).r*.12+texture2D(weatherNoise,uv*12.).r*.05;
+   clouds.y=smoothstep(.23,.81,n);
+  }
+  return clouds;
+ }`;
 
 export function updateWeatherMaterials(w: Weather, timeMs: number, horizon: T.Color,clearDay=0) {
   fairSky.value = clearDay;
@@ -81,7 +102,7 @@ function loadMoon(){
 export function weatherSky(material: T.MeshBasicMaterial,solar:T.Vector4,lunar:{value:number}) {
   loadMoon();
   material.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, {weatherNoise:noise, cloudCover, drift, fairSky,solar:{value:solar},lunar,moonMap});
+    Object.assign(shader.uniforms, {...cloudUniforms,solar:{value:solar},lunar,moonMap});
     shader.vertexShader = 'varying vec3 skyRay;\n' + shader.vertexShader.replace(
       '#include <begin_vertex>', '#include <begin_vertex>\nskyRay = (modelMatrix*vec4(position,1.)).xyz-cameraPosition;')
       // Draw the sky last at the far plane. Opaque scenery can now reject
@@ -89,33 +110,17 @@ export function weatherSky(material: T.MeshBasicMaterial,solar:T.Vector4,lunar:{
       .replace('#include <project_vertex>', '#include <project_vertex>\ngl_Position.z=gl_Position.w;');
     shader.fragmentShader = `
       varying vec3 skyRay;
-      uniform sampler2D weatherNoise,moonMap;
+      uniform sampler2D moonMap;
       uniform float lunar;
-      uniform float cloudCover, drift, fairSky;
+      ${cloudShader}
       uniform vec4 solar;
     ` + shader.fragmentShader.replace('#include <color_fragment>', `
       #include <color_fragment>
       vec3 ray = normalize(skyRay);
-      float transmission=1.;
-      if (ray.y > 0.) {
-        vec2 uv = ray.xz / (ray.y + .12) * .055 + vec2(drift, 0.);
-        if (fairSky > .001) {
-          vec2 streak = uv * vec2(.65, 1.35);
-          float haze = .68 * texture2D(weatherNoise, streak).r + .32 * texture2D(weatherNoise, streak * 3.).r;
-          float wisps = smoothstep(.56, .85, haze) * smoothstep(.0, .18, ray.y);
-          transmission*=1.-.55*wisps;
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.91, .95, 1.), .65 * fairSky * wisps);
-        }
-        if (cloudCover > .001) {
-        float n = texture2D(weatherNoise, uv).r * .55
-                + texture2D(weatherNoise, uv * 2.).r * .28
-                + texture2D(weatherNoise, uv * 5.).r * .12
-                + texture2D(weatherNoise, uv * 12.).r * .05;
-        float coverage = smoothstep(.23, .81, n);
-        transmission*=1.-coverage*cloudCover;
-        diffuseColor.rgb *= mix(1., 1.32 - .85 * coverage, cloudCover * smoothstep(0., .22, ray.y));
-        }
-      }
+      vec2 clouds=cloudField(ray);
+      float transmission=(1.-.55*clouds.x*fairSky)*(1.-clouds.y*cloudCover);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.91,.95,1.),.65*fairSky*clouds.x);
+      diffuseColor.rgb*=mix(1.,1.32-.85*clouds.y,cloudCover*smoothstep(0.,.22,ray.y));
       // Angular distance keeps the solar disc fixed across cameras and view distances.
       vec3 offsetRay=ray-solar.xyz;
       float radius=length(offsetRay);
@@ -124,15 +129,9 @@ export function weatherSky(material: T.MeshBasicMaterial,solar:T.Vector4,lunar:{
         float noon=smoothstep(.02,.5,solar.y);
         vec3 gold=mix(vec3(1.,.39,.105),vec3(1.,.83,.55),noon);
         float core=1.-smoothstep(.014-edge,.016+edge,radius);
-        float glow=2.1*exp(-radius*46.)+.52*exp(-radius*9.);
-        // Sample the drifting cloud field along each angular sector of the corona.
-        vec3 spoke=offsetRay/max(.002,radius);
-        vec3 tangent=normalize(cross(solar.xyz,vec3(0.,0.,1.)));
-        vec2 sector=vec2(dot(spoke,tangent),dot(spoke,cross(solar.xyz,tangent)));
-        float scatter=texture2D(weatherNoise,sector*.092+vec2(drift,.37)).r;
-        float rays=smoothstep(.36,.89,scatter)*.44*exp(-radius*6.)*smoothstep(.012,.055,radius);
+        float glow=1.65*exp(-radius*55.)+.27*exp(-radius*10.);
         float fade=solar.w*transmission*(1.-smoothstep(.42,.65,radius));
-        diffuseColor.rgb+=gold*(glow+rays)*fade;
+        diffuseColor.rgb+=gold*glow*fade;
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.3,1.16,1.02),core*solar.w*transmission);
       }
       if(lunar>.001){

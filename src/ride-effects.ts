@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {FullScreenQuad} from 'three/examples/jsm/postprocessing/Pass.js';
+import {SunShafts} from './sun-shafts';
 import type {Quality} from './graphics-quality';
 
 export function motionAmount(speed:number,enabled:boolean){
@@ -34,48 +35,57 @@ export class MotionHistory {
 }
 export function shaftAmount(elevation:number,forest:number,clouds:number,mist:number){
  const dawn=1-T.MathUtils.smoothstep(elevation,.15,.48);
- return T.MathUtils.smoothstep(elevation,0,.12)*Math.max(.32+.68*dawn,.85*forest)
+ return T.MathUtils.smoothstep(elevation,0,.12)*Math.max(.44+.56*dawn,forest)
   *(1-T.MathUtils.smoothstep(Math.max(clouds,mist*.75),.1,.75))*(1+.55*mist);
 }
 
-// Reuse the opaque depth buffer and the sun's packed orthographic shadow map.
-// Depth protects the cockpit. In chase view also mask the projected rider
-// with a soft margin, so the entire road doesn't snap into focus at the bike.
+export function shaftQuality(q:Quality){
+ return q==='alto'||q==='medio'||q==='personalizado';
+}
+
+// Share the opaque depth buffer with motion blur, including at a standstill.
 export class RideEffects {
  private target?:T.WebGLRenderTarget;
  private history=new MotionHistory();
- private direction=new T.Vector3();
+ private sunlight=new SunShafts();
+ // Skip the offscreen scene and both scattering passes when even the
+ // closest corner of the camera frustum faces away from the light.
+ visibleShafts(camera:T.PerspectiveCamera,sun:T.DirectionalLight,amount:number){
+  if(!amount)return 0;
+  camera.updateMatrixWorld();
+  const dir=this.uniforms.sunView.value.subVectors(sun.position,sun.target.position).transformDirection(camera.matrixWorldInverse);
+  const p=camera.projectionMatrix.elements;
+  const closest=-dir.z+Math.abs(dir.x/p[0])+Math.abs(dir.y/p[5]);
+  return closest>.18?amount:0;
+ }
  private uniforms={
   frame:{value:null as T.Texture|null},sceneDepth:{value:null as T.Texture|null},
-  previousClip:{value:this.history.reprojection},resolution:{value:new T.Vector2()},depth:{value:0},blur:{value:0},pairs:{value:3},shafts:{value:0},
-  composite:{value:false},cockpit:{value:false},
-  sunMap:{value:null as T.Texture|null},toShadow:{value:new T.Matrix4()},
+  previousClip:{value:this.history.reprojection},resolution:{value:new T.Vector2()},blur:{value:0},pairs:{value:3},shafts:{value:0},
+  cockpit:{value:false},
+  beams:{value:null as T.Texture|null},
   sunView:{value:new T.Vector3()},inverseProjection:{value:new T.Matrix4()},
   bikeView:{value:new T.Vector3()},upView:{value:new T.Vector3()},
  };
  private quad=new FullScreenQuad(new T.ShaderMaterial({
-  uniforms:this.uniforms,depthWrite:false,transparent:true,premultipliedAlpha:true,toneMapped:false,
+  uniforms:this.uniforms,depthTest:false,depthWrite:false,toneMapped:false,
   vertexShader:`
-   uniform float depth;
    uniform mat4 inverseProjection;
    varying vec2 sampleUV;
    varying vec3 ray;
    void main(){
     sampleUV=uv;
     ray=(inverseProjection*vec4(position.xy,1.,1.)).xyz;
-    gl_Position=vec4(position.xy,depth,1.);
+    gl_Position=vec4(position.xy,0.,1.);
    }`,
   fragmentShader:`
-   #include <packing>
    varying vec2 sampleUV;
    varying vec3 ray;
-   uniform sampler2D frame,sunMap,sceneDepth;
+   uniform sampler2D frame,beams,sceneDepth;
    uniform mat4 inverseProjection,previousClip;
    uniform vec2 resolution;
    uniform float blur,shafts;
-   uniform bool composite, cockpit;
+   uniform bool cockpit;
    uniform int pairs;
-   uniform mat4 toShadow;
    uniform vec3 sunView,bikeView,upView;
    // Compare reciprocal depths. A background streak must not pick up
    // foreground paint from a mirror, handlebar or the rider's silhouette.
@@ -86,41 +96,14 @@ export class RideEffects {
     return vec4(texture2D(frame,at).rgb*weight,weight);
    }
    void main(){
-    vec3 dir=normalize(ray);
-    float clearance=length(cross(dir,bikeView));
-    float mask=dot(bikeView,bikeView)<.01?1.:smoothstep(1.65,2.45,clearance);
-
-    vec3 light=vec3(0.);
-    float forward=max(0.,dot(dir,sunView));
-    float air=shafts*mask*smoothstep(-.42,.06,dot(dir,upView))*smoothstep(.08,.68,forward);
-    if(air>.001){
-     // Integrate illuminated air along the view ray. Canopies and buildings
-     // break up the beam using the same shadow depths as the road.
-     vec3 stepRay=mat3(toShadow)*dir*3.6;
-     float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
-     vec3 pos=toShadow[3].xyz+stepRay*(.35+jitter);
-     float lit=0.;
-     for(int i=0;i<8;i++){
-      if(any(lessThan(pos,vec3(0.)))||any(greaterThan(pos,vec3(1.))))break;
-      float z=unpackRGBAToDepth(texture2D(sunMap,pos.xy));
-      lit+=smoothstep(-.0006,.0006,z-pos.z)*(1.-float(i)*.055);
-      pos+=stepRay;
-     }
-     vec3 tint=mix(vec3(1.,.71,.36),vec3(1.,.89,.68),smoothstep(.1,.65,dot(sunView,upView)));
-     light=tint*air*(.007+.045*pow(forward,5.))*lit;
-    }
-    if(!composite){gl_FragColor=vec4(light,0.);return;}
     float depthAtPixel=texture2D(sceneDepth,sampleUV).r;
     vec4 view=inverseProjection*vec4(sampleUV*2.-1.,depthAtPixel*2.-1.,1.);
     vec3 pos=view.xyz/view.w;
-    // Unlike the shaft mask, protection ends behind the bike. Road pixels
-    // in the middle of the image still move, including in a banked turn.
     float protect=smoothstep(1.45,1.85,length(pos-bikeView));
     if(cockpit)protect=smoothstep(1.55,2.1,-pos.z);
-    if(cockpit)light*=protect;
     vec3 color=texture2D(frame,sampleUV).rgb;
     vec4 old=previousClip*view;
-    if(old.w>0. && protect>0.){
+    if(blur>0. && old.w>0. && protect>0.){
      vec2 travel=(sampleUV-.5-.5*old.xy/old.w)*resolution*blur*protect;
      float radius=length(travel);
      if(radius>.45){
@@ -137,17 +120,35 @@ export class RideEffects {
       color=sum.rgb/sum.a;
      }
     }
-    gl_FragColor=vec4(color+light,1.);
+    if(shafts>.001){
+     vec3 dir=normalize(ray);
+     float forward=max(0.,dot(dir,sunView));
+     float facing=smoothstep(.18,.82,forward);
+     float low=1.-smoothstep(.2,.85,dot(sunView,upView));
+     vec3 tint=mix(vec3(1.,.88,.67),vec3(1.,.67,.34),low);
+     vec2 beam=texture2D(beams,sampleUV).rg;
+     float haze=beam.r*(.12+.54*pow(forward,5.));
+     float streak=beam.g*(.24+.64*pow(forward,8.))*smoothstep(2.,16.,length(pos));
+     float density=shafts*facing*(haze+streak)*smoothstep(1.5,5.,length(pos));
+     // Only sky pixels can carry the bright centre, never a foreground ridge.
+     float sky=step(.9999999,depthAtPixel);
+     float core=sky*pow(forward,340.);
+     density*=mix(1.,.52,sky);
+     color=mix(color,mix(tint,vec3(1.,.97,.86),core),1.-exp(-density))+tint*.16*density;
+    }
+    gl_FragColor=vec4(color,1.);
    }`
  }));
  release(){
   this.history.reset();
+  this.sunlight.release();
+  this.uniforms.beams.value=null;
   this.target?.dispose();
   this.target=undefined;
   this.uniforms.frame.value=this.uniforms.sceneDepth.value=null;
  }
- renderScene(renderer:T.WebGLRenderer,scene:T.Scene,camera:T.PerspectiveCamera,amount:number,now:number){
-  if(amount<=0){
+ renderScene(renderer:T.WebGLRenderer,scene:T.Scene,camera:T.PerspectiveCamera,amount:number,now:number,shafts=0){
+  if(amount<=0&&shafts<=0){
    this.history.reset();
    renderer.render(scene,camera);
    return null;
@@ -176,28 +177,27 @@ export class RideEffects {
   return amount*exposure;
  }
  render(renderer:T.WebGLRenderer,camera:T.PerspectiveCamera,sun:T.DirectionalLight,bike:T.Vector3|null,blur:number|null,shafts:number,quality:Quality){
-  const composite=blur!==null;
   const u=this.uniforms;
-  u.shafts.value=quality==='alto'&&sun.shadow.map?shafts:0;
+  u.shafts.value=shaftQuality(quality)&&sun.shadow.map?shafts:0;
   u.pairs.value=blurPairs[quality];
   u.blur.value=blur??0;
-  if(!composite&&!u.shafts.value)return;
-  u.sunMap.value=sun.shadow.map?.texture??null;
-  u.toShadow.value.multiplyMatrices(sun.shadow.matrix,camera.matrixWorld);
+  if(blur===null)return;
   u.inverseProjection.value.copy(camera.projectionMatrixInverse);
   u.sunView.value.subVectors(sun.position,sun.target.position).transformDirection(camera.matrixWorldInverse);
   u.upView.value.set(0,1,0).transformDirection(camera.matrixWorldInverse);
-  if(bike)u.bikeView.value.copy(bike).addScaledVector(this.direction.set(0,1,0),.95).applyMatrix4(camera.matrixWorldInverse);
+  if(bike)u.bikeView.value.copy(bike).setY(bike.y+.95).applyMatrix4(camera.matrixWorldInverse);
   const close=!!bike&&u.bikeView.value.length()<2.6;
   if(!bike)u.bikeView.value.set(0,0,0);
   else if(close)u.bikeView.value.set(0,100,0);
-  u.composite.value=composite;
   u.cockpit.value=close;
-  u.depth.value=composite?-1:this.direction.set(0,0,close?-3.8:-1.6).applyMatrix4(camera.projectionMatrix).z;
   const clear=renderer.autoClear,reset=renderer.info.autoReset;
   renderer.autoClear=false;
   renderer.info.autoReset=false;
-  try{this.quad.render(renderer)}
+  try{
+   if(u.shafts.value&&u.sceneDepth.value)
+    u.beams.value=this.sunlight.render(renderer,camera,sun,u.sunView.value,u.sceneDepth.value,quality==='alto');
+   this.quad.render(renderer);
+  }
   finally{renderer.autoClear=clear;renderer.info.autoReset=reset}
  }
 }

@@ -6,7 +6,7 @@ export const DAY_TUNING={cycleSeconds:dayMs/1000,startHour,sunIntensity:2.6,moon
 export function sampleDay(timeMs:number){const hour=hourOfDay(timeMs+startTime),angle=(hour-6)/24*Math.PI*2,elevation=Math.sin(angle),daylight=T.MathUtils.smoothstep(elevation,-.12,.22),night=1-T.MathUtils.smoothstep(elevation,-.08,.12);return {hour,angle,elevation,daylight,night}}
 const colors={
  dayFog:new T.Color(0xb5d3fa),seaFog:new T.Color(0xabe2f6),nightFog:new T.Color(0x111e32),
- dusk:new T.Color(0xe8a47b),daySky:new T.Color(0x246ec5),nightSky:new T.Color(0x071327),
+ gold:new T.Color(0xffc078),dusk:new T.Color(0xe8a47b),daySky:new T.Color(0x246ec5),nightSky:new T.Color(0x071327),
  sun:new T.Color(0xffebce),duskSun:new T.Color(0xffa367),moon:new T.Color(0x91b6ed),
  skyLight:new T.Color(0xc6dfff),bounce:new T.Color(0x969080),
 };
@@ -42,6 +42,8 @@ export class DayCycle {
   this.ambient.color.setHex(0x9cb8df).lerp(colors.skyLight,s.daylight);
   this.ambient.groundColor.setHex(0x233047).lerp(colors.bounce,s.daylight);
   this.horizon.copy(colors.dayFog).lerp(colors.seaFog,coast*.6).lerp(colors.dusk,(1-Math.abs(s.elevation))*s.daylight*.35).lerp(colors.nightFog,1-s.daylight);this.zenith.copy(colors.nightSky).lerp(colors.daySky,s.daylight);
+  const golden=s.daylight*(1-T.MathUtils.smoothstep(s.elevation,.08,.47));
+  this.horizon.lerp(colors.gold,.84*golden);
   const w=this.weather=sampleWeather(weatherTime,s.hour,y,preview);
   const flash=reducedMotion?0:w.flash;
   const obscured=Math.max(w.clouds,w.mist*.85);

@@ -31,7 +31,7 @@ test('reprojection tracks lateral motion at screen center, depth, turns and fram
  c.rotation.y+=Math.PI;assert.equal(step(332),0);
  h.reset();assert.equal(step(348),0);
 });
-test('live quality changes preserve blur radius, scale sampling and keep shafts high only',()=>{
+test('live quality changes preserve blur radius, scale sampling and enable shafts from medium up',()=>{
  const fx=new RideEffects(),camera=new T.PerspectiveCamera(),sun=new T.DirectionalLight();
  sun.shadow.map=new T.WebGLRenderTarget(32,32);
  const draws:number[][]=[];
@@ -44,7 +44,7 @@ test('live quality changes preserve blur radius, scale sampling and keep shafts 
  for(const [q,count] of [['alto',6],['ultra-baixo',2],['baixo',3],['medio',4],['personalizado',4]] as const){
   const draw=(enabled:boolean,shafts:number)=>fx.render(renderer as unknown as T.WebGLRenderer,camera,sun,new T.Vector3(),motionAmount(42,enabled)||null,shafts,q);
   draw(normalizeSettings({quality:q},'medio').motionBlur,1);
-  assert.deepEqual(draws.pop(),[1,count,q==='alto'?1:0]);
+  assert.deepEqual(draws.pop(),[1,count,q==='baixo'||q==='ultra-baixo'?0:1]);
   draw(normalizeSettings({quality:q,motionBlur:false},'medio').motionBlur,0);
   assert.equal(draws.length,0);
  }
@@ -58,6 +58,47 @@ test('scattering follows the sun, canopy and cloud cover',()=>{
  assert.ok(shaftAmount(.8,1,0,0)>0);
  assert.ok(shaftAmount(.16,0,0,0)>shaftAmount(.16,0,.4,0));
  assert.equal(shaftAmount(.16,1,1,0),0);
+});
+test('sunlight reads the current scene depth at rest and follows the camera and shadow map',()=>{
+ const scene=new T.Scene(),fx=new RideEffects(),camera=new T.PerspectiveCamera(60,2,.1,600);
+ const sun=new T.DirectionalLight();
+ sun.shadow.map=new T.WebGLRenderTarget(32,32);
+ sun.position.set(0,.15,-1);
+ let target:T.WebGLRenderTarget|null=null,depth:T.Texture|null=null,scenes=0;
+ const sizes:number[]=[],projected:number[]=[];
+ const renderer={autoClear:true,info:{autoReset:true},domElement:{width:1200,height:600},
+  getContext:()=>({getContextAttributes:()=>({antialias:false})}),
+  getRenderTarget:()=>target,setRenderTarget:(t:T.WebGLRenderTarget|null)=>{target=t},
+  render(obj:T.Scene|T.Mesh<T.BufferGeometry,T.ShaderMaterial>){
+   if(obj instanceof T.Scene){scenes++;depth=target?.depthTexture??null;return}
+   const u=obj.material.uniforms;
+   if(target){
+    assert.ok(depth);
+    assert.equal(u.sceneDepth.value,depth);
+    assert.equal(u.sunMap.value,sun.shadow.map!.texture);
+    sizes.push(target.width);
+    projected.push(u.sunUV.value.x);
+   }else{
+    assert.equal(u.beams.value.image.width,sizes.at(-1));
+    assert.equal(u.blur.value,0);
+   }
+  }};
+ const gl=renderer as unknown as T.WebGLRenderer;
+ for(const q of ['alto','medio'] as const){
+  const exposure=fx.renderScene(gl,scene,camera,0,100,1);
+  fx.render(gl,camera,sun,null,exposure,1,q);
+  assert.equal(target,null);
+  assert.ok(renderer.autoClear&&renderer.info.autoReset);
+  camera.rotateY(.25);
+ }
+ assert.equal(scenes,2);
+ assert.deepEqual(sizes,[400,400,240,240]);
+ assert.equal(projected[0],.5);
+ assert.ok(projected[2]>.5);
+ assert.equal(fx.visibleShafts(camera,sun,.7),.7);
+ camera.rotation.y=Math.PI;
+ assert.equal(fx.visibleShafts(camera,sun,.7),0);
+ fx.release();sun.shadow.map.dispose();
 });
 test('shadow maps follow preset and device limits on a live quality change',()=>{
  const sun=new T.DirectionalLight();
