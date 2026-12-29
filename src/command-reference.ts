@@ -75,6 +75,7 @@ const gamepad:CommandGroup[] = [
   [['Direcional ←','/','Direcional →'], 'Navegar entre os controles do mapa'],
   [['Direcional ↑','/','Direcional ↓'], 'Alterar a opção de filtro, destino ou percurso'],
   [['Analógico esquerdo'], 'Mover o mapa'],
+  [['X','/','□'], 'Marcar o destino na mira central e selecionar Traçar rota'],
   [['RT','/','R2'], 'Aproximar o mapa'],
   [['LT','/','L2'], 'Afastar o mapa'],
   [['A','/','✕'], 'Confirmar ou avançar para a próxima opção'],

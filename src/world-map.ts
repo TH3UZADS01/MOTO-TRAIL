@@ -80,6 +80,7 @@ export function worldMap(roads:Track[],filters:MapFilters,gps:Navigation,player:
  let center={x:(bounds.left+bounds.right)/2,z:(bounds.top+bounds.bottom)/2};
  let preview:RoadPath|null=null;
  let zoom=1,scale=1,w=0,h=0,selected:Destination|null=null;
+ let showAim=false;
  const xy=(p:MapPoint)=>[w/2+(p.x-center.x)*scale,h/2+(p.z-center.z)*scale];
  function draw(){
   if(!dialog.open)return;
@@ -171,6 +172,24 @@ export function worldMap(roads:Track[],filters:MapFilters,gps:Navigation,player:
   }
   if(selected)dot(selected,'#ffa357',6);if(gps.goal)dot(gps.goal,'#55dfff',4);
   const [x,y]=xy(player());ctx.save();ctx.translate(x,y);ctx.rotate(-heading());ctx.fillStyle='white';ctx.beginPath();ctx.moveTo(0,8);ctx.lineTo(-5,-5);ctx.lineTo(5,-5);ctx.closePath();ctx.fill();ctx.restore();
+  if(showAim){
+   ctx.save();
+   ctx.font='bold 12px sans-serif';
+   const hint='X / □  Marcar destino';
+   ctx.fillStyle='#081429e6';ctx.beginPath();ctx.roundRect(8,8,ctx.measureText(hint).width+20,26,7);ctx.fill();
+   ctx.fillStyle='#ffda71';ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillText(hint,18,21);
+   ctx.translate(w/2,h/2);
+   ctx.lineCap='round';
+   ctx.beginPath();
+   for(let i=0;i<4;i++){
+    ctx.moveTo(7,0);ctx.lineTo(14,0);ctx.rotate(Math.PI/2);
+   }
+   ctx.strokeStyle='#081429';ctx.lineWidth=5;ctx.stroke();
+   ctx.strokeStyle='#ffda71';ctx.lineWidth=2.5;ctx.stroke();
+   ctx.beginPath();ctx.arc(0,0,2,0,Math.PI*2);
+   ctx.fillStyle='#fff9e5';ctx.fill();ctx.strokeStyle='#081429';ctx.lineWidth=1;ctx.stroke();
+   ctx.restore();
+  }
  }
  function pick(s:Destination){selected=s;const i=sites.indexOf(s);select.value=i>=0?String(i):'';
   const route=preview=s===gps.goal&&gps.path&&gps.index===0&&preference.value===gps.preference
@@ -185,10 +204,16 @@ export function worldMap(roads:Track[],filters:MapFilters,gps:Navigation,player:
  canvas.onpointercancel=()=>{drag=null};
  canvas.onpointerup=e=>{if(!drag)return;const click=!drag.moved;drag=null;if(!click)return;
   const rect=canvas.getBoundingClientRect(),p={x:center.x+(e.clientX-rect.left-w/2)/scale,z:center.z+(e.clientY-rect.top-h/2)/scale};
-  if(!sites.length){if(category.value===all)pick({...p,name:'Ponto marcado'});return}
-  const nearest=sites.reduce((a,b)=>Math.hypot(a.x-p.x,a.z-p.z)<Math.hypot(b.x-p.x,b.z-p.z)?a:b);
-  if(Math.hypot(nearest.x-p.x,nearest.z-p.z)*scale<12)pick(nearest);
-  else if(category.value===all)pick({...p,name:'Ponto marcado'})};
+  pickAt(p,category.value===all);
+ };
+ function pickAt(p:MapPoint,allowPin:boolean){
+  if(sites.length){
+   const nearest=sites.reduce((a,b)=>Math.hypot(a.x-p.x,a.z-p.z)<Math.hypot(b.x-p.x,b.z-p.z)?a:b);
+   if(Math.hypot(nearest.x-p.x,nearest.z-p.z)*scale<12)return pick(nearest);
+  }
+  // Copy coordinates so moving the map never moves an existing pin.
+  if(allowPin)pick({...p,name:'Ponto marcado'});
+ }
  const magnify=(factor:number)=>{zoom=clampZoom(zoom*factor);draw()};
  canvas.onwheel=e=>{e.preventDefault();magnify(e.deltaY<0?1.35:1/1.35)};
  function action(key:string,fn:()=>void){dialog.querySelector<HTMLButtonElement>('[data-'+key+']')!.onclick=fn}
@@ -202,6 +227,18 @@ export function worldMap(roads:Track[],filters:MapFilters,gps:Navigation,player:
  }).observe(canvas);
  function pad(input:MapPad,dt:number){
   if(input.pause||input.push){dialog.close();return}
+  if(showAim!==input.connected){
+   showAim=input.connected;
+   draw();
+  }
+  // X / Square opens the phone outside the map and marks the aim here.
+  if(input.phone){
+   pickAt(center,true);
+   const go=dialog.querySelector<HTMLButtonElement>('[data-go]')!;
+   if(!go.disabled)go.focus();
+   else category.focus();
+   return;
+  }
   const horizontal=Number(input.next)-Number(input.previous);
   const vertical=Number(input.shiftDown)-Number(input.shiftUp);
   if(horizontal||vertical||input.start){
