@@ -1,17 +1,20 @@
 import * as T from 'three';
 import {airForceColors,jordanColors} from './outfits';
 
-// Millimetres in the existing boot joint. A single mesh carries both colours.
+// Millimetres in the existing boot joint. Only the high top bends at the ankle.
 export function sneaker(id:'airforce'|'jordan',base?:number,trim?:number,side=1){
  const high=id==='jordan',defaults=high?jordanColors:airForceColors;
  base??=defaults.shoes;
  trim??=defaults.shoeTrim;
  const white=0xf6f3f5;
- const xyz:number[]=[],rgb:number[]=[],faces:number[]=[];
+ const buffers=()=>({xyz:[] as number[],rgb:[] as number[],faces:[] as number[]});
+ const foot=buffers(),cuff=high?buffers():undefined;
+ let target=foot;
  const {sin,cos,PI,abs,pow}=Math;
  const {lerp,smoothstep}=T.MathUtils;
  type Point=[number,number,number];
  function patch(cols:number,rows:number,hex:number,shade:number,point:(u:number,v:number)=>Point,flip=false){
+  const {xyz,rgb,faces}=target;
   const color=new T.Color(hex).multiplyScalar(shade);
   for(let j=0;j<=rows;j++)for(let i=0;i<=cols;i++){
    const k=xyz.length/3,[x,y,z]=point(flip?1-i/cols:i/cols,j/rows);
@@ -54,18 +57,21 @@ export function sneaker(id:'airforce'|'jordan',base?:number,trim?:number,side=1)
   }
   patch(12,n,trim,1.16,(u,v)=>upper(length(v),u),sign<0);
   patch(10,9,high?white:base,1,(u,v)=>upper(lerp(6+26*u,80+23*u,v),u*(high?.65:.51),1.5),sign<0);
-  if(high){
+  if(cuff){
    patch(8,8,base,1,(u,v)=>upper(lerp(-76,7+26*u,v),u*.65,1.5),sign<0);
+   target=cuff;
    // High leather ankle wrap, a padded lining and the wing badge.
    const wrap=(angle:number,t:number,out=0):Point=>[
     sign*(50+out+t)*sin(angle),52+t*76+8*cos(angle),-6+(59+out-2*t)*cos(angle)];
-   patch(16,4,trim,1,(u,v)=>wrap(u*PI,v),sign<0);
+   // Overlap the heel as the ankle flexes.
+   patch(16,5,trim,1,(u,v)=>wrap(u*PI,lerp(-.28,1,v)),sign<0);
    patch(13,3,base,1,(u,v)=>wrap(.58+u*(PI-.58),.39+.47*v+.07*cos(u*PI),2),sign<0);
    for(let i=0;i<3;i++)patch(9,1,trim,1,(u,v)=>
     wrap(1.24+u*(.93-i*.12),.54+i*.08+.06*v+.17*u,3),sign<0);
    patch(8,4,trim,1,(u,v)=>wrap(u*.68,.06+v*.94,3),sign<0);
    for(let i=0;i<3;i++)patch(8,2,trim,1.8,(u,v)=>wrap(u*.58,.31+i*.21+v*.105,5),sign<0);
   }
+  target=foot;
   // Inset toe panel leaves a continuous dark rim at the front.
   patch(10,12,base,1,(u,v)=>{
    const z=lerp(99,172,v);
@@ -87,10 +93,12 @@ export function sneaker(id:'airforce'|'jordan',base?:number,trim?:number,side=1)
   return [shift(z)+(2*u-1)*profile(z).width*.92,toe(z)-40,z];
  });
  // Raised padded collar around the ankle.
+ target=cuff??foot;
  patch(24,8,trim,.84,(u,v)=>{
   const a=u*PI*2,t=v*PI*2;
   return [(42+9*cos(t))*sin(a),(high?126:59)+10*sin(t)+(high?8*cos(a):9*cos(a)**2),((high?51:49)+9*cos(t))*cos(a)-5];
  });
+ target=foot;
  function top(x:number,z:number,lift:number):Point{
   const {width,height}=profile(z);
   const y=(height+4)*pow(1-pow(abs(x-shift(z))/width,2/.64),.74/2);
@@ -106,10 +114,13 @@ export function sneaker(id:'airforce'|'jordan',base?:number,trim?:number,side=1)
  for(let row=0;row<3;row++)for(let col=row-2;col<=2-row;col++){
   patch(6,1,trim,.58,(u,v)=>top(col*13+v*1.65*cos(u*2*PI),127+row*13+v*1.65*sin(u*2*PI),2.65));
  }
- const geometry=new T.BufferGeometry();
- geometry.name=high?'Air Jordan':'Air Force';
- geometry.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
- geometry.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
- geometry.setIndex(faces);geometry.computeVertexNormals();
- return geometry;
+ function build({xyz,rgb,faces}:typeof foot,name:string){
+  const geometry=new T.BufferGeometry();
+  geometry.name=name;
+  geometry.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
+  geometry.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
+  geometry.setIndex(faces);geometry.computeVertexNormals();
+  return geometry;
+ }
+ return {foot:build(foot,high?'Air Jordan':'Air Force'),cuff:cuff&&build(cuff,'Cano Air Jordan')};
 }

@@ -33,8 +33,9 @@ function garment(mesh:T.Mesh, piece:Piece,side:number){
   const id=choice==='curto'?'cria':isSneaker(choice)?'original':choice;
   if(mesh.geometry!==g){mesh.geometry.dispose();mesh.geometry=g}
   if(piece==='boot'&&isSneaker(choice)){
-   mesh.geometry=sneaker(choice,paint.shoes,paint.shoeTrim,side);
-   return;
+   const shoe=sneaker(choice,paint.shoes,paint.shoeTrim,side);
+   mesh.geometry=shoe.foot;
+   return shoe.cuff;
   }
   if(id==='baggy'&&piece==='hips'){
    mesh.geometry=baggyWaist(paint.pants??outfits.baggy.pants);
@@ -204,29 +205,31 @@ export function wardrobe(chest:T.Group,material:T.Material,scale:number,referenc
   helmets.push(apply);
   if(tone!==1||paint.shell!==undefined||paint.decal!==undefined)apply(paint);
  }
- function bind(mesh:T.Mesh,piece:Piece,side=1){
+ function bind(mesh:T.Mesh,piece:Piece,side=1,cuffPivot?:T.Group){
   const apply=garment(mesh,piece,side);
   const slot=piece==='boot'?'shoes':piece==='glove'?'gloves':
    piece==='hips'||piece==='thigh'||piece==='shin'?'pants':'top';
   let shaft:T.Mesh|undefined;
   const dress=()=>{
    const boots=parts.shoes!=='casual'&&parts.shoes!=='cria'&&!isSneaker(parts.shoes);
-   apply(parts[slot]??'original',paint,scale,skinTones[tone].color,boots);
-   if(piece!=='shin')return;
-   if(shaft)shaft.visible=boots;
-   if(!boots)return;
+   const cuff=apply(parts[slot]??'original',paint,scale,skinTones[tone].color,boots);
+   if(cuffPivot)cuffPivot.visible=!!cuff;
+   if(piece!=='shin'&&!cuff)return;
+   if(shaft)shaft.visible=boots||!!cuff;
+   if(!boots&&!cuff)return;
    const color=paint.shoes??outfits.original.shoes;
-   if(shaft?.userData.color===color)return;
-   const geometry=bootShaft(color,side);
+   if(!cuff&&shaft?.userData.color===color)return;
+   const geometry=cuff??bootShaft(color,side);
    if(shaft){
     shaft.geometry.dispose();
     shaft.geometry=geometry;
    }else{
     shaft=new T.Mesh(geometry,material);
-    shaft.name='Cano da bota';
+    shaft.name=cuff?.name??'Cano da bota';
+    if(cuffPivot){shaft.scale.copy(mesh.scale);shaft.position.copy(mesh.position)}
     shaft.castShadow=shaft.receiveShadow=shaft.userData.cosmetic=true;
     shaft.layers.mask=mesh.layers.mask;
-    mesh.add(shaft);
+    (cuffPivot??mesh).add(shaft);
    }
    shaft.userData.color=color;
   };

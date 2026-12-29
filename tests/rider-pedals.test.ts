@@ -17,6 +17,31 @@ function rider(){
  return {rig,left,right,ride};
 }
 
+test('high tops follow both shins independently of the sole during shifts and walking',()=>{
+ const {rig,ride}=rider();
+ new Group().add(rig.root);
+ function check(){
+  for(const {leg} of rig.limbs){
+   const cuff=leg.tip.getObjectByName('Cano Air Jordan')!;
+   assert.ok(cuff.parent!.visible);
+   const axis=cuff.localToWorld(new Vector3(0,1,0)).sub(cuff.getWorldPosition(new Vector3())).normalize();
+   const shin=leg.lower.getWorldPosition(new Vector3()).sub(leg.tip.getWorldPosition(new Vector3())).normalize();
+   assert.ok(axis.dot(shin)>.99999);
+   const sole=leg.tip.children[0];
+   assert.ok(sole.quaternion.angleTo(new Group().quaternion)<1e-6);
+  }
+ }
+ for(const female of [false,true]){
+  rig.setFemale(female);
+  rig.setOutfit({shoes:'jordan'});
+  ride(60,2);check();
+  ride(8,3,1);check();
+  rig.onFoot(0,0,0,0,1,1,1,.8,0);check();
+  rig.setOutfit({shoes:'airforce'});
+  for(const {leg} of rig.limbs)assert.equal(leg.tip.getObjectByName('Cano Air Jordan')!.parent!.visible,false);
+ }
+});
+
 test('the left toe lifts on upshift and presses on downshift without moving the ankle',()=>{
  const {left,right,ride}=rider();
  const toe=()=>left.leg.tip.localToWorld(new Vector3(0,-.035,.13)).y;
