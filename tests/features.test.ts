@@ -8,6 +8,17 @@ import {CruiseControl} from '../src/riding';
 import {vehicles} from '../src/vehicles';
 import {Ride} from '../src/riding';
 import * as T from 'three';
+test('the frame polls the controller before the map suspends gameplay, including over the phone',()=>{
+ const main=readFileSync(new URL('../src/main.ts',import.meta.url),'utf8');
+ const frame=main.slice(main.indexOf('function frame(now: number)'));
+ const poll=frame.indexOf('controller.poll(');
+ const map=frame.indexOf('chart.dialog.open');
+ const world=frame.indexOf('updateHomeAccess()');
+ assert.ok(poll>=0&&poll<map&&map<world);
+ assert.match(frame.slice(map,world),/chart\.pad\(pad, dt\);\s*return;/);
+ assert.equal(frame.match(/controller\.poll\(/g)?.length,1);
+});
+
 test('gamepad deadzone, analog triggers, edge buttons and disconnect',()=>{
  const c=new Controller(),pad={id:'test-pad',connected:true,mapping:'standard',axes:[.5,0,0,0],buttons:Array.from({length:16},()=>({pressed:false,value:0,touched:false}))} as Gamepad;
  assert.equal(axis(.1,.14),0);assert.ok(axis(.5,.14)>.4);pad.buttons[7].value=.4;pad.buttons[3].pressed=true;

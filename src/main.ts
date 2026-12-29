@@ -3297,7 +3297,19 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     const elapsed = Math.max(0, (now - last) / 1000),
       dt = Math.min(elapsed, 0.1);
     last = now;
-    if (network.recovery || chart.dialog.open){eyes.hide();return}
+    if (network.recovery){eyes.hide();return}
+    const pad = controller.poll(
+      settings.deadzone,
+      settings.sensitivity,
+      undefined,
+      settings.postureButton,
+    );
+    // The map may cover the phone. Route input before suspending the world.
+    if (chart.dialog.open) {
+      eyes.hide();
+      chart.pad(pad, dt);
+      return;
+    }
     if(playing){
       needsSeconds+=dt;
       if(career.state.carrier?.crew.some(w=>w.trip&&w.trip.due<=career.state.finance!.time+needsSeconds*1000)||needsSeconds>=20||((career.state.finance?.time??initial(career.state).time)%dayMs)+needsSeconds*1000>=dayMs)flushNeeds();
@@ -3375,12 +3387,6 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     world.updatePlaceLights(ride.x, ride.z, day.night);
     if (performancePanel.enabled)
       performancePanel.worldMs = performance.now() - worldStart;
-    const pad = controller.poll(
-      settings.deadzone,
-      settings.sensitivity,
-      undefined,
-      settings.postureButton,
-    );
     if (beamPress === "pad" && (!pad.connected || !canUseBeam() || training.active || document.querySelector("dialog[open]")))
       cancelBeamPress();
     story.update(person(),playing?dt:0);
@@ -3410,12 +3416,6 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         const {limit}=pumpEstimate();
         setPumpAmount(Math.min(limit,Math.max(1,pumpCents(amount.value)+(pad.next?100:-100))));
       }
-      renderer.render(scene, camera.camera);
-      return;
-    }
-    // The phone stays open underneath the map.
-    if (chart.dialog.open) {
-      chart.pad(pad, dt);
       renderer.render(scene, camera.camera);
       return;
     }
