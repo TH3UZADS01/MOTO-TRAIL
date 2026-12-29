@@ -12,7 +12,7 @@ import {cornerWeight,pivotCounterweight,seatedCornerLean,tankTuckWeight} from '.
 import {BODY_TUNING} from './body-control';
 import * as T from 'three';
 import {roadHelmetGeometry} from './road-helmet';
-import {fittedJacket,jeansLeg,napeHair,tiedBun,openFace,ponytail,ridingJeans,looseHair} from './female-rider';
+import {fittedCalf,fittedJacket,jeansLeg,napeHair,tiedBun,openFace,ponytail,ridingJeans,looseHair} from './female-rider';
 import traveller from './assets/traveller.json';
 
 export const FIRST_PERSON_CAMERA_HEIGHT_OFFSET=.15;
@@ -193,9 +193,12 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   const jeans=part(hips,'Riding jeans',ridingJeans());
   bind(top,'torso');bind(jeans,'hips');
   const legs=limbs.map(l=>{
-   const leg=part(l.leg.upper,'Jeans leg',jeansLeg());
+   const fitted=jeansLeg(true,l.side);
+   const leg=part(l.leg.upper,'Jeans leg',fitted);
    leg.position.copy(l.thighSkin.position);leg.scale.copy(l.thighSkin.scale);
-   return bind(leg,'thigh');
+   const calf=part(l.leg.lower,'Jeans calf',fittedCalf());
+   calf.position.copy(l.shinSkin.position);calf.scale.copy(l.shinSkin.scale);
+   return {thigh:bind(leg,'thigh'),calf:bind(calf,'shin',l.side),fitted};
   });
   const helmet=part(headModel,'Open helmet',travellerGeometry('helmet',openFace));
   bindHelmet(helmet,helmets.open.shell,helmets.open.decal);
@@ -238,9 +241,9 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   jacket.visible=pants.visible=!enabled;
   female.top.visible=female.jeans.visible=enabled;
   syncHair();
-  for(const leg of female.legs)leg.visible=enabled;
+  for(const {thigh,calf} of female.legs)thigh.visible=calf.visible=enabled;
   for(const limb of limbs){
-   limb.thighSkin.visible=!enabled;
+   limb.thighSkin.visible=limb.shinSkin.visible=!enabled;
    // Let the glove cuff overlap the sleeve when the relaxed wrist turns in.
    limb.glove.scale.z=limb.gloveDepth*(enabled?1.16:1);
   }
@@ -260,7 +263,8 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   const arm=rigidChain(shoulderJoint,piece('upperArm'),piece('forearm'),glove,label+' Arm',
    RIDER_TUNING.upperArmLength,RIDER_TUNING.forearmLength,.051*size,.043*size,new T.Vector3(0,0,RIDER_TUNING.wristOffset),.45,Math.PI-.085);
   const thighSkin=bind(mesh(root,jeansLeg(false),cloth),'thigh',side);
-  const leg=rigidChain(hipJoint,thighSkin,piece('shin'),boot,label+' Leg',
+  const shinSkin=piece('shin');
+  const leg=rigidChain(hipJoint,thighSkin,shinSkin,boot,label+' Leg',
    .49,.47,.064*size,.052*size,new T.Vector3(0,-.035,0),.48,Math.PI-.09);
   const hand=new T.Group(),foot=new T.Group();root.add(hand,foot);foot.scale.copy(boot.scale);
   const lever:{enabled:boolean;reach:number;pull:number;move?:(amount:number)=>void}={enabled:true,reach:0,pull:0};
@@ -274,7 +278,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   }
   // Fingers point down, thumbs forward and palms towards the thighs.
   const relaxedHand=new T.Quaternion().setFromEuler(new T.Euler(Math.PI/2,side*Math.PI/2,0,'YXZ'));
-  return {side,arm,leg,hand,lever,gripCenter,gripRotation,foot,thighSkin,glove,gloveDepth:glove.scale.z,relaxedHand,gripTarget:new T.Vector3(),ankleTarget:new T.Vector3(),plantWeight:0,plantTarget:new T.Vector3(),plantHint:new T.Vector3(),knee:new T.Vector3(),upperArm:arm.upperPose,forearm:arm.lowerPose,thigh:leg.upperPose,shin:leg.lowerPose};
+  return {side,arm,leg,hand,lever,gripCenter,gripRotation,foot,thighSkin,shinSkin,glove,gloveDepth:glove.scale.z,relaxedHand,gripTarget:new T.Vector3(),ankleTarget:new T.Vector3(),plantWeight:0,plantTarget:new T.Vector3(),plantHint:new T.Vector3(),knee:new T.Vector3(),upperArm:arm.upperPose,forearm:arm.lowerPose,thigh:leg.upperPose,shin:leg.lowerPose};
  });
  const hand=new T.Vector3(),shoulder=new T.Vector3(),elbow=new T.Vector3(),hip=new T.Vector3(),ankle=new T.Vector3(),straightKnee=new T.Vector3();let lean=0,foreAft=0,throttlePose=0,stopPose=0,dabPose=0,headRollCompensation=0;
  const worldUp=new T.Vector3(0,1,0),forwardAxis=new T.Vector3(0,0,1),torsoWorldQ=new T.Quaternion(),parentWorldQ=new T.Quaternion(),projectedWorldUp=new T.Vector3(),projectedTorsoUp=new T.Vector3(),rollCross=new T.Vector3();
@@ -324,6 +328,14 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   hip.copy(l.leg.socket.position).applyQuaternion(hips.quaternion).add(hips.position);
   l.ankleTarget.copy(ankle);
   l.leg.apply(hip,ankle,l.knee,hips.quaternion,bootRotation,roadUp,minHeight);
+  if(isFemale&&female){
+   // Cancel the twist of the +Y bone as it swings down. Local +Z then
+   // follows the hamstring on both sides, including when the knee bends.
+   const {thigh,fitted}=female.legs[l.side===-1?0:1];
+   const {x,z}=l.thigh.quaternion;
+   if(thigh.geometry===fitted&&x*x+z*z>1e-8)thigh.quaternion.set(0,-z,0,x).normalize();
+   else thigh.quaternion.identity();
+  }
   l.foot.quaternion.copy(bootRotation);
   l.foot.position.set(0,-.035,0).applyQuaternion(bootRotation).add(ankle);
  }

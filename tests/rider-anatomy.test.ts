@@ -28,6 +28,24 @@ test('waist covers both thigh pivots on foot and legs regain saddle clearance',(
   rig.limbs.forEach((l,i)=>close(l.leg.socket.position,seated[i],'saddle clearance'));
  }
 });
+test('fitted thighs mirror each other and keep the fuller contour behind the hip',()=>{
+ const rig=createRider(new Group());
+ new Group().add(rig.root);
+ rig.setFemale(true);
+ rig.update(0,0,1/60);
+ rig.onFoot(0,0,0,0,1,1,0,0,0);
+ rig.root.updateMatrixWorld(true);
+ const profiles=rig.limbs.map(l=>{
+  const mesh=l.leg.upper.getObjectByName('Jeans leg') as Mesh;
+  const hip=world(l.leg.socket);
+  const from=hip.clone().add(new Vector3(0,-.09,-.4));
+  const hit=new Raycaster(from,new Vector3(0,0,1)).intersectObject(mesh,false)[0];
+  assert.ok(hit&&hip.z-hit.point.z>.095);
+  return hit.point;
+ });
+ profiles[0].x*=-1;
+ close(profiles[0],profiles[1],'mirrored posterior');
+});
 test('standing beside a fallen bike straightens the knees and relaxes both hands',()=>{
  const rig=createRider(new Group()),parent=new Group();
  parent.add(rig.root);parent.rotation.set(.12,.7,Math.PI/2);

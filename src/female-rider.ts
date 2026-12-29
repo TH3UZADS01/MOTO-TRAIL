@@ -53,11 +53,11 @@ export function surface(){
 export function fittedJacket(){
  const jacket=surface();
  // Shaped front panels follow the bust. The narrow centre strip is the zip.
- const fullness=[0,0,0,0,.003,.017,.039,.046,.04,.027,.017,0,0,0,0];
+ const fullness=[0,0,0,0,.006,.023,.039,.042,.033,.021,.012,0,0,0,0];
  jacket.loft([
-  [-.226,.146,-.109,.099],[-.195,.152,-.115,.106],[-.181,.147,-.110,.103],
-  [-.120,.120,-.087,.093],[-.065,.125,-.094,.103],[-.026,.141,-.098,.117],
-  [.006,.155,-.105,.133],[.050,.165,-.112,.143],[.087,.166,-.115,.137],
+  [-.226,.156,-.115,.105],[-.202,.145,-.106,.101],[-.171,.129,-.094,.096],
+  [-.126,.113,-.084,.092],[-.083,.115,-.088,.096],[-.041,.128,-.096,.109],
+  [-.004,.149,-.105,.136],[.034,.161,-.111,.146],[.077,.165,-.114,.136],
   [.120,.171,-.112,.121],[.133,.174,-.109,.116],[.165,.177,-.098,.103],
   [.203,.137,-.081,.084],[.219,.078,-.066,.066],[.253,.068,-.062,.062],
  ],24,(band,side)=>{
@@ -100,39 +100,62 @@ function trouserNormals(g:T.BufferGeometry,waist:boolean){
 
 export function ridingJeans(fitted=true){
  const jeans=surface();
- jeans.loft([
+ // Extra half steps round the fitted seat without moving the waistband or seams.
+ const bands=[0,1,1.5,2,2.5,3,3.5,4,4.5,5,6,7];
+ const centreInset=[.013,.027,.032,.033,.032,.028,.022,.014,.006,0,0,0];
+ jeans.loft(fitted?[
+  [-.124,.067,-.052,.048],[-.105,.129,-.122,.082],[-.094,.152,-.149,.096],
+  [-.081,.17,-.165,.106],[-.066,.183,-.174,.112],[-.05,.191,-.177,.114],
+  [-.032,.19,-.174,.113],[-.013,.185,-.165,.111],[.002,.178,-.152,.109],
+  [.016,.17,-.137,.107],
+  [.041,.154,-.114,.102],[.066,.139,-.098,.091],
+ ]:[
   [-.121,.079,-.038,.046],[-.088,.137,-.081,.079],[-.058,.171,-.109,.098],
   [-.021,.189,-.122,.113],[.014,.18,-.12,.11],[.034,.156,-.102,.098],
   [.044,.145,-.096,.093],[.064,.134,-.088,.086],
- ],24,(band,side)=>{
+ ],24,(index,side)=>{
+  const band=fitted?Math.floor(bands[index]):index;
   if(band===6)return side===0?0xc4b8a3:0x684430;
   if(side===6)return 0x2a3b50;
   if(band===5||(side===9&&band>=2))return 0x49617a;
   return 0x364c62;
- },(p,row,angle)=>{
+ },(p,index,angle)=>{
+  const row=fitted?bands[index]:index;
   const side=Math.abs(Math.sin(angle));
   // Tuck the lower rings into the thighs instead of cutting across both legs.
-  if(row<4)p[1]-=(.055-row*.014)*side*side;
+  if(row<4)p[1]-=(.055-row*.014)*side*side*(fitted?Math.min(1,row*.7):1);
   if(!fitted){p[0]*=.97;p[2]*=.94;return}
-  if(row<5){p[0]*=1.025;p[2]*=1.09}
   if(Math.cos(angle)>=0)return;
-  if(row<=4)p[2]+=[.013,.027,.033,.028,.012][row]*Math.exp(-16*side*side);
-  if(row===4||row===5)p[1]-=.022*(1-side);
+  p[2]+=centreInset[index]*Math.exp(-16*side*side);
  });
  return trouserNormals(jeans.geometry(),true);
 }
 
 // Normalised to the upper leg mesh. Taper to the existing knee hinge so
 // the trouser legs follow the pegs, strides and mounting arc without stretching.
-export function jeansLeg(fitted=true){
+export function jeansLeg(fitted=true,side=1){
  const leg=surface();
- leg.loft([
+ // Offset each wider section outwards by its added radius to keep the inseam fixed.
+ leg.loft(fitted?[
+  [-.59,.64,-.75,.75],[-.52,1.14,-1.34,1.55],[-.43,1.43,-1.55,2.13,.09*side],
+  [-.32,1.48,-1.55,2.1,.13*side],[-.17,1.36,-1.43,1.89,.11*side],[.16,1.04,-1.1,1.26,.02*side],
+  [.36,.9,-.92,.92],[.49,.87,-.86,.86],[.53,.64,-.67,.67],
+ ]:[
   [-.59,.62,-.73,.73],[-.52,1.16,-1.33,1.33],[-.43,1.4,-1.65,1.65],
   [-.32,1.39,-1.58,1.58],[-.17,1.25,-1.35,1.35],[.16,1.02,-1.06,1.06],[.36,.86,-.84,.84],
   [.49,.83,-.79,.79],[.53,.58,-.57,.57],
- ],16,(band,side)=>band===7?0x304459:side===4?0x405873:0x364c62,
-  (p,row)=>{if(fitted&&row<5){p[0]*=1.045;p[2]*=1.06}});
+ ],16,(band,side)=>band===7?0x304459:side===4?0x405873:0x364c62);
  return trouserNormals(leg.geometry(),false);
+}
+
+export function fittedCalf(){
+ const calf=surface();
+ calf.loft([
+  [-.54,.7,-.72,.72],[-.49,1.03,-1.04,1.04],[-.39,1.02,-1.04,1.04],
+  [-.26,1.22,-1.23,1.23],[-.16,1.26,-1.27,1.27],[.01,1.14,-1.16,1.16],
+  [.24,.84,-.88,.88],[.42,.75,-.76,.76],[.51,.77,-.79,.79],
+ ],16,(_,side)=>side===4?0x405873:0x364c62);
+ return calf.geometry();
 }
 
 // Keep the original open shell and chin strap. The traveller asset has
