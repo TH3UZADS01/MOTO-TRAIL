@@ -1,7 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
-import {sampleWeather} from '../src/weather';
+import {frontSeconds,sampleWeather} from '../src/weather';
+import {shaftAmount} from '../src/ride-effects';
 import {DayCycle} from '../src/day-cycle';
 import {worldTimeAt} from '../src/world-clock';
 import {makeSky} from '../src/graphics';
@@ -13,7 +14,7 @@ import {WeatherAudio} from '../src/weather-audio';
 
 test('fronts are continuous across clock boundaries and roads stay wet after rain',()=>{
   let prev=sampleWeather(0,12,0),showers=0,drying=0,flashes=0;
-  for(let t=1;t<=840*12;t++){
+  for(let t=1;t<=frontSeconds*12;t++){
     const w=sampleWeather(t*1000,12,0);
     for(const key of ['wet','rain','clouds'] as const){
       assert.ok(w[key]>=0 && w[key]<=1);
@@ -43,7 +44,7 @@ test('a rider joining late sees the same storm, even with reduced motion',()=>{
   };
   const host=makeCycle(),guest=makeCycle();
   let now=1793200000000;
-  const end=now+840*1000*12;
+  const end=now+frontSeconds*1000*12;
   for(;now<end;now+=100){
     host.cycle.update(now,0,100,0,0,700);
     if(host.cycle.weather.flash>.5) break;
@@ -52,6 +53,41 @@ test('a rider joining late sees the same storm, even with reduced motion',()=>{
   guest.cycle.update(now,0,100,0,0,700,now,undefined,true);
   assert.deepEqual(guest.cycle.weather,host.cycle.weather);
   assert.ok(host.ambient.intensity>guest.ambient.intensity);
+});
+
+test('showers occupy less than a fifth of the shared clock and usually admit sunlight',()=>{
+  let rainy=0,sunlit=0;
+  const samples=8640;
+  for(let i=0;i<samples;i++){
+    const w=sampleWeather(i*10000,12,0);
+    if(w.rain<=.03)continue;
+    rainy++;
+    if(shaftAmount(1,0,w.clouds,w.mist)>0)sunlit++;
+  }
+  assert.ok(rainy/samples>.15&&rainy/samples<.20);
+  assert.ok(sunlit>rainy*.5);
+});
+
+test('rain shortens the visible road while the sun and shafts remain visible until a storm',()=>{
+  const scene=new T.Scene(),sky=makeSky(scene),key=new T.DirectionalLight();
+  scene.background=new T.Color();
+  const fog=scene.fog=new T.Fog(0,150,780);
+  const cycle=new DayCycle(scene,key,new T.HemisphereLight(),sky);
+  const shader={...T.ShaderLib.basic,uniforms:{}} as Parameters<typeof sky.material.onBeforeCompile>[0];
+  sky.material.onBeforeCompile(shader,{} as T.WebGLRenderer);
+  const read=(preview:'clear'|'rain'|'storm')=>{
+    const day=cycle.update(worldTimeAt(12),0,0,0,0,780,0,preview);
+    const {clouds,mist}=cycle.weather;
+    return {near:fog.near,far:fog.far,solar:shader.uniforms.solar.value.w,
+      shafts:shaftAmount(day.elevation,0,clouds,mist)};
+  };
+  const clear=read('clear'),rain=read('rain'),storm=read('storm');
+  assert.ok(storm.near<rain.near&&rain.near<clear.near);
+  assert.ok(storm.far<rain.far&&rain.far<clear.far/3);
+  for(const effect of ['solar','shafts'] as const){
+    assert.ok(clear[effect]>rain[effect]&&rain[effect]>0);
+    assert.equal(storm[effect],0);
+  }
 });
 
 test('ambient volume, roof and pause attenuate generated rain and thunder',()=>{

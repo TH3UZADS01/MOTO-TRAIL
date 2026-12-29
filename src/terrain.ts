@@ -325,11 +325,18 @@ export function* terrainSteps(cx=0,cz=0,size=256,material?:T.MeshStandardMateria
  }finally{if(!complete)g.dispose()}
 }
 export function terrain(cx=0,cz=0,size=256){const work=terrainSteps(cx,cz,size);let step=work.next();while(!step.done)step=work.next();return step.value}
-export function ribbon(points:T.Vector3[],width:number,color:number,offset=.055,bed=roadBed){
+export function ribbon(points:T.Vector3[],width:number,color:number,offset=.055,bed=roadBed,roundEnds?:{start:number;end:number}){
   points=points.filter((p,i)=>i===0||p.distanceToSquared(points[i-1])>1e-10);
   const vertices:number[]=[],indices:number[]=[],columns=Math.max(2,Math.ceil(width/.5));
   for(let i=0;i<points.length;i++){const p=points[i],a=points[Math.max(0,i-1)],b=points[Math.min(points.length-1,i+1)],dx=b.x-a.x,dz=b.z-a.z,len=Math.max(1e-8,Math.hypot(dx,dz));
-    for(let j=0;j<=columns;j++){const side=(j/columns-.5)*width,x=p.x+dz/len*side,z=p.z-dx/len*side;vertices.push(x,bed(x,z)+offset,z)}
+    // Round the outside corner within the cross street's half-width.
+    const cap=roundEnds?(i===0?-roundEnds.start:i===points.length-1?roundEnds.end:0):0;
+    for(let j=0;j<=columns;j++){
+      const side=(j/columns-.5)*width;
+      const along=cap?Math.sign(cap)*Math.min(Math.abs(cap),Math.sqrt(Math.max(0,width*width/4-side*side))):0;
+      const x=p.x+dz/len*side+dx/len*along,z=p.z-dx/len*side+dz/len*along;
+      vertices.push(x,bed(x,z)+offset,z);
+    }
     if(i<points.length-1)for(let j=0;j<columns;j++){const n=i*(columns+1)+j;indices.push(n,n+columns+1,n+1,n+1,n+columns+1,n+columns+2)}
   }
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(vertices,3));g.setIndex(indices);g.computeVertexNormals();worldUV(g,4);const kind=color===0x555d59?'asphalt':'dirt';const material=(color===0xe8d5a0||color===0xf0d9a0)?new T.MeshStandardMaterial({color,roughness:1}):surfaceMaterial(kind,color);const mesh=new T.Mesh(g,material);mesh.receiveShadow=true;return mesh;

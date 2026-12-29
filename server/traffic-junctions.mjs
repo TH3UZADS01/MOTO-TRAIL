@@ -29,7 +29,13 @@ export function buildJunctions(route){
     if(!nodes.has(s.node))nodes.set(s.node,[]);
     nodes.get(s.node).push(m);
     m.points=[];
-    for(let d=-120;d<turnLength+120;d+=1.5)m.points.push({d,p:sample(route,origin+d)});
+    // On short blocks the 120 m search can include the next intersection,
+    // giving two different nodes priority over the very same crossing.
+    // Split each straight halfway between consecutive turns.
+    const approach=Math.min(120,(origin-path.starts[s.start])/2);
+    const departure=Math.min(120,(path.starts[exit.turn]-path.starts[exit.start])/2);
+    for(let d=-1.5*Math.floor(approach/1.5);d<turnLength+departure;d+=1.5)
+      m.points.push({d,p:sample(route,origin+d)});
     m.turnLength=turnLength;
   });
   const zones=[];

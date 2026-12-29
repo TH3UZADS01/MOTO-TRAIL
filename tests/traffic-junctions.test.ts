@@ -42,6 +42,28 @@ function separated(a,b){
   const radius=(c,axis)=>axes(c).reduce((r,v,i)=>r+Math.abs(v[0]*axis[0]+v[1]*axis[1])*(i?trafficShape(c.type).w:trafficShape(c.type).l),0);
   return [...axes(a),...axes(b)].some(axis=>Math.abs((a.x-b.x)*axis[0]+(a.z-b.z)*axis[1])>=radius(a,axis)+radius(b,axis));
 }
+test('both ends of Beira-Mar clear opposing traffic and a queue with a truck',()=>{
+  const {sim,place,station}=setup(),{sections,path}=sim.route;
+  for(const access of ['brisa-acesso-0','brisa-acesso-2']){
+    const corner=(from:string,to:string)=>{
+      const section=sections.find((s,i)=>s.road===from&&sections[i+1]?.road===to);
+      return path.starts[section.turn];
+    };
+    const a=corner(access,'brisa-orla'),b=corner('brisa-orla',access);
+    for(const stagger of [-36,-12,0,12,36]){
+      const queue=[place(2,a-50,0,6),place(3,b-50-stagger,0,6),
+        place(4,a-70,TRUCK_TYPE,6),place(5,a-90,0,6)];
+      sim.cars=queue;sim.last=1000;
+      for(let i=0;i<230;i++){
+        sim.step([queue[0]],sim.last+200,undefined,[]);
+        for(const [j,car] of queue.entries())for(const other of queue.slice(j+1))
+          assert.ok(separated(car,other),access+' overlap at tick '+i);
+      }
+      for(const car of queue)assert.ok(station(car)>(car===queue[1]?b:a)+20,
+        access+' blocked vehicle '+car.id+' stagger '+stagger);
+    }
+  }
+});
 test('secondary traffic brakes, waits for the truck on the main road and resumes without body overlap',()=>{
   for(const dt of [.1,.5]){
     const {sim,ramp,main,place,station}=setup();

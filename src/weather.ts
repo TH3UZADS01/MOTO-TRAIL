@@ -1,7 +1,13 @@
 import { MathUtils } from 'three';
 
 const { smoothstep, lerp } = MathUtils;
-const frontSeconds = 840;
+export const frontSeconds = 19 * 60;
+
+// Broken cloud cover lets sunlight through showers. Only storm fronts
+// build a continuous cloud deck that hides the sun and its shafts.
+function rainClouds(peak:number) {
+  return .28 + .18 * peak + .54 * smoothstep(peak, .7, .97);
+}
 
 // A front is a pure function of the shared clock. Joining mid-storm also
 // restores the wet road and the delay between lightning and thunder.
@@ -22,7 +28,7 @@ export function sampleWeather(timeMs: number, hour: number, elevation: number, p
   const t = seconds - index * frontSeconds - start;
   const peak = .32 + .68 * random(seed + 3);
   const bank = smoothstep(t, -110, 12) * (1 - smoothstep(t, duration - 12, duration + 95));
-  let clouds = bank * (.72 + .28 * peak);
+  let clouds = bank * rainClouds(peak);
   let rain = peak * smoothstep(t, 0, 44) * (1 - smoothstep(t, duration - 48, duration))
     * (.94 + .06 * Math.sin(t * .089));
   let wet = Math.min(1, peak * 1.35) * smoothstep(t, 0, 85)
@@ -33,7 +39,7 @@ export function sampleWeather(timeMs: number, hour: number, elevation: number, p
   if (preview) {
     rain = preview === 'storm' ? 1 : preview === 'rain' ? .48 : 0;
     wet = preview === 'drying' ? .64 : rain > 0 ? 1 : 0;
-    clouds = rain > 0 ? .7 + .3 * rain : preview === 'drying' ? .26 : 0;
+    clouds = rain > 0 ? rainClouds(rain) : preview === 'drying' ? .26 : 0;
     mist = preview === 'fog' ? 1 : 0;
   }
 
@@ -49,7 +55,8 @@ export function sampleWeather(timeMs: number, hour: number, elevation: number, p
   const thunderAge = age - delay;
   const thunder = thunderAge >= 0 ? strength * Math.exp(-thunderAge * .78)
     * (.8 + .2 * Math.cos(thunderAge * 6)) : 0;
-  const visibility = Math.max(mist, rain * .85);
+  // Rain haze builds early. Local mountain fog can still be denser.
+  const visibility = Math.max(mist, rain * (1.7 - .7 * rain));
   const label = rain > .68 ? 'Temporal' : rain > .03 ? 'Chuva' : mist > .3 ? 'Neblina'
     : wet > .12 ? 'Pista molhada' : clouds > .45 ? 'Nublado' : 'Céu limpo';
   const windDirection=seconds/1700+.4*Math.sin(seconds/350);

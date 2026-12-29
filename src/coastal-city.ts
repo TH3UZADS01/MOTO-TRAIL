@@ -108,18 +108,20 @@ export function coastalCity(scene:T.Scene,hits:Obstacle[],workplaces:Workplace[]
   }
  }
  // Tile the promenade in short sections that follow the beach slope.
- for(let z=-396;z<160;z+=4){
-  for(const x of [6142,6158,6182,6198,6202]){
-   if((x<6195&&Math.abs(z+100)<8)||(x>6195&&Math.abs(z+20)<16))continue;
-   const y=height(x,z);
-   part(x,y-.08,z,4,.35,4.01,x>6195?0xebd6ac:0xc3bfae,slab);
-   floors.slab(x,y+.095,z,4,4.01);
-   if(x>6195)part(x,y+.104,z,.37,.026,4.01,teal);
+ for(let z=-400;z<160;z+=4){
+  for(const x of [6143,6157,6183,6197,6201]){
+   // Align the 4 m tiles with the edges of all three 8 m access roads.
+   const center=z+2;
+   if(x<6195?(center< -396||center>156||Math.abs(center+100)<4):Math.abs(center+20)<16)continue;
+   const y=height(x,center);
+   part(x,y-.08,center,4,.35,4.01,x>6195?0xebd6ac:0xc3bfae,slab);
+   floors.slab(x,y+.095,center,4,4.01);
+   if(x>6195)part(x,y+.104,center,.37,.026,4.01,teal);
   }
   if((z===-60||z===12||z===124||z===-216||z===-364)){
    for(let a=-4;a<=4;a++)part(6190,height(6190,z)+.13,z+a*.74,9,.025,.38,cream);
   }
-  if(z%20===0&&Math.abs(z+20)>18&&Math.abs(z+180)>20){
+  if(z> -400&&z%20===0&&Math.abs(z+20)>18&&Math.abs(z+180)>20){
    palm(6204,z,5.2+Math.sin(z));
    const y=height(6197,z);
    part(6197,y+2.45,z,.14,4.9,.14,glass,round);solid(6197,z,.18,.18);
