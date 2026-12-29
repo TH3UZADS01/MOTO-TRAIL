@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {getVehicle,type VehicleId} from './vehicles';
 
-type Update=(brightness:number,speed:number,rpm?:number,gear?:number)=>void;
+type Update=(brightness:number,speed:number,rpm?:number,gear?:number,highBeam?:boolean,km?:number)=>void;
 type Draw=(ctx:CanvasRenderingContext2D,kmh:number,rpm:number,gear:string)=>void;
 
 // Neutral chassis coordinates in mm, tilt from vertical, width and height.
@@ -164,7 +164,120 @@ function dial(id:VehicleId,body:T.Group,steering:T.Group,tach=false){
  },true);
 }
 
+// Build one clean backing per shared dial, sampling the paint immediately
+// above and below the baked needle. Never modify the source texture.
+const mlBackings=new WeakMap<T.Texture,HTMLCanvasElement>();
+function mlBacking(source:T.Texture,tach:boolean){
+ const cached=mlBackings.get(source);
+ if(cached)return cached;
+ const canvas=document.createElement('canvas');
+ canvas.width=source.image.width;canvas.height=source.image.height;
+ const ctx=canvas.getContext('2d')!;
+ ctx.drawImage(source.image,0,0);
+ const pixels=ctx.getImageData(0,0,canvas.width,canvas.height);
+ const data=pixels.data,stride=canvas.width*4;
+ for(let x=126;x<=337;x++){
+  const mid=Math.round(181+(x-180)*(tach ? .225 : .34));
+  const half=x<212?18:14;
+  const start=(mid-half)*stride+x*4,end=(mid+half)*stride+x*4;
+  for(let i=start+stride;i<end;i+=stride){
+   const t=(i-start)/(end-start);
+   const red=data[i]-data[i+1];
+   if(red<12 && (x<310 || Math.abs(t-.5)>.32))continue;
+   const shade=Math.min(53,data[start+1]*(1-t)+data[end+1]*t);
+   data[i]=shade+3;data[i+1]=shade;data[i+2]=shade+5;
+  }
+ }
+ ctx.putImageData(pixels,0,0);
+ mlBackings.set(source,canvas);
+ return canvas;
+}
+
+// Angles in the mirrored source image, at each numbered tick. The first
+// and last intervals on both factory scales are shorter than the others.
+const mlKmh=[.35,0,-.64,-1.32,-1.86,-2.5,-3.14,-3.56];
+const mlRpm=[.225,0,-.32,-.67,-1.02,-1.36,-1.74,-2.08,-2.45,-2.8,-3.14,-3.48];
+function mlAngle(ticks:number[],position:number){
+ const i=Math.min(Math.floor(position),ticks.length-2);
+ return T.MathUtils.lerp(ticks[i],ticks[i+1],position-i);
+}
+
+// ML faces are mirrored in the SketchUp atlas. Work in the original image
+// coordinates so the bezels, numbers and switch icons stay on the stock UVs.
+function mlFace(steering:T.Group,index:number){
+ const mesh=steering.getObjectByName('Steering_PAINEL_'+index) as T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>;
+ const material=mesh.material,source=material.map;
+ let ctx:CanvasRenderingContext2D|undefined,last=-1,tripStart:number|undefined;
+ return (level:number,value:number,km=0)=>{
+  if(!source?.image?.width)return;
+  material.emissiveIntensity=level*.85;
+  if(!ctx){
+   const canvas=document.createElement('canvas');
+   canvas.width=source.image.width;canvas.height=source.image.height;
+   ctx=canvas.getContext('2d')!;
+   const map=new T.CanvasTexture(canvas);
+   map.colorSpace=T.SRGBColorSpace;map.wrapS=map.wrapT=T.RepeatWrapping;
+   material.map=material.emissiveMap=map;
+   material.emissive.setHex(0xffffff);
+   material.needsUpdate=true;
+  }
+  // The lower mechanical counter tracks tenths since this bike was mounted.
+  const tenths=Math.floor(km*10);
+  if(level)tripStart=Math.min(tripStart??tenths,tenths);
+  const state=value+tenths*1000;
+  if(last===state)return;
+  last=state;
+  ctx.drawImage(index===3?source.image:mlBacking(source,index===1),0,0);
+  if(index===3){
+   // Leave the unconnected turn indicator dark.
+   ctx.fillStyle='rgba(0,0,0,.69)';
+   ctx.fillRect(0,0,159,135);
+   if(!(value&1))ctx.fillRect(0,135,159,78);
+   if(!(value&2))ctx.fillRect(0,213,159,78);
+   ctx.globalCompositeOperation='lighter';
+   if(value&1){ctx.fillStyle='#1251ba';ctx.fillRect(17,149,127,59)}
+   if(value&2){ctx.fillStyle='#049843';ctx.fillRect(17,216,127,64)}
+   ctx.globalCompositeOperation='source-over';
+  }else{
+   const tach=index===1;
+   if(!tach){
+    ctx.save();ctx.translate(172,132);ctx.scale(-1,1);
+    ctx.fillStyle='#161719';ctx.fillRect(-66,-16,132,32);
+    ctx.fillStyle='#eee8dd';ctx.textAlign='center';ctx.font='bold 30px monospace';
+    ctx.fillText(String(Math.floor(km)%1000000).padStart(6,'0'),0,10);
+    const trip=String((tenths-(tripStart??tenths))%10000).padStart(4,'0');
+    ctx.fillStyle='#161719';ctx.fillRect(-62,98,125,34);
+    ctx.fillStyle='#eee8dd';ctx.fillRect(32,98,31,34);
+    ctx.font='bold 30px monospace';
+    for(let i=0;i<4;i++){
+     if(i===3)ctx.fillStyle='#161719';
+     ctx.fillText(trip[i],-46+i*31,125);
+    }
+    ctx.restore();
+   }
+   ctx.save();ctx.translate(180,181);
+   ctx.rotate(tach?mlAngle(mlRpm,value/10):mlAngle(mlKmh,value/20));
+   ctx.fillStyle='#fc392a';
+   ctx.beginPath();ctx.moveTo(-39,-7);ctx.lineTo(151,-3);ctx.lineTo(151,3);ctx.lineTo(-39,7);ctx.fill();
+   ctx.fillStyle='#fff7e6';ctx.fillRect(144,-3,10,6);
+   ctx.fillStyle='#38373a';ctx.beginPath();ctx.arc(0,0,12,0,Math.PI*2);ctx.fill();
+   ctx.restore();
+  }
+  material.map!.needsUpdate=true;
+ };
+}
+
+function mlInstruments(steering:T.Group):Update{
+ const tach=mlFace(steering,1),speedo=mlFace(steering,2),lamps=mlFace(steering,3);
+ return (level,speed,rpm=0,gear=0,high=false,km=0)=>{
+  tach(level,T.MathUtils.clamp(Math.round(rpm/100),0,110));
+  speedo(level,Math.min(140,Math.round(Math.abs(speed)*3.6)),km);
+  lamps(level,level?Number(high)+(gear===0?2:0):0);
+ };
+}
+
 export function bindInstruments(id:VehicleId,body:T.Group,steering:T.Group):Update{
+ if(id==='urban')return mlInstruments(steering);
  if(id==='ktm450')return ()=>{};
  const placement=screens[id];
  const main=placement?lcd(id,body,steering,placement):dial(id,body,steering);

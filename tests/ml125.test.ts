@@ -4,6 +4,100 @@ import {capacities} from '../src/fuel';
 import {Ride} from '../src/riding';
 import {getVehicle} from '../src/vehicles';
 import model from '../src/assets/ml125-model.json';
+import * as T from 'three';
+import {bindInstruments} from '../src/instruments';
+import {createBike,disposeBike} from '../src/vehicle-models';
+
+test('stock dials, odometer and lamps refresh independently without a generic overlay',()=>{
+ const bars=new T.Group(),angles:number[]=[],labels:string[]=[];
+ const faces=[1,2,3].map(i=>{
+  const mesh=new T.Mesh(new T.PlaneGeometry(),new T.MeshStandardMaterial());
+  mesh.name='Steering_PAINEL_'+i;
+  mesh.material.map=new T.Texture({width:361,height:361} as HTMLImageElement);
+  bars.add(mesh);
+  return mesh.material;
+ });
+ const ctx={
+  drawImage(){},getImageData:()=>({data:new Uint8ClampedArray(361*361*4)}),putImageData(){},
+  save(){},restore(){},translate(){},scale(){},rotate(a:number){angles.push(a)},
+  beginPath(){},moveTo(){},lineTo(){},fill(){},arc(){},fillRect(){},fillText(s:string){labels.push(s)}
+ };
+ const previous=Object.getOwnPropertyDescriptor(globalThis,'document');
+ Object.defineProperty(globalThis,'document',{configurable:true,value:{createElement:()=>({getContext:()=>ctx})}});
+ try{
+  const update=bindInstruments('urban',new T.Group(),bars);
+  update(1,0,1500,0,false,1234);
+  assert.equal(bars.children.length,3);
+  assert.deepEqual(angles,[-.16,.35]);
+  assert.equal(labels[0],'001234');
+  const revisions=()=>faces.map(m=>m.map!.version);
+  const [tach,speed,lights]=revisions();
+  update(.4,0,1500,0,false,1234);
+  assert.deepEqual(revisions(),[tach,speed,lights]);
+  update(1,0,8000,1,false,1234);
+  assert.deepEqual(revisions(),[tach+1,speed,lights+1]);
+  update(1,80/3.6,8000,1,true,1234.2);
+  assert.deepEqual(revisions(),[tach+1,speed+1,lights+2]);
+  assert.deepEqual(angles.slice(-2),[-2.45,-1.86]);
+  assert.equal(labels.at(-1),'2');
+  update(0,0,0,0,false,1234.2);
+  assert.ok(faces.every(m=>m.emissiveIntensity===0));
+ }finally{
+  if(previous)Object.defineProperty(globalThis,'document',previous);
+  else Reflect.deleteProperty(globalThis,'document');
+ }
+});
+
+test('ML has only the two moving levers, with no second chrome blade at either grip',()=>{
+ const bike=createBike('urban');
+ try{
+  assert.equal(bike.levers.length,2);
+  const chrome=bike.steering.getObjectByName('Steering_CROMADO') as T.Mesh;
+  const {index,attributes:{position:p}}=chrome.geometry;
+  let tube=false;
+  for(let i=0;i<index!.count;i+=3){
+   const a=index!.getX(i),b=index!.getX(i+1),c=index!.getX(i+2);
+   if(a===b&&b===c)continue;
+   const x=Math.abs(p.getX(a)+p.getX(b)+p.getX(c))/3;
+   const z=(p.getZ(a)+p.getZ(b)+p.getZ(c))/3+.305;
+   const y=(p.getY(a)+p.getY(b)+p.getY(c))/3+.9;
+   if(x>.27&&y>1){
+    assert.ok(z<.21,'static blade in front of grip');
+    tube=true;
+   }
+  }
+  assert.ok(tube);
+ }finally{disposeBike(bike)}
+});
+
+test('ML bag sits on tank and the GPS clears both factory dials',()=>{
+ const bike=createBike('urban');
+ try{
+  bike.applyStyle({kit:{tankBag:'on',gps:'on',guards:'on',barEnds:'pcx',baggage:'roll',topCase:'aluminium'}});
+  bike.root.updateMatrixWorld(true);
+  const bounds=(name:string)=>new T.Box3().setFromObject(bike.body.getObjectByName(name)!,true);
+  const tank=bounds('Body_Paint'),bag=bounds('kit-tankBag');
+  assert.ok(bag.min.y<tank.max.y && bag.max.y>tank.max.y+.08 && bag.min.y>tank.max.y-.04);
+  const gps=bounds('kit-gps');
+  assert.ok(gps.min.x>bounds('Steering_PAINEL_1').max.x);
+  assert.ok(gps.max.x<.30);
+  for(const turn of [-.55,0,.55]){
+   bike.setSteering(turn);
+   bike.root.updateMatrixWorld(true);
+   for(const name of ['kit-gps','kit-guards','kit-pcx']){
+    const point=new T.Vector3();
+    bike.body.getObjectByName(name)!.traverseVisible(o=>{
+     if(!(o instanceof T.Mesh))return;
+     const p=o.geometry.attributes.position;
+     for(let i=0;i<p.count;i++){
+      point.fromBufferAttribute(p,i).applyMatrix4(o.matrixWorld);
+      assert.ok(!bag.containsPoint(point),name+' touches the bag at '+turn);
+     }
+    });
+   }
+  }
+ }finally{disposeBike(bike)}
+});
 
 test('ML 125 retains the urban garage slot and engine sound',()=>{
  const spec=getVehicle('urban');

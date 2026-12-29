@@ -6,6 +6,9 @@ import type {VehicleId} from './vehicles';
 // Half-open index spans of the blades and ball ends in the packed Steering
 // meshes. Their housings, switches, mirrors and guards stay on the bar.
 const fixed:Partial<Record<VehicleId,Record<string,number[]>>>={
+ // ML chrome also contains the handlebar tube between the blade spans.
+ urban:{CROMADO:[0,102,150,153,168,495,5433,5436,5439,5442,5469,5484,5559,5562,
+  5571,5772,5778,5781,5787,5808,5811,5865]},
  pop:{Rubber:[3432,5160]},
  cub:{Atlas:[3540,3702]},
  cg150:{Steering_Material0:[12135,12369,16989,25551]},

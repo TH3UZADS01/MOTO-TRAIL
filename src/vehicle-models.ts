@@ -47,7 +47,7 @@ export function createBike(id:VehicleId='pop',registration=plate('Moto Trail',id
  const mounts:Record<VehicleId,[number,number,number,number]>={
   pop:[.857,-.66,.868,-1.00], cub:[.854,-.65,.866,-.99],
   cg150:[.891,-.67,.946,-1.04], biz:[.826,-.584,.84,-.91], r15:[.906,-.63,.927,-.915], xj6:[.934,-.69,.97,-1.03], harley:[.834,-.61,.96,-1.07], ktm450:[1.03,-.565,1.06,-.90], sahara:[1.073,-.655,1.145,-1.055],
-  urban:[.868,-.62,.862,-.975], caloi:[.81,-.65,.824,-1.01],
+  urban:[.838,-.603,.899,-.975], caloi:[.81,-.65,.824,-1.01],
   gsx750:[.9,-.65,.93,-.95],twister:[.905,-.68,.916,-1.055], xt660r:[1,-.675,1.04,-1.045],tiger800:[1,-.68,1.03,-1.05],africaTwin:[1.00,-.54,1.025,-.88],r1200gs:[1.077,-.70,1.107,-1.09]
  };
  const [passengerY,passengerZ,rackY,tailZ]=mounts[id];

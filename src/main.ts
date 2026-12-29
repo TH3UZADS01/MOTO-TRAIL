@@ -3888,7 +3888,8 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         handLevers,ignition,
       );
     bike.instruments(ignition.inserted&&!foot.stored&&activeBattery().batteryCharge>0?brightness:0,
-      ride.speed,ride.engine.indicatedRpm,ride.gear);
+      ride.speed,ride.engine.indicatedRpm,ride.gear,headlightOn && highBeam,
+      ride.spec.id==='urban'?(career.state.garage.urban?.km??0)+(pendingWear.get('urban')?.km??0):0);
     bike.brakeLight.update(playing && !refueling ? ride.brakeInput : 0, dt);
     if (!ride.fallen)
       applyBikePose(
