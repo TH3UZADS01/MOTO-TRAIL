@@ -360,15 +360,19 @@ export function mountCloudMenu(blocked:()=>string,flush:()=>void,onWriterLost?:(
   if(next||prev)fields[(index+fields.length+(next?1:-1))%fields.length]?.focus();
   else if(confirm)fields[index]?.click();
  }
- let currentTiming=!currentOwner();
+ const timingKey=profileKey('carrier-timing');
+ let currentTiming:1|2|3=currentOwner()?1:3;
+ try{if(localStorage.getItem(timingKey)==='3')currentTiming=3}catch{/* Storage unavailable. */}
  async function supportsCarrier(){
   if(!client)return false;
   const {data}=await client.rpc('moto_carrier_version');
-  if(data===2)currentTiming=true;
-  return data===1||data===2;
+  if(data!==1&&data!==2&&data!==3)return false;
+  currentTiming=data;
+  try{localStorage.setItem(timingKey,String(data))}catch{/* Use the negotiated version for this session. */}
+  return true;
  }
  if(currentOwner())void supportsCarrier().catch(()=>{ /* Offline accounts retain the original minimum. */ });
- return {dialog,open,pad,carrierTiming:()=>currentTiming?2 as const:1 as const,carrierReady:async()=>!currentOwner()||await supportsCarrier(),pix:async(request:import('./cloud-sync').PixRequest)=>{
+ return {dialog,open,pad,carrierTiming:()=>currentTiming,carrierReady:async()=>!currentOwner()||await supportsCarrier(),pix:async(request:import('./cloud-sync').PixRequest)=>{
   if(!sync)throw Error('Entre no Moto Trail Cloud para ter uma chave Pix.');
   flush();
   return sync.pix(request);

@@ -1,4 +1,4 @@
-import {assign,available,candidates,commission,dismiss,free,level,openCarrier,outstanding,payBill,quote,total,type Carrier} from './carrier';
+import {assign,available,candidates,commission,dismiss,free,level,openCarrier,outstanding,payBill,quote,remainingMs,total,type Carrier} from './carrier';
 import {cash,type Career,type Job} from './career';
 import {dateLabel,today} from './finance';
 import {getVehicle,type VehicleId} from './vehicles';
@@ -6,7 +6,7 @@ import {maintenanceFor} from './maintenance';
 import {capacities,formatLiters} from './fuel';
 
 export type CompanyApi={active:()=>VehicleId;ready:()=>Promise<boolean>;change:(edit:(s:Career)=>void)=>Promise<void>};
-export type Dispatch={job:Job;timing?:1|2;send:(who:number,timing?:1|2)=>Promise<void>};
+export type Dispatch={job:Job;timing?:1|2|3;send:(who:number,timing?:1|2|3)=>Promise<void>};
 function duration(seconds:number){
  const n=Math.max(0,Math.ceil(seconds));
  return n<60?n+' s':Math.floor(n/60)+' min'+(n%60?' '+n%60+' s':'');
@@ -14,6 +14,7 @@ function duration(seconds:number){
 const money=(cents:number)=>cash(cents/100);
 const sum=(a:number[])=>a.reduce((n,v)=>n+v,0);
 export function companyPage(root:HTMLElement,s:Career,api:CompanyApi,refresh:()=>void,dispatch?:Dispatch){
+ const timers:(()=>void)[]=[];
  const panel=document.createElement('section');panel.className='carrier';root.append(panel);
  function add<K extends keyof HTMLElementTagNameMap>(tag:K,text:string,parent:HTMLElement=panel){
   const el=document.createElement(tag);el.textContent=text;parent.append(el);return el;
@@ -86,7 +87,9 @@ export function companyPage(root:HTMLElement,s:Career,api:CompanyApi,refresh:()=
   const bar=add('progress','',card);bar.max=8;bar.value=lv===5?8:c.xp[who]%8;
   add('small',lv===5?'Nível máximo':bar.value+'/8 entregas para subir',card);
   if(trip?.event==='gorjeta')add('small','Gorjeta prevista · '+money(Math.round(trip.gross*.05)),card);
-  add('span',(trip?'Em rota · '+duration((trip.due-s.finance!.time)/1000)+(trip.event==='chuva'?' · Chuva':trip.event==='pneu'?' · Pneu furado':''):'Livre')+' · '+(c.day===today(s)?c.used[who]:0)+'/3 hoje',card);
+  const status=add('span','',card);
+  const update=()=>status.textContent=(trip?'Em rota · '+duration(remainingMs(trip,s.finance!.time)/1000)+(trip.event==='chuva'?' · Chuva':trip.event==='pneu'?' · Pneu furado':''):'Livre')+' · '+(c.day===today(s)?c.used[who]:0)+'/3 hoje';
+  update();if(trip)timers.push(update);
   add('b',getVehicle(bike).name+' · '+formatLiters(s.tanks?.[bike]??capacities[bike]),card);
   add('small','Óleo '+Math.round(m.oilLevel)+'% · Pneus '+Math.round(s.garage[bike]?.pneus??100)+'% · Bateria '+Math.round(m.batteryHealth)+'%',card);
   add('small',b.count[who]+' entregas no mês · Comissão '+money(b.fees[who])+' · Repasse '+money(b.sales[who]-b.fees[who])+' · Custos '+money(total(b,who)),card);
@@ -106,4 +109,5 @@ export function companyPage(root:HTMLElement,s:Career,api:CompanyApi,refresh:()=
   add('small',intro,row);
   if(c.crew.length<2)choose(row,i);
  });
+ return ()=>timers.forEach(update=>update());
 }

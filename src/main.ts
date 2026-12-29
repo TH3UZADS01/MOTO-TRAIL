@@ -4617,6 +4617,19 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   }
   career.onNewDay(checkInstallments);
   career.collectAutopay();
+  // The simulation stops in menus. Check real deadlines even while paused.
+  setInterval(()=>{
+    const crew=career.state.carrier?.crew;
+    if(!crew||network.recovery)return;
+    try{
+      if(cloudMenu.carrierTiming()===3&&crew.some(w=>w.trip&&w.trip.realDue===undefined))
+        career.resumeDeliveries();
+      else if(crew.some(w=>w.trip?.realDue!==undefined&&w.trip.realDue<=Date.now()))
+        career.collectAutopay();
+      else return;
+      phone.refreshCompany();
+    }catch{notify('Falha ao salvar entregas da transportadora')}
+  },1000);
   if(overdueBikes(career.state).length)checkInstallments();
   if(!trafficPreview)network.restore();
   requestAnimationFrame(frame);

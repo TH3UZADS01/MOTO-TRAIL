@@ -1,4 +1,4 @@
-import {lent,needsSettlement,settle,type Carrier} from './carrier';
+import {lent,needsSettlement,resumeTrips,settle,type Carrier} from './carrier';
 import {license} from './license';
 import {oilInterval} from './oil';
 import {maintenanceFor} from './maintenance';
@@ -353,6 +353,10 @@ export function openCareer(){
  }
  return {
   get state(){return current},get freightSession(){return session},canceledOnLoad,changeNow,change,collectAutopay,
+  resumeDeliveries(){
+   const savedAt=Date.parse(localProgress().read().updatedAt);
+   changeNow(s=>resumeTrips(s,savedAt));
+  },
   refreshBank(){current=readCurrent();collectAutopay()},
   onNewDay(listener:()=>void){onNewDay=listener},
   onFreightChange(listener:(prioritized?:boolean)=>void){onFreightChange=listener},

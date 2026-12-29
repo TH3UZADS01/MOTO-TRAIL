@@ -1,4 +1,4 @@
-import {tripRoute,type Carrier,type Trip} from './carrier';
+import {remainingMs,tripRoute,type Carrier,type Trip} from './carrier';
 import type {Courier,Delivery} from './couriers.mjs';
 import {freightPath,type MapPoint,type RoadPath} from './navigation';
 import {ground} from './terrain';
@@ -49,13 +49,15 @@ export class CourierRoutes{
   const pose={id:t.id,rider,x:from.x,y:0,z:from.z,heading:0,speed:path.length*1000/(t.due-start)};
   return {path,start,pose};
  }
- update(c:Carrier|undefined,now:number){
+ update(c:Carrier|undefined,now:number,wallTime=Date.now()){
   this.poses.length=0;
   if(!c&&!this.runs.size)return;
   for(const id of this.runs.keys())if(!c?.crew.some(w=>w.trip?.id===id))this.runs.delete(id);
   if(!c)return;
   for(const {bike,trip} of c.crew){
-   if(!trip||now>=trip.due)continue;
+   if(!trip)continue;
+   const left=remainingMs(trip,now,wallTime);
+   if(left<=0)continue;
    let run=this.runs.get(trip.id);
    if(run===undefined){
     run=this.prepare(trip,{...this.appearance(bike),name:c.name,vest:c.color})??null;
@@ -63,7 +65,7 @@ export class CourierRoutes{
    }
    if(!run)continue;
    const {start,path,pose}=run;
-   const p=path.at((now-start)/(trip.due-start));
+   const p=path.at(1-left/(trip.due-start));
    pose.x=p.x;pose.z=p.z;pose.y=ground(p.x,p.z,p.y);pose.heading=p.heading;
    this.poses.push(pose);
   }

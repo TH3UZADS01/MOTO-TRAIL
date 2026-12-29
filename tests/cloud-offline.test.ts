@@ -945,7 +945,7 @@ async function migrate031(pg:PGlite){
  await pg.exec(await readFile(new URL('../supabase/migrations/031_motorcycle_maintenance.sql',import.meta.url),'utf8'));
 }
 
-import {openCarrier,assign,delegate,settle,payBill} from '../src/carrier';
+import {openCarrier,assign,delegate,settle,payBill,resumeTrips} from '../src/carrier';
 test('039 carrier validates dispatch and credits only one saved receipt',async t=>{
  const seed=profileStore(storage(),null).read();
  Object.assign(seed.data.career,{completedFreights:30,owned:['pop','cg150','biz'],garage:{pop:factory(),cg150:factory(),biz:factory()},tanks:{biz:0}});
@@ -965,16 +965,16 @@ test('039 carrier validates dispatch and credits only one saved receipt',async t
  await change(s=>openCarrier(s,'Vale','#ff1234'));
  await change(s=>assign(s,1,'biz','pop'));
  const job={id:crypto.randomUUID(),name:'Pacote',from:{x:0,z:0,name:'A'},to:{x:1000,z:0,name:'B'},vehicle:'pop' as const,returning:false,pickup:false,load:1,referenceKm:1,pay:175};
- await assert.rejects(change(s=>delegate(s,1,job,.5)),RejectedProgress);
+ await assert.rejects(change(s=>delegate(s,1,job,.5,2)),RejectedProgress);
  await pg.exec('reset role');
  await pg.exec(await readFile(new URL('../supabase/migrations/040_carrier_timing.sql',import.meta.url),'utf8'));
  await pg.exec('set role authenticated');
  assert.equal((await pg.query('select public.moto_carrier_version() as version')).rows[0].version,2);
  await assert.rejects(change(s=>{
-  delegate(s,1,job,.5);
+  delegate(s,1,job,.5,2);
   s.carrier!.crew[0].trip!.due-=2000;
  }),RejectedProgress);
- await change(s=>delegate(s,1,job,.5));
+ await change(s=>delegate(s,1,job,.5,2));
  const before=head.document.data.career.money;
  await assert.rejects(change(s=>{s.carrier!.crew[0].trip=undefined;s.money+=105}),RejectedProgress);
  await change(s=>{s.finance!.time=s.carrier!.crew[0].trip!.due});
@@ -985,6 +985,25 @@ test('039 carrier validates dispatch and credits only one saved receipt',async t
  await change(settle);
  await change(payBill);
  assert.equal(head.document.data.career.finance!.bank,100000-3570);
+ await change(s=>delegate(s,1,job,.5,2));
+ await pg.exec('reset role');
+ await pg.exec(await readFile(new URL('../supabase/migrations/046_carrier_realtime.sql',import.meta.url),'utf8'));
+ await pg.exec('set role authenticated');
+ assert.equal((await pg.query('select public.moto_carrier_version() as version')).rows[0].version,3);
+ await change(s=>resumeTrips(s,Date.parse(head.document.updatedAt)));
+ await change(s=>{s.finance!.time=s.carrier!.crew[0].trip!.due});
+ await change(settle);
+ await assert.rejects(change(s=>{
+  delegate(s,1,job,.5);
+  s.carrier!.crew[0].trip!.realDue=1;
+ }),RejectedProgress);
+ await change(s=>delegate(s,1,{...job,referenceKm:.01},.5));
+ const paused=head.document.data.career.finance!.time;
+ await assert.rejects(change(s=>{s.carrier!.crew[0].trip!.realDue=1;settle(s)}),RejectedProgress);
+ await new Promise(resolve=>setTimeout(resolve,1100));
+ await change(settle);
+ assert.equal(head.document.data.career.finance!.time,paused);
+ assert.equal(head.document.data.career.money,before+315);
 });
 test('037 and 038 validate the Sunday fee, payouts across timing versions and a repeated or legacy write',async t=>{
  const seed=profileStore(storage(),null).read();

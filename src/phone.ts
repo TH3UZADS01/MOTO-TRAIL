@@ -249,8 +249,10 @@ export function mountPhone(api:{
   }
   live();
  }
+ let updateCompany:(()=>void)|undefined;
  let updateClock=()=>{};
  function draw(next:typeof page,tab=0){
+  updateCompany=undefined;
   page=next;
   preview=undefined;frozen=false;lens.reset();
   dialog.classList.toggle('phone-camera',page==='camera');
@@ -283,7 +285,7 @@ export function mountPhone(api:{
    }
    const balance=button('',apps.Monetra);balance.className='phone-row';
    add('small','Monetra · Conta corrente',balance);add('b',api.balance(),balance);
-  }else if(page==='carrier')companyPage(dialog,api.career(),api.company,()=>draw('carrier'),dispatch);
+  }else if(page==='carrier')updateCompany=companyPage(dialog,api.career(),api.company,()=>draw('carrier'),dispatch);
   else if(page==='camera')cameraPage();
   else if(page==='monetra')monetra(tab);
   else if(page==='stories')api.stories(dialog);
@@ -328,8 +330,8 @@ export function mountPhone(api:{
   },open(offer?:Dispatch){
    dispatch=offer;
    draw(offer?'carrier':'home');dialog.showModal();
-   const timer=setInterval(()=>updateClock(),1000);
+   const timer=setInterval(()=>{updateClock();updateCompany?.()},1000);
    dialog.addEventListener('close',()=>{clearInterval(timer);dispatch=undefined;lens.reset();preview=undefined;dialog.replaceChildren()},{once:true});
-  },refresh(){if(dialog.open)draw(page)},
+  },refreshCompany(){if(dialog.open&&page==='carrier')draw(page)},refresh(){if(dialog.open)draw(page)},
   back(){if(dispatch||page==='home')dialog.close();else draw('home')}};
 }

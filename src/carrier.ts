@@ -17,7 +17,7 @@ export const candidates=[
  ['Rosa',5,'Levo sua carga com dez anos de experiência.']
 ] as const;
 export const costs=['Gasolina','Óleo','Junta','Vela','Bateria','Pneus','Freios','Motor','Suspensão'] as const;
-export type Trip={id:string;due:number;km:number;gross:number;event:'normal'|'gorjeta'|'pneu'|'chuva'};
+export type Trip={id:string;due:number;realDue?:number;km:number;gross:number;event:'normal'|'gorjeta'|'pneu'|'chuva'};
 export type Employee={who:number;bike:VehicleId;trip?:Trip};
 type Expense={who:number;bike:VehicleId;day:number;item:typeof costs[number];amount:number};
 type Account={month:string;expenses:Expense[];sales:number[];fees:number[];count:number[]};
@@ -49,7 +49,7 @@ export function readCarrier(raw:unknown,s:State){
  for(const w of c.crew){
   if(!w||!only(w,['who','bike','trip'])||!integer(w.who)||w.who>=5||!s.owned.includes(w.bike)||c.crew.some(v=>v!==w&&(!v||v.bike===w.bike||v.who===w.who)))return;
   const t=w.trip;
-  if(t!==undefined&&(!t||!only(t,['id','due','km','gross','event'])||typeof t.id!=='string'||!t.id||t.id.length>64||(!Number.isSafeInteger(t.due)||t.due<0||t.due>=1e15)||!integer(t.gross)||!t.gross||t.gross>5000000||
+  if(t!==undefined&&(!t||!only(t,['id','due','realDue','km','gross','event'])||typeof t.id!=='string'||!t.id||t.id.length>64||(!Number.isSafeInteger(t.due)||t.due<0||t.due>=1e15)||t.realDue!==undefined&&(!Number.isSafeInteger(t.realDue)||t.realDue<=0||t.realDue>=1e15)||!integer(t.gross)||!t.gross||t.gross>5000000||
     !Number.isFinite(t.km)||t.km<=0||t.km>200||!['normal','chuva','gorjeta','pneu'].includes(t.event)))return;
  }
  return c;
@@ -73,7 +73,7 @@ export function dismiss(s:Career,who:number){
  if(!w||w.trip)throw Error('Aguarde o fim da entrega.');
  c.crew=c.crew.filter(v=>v!==w);
 }
-export function quote(c:Carrier,who:number,j:Job,timing:1|2=2){
+export function quote(c:Carrier,who:number,j:Job,timing:1|2|3=3){
  const lv=level(c,who),percent=commission(lv),km=j.referenceKm!;
  const gross=Math.round(j.pay*100),fee=Math.round(gross*percent/100);
  // 90 km/h over the road distance, plus 17/14/11/8/5% at levels 1–5.
@@ -101,7 +101,7 @@ export function tripRoute(t:Trip){
  if(!Number.isSafeInteger(start)||start<0||start>=t.due||[x,z,tx,tz].some(v=>Math.abs(v)>40000))return;
  return {start,from:{x,z},to:{x:tx,z:tz}};
 }
-export function delegate(s:Career,who:number,j:Job,roll=Math.random(),timing:1|2=2){
+export function delegate(s:Career,who:number,j:Job,roll=Math.random(),timing:1|2|3=3){
  const c=s.carrier!,w=c.crew.find(v=>v.who===who);
  const {km,lv,seconds,gross}=quote(c,who,j,timing);
  if(!w||!free(s,w)||!Number.isFinite(km)||km<=0||km>200||!Number.isSafeInteger(gross)||gross<=0||gross>5000000||
@@ -113,7 +113,18 @@ export function delegate(s:Career,who:number,j:Job,roll=Math.random(),timing:1|2
  const bad=.15-.025*(lv-1);
  const event=roll<bad/2?'pneu':roll<bad?'chuva':roll>1-.04*lv?'gorjeta':'normal';
  const due=ledger(s).time+seconds*1000+(['pneu','chuva'].includes(event)?30000:0);
- w.trip={id:dispatchId(j,ledger(s).time),due,km,gross,event};
+ const start=ledger(s).time;
+ w.trip={id:dispatchId(j,start),due,km,gross,event};
+ if(timing===3)w.trip.realDue=Date.now()+(due-start);
+}
+// Either clock can finish a trip. Riding advances both, so never add them.
+export function remainingMs(t:Trip,gameTime:number,now=Date.now()){
+ return Math.min(t.due-gameTime,(t.realDue??Infinity)-now);
+}
+export function resumeTrips(s:Career,savedAt:number){
+ for(const {trip} of s.carrier?.crew??[]){
+  if(trip&&trip.realDue===undefined)trip.realDue=savedAt+Math.max(0,trip.due-ledger(s).time);
+ }
 }
 function service(s:Career,w:Employee,trip:Trip,lv:number){
  const {bike:id,who}=w,g=equipment(s,id),m=editMaintenance(s,id),km=trip.km*(1-.10*(lv-1));
@@ -155,7 +166,7 @@ export function payBill(s:Career){
 }
 export function needsSettlement(s:Career){
  const c=s.carrier;
- return c&&(month(s)!==c.book.month||c.auto&&outstanding(c)>0&&s.finance!.bank>=outstanding(c)||c.crew.some(w=>w.trip&&w.trip.due<=s.finance!.time));
+ return c&&(month(s)!==c.book.month||c.auto&&outstanding(c)>0&&s.finance!.bank>=outstanding(c)||c.crew.some(w=>w.trip&&remainingMs(w.trip,s.finance!.time)<=0));
 }
 export function settle(s:Career){
  const c=s.carrier!;
@@ -170,7 +181,7 @@ export function settle(s:Career){
  if(c.auto&&outstanding(c)&&ledger(s).bank>=outstanding(c))payBill(s);
  for(const w of c.crew){
   const t=w.trip,i=w.who;
-  if(!t||t.due>ledger(s).time)continue;
+  if(!t||remainingMs(t,ledger(s).time)>0)continue;
   const lv=level(c,i),fee=Math.round(t.gross*commission(lv)/100),gross=t.gross+(t.event==='gorjeta'?Math.round(t.gross*.05):0);
   service(s,w,t,lv);
   c.book.sales[i]+=gross;c.book.fees[i]+=fee;c.book.count[i]++;c.xp[i]++;
