@@ -129,7 +129,8 @@ function garment(mesh:T.Mesh, piece:Piece,side:number){
    }
   }
   color.needsUpdate=pos.needsUpdate=true;
-  g.computeVertexNormals();
+  // Only the exposed forearm changes shape here. Preserve authored cloth normals.
+  if(piece==='forearm')g.computeVertexNormals();
   g.computeBoundingSphere();
  };
 }

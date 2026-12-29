@@ -60,7 +60,8 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
  const mesh=(parent:T.Object3D,g:T.BufferGeometry,m:T.Material)=>{const o=new T.Mesh(g,m);o.castShadow=o.receiveShadow=true;parent.add(o);return o};
  const ell=(parent:T.Object3D,m:T.Material,x:number,y:number,z:number,a:number,b:number,c:number,piece?:keyof typeof traveller)=>{const o=mesh(parent,piece?travellerGeometry(piece):new T.SphereGeometry(1,12,8),m);const offset=parent===root?1:size;o.position.set(x*offset,y*offset,z*offset);o.scale.set(a*size,b*size,c*size);return o};
  const hips=joint(root,'Pelvis'),spine=joint(hips,'Spine',0,.025*size),chest=joint(spine,'Chest',0,.24*size);
- const pants=ell(hips,cloth,0,0,0,.14,.11,.14,'hips');
+ const pants=mesh(hips,ridingJeans(false),cloth);
+ pants.scale.setScalar(size);
  const jacket=ell(chest,cloth,0,0,0,.175,.25,.12,'torso');
  const {bind,bindHelmet,setOutfit:dress,updateHood,setTiedHair,needsBun}=wardrobe(chest,cloth,size,jacket);
  bind(jacket,'torso');bind(pants,'hips');
@@ -251,14 +252,14 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   const label=side===1?'Left':'Right';
   const shoulderJoint=joint(chest,label+' Shoulder',side*.16*size,.14*size,.05*size);
   const hipJoint=joint(hips,label+' Hip',side*.12,-.02,.01);
-  const piece=(name:'upperArm'|'forearm'|'thigh'|'shin')=>bind(mesh(root,travellerGeometry(name),cloth),name,side);
+  const piece=(name:'upperArm'|'forearm'|'shin')=>bind(mesh(root,travellerGeometry(name),cloth),name,side);
   const glove=mesh(root,handGeometry(),cloth);
   glove.scale.set(-side*.045*size,.04*size,.055*size);
   const boot=ell(root,cloth,0,0,0,.055,.04,.09,'boot');
   bind(glove,'glove');bind(boot,'boot',side);
   const arm=rigidChain(shoulderJoint,piece('upperArm'),piece('forearm'),glove,label+' Arm',
    RIDER_TUNING.upperArmLength,RIDER_TUNING.forearmLength,.051*size,.043*size,new T.Vector3(0,0,RIDER_TUNING.wristOffset),.45,Math.PI-.085);
-  const thighSkin=piece('thigh');
+  const thighSkin=bind(mesh(root,jeansLeg(false),cloth),'thigh',side);
   const leg=rigidChain(hipJoint,thighSkin,piece('shin'),boot,label+' Leg',
    .49,.47,.064*size,.052*size,new T.Vector3(0,-.035,0),.48,Math.PI-.09);
   const hand=new T.Group(),foot=new T.Group();root.add(hand,foot);foot.scale.copy(boot.scale);
@@ -499,6 +500,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   for(const l of limbs){
    const side=l.side,inside=side*steer>0&&lean*steer<0?tankTuckWeight(foreAft)*Math.abs(lean)/RIDER_TUNING.maxLean:0;
    const kneeOut=side===insideSide?corner:0;
+   l.leg.socket.position.x=side*.12;
    hip.set(side*.12+hips.position.x,.84+rise-.032*corner,hips.position.z+.01);
    // Overlap both soles on the ground before lifting either boot.
    const support=side===1?leftSupport:1-leftSupport;
@@ -691,6 +693,10 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   const strideDrop=standingReach-Math.sqrt(standingReach**2-stepZ**2);
   const heightShift=(Math.min(leftLift,rightLift)-strideDrop*(1-holding))*mix;
   hips.position.y+=heightShift;torso.position.y+=heightShift;
+  // Keep the saddle clearance through the leg swing. Once both feet are
+  // alongside the bike, bring the thigh pivots under the trouser seat.
+  const hipWidth=T.MathUtils.lerp(.12,.105*size,T.MathUtils.smoothstep(mix,.85,1));
+  for(const l of limbs)l.leg.socket.position.x=l.side*hipWidth;
   const crossing=mix<1;
   const sweep=T.MathUtils.clamp((mix-.06)/.83,0,1);
   if(crossing){
@@ -767,6 +773,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   head.visible=neck.visible=!firstPerson;
   placeChest();placeHead();
   for(const limb of limbs){
+   limb.leg.socket.position.x=limb.side*.12;
    limb.knee.set(limb.side*.21,-.12,.24);
    ankle.set(limb.side*.20,-.48,.15);
    placeLeg(limb);

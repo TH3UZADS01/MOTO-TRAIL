@@ -1,12 +1,33 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {Group,Object3D,Quaternion,Vector3} from 'three';
+import {Group,Mesh,Object3D,Quaternion,Raycaster,Vector3} from 'three';
 import {createBike,disposeBike} from '../src/vehicle-models';
 import {createRider,RIDER_TUNING} from '../src/rider';
 import {vehicles} from '../src/vehicles';
 
 const world=(o:Object3D)=>o.getWorldPosition(new Vector3());
 const close=(a:Vector3,b:Vector3,context:string)=>assert.ok(a.distanceTo(b)<1e-7,context);
+test('waist covers both thigh pivots on foot and legs regain saddle clearance',()=>{
+ const rig=createRider(new Group());
+ new Group().add(rig.root);
+ for(const female of [false,true])for(const pants of ['original','baggy','cria'] as const){
+  rig.setFemale(female);rig.setOutfit({pants});
+  rig.update(12,0,1/60);
+  const seated=rig.limbs.map(l=>l.leg.socket.position.clone());
+  rig.onFoot(0,0,0,0,1,1,0,0,0);
+  rig.root.updateMatrixWorld(true);
+  const waist=rig.hips.children.find(o=>o instanceof Mesh&&o.visible);
+  assert.ok(waist);
+  rig.limbs.forEach(l=>{
+   const from=world(l.leg.socket);
+   from.x+=l.side*.025;from.z+=.4;
+   const ray=new Raycaster(from,new Vector3(0,0,-1),0,.55);
+   assert.ok(ray.intersectObject(waist,false).length,`waist overlap: ${female} ${pants} ${l.side}`);
+  });
+  rig.update(12,0,1/60);
+  rig.limbs.forEach((l,i)=>close(l.leg.socket.position,seated[i],'saddle clearance'));
+ }
+});
 test('standing beside a fallen bike straightens the knees and relaxes both hands',()=>{
  const rig=createRider(new Group()),parent=new Group();
  parent.add(rig.root);parent.rotation.set(.12,.7,Math.PI/2);

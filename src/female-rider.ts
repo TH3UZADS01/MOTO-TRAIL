@@ -80,37 +80,59 @@ export function fittedJacket(){
  return jacket.geometry();
 }
 
-export function ridingJeans(){
+// Let the fabric read as a continuous surface across the overlapping hip
+// and leg meshes. Keep the original facets farther down the leg.
+function trouserNormals(g:T.BufferGeometry,waist:boolean){
+ const {position,normal}=g.attributes;
+ const n=new T.Vector3(),out=new T.Vector3();
+ for(let i=0;i<position.count;i++){
+  const y=position.getY(i);
+  const weight=waist?.86:1-T.MathUtils.smoothstep(y,-.43,-.12);
+  if(!weight)continue;
+  n.fromBufferAttribute(normal,i);
+  out.set(position.getX(i)*(waist?.62:1),0,position.getZ(i));
+  if(out.lengthSq()<1e-6)continue;
+  n.lerp(out.normalize(),weight).normalize();
+  normal.setXYZ(i,n.x,n.y,n.z);
+ }
+ return g;
+}
+
+export function ridingJeans(fitted=true){
  const jeans=surface();
  jeans.loft([
-  [-.106,.108,-.094,.076],[-.085,.164,-.145,.100],[-.048,.194,-.176,.120],
-  [.004,.200,-.181,.128],[.041,.190,-.163,.125],[.067,.171,-.139,.117],
-  [.080,.165,-.128,.112],[.107,.149,-.113,.100],
+  [-.121,.079,-.038,.046],[-.088,.137,-.081,.079],[-.058,.171,-.109,.098],
+  [-.021,.189,-.122,.113],[.014,.18,-.12,.11],[.034,.156,-.102,.098],
+  [.044,.145,-.096,.093],[.064,.134,-.088,.086],
  ],24,(band,side)=>{
-  if(band===6)return side===0?0xc4b8a3:0x694430;
-  if(side===6||band===0)return 0x2a3b50;
+  if(band===6)return side===0?0xc4b8a3:0x684430;
+  if(side===6)return 0x2a3b50;
   if(band===5||(side===9&&band>=2))return 0x49617a;
   return 0x364c62;
  },(p,row,angle)=>{
   const side=Math.abs(Math.sin(angle));
-  if(row<2)p[1]+=(row===0?.034:.017)*Math.exp(-9*side*side);
+  // Tuck the lower rings into the thighs instead of cutting across both legs.
+  if(row<4)p[1]-=(.055-row*.014)*side*side;
+  if(!fitted){p[0]*=.97;p[2]*=.94;return}
+  if(row<5){p[0]*=1.025;p[2]*=1.09}
   if(Math.cos(angle)>=0)return;
   if(row<=4)p[2]+=[.013,.027,.033,.028,.012][row]*Math.exp(-16*side*side);
   if(row===4||row===5)p[1]-=.022*(1-side);
  });
- return jeans.geometry();
+ return trouserNormals(jeans.geometry(),true);
 }
 
 // Normalised to the upper leg mesh. Taper to the existing knee hinge so
 // the trouser legs follow the pegs, strides and mounting arc without stretching.
-export function jeansLeg(){
+export function jeansLeg(fitted=true){
  const leg=surface();
  leg.loft([
-  [-.56,.92,-.95,.95],[-.48,1.19,-1.3,1.3],[-.36,1.46,-1.61,1.61],
-  [-.17,1.31,-1.35,1.35],[.16,1.02,-1.06,1.06],[.36,.86,-.84,.84],
+  [-.59,.62,-.73,.73],[-.52,1.16,-1.33,1.33],[-.43,1.4,-1.65,1.65],
+  [-.32,1.39,-1.58,1.58],[-.17,1.25,-1.35,1.35],[.16,1.02,-1.06,1.06],[.36,.86,-.84,.84],
   [.49,.83,-.79,.79],[.53,.58,-.57,.57],
- ],12,(band,side)=>band===5?0x304459:side===3?0x405873:0x364c62);
- return leg.geometry();
+ ],16,(band,side)=>band===7?0x304459:side===4?0x405873:0x364c62,
+  (p,row)=>{if(fitted&&row<5){p[0]*=1.045;p[2]*=1.06}});
+ return trouserNormals(leg.geometry(),false);
 }
 
 // Keep the original open shell and chin strap. The traveller asset has
