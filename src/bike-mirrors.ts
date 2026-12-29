@@ -22,7 +22,7 @@ const mounts:Record<VehicleId,[Mount,Mount]>={
  harley:[[-220,1107,214],[221,1107,214]],
  gsx750:[[-137,981,597],[137,981,597]],
  caloi:[[-230,1120,210],[230,1120,210]],
- urban:[[-230,1020,210],[230,1020,210]],
+ urban:[[-207,1050,260],[203,1060,260]],
 };
 
 // Half-open index spans of the factory stems, shells, indicators and glass.

@@ -12,7 +12,7 @@ export const rimFits:Record<VehicleId,readonly [RimFit,RimFit]>={
  biz:[[.182,.021],[.215,.022]],r15:[[.218,.047],[.218,.034]],xj6:[[.222,.052],[.222,.039]],harley:[[.197,.056],[.238,.038]],pop:[[.19,.032],[.209,.032]],
  gsx750:[[.216,.094],[.216,.049]],twister:[[.228,.072],[.228,.044]],
  cg150:[[.235,.038],[.235,.037]],cub:[[.253,.019],[.253,.015]],
- urban:[[.215,.015],[.215,.015]],caloi:[[.225,.014],[.225,.014]]
+ urban:[[.235,.015],[.235,.015]],caloi:[[.225,.014],[.225,.014]]
 };
 
 export type BikeStyle={kit?:Kit;finish?:typeof finishes[number];rimColor?:string;boxColor?:string;mirrors?:MirrorChoice};

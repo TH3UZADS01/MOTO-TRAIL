@@ -25,7 +25,7 @@ const contactOffsets:Record<VehicleId,[number,number]>={
  r1200gs:[-.0016,-.0039],xt660r:[-.0055,-.003],tiger800:[-.0052,.0001],africaTwin:[-.0041,-.0006],biz:[-.0017,-.0008],r15:[-.0028,-.0013],xj6:[-.0043,-.0023],harley:[-.0051,.0002],ktm450:[-.0051,-.0041]
 };
 function baseBike(id:VehicleId){
- return id==='xt660r'||id==='tiger800'||id==='gsx750'||id==='twister'||id==='r1200gs'||id==='africaTwin'||id==='ktm450'||id==='biz'||id==='r15'||id==='xj6'||id==='harley'?createImportedBike(id):id==='sahara'?createSahara():id==='cub'?createCub():buildBike(id);
+ return id==='urban'||id==='xt660r'||id==='tiger800'||id==='gsx750'||id==='twister'||id==='r1200gs'||id==='africaTwin'||id==='ktm450'||id==='biz'||id==='r15'||id==='xj6'||id==='harley'?createImportedBike(id):id==='sahara'?createSahara():id==='cub'?createCub():buildBike(id);
 }
 export function createBike(id:VehicleId='pop',registration=plate('Moto Trail',id)){
  const bike=baseBike(id),brakeLight=createBrakeLight(bike.body,bike.wheels[0].position.z-(id==='pop'?.115:id==='cg150'?.135:id==='cub'?.14:id==='sahara'?.16:id==='ktm450'?.18:0),id==='r1200gs'||id==='gsx750'?.08:1);
@@ -47,7 +47,7 @@ export function createBike(id:VehicleId='pop',registration=plate('Moto Trail',id
  const mounts:Record<VehicleId,[number,number,number,number]>={
   pop:[.857,-.66,.868,-1.00], cub:[.854,-.65,.866,-.99],
   cg150:[.891,-.67,.946,-1.04], biz:[.826,-.584,.84,-.91], r15:[.906,-.63,.927,-.915], xj6:[.934,-.69,.97,-1.03], harley:[.834,-.61,.96,-1.07], ktm450:[1.03,-.565,1.06,-.90], sahara:[1.073,-.655,1.145,-1.055],
-  urban:[.836,-.63,.845,-.985], caloi:[.81,-.65,.824,-1.01],
+  urban:[.868,-.62,.862,-.975], caloi:[.81,-.65,.824,-1.01],
   gsx750:[.9,-.65,.93,-.95],twister:[.905,-.68,.916,-1.055], xt660r:[1,-.675,1.04,-1.045],tiger800:[1,-.68,1.03,-1.05],africaTwin:[1.00,-.54,1.025,-.88],r1200gs:[1.077,-.70,1.107,-1.09]
  };
  const [passengerY,passengerZ,rackY,tailZ]=mounts[id];

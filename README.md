@@ -88,7 +88,7 @@ Seletores no menu inicial e na pausa; escolha salva localmente. Trocar de moto p
 - Honda CG 150 2008: placeholder de rua com tanque, farol redondo e rodas raiadas; ajuste de jogo até 132 km/h.
 - Pop 110i ES: aproximação estilizada, ajuste de jogo até 115 km/h.
 - Cub clássica: amarela, escudo creme, banco curto marrom, bagageiro, rodas raiadas e farol redondo; até 82,8 km/h.
-- Shineray Phoenix: carenagem integral, banco longo, rodas de liga e farol largo; até 92 km/h. Nome informado pelo usuário; modelo estilizado.
+- Honda ML 125 de 1987 com motor OHV de 124 cm³, 11 cv, cinco marchas e tanque de 12 L. Atinge cerca de 115 km/h na simulação.
 - Caloi XR: quadro aberto branco/vermelho, pedais, motor exposto, guidão alto, farol retangular e rodas raiadas; até 57,5 km/h.
 
 Todos são modelos procedurais estilizados, não réplicas dimensionais certificadas. Valores de desempenho e transmissão são ajustes de jogo, não fichas técnicas dos veículos fotografados. Não foi inferido um ano específico para as três referências novas. Os modelos possuem geometria distinta e recursos GPU são descartados ao trocar.

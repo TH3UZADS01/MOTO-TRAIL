@@ -2,6 +2,8 @@
 
 Consulta: 08/11/2026.
 
+O modelo e as texturas da Honda ML 125 vieram do arquivo `ML+125.zip` fornecido pelo usuário. Para gerar o modelo do jogo na raiz do projeto, use `python tools/pack_ml125.py "ML+125.zip"` com NumPy e as dependências Node do projeto instaladas.
+
 | Recurso | Autor / origem | Licença / uso | Alterações |
 | --- | --- | --- | --- |
 | Terreno, vila, vegetação, moto e piloto | Código original deste projeto | Recursos originais entregues com o projeto | Geometria procedural, sem modelos externos |

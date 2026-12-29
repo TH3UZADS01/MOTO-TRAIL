@@ -62,7 +62,7 @@ const rpmLimit = {
   cg150: 9500,
   pop: 8500,
   cub: 8500,
-  urban: 9000,
+  urban: 10000,
   caloi: 6500,
 };
 function validWalker(w) {

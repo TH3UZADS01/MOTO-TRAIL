@@ -15,7 +15,7 @@ test('steering turns about a raked axis and returns each front assembly to its r
    const q=bike.steering.quaternion;
    assert.ok(q.y*turn>0&&q.z*turn<0,id);
    assert.equal(bike.wheels[1].parent,bike.steering);
-   const crown=id==='urban'||id==='caloi'?new T.Vector3(0,.92,-.13):new T.Vector3();
+   const crown=id==='caloi'?new T.Vector3(0,.92,-.13):new T.Vector3();
    const fixed=crown.clone().add(rest);
    assert.ok(crown.applyQuaternion(q).add(bike.steering.position).distanceTo(fixed)<1e-8,id);
   }

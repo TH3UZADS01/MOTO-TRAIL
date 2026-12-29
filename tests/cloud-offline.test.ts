@@ -1423,6 +1423,21 @@ async function upgradeWorkshopAndXj6(pg:PGlite){
   await pg.exec(await readFile(new URL('../supabase/migrations/'+file+'.sql',import.meta.url),'utf8'));
 }
 
+test('045: ML accepts legacy fuel levels and up to 12 liters in the urban slot',async t=>{
+ const seed=profileStore(storage(),null).read();
+ const {pg}=await cloudFixture(t,seed,true);
+ await pg.exec('reset role');
+ await migrate041(pg);
+ for(const file of ['042_workshop_mirror_choices','043_workshop_prices','044_dealership_color','045_ml125'])
+  await pg.exec(await readFile(new URL('../supabase/migrations/'+file+'.sql',import.meta.url),'utf8'));
+ for(const liters of [3,12,12.01]){
+  const data=structuredClone(seed.data);
+  data.career.tanks={...data.career.tanks,urban:liters};
+  const result=await pg.query('select public.moto_valid_data($1::jsonb) as valid',[JSON.stringify(data)]);
+  assert.deepEqual(result.rows,[{valid:liters<=12}]);
+ }
+});
+
 test('044: replay a painted XT purchase, box, gearing and cam without allowing free parts',async t=>{
  const seed=profileStore(storage(),null).read();
  seed.data.career.money=50000;

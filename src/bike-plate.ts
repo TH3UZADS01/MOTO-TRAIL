@@ -10,7 +10,7 @@ const mounts:Record<VehicleId,Mount>={
  cub:[.488,-.961,.33],
  cg150:[.647,-.891,.24],
  sahara:[.86,-.996,.44,[.94,-.79]],
- urban:[.534,-.910,.60],
+ urban:[.558,-.942,.60],
  caloi:[.54,-.973,.33,[.67,-.69]],
  gsx750:[.804,-.974,.49,[.925,-.81]],
  twister:[.637,-1.012,.566],
@@ -88,9 +88,7 @@ export function mountPlate(body:T.Group,id:VehicleId,code:string){
  const face=new T.MeshStandardMaterial({roughness:.44,alphaTest:.5});
  const panel=new T.Mesh(new T.PlaneGeometry(.202,.167),face);
  panel.position.z=.0076;frame.add(panel);
- // The urban bike carries its mudguard on the moving swingarm.
- const parent=id==='urban'?body.getObjectByName('RearSuspension'):body;
- (parent??body).add(frame);
+ body.add(frame);
  // The Africa Twin comes with a wide rectangular registration panel.
  if(id==='africaTwin')frame.scale.x=1.4;
  function setPlate(next:string){

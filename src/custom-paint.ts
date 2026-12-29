@@ -7,13 +7,13 @@ import type {Kit} from './custom-kit.mjs';
 // Record neutral coordinates before steering, suspension and wheel roll are applied.
 const saddle:Record<VehicleId,string>={
  pop:'Seat',cub:'Atlas',cg150:'Material0',sahara:'Material3',gsx750:'Material.001',twister:'COURINO',
- biz:'Seat',r15:'Seat',xj6:'Seat',harley:'seat',xt660r:'Seat',tiger800:'Seat',africaTwin:'leather5',r1200gs:'object_2',ktm450:'Black_Seat',urban:'Seat',caloi:'Seat'
+ biz:'Seat',r15:'Seat',xj6:'Seat',harley:'seat',xt660r:'Seat',tiger800:'Seat',africaTwin:'leather5',r1200gs:'object_2',ktm450:'Black_Seat',urban:'BANCO',caloi:'Seat'
 };
 const frame:Record<VehicleId,string[]>={
  pop:['BlackPlastic','DarkMetal'],cub:['Atlas'],cg150:['Material11','Material0'],sahara:['Material1'],
  gsx750:['renan__spec'],twister:['plastico_fosco.002','Matte__FF5B5B5B__spec_.003'],
  biz:['Frame'],r15:['Frame'],xj6:['Frame'],harley:['black_chrome'],xt660r:['Metal'],tiger800:['Metal'],africaTwin:['plastics_d'],r1200gs:['object_0','object_15'],
- ktm450:['Orange_Metal'],urban:['Frame'],caloi:['Frame']
+ ktm450:['Orange_Metal'],urban:['PINTURA_PRETA'],caloi:['Frame']
 };
 export function customPaint(id:VehicleId,body:T.Group,wheels:T.Group[],fits:readonly RimFit[],paint:T.MeshStandardMaterial[],seatY:number,skip:T.Object3D[]){
  const parts:{mesh:T.Mesh;transform:T.Matrix4;zone:number}[]=[];
@@ -36,7 +36,7 @@ export function customPaint(id:VehicleId,body:T.Group,wheels:T.Group[],fits:read
  const uniforms={
   kitWheel:{value:new T.Color()},kitTank:{value:new T.Color()},kitPanel:{value:new T.Color()},
   kitFrame:{value:new T.Color()},kitSeat:{value:new T.Color()},kitThread:{value:new T.Color()},
-  kitInk:{value:new T.Color()},kitOptions:{value:new T.Vector4()},kitHeight:{value:seatY},kitStep:{value:['caloi','urban','cub','pop'].includes(id)?1:0}
+  kitInk:{value:new T.Color()},kitOptions:{value:new T.Vector4()},kitHeight:{value:seatY},kitStep:{value:['caloi','cub','pop'].includes(id)?1:0}
  };
  let ready=false;
  function install(){
