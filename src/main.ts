@@ -2084,7 +2084,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     const {color,kit,finish,boxColor,rimColor,mirrors}=appearance(bike);
     return {bike,color,kit,finish,boxColor,rimColor,mirrors};
   }
-  const deliveries=new CourierRoutes(courierAppearance);
+  const deliveries=new CourierRoutes(courierAppearance,world.courierWalls);
   function prepareLoans(){
     const c=career.state.carrier;
     const riders=c?c.crew.map(({bike})=>({...courierAppearance(bike),name:c.name,vest:c.color})):[];
@@ -3373,12 +3373,17 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     }else if(playing && soloTrafficEnabled && !network.active && !network.connecting){
       if(!soloTraffic)startSoloTraffic();
       else{
-        soloTraffic.update(dt,traffic,person(),ride,foot.riding,headlightOn && highBeam,roadEvents.notices);
+        soloTraffic.update(dt,traffic,person(),ride,foot.riding,headlightOn && highBeam,roadEvents.notices,deliveries.poses);
         traffic.render(soloTraffic.clock,camera.camera.position,trafficLights);
       }
     }
     if(playing){
-      deliveries.update(career.state.carrier,calendarTime);
+      if(career.state.carrier?.crew.some(w=>w.trip)){
+        const hazards=obstacles.concat(ride.eventObstacles,police.hits,traffic.crashObstacles());
+        if(!foot.stored)hazards.push({x:ride.x,z:ride.z,r:1.2,angle:ride.heading,halfX:.42,halfZ:1.05,
+          moving:{floor:ride.y,roof:ride.y+1.7,vx:Math.sin(ride.heading)*ride.speed,vz:Math.cos(ride.heading)*ride.speed}});
+        deliveries.update(career.state.carrier,calendarTime,Date.now(),hazards);
+      }else deliveries.update(career.state.carrier,calendarTime);
       traffic.couriers.render(deliveries.poses,network.session?.id,network.clock,dt,trafficLights,camera.camera.position);
     }
     const brightness=ride.engine.dimPanel?.4:1;

@@ -4,6 +4,7 @@ import { Group, Mesh, Scene, SpotLight, Sprite, Vector3 } from 'three';
 import { routes, groundOnRoute, nearest, nearestRoute } from '../src/terrain';
 import { BRISA_VIADUCT } from '../src/map-layout';
 import { TrafficView, trafficGlareTarget } from '../src/traffic-view';
+import {courierTraffic} from '../src/couriers.mjs';
 import { RoomTraffic } from '../server/traffic.mjs';
 import {HUMP_HEIGHT} from '../src/speed-hump-profile.mjs';
 import {isPatrol,TRUCK_TYPE,trafficShape} from '../server/traffic-vehicles.mjs';
@@ -449,6 +450,13 @@ test('braking effort grows with proximity and closing speed, up to finite emerge
  const bike=(z:number,speed=0)=>({x:0,y:0,z,heading:0,speed,vehicleId:'pop'});
  const {room,car}=setup();
  const far=room.bikeBraking(car,[bike(65)]),near=room.bikeBraking(car,[bike(32)]);
+ const delivery={id:'run',x:0,y:0,z:32,heading:0,speed:0,rider:{bike:'pop' as const,name:'Vale',vest:'#ffffff'}};
+ for(const owner of [undefined,'player']){
+  const response=room.bikeBraking(car,[courierTraffic(delivery,owner)]);
+  assert.equal(response.speedLimit,near.speedLimit);
+  assert.equal(response.braking,near.braking);
+ }
+ assert.ok(!('vehicleId' in delivery));
  const reaction=car.braking*1.45;
  assert.equal(far.speedLimit,Math.sqrt(reaction*reaction+2*car.braking*(65-5))-reaction);
  assert.ok(near.braking>far.braking && near.braking<8);

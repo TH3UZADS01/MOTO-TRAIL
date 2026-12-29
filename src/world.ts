@@ -555,7 +555,7 @@ export function* makeWorldSteps(scene:T.Scene){
   for(const group of landmarks.values())test(group);
   for(const c of chunks.values())test(c.group);
  }
- return {waters,stageRocks,cull,restoreView,setViewDistance(v:number){viewDistance=Math.min(900,Math.max(300,v))},get ready(){return ready},queue,get activeChunks(){return activeChunks},get colliderMs(){return colliderMs},get chunkCount(){return chunks.size},homes,setHomeAccess(allowed:(index:number)=>boolean,visiting?:(index:number)=>boolean){
+ return {courierWalls:fixed as readonly Obstacle[],waters,stageRocks,cull,restoreView,setViewDistance(v:number){viewDistance=Math.min(900,Math.max(300,v))},get ready(){return ready},queue,get activeChunks(){return activeChunks},get colliderMs(){return colliderMs},get chunkCount(){return chunks.size},homes,setHomeAccess(allowed:(index:number)=>boolean,visiting?:(index:number)=>boolean){
   for(const home of homes)if(home.setOwned(allowed(home.index),visiting?.(home.index)))physicsCell='';
  },workplaces,dealers,shops,depots,convenienceStores,pumps,washBays,townStops:interiorProps.townStops,updatePlaceLights,update(x:number,z:number,time:number,speed=0,heading=0,loading=false){
   lookout.update(x,z,time);

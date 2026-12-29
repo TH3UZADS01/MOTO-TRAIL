@@ -1,4 +1,4 @@
-import {validDelivery,shareDeliveries} from '../src/couriers.mjs';
+import {courierTraffic,validDelivery,shareDeliveries} from '../src/couriers.mjs';
 import {finishes,validKit,validMirror} from '../src/custom-kit.mjs';
 import {blockedBay,fleets,parkingCommand,restoreParking,releaseGuestBikes,validRegistration} from './parking.mjs';
 import {RoomTraffic} from './traffic.mjs';
@@ -1031,7 +1031,8 @@ export function createGameServer({
       if(!online.length)continue;
       const now=Date.now(),players=online.map(p=>({...p.state,trafficPlayerId:p.id,
         patrolId:!p.passengerOf&&now-p.patrolAt<1000?p.patrolId:undefined}));
-      room.traffic.step(players,now,undefined,players,roomRoads(room,now));
+      const bikes=players.concat(online.flatMap(p=>(p.couriers??[]).map(c=>courierTraffic(c,p.id))));
+      room.traffic.step(players,now,undefined,bikes,roomRoads(room,now));
       room.contacts.record(room.traffic.cars,room.traffic.last);
       const packet=room.traffic.packet();
       if(online.some(p=>p.couriers?.length))shareDeliveries(packet,online);

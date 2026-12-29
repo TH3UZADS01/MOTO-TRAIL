@@ -15,7 +15,7 @@ function build(r:Courier,preparing=false){
  const tag=new T.Mesh(new T.PlaneGeometry(.31,.078),new T.MeshStandardMaterial({map}));
  tag.position.set(0,.145,r.kit?.topCase?-.205:-.163);tag.rotation.y=Math.PI;
  bike.cargo.add(tag);
- return {bike,near:false};
+ return {bike,near:false,lean:0,yaw:undefined as number|undefined};
 }
 
 // compileAsync links the world shaders, but buffers and maps normally upload
@@ -82,6 +82,7 @@ export class CourierView {
   const model=(!key.includes('/')&&this.loans.get(JSON.stringify(rider)))||build(rider);
   // A new dispatch may arrive before the next render retires the previous trip.
   for(const [old,v] of this.models)if(v===model){this.models.delete(old);model.near=false}
+  model.yaw=undefined;model.lean=0;
   model.bike.root.visible=false;
   this.scene.add(model.bike.root);
   this.models.set(key,model);
@@ -129,7 +130,12 @@ export class CourierView {
   const y=prev.y+(p.y-prev.y)*t,dx=Math.sin(yaw)*.7,dz=Math.cos(yaw)*.7;
   const front=groundWithSpeedHumps(x+dx,z+dz,y),rear=groundWithSpeedHumps(x-dx,z-dz,y);
   bike.root.position.set(x,(front+rear)/2,z);
-  bike.root.rotation.set(-Math.atan2(front-rear,1.4),yaw,0,'YXZ');
+  const turn=v.yaw===undefined?0:yaw-v.yaw;
+  const rate=Math.atan2(Math.sin(turn),Math.cos(turn))/Math.max(.001,dt);
+  const lean=T.MathUtils.clamp(-Math.atan2(rate*p.speed,9.81),-.55,.55);
+  v.lean=T.MathUtils.damp(v.lean,lean,6,dt);
+  v.yaw=yaw;
+  bike.root.rotation.set(-Math.atan2(front-rear,1.4),yaw,v.lean,'YXZ');
   bike.update(p.speed,dt,night);
  }
  render(poses:Delivery[],local:string|undefined,clock:number,dt:number,night:number,eye:{x:number;z:number}){

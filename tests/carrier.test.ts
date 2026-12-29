@@ -9,9 +9,11 @@ import {factory,sellVehicle,type Career,type Job} from '../src/career';
 import {validateCareer} from '../src/save-schema';
 import {dayMs} from '../src/world-clock';
 import {maintenanceFor} from '../src/maintenance';
-import {CourierRoutes,deliveryRoute} from '../src/courier-route';
+import {CourierRoutes,deliveryRoute,advanceCourier} from '../src/courier-route';
+import {wallIndex,angleDelta} from '../src/courier-lane';
+import {blocked} from '../src/obstacle';
 import {villages} from '../src/map-layout';
-import {freightDistance} from '../src/navigation';
+import {freightPath,freightDistance} from '../src/navigation';
 import {crossing,validDelivery,validCourier} from '../src/couriers.mjs';
 
 test('prepared Pop drops both factory mirrors when the courier uses a custom pair or none',()=>{
@@ -166,10 +168,74 @@ test('itemized bill survives dismissal, stops dispatch and settles once manually
   delegate(s,2,freight());assert.equal(s.owned.length,3);
  }
 });
+test('courier accelerates, brakes before a corner, turns continuously and stops at the bay',()=>{
+ const path=deliveryRoute({x:0,z:0,y:0},{points:[{x:0,z:60,y:0},{x:60,z:60,y:0}],metres:120});
+ const run={path,metres:0,speed:0};
+ let previous=path.at(0),approach=0,bend=Infinity,exit=0;
+ for(let i=0;i<1800;i++){
+  const speed=run.speed;
+  advanceCourier(run,1/60,[]);
+  const p=path.sample(run.metres);
+  assert.ok(run.speed-speed<=3.11/60);
+  assert.ok(Math.abs(angleDelta(previous.heading,p.heading))<.05);
+  if(p.z<45)approach=Math.max(approach,run.speed);
+  if(p.z>55&&p.x<5)bend=Math.min(bend,run.speed);
+  if(p.x>15)exit=Math.max(exit,run.speed);
+  previous=p;
+ }
+ assert.ok(approach>7&&bend<5&&exit>7);
+ assert.ok(path.length-run.metres<.3);
+ assert.equal(run.speed,0);
+});
+test('courier detours around a fixed wall without clipping and respects deck height',()=>{
+ const from={x:0,z:0,y:0},road={points:[{x:0,z:100,y:0}],metres:100};
+ const wall={x:-1.5,z:50,r:4,halfX:1,halfZ:3,angle:.25};
+ const path=deliveryRoute(from,road,0,wallIndex([wall]));
+ for(let m=0;m<path.length;m+=.1){
+  const p=path.sample(m);
+  assert.equal(blocked(wall,p.x,p.z,.65),false);
+ }
+ const overhead=deliveryRoute(from,road,0,wallIndex([{...wall,floor:5}]));
+ assert.ok(Math.abs(overhead.at(.5).x+1.47)<.01);
+ const closed=deliveryRoute(from,road,0,wallIndex([{...wall,halfX:25,r:26}]));
+ const run={path:closed,metres:0,speed:0};
+ for(let i=0;i<600;i++)advanceCourier(run,1/30,[]);
+ assert.ok(closed.sample(run.metres).z<47);
+ assert.equal(run.speed,0);
+});
+test('courier yields to a stopped car and resumes when clear, ignoring another level',()=>{
+ const path=deliveryRoute({x:0,z:0,y:0},{points:[{x:0,z:150,y:0}],metres:150});
+ const run={path,metres:0,speed:0};
+ const car={x:-1.47,z:50,halfX:.875,halfZ:2,r:2.2,moving:{vx:0,vz:0,floor:0,roof:1.2}};
+ for(let i=0;i<600;i++)advanceCourier(run,1/30,[car]);
+ assert.equal(run.speed,0);
+ const stop=path.sample(run.metres);
+ assert.ok(stop.z>42&&stop.z<47);
+ car.moving.floor=5;car.moving.roof=6.2;
+ for(let i=0;i<120;i++)advanceCourier(run,1/30,[car]);
+ assert.ok(run.speed>6&&path.sample(run.metres).z>55);
+});
+test('real freight routes limit steering rate and lateral acceleration without traffic',()=>{
+ const from=villages[0];
+ for(const to of villages.slice(1,5)){
+  const road=freightPath(from,to)!,seconds=Math.ceil(road.metres*.0468);
+  const path=deliveryRoute(from,road,seconds),run={path,metres:0,speed:0};
+  let prev=path.at(0);
+  for(let i=0;i<seconds*30;i++){
+   const speed=run.speed;
+   advanceCourier(run,1/30,[]);
+   const next=path.sample(run.metres),rate=Math.abs(angleDelta(prev.heading,next.heading))*30;
+   assert.ok(rate<1.35&&rate*speed<4.2,to.name);
+   prev=next;
+  }
+  assert.ok(path.length-run.metres<1,to.name);
+ }
+});
 test('dispatch follows road distance from origin to destination, including on reload',()=>{
  const path=deliveryRoute({x:0,z:0},{points:[{x:0,z:10},{x:90,z:10}],metres:100});
  assert.equal(path.at(0).z,0);
- assert.equal(path.at(.5).x,40);
+ // Half the travelled distance now includes the rounded bend and lane offset.
+ assert.ok(Math.abs(path.at(.5).x-40)<1);
  assert.equal(path.at(1).x,90);
  assert.equal(path.at(1).z,10);
  const s=company(),from=villages[0],to=villages[1],start=s.finance!.time;

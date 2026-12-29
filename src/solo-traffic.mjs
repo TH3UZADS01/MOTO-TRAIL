@@ -1,3 +1,4 @@
+import {courierTraffic} from './couriers.mjs';
 import {TrafficSimulation,buildTrafficRoute} from '../server/traffic-core.mjs';
 import {TrafficContacts} from '../server/traffic-contacts.mjs';
 import {defaultTrafficDensity,trafficDensities} from './traffic-density.mjs';
@@ -20,12 +21,12 @@ export class SoloTraffic {
     // Leave room for cars that have just left the player's spawn region.
     this.simulation=new TrafficSimulation(route,2*regionLimit,{regionLimit});
   }
-  update(dt,view,player,ride,riding,highBeam=false,closures=[]){
+  update(dt,view,player,ride,riding,highBeam=false,closures=[],couriers=[]){
     this.clock+=dt*1000;
     const state={highBeam,patrolId:view.responding,x:ride.x,y:ride.y,z:ride.z,speed:ride.speed,heading:ride.heading,
       lean:ride.lean,wheelie:ride.wheelie,vehicleId:ride.spec.id,fallen:ride.fallen,walker:riding?undefined:player};
     if(this.clock-this.simulation.last>=100){
-      this.simulation.step([player],this.clock,ride.heading,[state],closures);
+      this.simulation.step([player],this.clock,ride.heading,[state,...couriers.map(c=>courierTraffic(c))],closures);
       this.contacts.record(this.simulation.cars,this.clock);
       view.receive(this.simulation.packet());
     }

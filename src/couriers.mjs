@@ -18,6 +18,10 @@ export function validDelivery(v,validVehicle){
   [v.x,v.y,v.z].every(n=>Number.isFinite(n)&&Math.abs(n)<=40000)&&
   Number.isFinite(v.heading)&&Math.abs(v.heading)<=Math.PI&&Number.isFinite(v.speed)&&v.speed>=0&&v.speed<=60;
 }
+// Keep traffic-only identifiers off the network pose.
+export function courierTraffic(delivery,owner='solo'){
+ return {...delivery,vehicleId:delivery.rider.bike,trafficPlayerId:owner+'/courier/'+delivery.id};
+}
 export function shareDeliveries(packet,players){
  for(const p of players)for(const delivery of p.couriers??[]){
   (packet.deliveries??=[]).push({owner:p.id,delivery});
