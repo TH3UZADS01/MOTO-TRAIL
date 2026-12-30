@@ -39,10 +39,6 @@ export function shaftAmount(elevation:number,forest:number,clouds:number,mist:nu
   *(1-T.MathUtils.smoothstep(Math.max(clouds,mist*.75),.1,.75))*(1+.55*mist);
 }
 
-export function shaftQuality(q:Quality){
- return q==='alto'||q==='medio'||q==='personalizado';
-}
-
 // Share the opaque depth buffer with motion blur, including at a standstill.
 export class RideEffects {
  private target?:T.WebGLRenderTarget;
@@ -178,7 +174,7 @@ export class RideEffects {
  }
  render(renderer:T.WebGLRenderer,camera:T.PerspectiveCamera,sun:T.DirectionalLight,bike:T.Vector3|null,blur:number|null,shafts:number,quality:Quality){
   const u=this.uniforms;
-  u.shafts.value=shaftQuality(quality)&&sun.shadow.map?shafts:0;
+  u.shafts.value=sun.shadow.map?shafts:0;
   u.pairs.value=blurPairs[quality];
   u.blur.value=blur??0;
   if(blur===null)return;

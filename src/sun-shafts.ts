@@ -34,15 +34,20 @@ const scatter=`
   float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
   vec3 delta=mat3(toShadow)*dir*stride;
   vec3 p=toShadow[3].xyz+delta*jitter;
-  float light=0.;
+  float light=0.,weight=0.;
   for(int i=0;i<28;i++){
    if(i>=steps||any(lessThan(p,vec3(0.)))||any(greaterThan(p,vec3(1.))))break;
    float z=unpackRGBAToDepth(texture2D(sunMap,p.xy));
    float d=(float(i)+jitter)*stride;
-   light+=smoothstep(-.00045,.00045,z-p.z)*exp(-.055*d);
+   float sampleWeight=exp(-.055*d);
+   light+=smoothstep(-.00045,.00045,z-p.z)*sampleWeight;
+   weight+=sampleWeight;
    p+=delta;
   }
-  gl_FragColor=vec4(light*stride*.057,sky,0.,1.);
+  // Estimate the lit fraction within the available shadow map. Integrate
+  // the same air column even when a smaller map ends before the surface.
+  float air=(.057/.055)*(1.-exp(-.055*lengthInAir));
+  gl_FragColor=vec4(air*light/max(weight,.00001),sky,0.,1.);
  }`;
 
 // Trace towards the projected light in the sky mask. Weight openings near

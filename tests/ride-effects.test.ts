@@ -31,7 +31,7 @@ test('reprojection tracks lateral motion at screen center, depth, turns and fram
  c.rotation.y+=Math.PI;assert.equal(step(332),0);
  h.reset();assert.equal(step(348),0);
 });
-test('live quality changes preserve blur radius, scale sampling and enable shafts from medium up',()=>{
+test('live quality changes scale blur sampling but preserve sunlight intensity',()=>{
  const fx=new RideEffects(),camera=new T.PerspectiveCamera(),sun=new T.DirectionalLight();
  sun.shadow.map=new T.WebGLRenderTarget(32,32);
  const draws:number[][]=[];
@@ -43,8 +43,8 @@ test('live quality changes preserve blur radius, scale sampling and enable shaft
   }};
  for(const [q,count] of [['alto',6],['ultra-baixo',2],['baixo',3],['medio',4],['personalizado',4]] as const){
   const draw=(enabled:boolean,shafts:number)=>fx.render(renderer as unknown as T.WebGLRenderer,camera,sun,new T.Vector3(),motionAmount(42,enabled)||null,shafts,q);
-  draw(normalizeSettings({quality:q},'medio').motionBlur,1);
-  assert.deepEqual(draws.pop(),[1,count,q==='baixo'||q==='ultra-baixo'?0:1]);
+  draw(normalizeSettings({quality:q},'medio').motionBlur,.63);
+  assert.deepEqual(draws.pop(),[1,count,.63]);
   draw(normalizeSettings({quality:q,motionBlur:false},'medio').motionBlur,0);
   assert.equal(draws.length,0);
  }
@@ -80,19 +80,20 @@ test('sunlight reads the current scene depth at rest and follows the camera and 
     projected.push(u.sunUV.value.x);
    }else{
     assert.equal(u.beams.value.image.width,sizes.at(-1));
+    assert.equal(u.shafts.value,.7);
     assert.equal(u.blur.value,0);
    }
   }};
  const gl=renderer as unknown as T.WebGLRenderer;
- for(const q of ['alto','medio'] as const){
-  const exposure=fx.renderScene(gl,scene,camera,0,100,1);
-  fx.render(gl,camera,sun,null,exposure,1,q);
+ for(const q of ['alto','medio','baixo','ultra-baixo','personalizado'] as const){
+  const exposure=fx.renderScene(gl,scene,camera,0,100,.7);
+  fx.render(gl,camera,sun,null,exposure,.7,q);
   assert.equal(target,null);
   assert.ok(renderer.autoClear&&renderer.info.autoReset);
-  camera.rotateY(.25);
+  camera.rotation.y=.25;
  }
- assert.equal(scenes,2);
- assert.deepEqual(sizes,[400,400,240,240]);
+ assert.equal(scenes,5);
+ assert.deepEqual(sizes,[400,400,240,240,240,240,240,240,240,240]);
  assert.equal(projected[0],.5);
  assert.ok(projected[2]>.5);
  assert.equal(fx.visibleShafts(camera,sun,.7),.7);
