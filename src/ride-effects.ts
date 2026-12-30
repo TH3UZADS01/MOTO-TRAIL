@@ -60,6 +60,8 @@ export class RideEffects {
   const closest=-dir.z+Math.abs(dir.x/p[0])+Math.abs(dir.y/p[5]);
   return closest>.18?amount:0;
  }
+ private bikeAngles=new T.Euler(0,0,0,'YXZ');
+ private bikeRotation=new T.Matrix4();
  private uniforms={
   useBloom:{value:true},bloomStep:{value:new T.Vector2()},
   bloomInner:{value:null as T.Texture|null},bloomOuter:{value:null as T.Texture|null},
@@ -67,7 +69,7 @@ export class RideEffects {
   occlusion:{value:null as T.Texture|null},aoSize:{value:this.ao.size},
   frame:{value:null as T.Texture|null},sceneDepth:{value:null as T.Texture|null},
   previousClip:{value:this.history.reprojection},resolution:{value:new T.Vector2()},blur:{value:0},pairs:{value:3},shafts:{value:0},
-  cockpit:{value:false},
+  viewToBike:{value:new T.Matrix3()},cockpit:{value:false},
   beams:{value:null as T.Texture|null},
   sunView:{value:new T.Vector3()},inverseProjection:{value:new T.Matrix4()},
   bikeView:{value:new T.Vector3()},upView:{value:new T.Vector3()},
@@ -87,6 +89,7 @@ export class RideEffects {
    varying vec2 sampleUV;
    varying vec3 ray;
    uniform sampler2D frame,beams,sceneDepth;
+   uniform mat3 viewToBike;
    uniform mat4 inverseProjection,previousClip;
    uniform vec2 resolution;
    uniform float blur,shafts;
@@ -107,15 +110,24 @@ export class RideEffects {
     float depthAtPixel=texture2D(sceneDepth,sampleUV).r;
     vec4 view=inverseProjection*vec4(sampleUV*2.-1.,depthAtPixel*2.-1.,1.);
     vec3 pos=view.xyz/view.w;
-    float protect=smoothstep(1.45,1.85,length(pos-bikeView));
+    // Keep the road moving under the tyres and leave room for rider lean.
+    float protect=1.;
     if(cockpit)protect=smoothstep(1.55,2.1,-pos.z);
+    else if(blur>0.){
+     vec3 p=viewToBike*(pos-bikeView);
+     float width=mix(.16,.82,smoothstep(.08,1.25,p.y));
+     float body=1.-smoothstep(width,width+.38,abs(p.x));
+     body*=1.-smoothstep(1.20,1.65,abs(p.z));
+     body*=smoothstep(.10,.24,p.y)*(1.-smoothstep(2.15,2.6,p.y));
+     protect=1.-body;
+    }
     vec3 color=texture2D(frame,sampleUV).rgb;
     vec4 old=previousClip*view;
     if(blur>0. && old.w>0. && protect>0.){
-     vec2 travel=(sampleUV-.5-.5*old.xy/old.w)*resolution*blur*protect;
+     vec2 travel=(sampleUV-.5-.5*old.xy/old.w)*resolution*blur;
      float radius=length(travel);
      if(radius>.45){
-      float span=min(radius,resolution.y*.038);
+      float span=min(radius,resolution.y*.038)*protect;
       vec2 stride=travel*(span/(radius*float(pairs)))/resolution;
       float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))))-.5;
       vec4 sum=vec4(color,1.);
@@ -191,7 +203,7 @@ export class RideEffects {
   // A cut needs a sharp composite even though the scene is already offscreen.
   return amount*exposure;
  }
- render(renderer:T.WebGLRenderer,camera:T.PerspectiveCamera,sun:T.DirectionalLight,bike:T.Vector3|null,blur:number|null,shafts:number,quality:Quality){
+ render(renderer:T.WebGLRenderer,camera:T.PerspectiveCamera,sun:T.DirectionalLight,bike:T.Vector3|null,blur:number|null,shafts:number,quality:Quality,heading=0,pitch=0){
   const u=this.uniforms;
   u.shafts.value=sun.shadow.map?shafts:0;
   u.pairs.value=blurPairs[quality];
@@ -202,8 +214,11 @@ export class RideEffects {
   u.upView.value.set(0,1,0).transformDirection(camera.matrixWorldInverse);
   if(bike)u.bikeView.value.copy(bike).setY(bike.y+.95).applyMatrix4(camera.matrixWorldInverse);
   const close=!!bike&&u.bikeView.value.length()<2.6;
-  if(!bike)u.bikeView.value.set(0,0,0);
-  else if(close)u.bikeView.value.set(0,100,0);
+  if(bike&&!close&&blur>0){
+   u.bikeView.value.copy(bike).applyMatrix4(camera.matrixWorldInverse);
+   this.bikeRotation.makeRotationFromEuler(this.bikeAngles.set(-pitch,heading,0));
+   u.viewToBike.value.setFromMatrix4(this.bikeRotation.premultiply(camera.matrixWorldInverse)).transpose();
+  }else u.bikeView.value.set(0,100,0);
   u.cockpit.value=close;
   const clear=renderer.autoClear,reset=renderer.info.autoReset;
   renderer.autoClear=false;

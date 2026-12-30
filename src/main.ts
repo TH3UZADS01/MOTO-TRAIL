@@ -4450,7 +4450,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     const blur=rideEffects.renderScene(renderer,scene,camera.camera,blurAmount,now,shafts);
     world.restoreView();
     const sceneEnd=performancePanel.enabled?performance.now():0;
-    rideEffects.render(renderer,camera.camera,sun,foot.riding?bike.root.position:null,blur,shafts,settings.quality);
+    rideEffects.render(renderer,camera.camera,sun,foot.riding?bike.root.position:null,blur,shafts,settings.quality,ride.heading,ride.pitch);
     if(settings.adaptiveQuality&&adaptiveResolution.update(presentedFrameMs,Math.min(presentedFrameMs/1000,0.1),settings.targetFps)){
       sizeCanvas(adaptiveResolution.scale);
     }
