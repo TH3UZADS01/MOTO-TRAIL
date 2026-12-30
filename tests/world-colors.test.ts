@@ -61,6 +61,23 @@ test('orange follows solar elevation at dawn and dusk, even behind a ridge',()=>
  assert.equal(sample(19),0);
 });
 
+test('low sunlight warms the scene, including ground bounce, without tinting the moon',()=>{
+ const scene=new T.Scene(),sun=new T.DirectionalLight(),ambient=new T.HemisphereLight();
+ scene.background=new T.Color();scene.fog=new T.Fog(0,10,600);
+ const cycle=new DayCycle(scene,sun,ambient,makeSky(scene));
+ const sample=(hour:number,weather:'clear'|'storm'='clear')=>{
+  cycle.update(timeOfDay(hour)-startTime,0,0,0,0,600,timeOfDay(hour),weather);
+  return [sun.color,ambient.color,ambient.groundColor].map(c=>c.r-c.b);
+ };
+ const dawn=sample(6.5),dusk=sample(17.5),day=sample(12),storm=sample(6.5,'storm');
+ for(let i=0;i<3;i++){
+  assert.ok(Math.abs(dawn[i]-dusk[i])<1e-6);
+  assert.ok(dawn[i]>day[i]&&dawn[i]>storm[i]);
+ }
+ assert.ok(sample(5.9)[0]<0);
+ assert.ok(sample(0)[0]<0);
+});
+
 test('reuse only a shared occlusion and roughness map and keep the fallback for separate maps',()=>{
  const a=new T.Texture(),b=new T.Texture();
  const packed=new T.MeshStandardMaterial({aoMap:a,roughnessMap:a});

@@ -69,6 +69,9 @@ export function configureWorldColors(renderer:T.WebGLRenderer){
     float warmth=clamp(.45+2.8*(fogColor.r-fogColor.b)+.32*fogColor.g,0.,1.);
     float shade=1.-smoothstep(.06,.47,valeLuma);
     vec3 cool=vec3(.009,.026,.055)*shade*(.55+.45*fogColor.b);
+    // The orange horizon replaces the blue shadow tint during golden hour.
+    float golden=.3*smoothstep(.42,.75,fogColor.r-fogColor.b);
+    cool=mix(cool,vec3(.078,.029,.006)*shade,golden);
     vec3 amber=vec3(.072,.024,-.052)*warmth;
     gl_FragColor.rgb+=cool+amber*(1.-shade)*(1.-smoothstep(.62,.98,valeLuma));
    #endif

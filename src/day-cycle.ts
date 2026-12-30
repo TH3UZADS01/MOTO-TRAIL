@@ -7,6 +7,7 @@ export function sampleDay(timeMs:number){const hour=hourOfDay(timeMs+startTime),
 const colors={
  dayFog:new T.Color(0xb5d3fa),seaFog:new T.Color(0xabe2f6),nightFog:new T.Color(0x111e32),
  solarGlow:new T.Color(0xff921f),twilight:new T.Color(0x492c67),
+ lowSun:new T.Color(1.35,.34,.085),warmSky:new T.Color(1.25,.48,.19),warmBounce:new T.Color(.54,.19,.075),
  gold:new T.Color(0xffc078),dusk:new T.Color(0xe8a47b),daySky:new T.Color(0x246ec5),nightSky:new T.Color(0x071327),
  sun:new T.Color(0xffebce),duskSun:new T.Color(0xffa367),moon:new T.Color(0x91b6ed),
  skyLight:new T.Color(0xc6dfff),bounce:new T.Color(0x969080),
@@ -90,6 +91,12 @@ export class DayCycle {
   // diffuse light under the canopy even when the sun is below the horizon.
   this.ambient.color.lerp(this.zenith,.23*s.daylight).lerp(this.horizon,.22*s.daylight);
   this.ambient.groundColor.lerp(this.horizon,.18*s.daylight+.06);
+  // The sun, skylight and ground bounce share the sky's timing. Keep some
+  // cool fill in shade, and leave moonlight and the night palette alone.
+  const warmth=.32*this.solarGlow.value*s.daylight;
+  if(s.elevation>0)this.key.color.lerp(colors.lowSun,warmth);
+  this.ambient.color.lerp(colors.warmSky,.84*warmth);
+  this.ambient.groundColor.lerp(colors.warmBounce,.8*warmth);
   this.ambient.intensity*=1.32+.12*(1-s.daylight);
   this.key.intensity*=1-.08*sunPower;
   const fog=this.scene.fog as T.Fog;
