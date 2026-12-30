@@ -1596,6 +1596,13 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       }
     });
   const rideEffects=new RideEffects();
+  const bloom=el('bloom') as HTMLInputElement;
+  bloom.checked=rideEffects.bloom=settings.bloom;
+  bloom.onchange=()=>{
+    settings.bloom=rideEffects.bloom=bloom.checked;
+    if(!bloom.checked)rideEffects.release();
+    save(settings);
+  };
   const occlusion=el('ambient-occlusion') as HTMLInputElement;
   occlusion.checked=rideEffects.ambientOcclusion=settings.ambientOcclusion;
   occlusion.onchange=()=>{

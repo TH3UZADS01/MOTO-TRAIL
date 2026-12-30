@@ -2,6 +2,7 @@ import * as T from 'three';
 import {FullScreenQuad} from 'three/examples/jsm/postprocessing/Pass.js';
 import {SunShafts} from './sun-shafts';
 import {AmbientOcclusion,applyOcclusion} from './ambient-occlusion';
+import {Bloom,bloomShader} from './bloom';
 import type {Quality} from './graphics-quality';
 
 export function motionAmount(speed:number,enabled:boolean){
@@ -43,6 +44,8 @@ export function shaftAmount(elevation:number,forest:number,clouds:number,mist:nu
 // Share the opaque depth buffer with motion blur, including at a standstill.
 export class RideEffects {
  ambientOcclusion=true;
+ bloom=true;
+ private glow=new Bloom();
  private target?:T.WebGLRenderTarget;
  private history=new MotionHistory();
  private sunlight=new SunShafts();
@@ -58,6 +61,8 @@ export class RideEffects {
   return closest>.18?amount:0;
  }
  private uniforms={
+  useBloom:{value:true},bloomStep:{value:new T.Vector2()},
+  bloomInner:{value:null as T.Texture|null},bloomOuter:{value:null as T.Texture|null},
   useAO:{value:true},
   occlusion:{value:null as T.Texture|null},aoSize:{value:this.ao.size},
   frame:{value:null as T.Texture|null},sceneDepth:{value:null as T.Texture|null},
@@ -89,6 +94,7 @@ export class RideEffects {
    uniform int pairs;
    uniform vec3 sunView,bikeView,upView;
    ${applyOcclusion}
+   ${bloomShader}
    // Compare reciprocal depths. A background streak must not pick up
    // foreground paint from a mirror, handlebar or the rider's silhouette.
    vec4 tap(vec2 at,float inverseZ){
@@ -139,6 +145,7 @@ export class RideEffects {
      density*=mix(1.,.52,sky);
      color=mix(color,mix(tint,vec3(1.,.97,.86),core),1.-exp(-density))+tint*.16*density;
     }
+    if(useBloom)color=addBloom(color,sampleUV);
     gl_FragColor=vec4(color,1.);
    }`
  }));
@@ -146,6 +153,8 @@ export class RideEffects {
   this.history.reset();
   this.sunlight.release();
   this.ao.release();
+  this.glow.release();
+  this.uniforms.bloomInner.value=this.uniforms.bloomOuter.value=null;
   this.uniforms.occlusion.value=null;
   this.uniforms.beams.value=null;
   this.target?.dispose();
@@ -153,7 +162,7 @@ export class RideEffects {
   this.uniforms.frame.value=this.uniforms.sceneDepth.value=null;
  }
  renderScene(renderer:T.WebGLRenderer,scene:T.Scene,camera:T.PerspectiveCamera,amount:number,now:number,shafts=0){
-  if(!this.ambientOcclusion&&amount<=0&&shafts<=0){
+  if(!this.bloom&&!this.ambientOcclusion&&amount<=0&&shafts<=0){
    this.history.reset();
    renderer.render(scene,camera);
    return null;
@@ -200,6 +209,13 @@ export class RideEffects {
   renderer.autoClear=false;
   renderer.info.autoReset=false;
   try{
+   u.useBloom.value=this.bloom;
+   if(this.bloom&&u.frame.value){
+    const [inner,,outer]=this.glow.render(renderer,u.frame.value,quality);
+    u.bloomInner.value=inner.texture;
+    u.bloomOuter.value=outer.texture;
+    u.bloomStep.value.set(1/outer.width,1/outer.height);
+   }
    u.useAO.value=this.ambientOcclusion;
    if(this.ambientOcclusion&&u.sceneDepth.value)
     u.occlusion.value=this.ao.render(renderer,camera,u.sceneDepth.value,quality);

@@ -73,6 +73,7 @@ test('sunlight reads the current scene depth at rest and follows the camera and 
    if(obj instanceof T.Scene){scenes++;depth=target?.depthTexture??null;return}
    const u=obj.material.uniforms;
    if(target){
+    if(u.extract)return;
     assert.ok(depth);
     assert.equal(u.sceneDepth.value,depth);
     if(u.samplesAO)return;
@@ -116,6 +117,7 @@ test('shadow maps follow preset and device limits on a live quality change',()=>
 });
 test('SSAO shares depth at rest on every preset, resizes and restores the render target',()=>{
  const scene=new T.Scene(),fx=new RideEffects(),camera=new T.PerspectiveCamera(),sun=new T.DirectionalLight();
+ fx.bloom=false;
  let bound:T.WebGLRenderTarget|null=null,depth:T.Texture|null=null,output:T.Texture|null=null;
  let scenes=0,passes=0,composites=0;
  const renderer={autoClear:true,info:{autoReset:true},domElement:{width:960,height:540},
@@ -153,10 +155,51 @@ test('SSAO shares depth at rest on every preset, resizes and restores the render
  assert.equal(normalizeSettings({ambientOcclusion:false},'medio').ambientOcclusion,false);
  fx.release();
 });
+test('bloom filters the scene once per scale on all presets without AO, sun or motion',()=>{
+ const scene=new T.Scene(),fx=new RideEffects(),camera=new T.PerspectiveCamera(),sun=new T.DirectionalLight();
+ fx.ambientOcclusion=false;
+ let bound:T.WebGLRenderTarget|null=null;
+ const chain:T.WebGLRenderTarget[]=[];
+ let composites=0;
+ const renderer={autoClear:true,info:{autoReset:true},domElement:{width:961,height:541},
+  getContext:()=>({getContextAttributes:()=>({antialias:false})}),
+  getRenderTarget:()=>bound,setRenderTarget:(t:T.WebGLRenderTarget|null)=>{bound=t},
+  render(obj:T.Scene|T.Mesh<T.BufferGeometry,T.ShaderMaterial>){
+   if(obj instanceof T.Scene){assert.ok(bound);chain.push(bound);return}
+   const u=obj.material.uniforms;
+   if(bound){
+    assert.equal(u.source.value,chain.at(-1)!.texture);
+    assert.equal(u.extract.value,chain.length===1);
+    assert.ok(bound.width<chain.at(-1)!.width);
+    chain.push(bound);
+   }else{
+    assert.equal(chain.length,4);
+    assert.equal(u.bloomInner.value,chain[1].texture);
+    assert.equal(u.bloomOuter.value,chain[3].texture);
+    assert.equal(u.useBloom.value,true);
+    assert.equal(u.useAO.value,false);
+    composites++;
+   }
+  }};
+ const gl=renderer as unknown as T.WebGLRenderer;
+ for(const quality of ['ultra-baixo','baixo','medio','alto','personalizado'] as const){
+  chain.length=0;
+  renderer.domElement.width+=17;
+  assert.equal(normalizeSettings({quality},'medio').bloom,true);
+  const exposure=fx.renderScene(gl,scene,camera,0,100);
+  fx.render(gl,camera,sun,null,exposure,0,quality);
+  assert.equal(bound,null);
+  assert.equal(chain[1].width,Math.ceil(renderer.domElement.width/(quality==='ultra-baixo'?6:4)));
+ }
+ assert.equal(composites,5);
+ assert.equal(normalizeSettings({bloom:false},'medio').bloom,false);
+ fx.release();
+});
 test('depth is captured in a single scene draw, restored after cuts and skipped when disabled',()=>{
  let bound:T.WebGLRenderTarget|null=null,scenes=0,draws=0;
  const scene=new T.Scene(),fx=new RideEffects(),camera=new T.PerspectiveCamera(),sun=new T.DirectionalLight();
  fx.ambientOcclusion=false;
+ fx.bloom=false;
  const renderer={autoClear:true,info:{autoReset:true},domElement:{width:640,height:360},
   getContext:()=>({getContextAttributes:()=>({antialias:true})}),
   getRenderTarget:()=>bound,setRenderTarget:(t:T.WebGLRenderTarget|null)=>{bound=t},
