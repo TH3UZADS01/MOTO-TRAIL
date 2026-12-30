@@ -1596,6 +1596,13 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       }
     });
   const rideEffects=new RideEffects();
+  const occlusion=el('ambient-occlusion') as HTMLInputElement;
+  occlusion.checked=rideEffects.ambientOcclusion=settings.ambientOcclusion;
+  occlusion.onchange=()=>{
+    settings.ambientOcclusion=rideEffects.ambientOcclusion=occlusion.checked;
+    if(!occlusion.checked)rideEffects.release();
+    save(settings);
+  };
   const adaptiveResolution=new AdaptiveResolution();
   function quality() {
     const q = settings.quality;
@@ -1616,7 +1623,6 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   motionBlur.checked=settings.motionBlur;
   motionBlur.onchange=()=>{
     settings.motionBlur=motionBlur.checked;
-    if(!motionBlur.checked)rideEffects.release();
     save(settings);
   };
   (el("adaptive-quality") as HTMLInputElement).checked=settings.adaptiveQuality;
@@ -3452,7 +3458,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         const rays=rideEffects.visibleShafts(phoneView,sun,
           dayCycle.sunlight*shaftAmount(day.elevation,forestDensity,weather.clouds,weather.mist));
         const exposure=rideEffects.renderScene(renderer,scene,phoneView,0,now,rays);
-        if(rays)rideEffects.render(renderer,phoneView,sun,null,exposure,rays,settings.quality);
+        rideEffects.render(renderer,phoneView,sun,null,exposure,rays,settings.quality);
         phone.frame(renderer.domElement);
       }else renderer.render(scene, camera.camera);
       return;
@@ -4433,7 +4439,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     const blur=rideEffects.renderScene(renderer,scene,camera.camera,blurAmount,now,shafts);
     world.restoreView();
     const sceneEnd=performancePanel.enabled?performance.now():0;
-    if(blur!==null)rideEffects.render(renderer,camera.camera,sun,foot.riding?bike.root.position:null,blur,shafts,settings.quality);
+    rideEffects.render(renderer,camera.camera,sun,foot.riding?bike.root.position:null,blur,shafts,settings.quality);
     if(settings.adaptiveQuality&&adaptiveResolution.update(presentedFrameMs,Math.min(presentedFrameMs/1000,0.1),settings.targetFps)){
       sizeCanvas(adaptiveResolution.scale);
     }

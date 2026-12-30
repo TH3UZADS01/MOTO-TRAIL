@@ -33,7 +33,7 @@ export async function prepareTitle(){
  }
  bindAudioSettings(settings,()=>save(settings));
  const controls:Partial<Record<keyof Settings,string>>={
-  quality:'quality',adaptiveQuality:'adaptive-quality',motionBlur:'motion-blur',targetFps:'target-fps',customPixelRatio:'custom-pixel-ratio',
+  quality:'quality',adaptiveQuality:'adaptive-quality',motionBlur:'motion-blur',ambientOcclusion:'ambient-occlusion',targetFps:'target-fps',customPixelRatio:'custom-pixel-ratio',
   rearMirror:'rear-mirror-enabled',rearMirrorFps:'rear-mirror-fps',rearMirrorWidth:'rear-mirror-resolution',
   sensitivity:'sensitivity',deadzone:'deadzone',postureKey:'posture-key',postureButton:'posture-button',
   aeroPostureMode:'aero-posture-mode',transmission:'transmission',combinedBrakes:'combined-brakes',

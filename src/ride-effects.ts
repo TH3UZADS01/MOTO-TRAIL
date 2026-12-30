@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {FullScreenQuad} from 'three/examples/jsm/postprocessing/Pass.js';
 import {SunShafts} from './sun-shafts';
+import {AmbientOcclusion,applyOcclusion} from './ambient-occlusion';
 import type {Quality} from './graphics-quality';
 
 export function motionAmount(speed:number,enabled:boolean){
@@ -41,10 +42,12 @@ export function shaftAmount(elevation:number,forest:number,clouds:number,mist:nu
 
 // Share the opaque depth buffer with motion blur, including at a standstill.
 export class RideEffects {
+ ambientOcclusion=true;
  private target?:T.WebGLRenderTarget;
  private history=new MotionHistory();
  private sunlight=new SunShafts();
- // Skip the offscreen scene and both scattering passes when even the
+ private ao=new AmbientOcclusion();
+ // Skip both scattering passes when even the
  // closest corner of the camera frustum faces away from the light.
  visibleShafts(camera:T.PerspectiveCamera,sun:T.DirectionalLight,amount:number){
   if(!amount)return 0;
@@ -55,6 +58,8 @@ export class RideEffects {
   return closest>.18?amount:0;
  }
  private uniforms={
+  useAO:{value:true},
+  occlusion:{value:null as T.Texture|null},aoSize:{value:this.ao.size},
   frame:{value:null as T.Texture|null},sceneDepth:{value:null as T.Texture|null},
   previousClip:{value:this.history.reprojection},resolution:{value:new T.Vector2()},blur:{value:0},pairs:{value:3},shafts:{value:0},
   cockpit:{value:false},
@@ -80,9 +85,10 @@ export class RideEffects {
    uniform mat4 inverseProjection,previousClip;
    uniform vec2 resolution;
    uniform float blur,shafts;
-   uniform bool cockpit;
+   uniform bool cockpit,useAO;
    uniform int pairs;
    uniform vec3 sunView,bikeView,upView;
+   ${applyOcclusion}
    // Compare reciprocal depths. A background streak must not pick up
    // foreground paint from a mirror, handlebar or the rider's silhouette.
    vec4 tap(vec2 at,float inverseZ){
@@ -116,6 +122,7 @@ export class RideEffects {
       color=sum.rgb/sum.a;
      }
     }
+    if(useAO)color*=ambientVisibility(sampleUV,-pos.z);
     if(shafts>.001){
      vec3 dir=normalize(ray);
      float forward=max(0.,dot(dir,sunView));
@@ -138,19 +145,22 @@ export class RideEffects {
  release(){
   this.history.reset();
   this.sunlight.release();
+  this.ao.release();
+  this.uniforms.occlusion.value=null;
   this.uniforms.beams.value=null;
   this.target?.dispose();
   this.target=undefined;
   this.uniforms.frame.value=this.uniforms.sceneDepth.value=null;
  }
  renderScene(renderer:T.WebGLRenderer,scene:T.Scene,camera:T.PerspectiveCamera,amount:number,now:number,shafts=0){
-  if(amount<=0&&shafts<=0){
+  if(!this.ambientOcclusion&&amount<=0&&shafts<=0){
    this.history.reset();
    renderer.render(scene,camera);
    return null;
   }
   camera.updateMatrixWorld();
-  const exposure=this.history.advance(camera,now);
+  if(amount<=0)this.history.reset();
+  const exposure=amount>0?this.history.advance(camera,now):0;
   const {width,height}=renderer.domElement;
   if(!this.target){
    // Three r180 uses the presentation path for XR targets. Keep the canvas
@@ -190,6 +200,9 @@ export class RideEffects {
   renderer.autoClear=false;
   renderer.info.autoReset=false;
   try{
+   u.useAO.value=this.ambientOcclusion;
+   if(this.ambientOcclusion&&u.sceneDepth.value)
+    u.occlusion.value=this.ao.render(renderer,camera,u.sceneDepth.value,quality);
    if(u.shafts.value&&u.sceneDepth.value)
     u.beams.value=this.sunlight.render(renderer,camera,sun,u.sunView.value,u.sceneDepth.value,quality==='alto');
    this.quad.render(renderer);
