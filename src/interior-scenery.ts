@@ -432,7 +432,7 @@ export function interiorScenery(){
    b.part('concrete',p.x,y+.55,p.z,2,1.65,2.55,0xae7147,yaw);
    b.part('roof',p.x,y+8,p.z,2.9,1.8,3.35,0xad4531,yaw);
    const face=local(gate,yaw,0,side*.62);
-   b.board('SÃO BENTO DO HORIZONTE',face.x,y+6.49,face.z,13.95,yaw+(side<0?Math.PI:0),1.83);
+   b.board('SÃO BENTO DO HORIZONTE',face.x,y+6.49,face.z,13.4,yaw+(side<0?Math.PI:0),1.83);
   }
   b.part('timber',gate.x,y+6.5,gate.z,15,2.1,1.2,wood,yaw);
   b.part('terracotta',gate.x,y+7.66,gate.z,15.6,.33,2.3,0xb44830,yaw);
