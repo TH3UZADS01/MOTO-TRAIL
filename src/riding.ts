@@ -6,6 +6,7 @@ import {SteeringInstability} from './steering-instability';
 import {RiderPosture,ergonomics,sportBankRelief,pivotCounterweight,tankTuckWeight} from './rider-posture';
 import {WheelContact,surfaces,touringAssist,rainGrip,looseGroundLoad} from './traction';
 import {pavementRelief} from './pavement';
+import {asphaltContact} from './asphalt-contact';
 import {BikeContact} from './bike-contact';
 import {Suspension,loadTuning,trailRelief,unload,underbodyStrike} from './suspension';
 import {adventure,gearingScale} from './adventure-tuning';
@@ -676,11 +677,16 @@ export class Ride {
      const pavement=pavementRelief(fx,fz);
      // Keep the steering disturbance in its original centimetre range.
      const frontRelief=pavement+frontBump*.28;
+     const moveX=this.x-verticalStartX,moveZ=this.z-verticalStartZ;
+     const frontDip=rolling&&frontSurface==='asfalto'&&this.frontWheelGrounded?
+       rolling*asphaltContact(fx,fz,this.y,moveX,moveZ):0;
+     const rearDip=rolling&&rearSurface==='asfalto'&&this.rearWheelGrounded?
+       rolling*asphaltContact(rx,rz,this.y,moveX,moveZ):0;
      const suspensionLift=this.airborne?Math.max(this.wheelie,.20):this.wheelie;
      const climb=((this.x-verticalStartX)*Math.sin(this.heading)+(this.z-verticalStartZ)*Math.cos(this.heading))*Math.tan(this.pitch);
      this.suspension.step(dt,this.spec,contacts.surface(fx,fz,this.groundAt(fx,fz),true)+pavement,contacts.surface(rx,rz,this.groundAt(rx,rz),false)+pavementRelief(rx,rz),
        dt>0?(this.speed-initialSpeed)/dt:0,this.cargoLoad,suspensionLift,suspension.travel,suspension.frequency,this.pitch,this.posture.rise,
-       climb,this.frontWheelGrounded,this.rearWheelGrounded,frontBump,rearBump);
+       climb,this.frontWheelGrounded,this.rearWheelGrounded,frontBump+frontDip,rearBump+rearDip);
      this.groundStrike=this.frontWheelGrounded?underbodyStrike(this.spec.id,frontSurface,this.suspension.front.travel,frontBump,Math.abs(this.speed)):0;
      if(this.groundStrike>.2)this.impact=Math.max(this.impact,6*this.groundStrike);
      if(push||this.fallen||servicing)this.instability.reset();

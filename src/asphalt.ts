@@ -71,7 +71,7 @@ const colour=`
   float joint=1.-smoothstep(.008,.022+px,abs(lanes.x+.035*sin(.75*s)));
   diffuseColor.rgb*=vec3(.94,.9,.99)*(.88+.30*(broad-.5)+.4*(grit-.5)-.17*polish-.21*joint);
   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.205,.155,.105),verge*(.08+.52*chip));
-  // Isolated broken patches, with one deep cavity and a smaller satellite.
+  // Keep cavity placement in sync with asphaltContact.
   if(nearRoad>0. && lanes.w<3.5){
    float block=floor(s/540.);
    float seed=fract(block*.618034);
@@ -126,7 +126,7 @@ const colour=`
 `;
 
 // Differentiate the recessed surface in view space so both headlamps and
-// sunlight pick up the fractured rim. The wheel contact surface is unchanged.
+// sunlight pick up the fractured rim.
 const relief=`
  #include <normal_fragment_maps>
  vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition);
