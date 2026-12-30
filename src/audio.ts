@@ -1,3 +1,4 @@
+import {TyreAudio,type TyreState} from './tyre-audio';
 import { STARTER, prepareStarter } from "./starter";
 import { WeatherAudio } from "./weather-audio";
 import {stepSample,trafficMix,trafficVoice,type TrafficSound} from "./street-audio";
@@ -317,6 +318,7 @@ export class Sound {
     );
   }
   private output?: DynamicsCompressorNode;
+  private tyres?: TyreAudio;
   private effectsOutput?: GainNode;
   private effectVolume = 0.5;
 
@@ -534,7 +536,7 @@ export class Sound {
       const rough=s.mechanical?.roughness??0;
       const rpm=s.rpm*(1+rough*(.045*Math.sin(t*13)+.035*Math.sin(t*27)));
       this.update(s.speed, s.gear ?? 1, load, false, s.braking ? 1 : 0,
-        { rpm }, 0, undefined, undefined, 'riding', motor);
+        { rpm }, 0, undefined, undefined, 'riding', undefined, motor);
     }
   }
 
@@ -818,7 +820,8 @@ export class Sound {
     this.starterLoop = prepareStarter(this.starterBuffer!);
     this.stepBuffer=stepSample(c);
     this.weatherAudio=new WeatherAudio(c,limiter);
-    await this.prepareIdleAudio();
+    this.tyres=new TyreAudio(c,this.effectsOutput);
+    await Promise.all([this.prepareIdleAudio(),this.tyres.load()]);
     this.ready = true;
     this.setHorn(this.hornHeld);
     this.setRemotePlayers(this.players);
@@ -1042,9 +1045,11 @@ export class Sound {
     frontContact?: import("./traction").WheelContact,
     rearContact?: import("./traction").WheelContact,
     listener: 'walking'|'riding'|'muted' = paused?'muted':'riding',
+    ride?: TyreState,
     mix: {vehicle: VehicleId; layers: Layer[]} = this,
   ) {
     if (!this.ready || !this.ctx) return;
+    if(mix===this)this.tyres?.update(listener==='riding'?ride:undefined);
     if(listener==='muted')for(const voice of this.trafficVoices)voice(0);
     const c = this.ctx,
       t = c.currentTime,
@@ -1155,13 +1160,7 @@ export class Sound {
       let gain = 0,
         rate = 1;
       if (layer.bank === "wind") {
-        const soil=rearContact?.surface;
-        const grit=soil==='cascalho'?1:soil==='terra'?.65:soil==='areia'?.45:soil==='lama'?.3:0;
-        const motion=listener==='walking'||paused||!rearContact?.normalLoad?0:Math.min(1,v/13);
-        // Open the existing noise layer as the tread scrubs across loose stones.
-        layer.filter.frequency.setTargetAtTime(700+motion*(grit*2100+looseSlip*3400),t,.065);
-        rate+=motion*(.3*grit+.7*looseSlip);
-        gain = listener==='muted'?0:this.ambience*(listener==='walking'?.13:.06+ratio*.16+motion*(.1*grit+.22*looseSlip));
+        gain = listener==='muted'?0:this.ambience*(listener==='walking'?.13:.06+ratio*.16);
       } else if (layer.idle) {
         // O WAV compartilhado so toca quando a moto atual o utiliza.
         if (layer.idleSound === idleSound && !paused) {

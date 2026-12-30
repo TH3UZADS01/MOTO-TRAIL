@@ -4178,6 +4178,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       ride.frontContact,
       ride.rearContact,
       !playing||document.hidden?'muted':foot.riding?'riding':'walking',
+      ride,
     );
     const listener=person();
     sound.updateTraffic(playing&&!document.hidden&&sound.ambience>0?traffic.nearbySounds(listener):[],listener,right);
