@@ -1,3 +1,4 @@
+import {waterAt} from './dirt-strip';
 import * as T from 'three';
 import {CrashState,type CrashKind} from './crash';
 import {SimcadeHandling,leanLimit} from './simcade';
@@ -331,6 +332,8 @@ export class Ride {
     const frontLoose=looseGroundLoad(frontSurface,this.spec.id,this.speed,this.wetness,loadRatio);
     const rearLoose=looseGroundLoad(rearSurface,this.spec.id,this.speed,this.wetness,loadRatio);
     const brakeSurface=frontSurface;
+    this.frontContact.puddle=frontSurface==='terra'?waterAt(this.x+ax,this.z+az,this.wetness):0;
+    this.rearContact.puddle=rearSurface==='terra'?waterAt(this.x-ax,this.z-az,this.wetness):0;
     this.frontContact.wetness=this.rearContact.wetness=this.wetness;
     const wetGrip=rainGrip(brakeSurface,this.wetness);
     const brakeGain=(prep?.brakes==='improved'?adventure.brakeGain:1)/(1+adventure.cargo.braking*loadRatio);

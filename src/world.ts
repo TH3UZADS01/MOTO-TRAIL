@@ -1,3 +1,4 @@
+import {DirtStrip,dirtMaterial} from './dirt-strip';
 import {makeLandscapeLife} from './landscape-life';
 import {buildingMaterial,pyramidRoof,type Finish} from './building-materials';
 import {StaticCell,RenderView} from './render-cells';
@@ -80,6 +81,7 @@ export function* makeWorldSteps(scene:T.Scene){
 
  const spillway=interiorWaters(scene,waters.lake,waters.ford);
  const buildSpeedHumps=speedHumpMeshes();
+ const soil=dirtMaterial();
  const streamedIds=new Set([...horizons.roads,horizons.bypass,...interior.roads].map(t=>t.id));
  for(const route of routes.filter(t=>!streamedIds.has(t.id))){const bed=route.id===BRISA_VIADUCT?viaductRoadBed:undefined;
   const beachfront=route.id==='brisa-orla';
@@ -87,11 +89,14 @@ export function* makeWorldSteps(scene:T.Scene){
    yield;
    const section=route.points.slice(i,i+101);
    const ends=beachfront?{start:i===0?4:0,end:i+section.length===route.points.length?4:0}:undefined;
-   const mesh=ribbon(section,route.width,route.surface==='terra'?0xb48a58:0x555d59,route.surface==='terra'?.065:.075,bed,ends);
-   scene.add(mesh);
-   if(route.surface==='terra'){const p=mesh.geometry.attributes.position,colors:number[]=[];for(let j=0;j<p.count;j++){const shade=.91+.06*Math.sin(p.getX(j)*.8+p.getZ(j)*.3)+.03*Math.cos(p.getZ(j)*1.7);colors.push(shade,shade,shade)}mesh.geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));(mesh.material as T.MeshStandardMaterial).vertexColors=true;
-    for(const side of [-1,1]){const tread=section.map((p,j)=>{const a=section[Math.max(0,j-1)],b=section[Math.min(section.length-1,j+1)],dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz);return new T.Vector3(p.x+dz/l*side*1.1,0,p.z-dx/l*side*1.1)});scene.add(ribbon(tread,.35,0xa47d51,.08))}
-   }
+   if(route.surface==='terra'){
+    const strip=new DirtStrip(section.length-1);
+    for(let j=i;j<i+section.length-1;j++){
+     strip.append(route,j,.065);
+     if(j%8===7)yield;
+    }
+    strip.addTo(scene,soil);
+   }else scene.add(ribbon(section,route.width,0x555d59,.075,bed,ends));
   }
   if(route.surface==='asfalto')for(let start=0;start<route.points.length-2;start+=100){yield;const parts:T.BufferGeometry[]=[];for(let i=start;i<Math.min(start+100,route.points.length-2);i+=bed?3:5){const dash=ribbon(route.points.slice(i,i+2),.15,0xf0d9a0,.105,bed);parts.push(dash.geometry);(dash.material as T.Material).dispose()}if(parts.length){scene.add(new T.Mesh(mergeGeometries(parts),material(0xf0d9a0)));parts.forEach(g=>g.dispose())}}
  }

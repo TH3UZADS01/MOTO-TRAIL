@@ -1,0 +1,430 @@
+{
+  "antesPista": [
+    {
+      "samples": 240,
+      "maxMs": 33.29999999999927,
+      "p99Ms": 17.3,
+      "over50": 0,
+      "fps": 59.75946814071138,
+      "step": 0.6999999955296516,
+      "calls": 101,
+      "triangles": 166673,
+      "worst": [
+        {
+          "ms": 33.29999999999927,
+          "cpu": 5.700000002980232,
+          "events": "world=0.5 chunk=0.0 physics=0.0 render=4.4"
+        },
+        {
+          "ms": 17.400000000001455,
+          "cpu": 3.600000001490116,
+          "events": "world=0.3 chunk=0.0 physics=0.0 render=2.6"
+        }
+      ]
+    },
+    {
+      "samples": 240,
+      "maxMs": 49.900000000001455,
+      "p99Ms": 17.4,
+      "over50": 0,
+      "fps": 59.269503370996624,
+      "step": 1.2999999970197678,
+      "calls": 52,
+      "triangles": 82346,
+      "worst": [
+        {
+          "ms": 49.900000000001455,
+          "cpu": 4.799999997019768,
+          "events": "world=0.4 chunk=0.0 physics=0.0 render=3.5"
+        },
+        {
+          "ms": 33.5,
+          "cpu": 6,
+          "events": "world=0.6 chunk=0.0 physics=0.0 render=3.7"
+        }
+      ]
+    },
+    {
+      "samples": 240,
+      "maxMs": 17.19999999999709,
+      "p99Ms": 17.1,
+      "over50": 0,
+      "fps": 59.985003749062734,
+      "step": 0.6000000014901161,
+      "calls": 100,
+      "triangles": 165977,
+      "worst": [
+        {
+          "ms": 17.19999999999709,
+          "cpu": 4.800000004470348,
+          "events": "world=0.3 chunk=0.0 physics=0.0 render=3.6"
+        },
+        {
+          "ms": 17.19999999999709,
+          "cpu": 3.7999999970197678,
+          "events": "world=0.3 chunk=0.0 physics=0.0 render=2.5"
+        }
+      ]
+    },
+    {
+      "samples": 240,
+      "maxMs": 17.200000000004366,
+      "p99Ms": 17.1,
+      "over50": 0,
+      "fps": 60.03001500750375,
+      "step": 0.7999999970197678,
+      "calls": 46,
+      "triangles": 62572,
+      "worst": [
+        {
+          "ms": 17.200000000004366,
+          "cpu": 3.399999998509884,
+          "events": "world=0.4 chunk=0.0 physics=0.0 render=2.3"
+        },
+        {
+          "ms": 17.099999999998545,
+          "cpu": 3.7999999970197678,
+          "events": "world=0.3 chunk=0.0 physics=0.0 render=2.9"
+        }
+      ]
+    },
+    {
+      "samples": 240,
+      "maxMs": 17.30000000000291,
+      "p99Ms": 17.2,
+      "over50": 0,
+      "fps": 60.04653606547311,
+      "step": 0,
+      "calls": 53,
+      "triangles": 82352,
+      "worst": [
+        {
+          "ms": 17.30000000000291,
+          "cpu": 3,
+          "events": "world=0.5 chunk=0.0 physics=0.0 render=1.9"
+        },
+        {
+          "ms": 17.299999999995634,
+          "cpu": 3.2000000029802322,
+          "events": "world=0.2 chunk=0.0 physics=0.0 render=2.2"
+        }
+      ]
+    }
+  ],
+  "depoisPista": [
+    {
+      "samples": 240,
+      "maxMs": 17.200000000000728,
+      "p99Ms": 17.1,
+      "over50": 0,
+      "fps": 59.99250093738283,
+      "step": 1.6999999955296516,
+      "calls": 46,
+      "triangles": 77202,
+      "worst": [
+        {
+          "ms": 17.200000000000728,
+          "cpu": 3.7999999970197678,
+          "events": "world=0.4 chunk=0.0 physics=0.0 render=2.6"
+        },
+        {
+          "ms": 17.200000000000728,
+          "cpu": 3.0999999940395355,
+          "events": "world=0.4 chunk=0.0 physics=0.0 render=2.1"
+        }
+      ]
+    },
+    {
+      "samples": 240,
+      "maxMs": 17.200000000000728,
+      "p99Ms": 17.1,
+      "over50": 0,
+      "fps": 60.07509386733417,
+      "step": 1.3999999985098839,
+      "calls": 101,
+      "triangles": 188577,
+      "worst": [
+        {
+          "ms": 17.200000000000728,
+          "cpu": 5.100000001490116,
+          "events": "world=0.5 chunk=0.0 physics=0.0 render=3.1"
+        },
+        {
+          "ms": 17.200000000000728,
+          "cpu": 3.1999999955296516,
+          "events": "world=0.3 chunk=0.0 physics=0.0 render=2.3"
+        }
+      ]
+    },
+    {
+      "samples": 240,
+      "maxMs": 17.30000000000291,
+      "p99Ms": 17.1,
+      "over50": 0,
+      "fps": 60.00600060003765,
+      "step": 0.7000000029802322,
+      "calls": 46,
+      "triangles": 77202,
+      "worst": [
+        {
+          "ms": 17.30000000000291,
+          "cpu": 3.4000000059604645,
+          "events": "world=0.3 chunk=0.0 physics=0.0 render=2.3"
+        },
+        {
+          "ms": 17.200000000004366,
+          "cpu": 3.1999999955296516,
+          "events": "world=0.2 chunk=0.0 physics=0.0 render=2.4"
+        }
+      ]
+    },
+    {
+      "samples": 240,
+      "maxMs": 17.19999999999709,
+      "p99Ms": 17.1,
+      "over50": 0,
+      "fps": 60.02250844066525,
+      "step": 1.5,
+      "calls": 102,
+      "triangles": 193737,
+      "worst": [
+        {
+          "ms": 17.19999999999709,
+          "cpu": 3.6999999955296516,
+          "events": "world=0.4 chunk=0.0 physics=0.0 render=2.3"
+        },
+        {
+          "ms": 17.099999999998545,
+          "cpu": 3.100000001490116,
+          "events": "world=0.4 chunk=0.0 physics=0.0 render=2.1"
+        }
+      ]
+    },
+    {
+      "samples": 240,
+      "maxMs": 17.200000000004366,
+      "p99Ms": 17.1,
+      "over50": 0,
+      "fps": 59.994000599962355,
+      "step": 0.7999999970197678,
+      "calls": 104,
+      "triangles": 193749,
+      "worst": [
+        {
+          "ms": 17.200000000004366,
+          "cpu": 3.0999999940395355,
+          "events": "world=0.3 chunk=0.0 physics=0.0 render=2.2"
+        },
+        {
+          "ms": 17.10000000000582,
+          "cpu": 3.2999999970197678,
+          "events": "world=0.5 chunk=0.0 physics=0.0 render=2.2"
+        }
+      ]
+    }
+  ],
+  "baseTerra": [
+    {
+      "samples": 240,
+      "maxMs": 33.400000000001455,
+      "p99Ms": 17.1,
+      "over50": 0,
+      "fps": 59.799671101831144,
+      "step": 0.7999999970197678,
+      "calls": 50,
+      "triangles": 77618,
+      "worst": [
+        {
+          "ms": 33.400000000001455,
+          "cpu": 5.5,
+          "events": "world=0.5 chunk=0.0 physics=0.0 render=4.0"
+        },
+        {
+          "ms": 17.10000000000582,
+          "cpu": 5.299999997019768,
+          "events": "world=0.4 chunk=0.0 physics=0.0 render=4.1"
+        }
+      ]
+    },
+    {
+      "samples": 240,
+      "maxMs": 83.40000000000146,
+      "p99Ms": 17.2,
+      "over50": 1,
+      "fps": 58.7817482671845,
+      "step": 1.5999999940395355,
+      "calls": 50,
+      "triangles": 77618,
+      "worst": [
+        {
+          "ms": 83.40000000000146,
+          "cpu": 8.600000001490116,
+          "events": "world=0.5 chunk=0.0 physics=0.0 render=6.2"
+        },
+        {
+          "ms": 33.200000000004366,
+          "cpu": 12.599999994039536,
+          "events": "world=0.9 chunk=0.0 physics=0.0 render=5.5"
+        }
+      ]
+    },
+    {
+      "samples": 240,
+      "maxMs": 17.19999999999709,
+      "p99Ms": 17.1,
+      "over50": 0,
+      "fps": 60.03451984886837,
+      "step": 0.6000000014901161,
+      "calls": 100,
+      "triangles": 165553,
+      "worst": [
+        {
+          "ms": 17.19999999999709,
+          "cpu": 3.5,
+          "events": "world=0.3 chunk=0.0 physics=0.0 render=2.5"
+        },
+        {
+          "ms": 17.099999999998545,
+          "cpu": 4.5,
+          "events": "world=0.4 chunk=0.0 physics=0.0 render=2.5"
+        }
+      ]
+    }
+  ],
+  "finalTerra": [
+    {
+      "samples": 240,
+      "maxMs": 666.3999999999978,
+      "p99Ms": 17.1,
+      "over50": 1,
+      "fps": 51.414983182950266,
+      "step": 5.299999997019768,
+      "calls": 51,
+      "triangles": 101010,
+      "worst": [
+        {
+          "ms": 666.3999999999978,
+          "cpu": 673.3999999985099,
+          "events": "world=0.3 chunk=0.0 physics=0.0 render=6.1"
+        },
+        {
+          "ms": 33.39999999999782,
+          "cpu": 9.199999995529652,
+          "events": "world=2.9 chunk=2.0 physics=0.0 render=4.1"
+        }
+      ]
+    },
+    {
+      "samples": 240,
+      "maxMs": 17.700000000000728,
+      "p99Ms": 17.2,
+      "over50": 0,
+      "fps": 60.02250844066525,
+      "step": 1.3999999985098839,
+      "calls": 102,
+      "triangles": 193737,
+      "worst": [
+        {
+          "ms": 17.700000000000728,
+          "cpu": 10.699999995529652,
+          "events": "world=2.1 chunk=0.0 physics=0.0 render=5.9"
+        },
+        {
+          "ms": 17.200000000004366,
+          "cpu": 4,
+          "events": "world=0.5 chunk=0.0 physics=0.0 render=2.7"
+        }
+      ]
+    },
+    {
+      "samples": 240,
+      "maxMs": 49.80000000000291,
+      "p99Ms": 17.2,
+      "over50": 0,
+      "fps": 59.54153021737061,
+      "step": 1.3000000044703484,
+      "calls": 46,
+      "triangles": 77202,
+      "worst": [
+        {
+          "ms": 49.80000000000291,
+          "cpu": 4.399999998509884,
+          "events": "world=0.4 chunk=0.0 physics=0.0 render=2.9"
+        },
+        {
+          "ms": 17.200000000004366,
+          "cpu": 3.3000000044703484,
+          "events": "world=0.4 chunk=0.0 physics=0.0 render=2.3"
+        }
+      ]
+    }
+  ],
+  "terraPublicar": [
+    {
+      "samples": 240,
+      "maxMs": 83.60000000000218,
+      "p99Ms": 17.3,
+      "over50": 2,
+      "fps": 59.34131144289544,
+      "step": 1.2999999970197678,
+      "calls": 46,
+      "triangles": 77202,
+      "worst": [
+        {
+          "ms": 83.60000000000218,
+          "cpu": 4,
+          "events": "world=0.5 chunk=0.0 physics=0.0 render=2.6"
+        },
+        {
+          "ms": 50.10000000000218,
+          "cpu": 6.899999998509884,
+          "events": "world=0.4 chunk=0.0 physics=0.0 render=5.5"
+        }
+      ]
+    },
+    {
+      "samples": 240,
+      "maxMs": 50.099999999998545,
+      "p99Ms": 17.3,
+      "over50": 1,
+      "fps": 59.268039709608416,
+      "step": 1.2000000029802322,
+      "calls": 103,
+      "triangles": 194433,
+      "worst": [
+        {
+          "ms": 50.099999999998545,
+          "cpu": 11.600000001490116,
+          "events": "world=0.8 chunk=0.0 physics=0.0 render=6.0"
+        },
+        {
+          "ms": 33.29999999999927,
+          "cpu": 21.69999999552965,
+          "events": "world=1.2 chunk=0.0 physics=0.0 render=13.7"
+        }
+      ]
+    },
+    {
+      "samples": 240,
+      "maxMs": 17.19999999999709,
+      "p99Ms": 17.2,
+      "over50": 0,
+      "fps": 59.99850003747671,
+      "step": 1.7999999970197678,
+      "calls": 51,
+      "triangles": 101010,
+      "worst": [
+        {
+          "ms": 17.19999999999709,
+          "cpu": 4.0999999940395355,
+          "events": "world=0.5 chunk=0.0 physics=0.0 render=2.5"
+        },
+        {
+          "ms": 17.19999999999709,
+          "cpu": 4.100000001490116,
+          "events": "world=0.5 chunk=0.0 physics=0.0 render=2.4"
+        }
+      ]
+    }
+  ]
+}

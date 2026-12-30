@@ -63,7 +63,7 @@ import { coastalBlend } from "./coast";
 import { loadColors, applyBikeColor } from "./paint";
 import {RideEffects,motionAmount,shaftAmount} from './ride-effects';
 import {biomeAt} from './biomes';
-import {bikeContact} from './weather-materials';
+import {bikeContact,puddleOrigin} from './weather-materials';
 import { makeSky, configureShadows, enableShadows, configureWorldColors } from "./graphics";
 import "./phone.css";
 import {candidates,lent} from './carrier';
@@ -3371,6 +3371,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       );
     const weather=dayCycle.weather;
     world.updateLandscape(avatar.x,avatar.y,avatar.z,day.hour,now*.001,weather.windX,weather.windZ);
+    puddleOrigin.value.set(avatar.x,avatar.z);
     ride.wetness=weather.wet;
     ride.windX=weather.windX;ride.windZ=weather.windZ;
     const fordContact=foot.riding&&!ride.airborne&&waterSurfaceAt(ride.x,ride.z)!==undefined;
@@ -4056,7 +4057,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     sound.oilRoughness=effects?.rough??0;
     const rearWet=stream.update(ride,playing?dt:0,foot.riding&&!ride.fallen);
     tireParticles.update(
-      contact,
+      ride.rearContact.puddle>.22?'spray':contact,
       ride.burnoutSpeed || ride.speed,
       bike.wheels[0],
       ride.heading,

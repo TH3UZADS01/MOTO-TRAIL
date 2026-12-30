@@ -46,6 +46,7 @@ export function terrainTyre(id:VehicleId,fitted:Tyre):Tyre{
  return 'original';
 }
 export class WheelContact{
+ puddle=0;
  wetness=0;
  surface:ContactSurface='asfalto';
  longitudinalGrip=surfaces.asfalto.long;lateralGrip=surfaces.asfalto.lat;rollingResistance=0;
@@ -65,7 +66,7 @@ export class WheelContact{
   const tyreCompliance=tread; // Tread reduces sinkage in loose soil.
   this.tireGripMultiplier=tread;
   this.looseLoad+=(Math.min(1,looseLoad/tyreCompliance)-this.looseLoad)*blend;
-  const grip=rainGrip(surface,this.wetness)*(1-.05*this.looseLoad);
+  const grip=rainGrip(surface,this.wetness)*(1-.05*this.looseLoad)*(surface==='terra'?1-.075*this.puddle:1);
   const wornGrip=1-(1-health)*(paved?.10*this.wetness:.25+.21*this.wetness);
   this.longitudinalGrip+=(p.long*grip*tread*wornGrip*(.70+.30*health)-this.longitudinalGrip)*blend;
   const lateralGain=1.12;

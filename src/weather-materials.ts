@@ -22,6 +22,7 @@ function makeNoise() {
 
 const noise = {value: makeNoise()};
 // Bike footprint in metres. An empty contact vector disables it in flight.
+export const puddleOrigin={value:new T.Vector2()};
 export const bikeContact={value:new T.Vector4()};
 const wetness = {value: 0};
 
@@ -168,12 +169,16 @@ export function weatherSky(material: T.MeshBasicMaterial,solar:T.Vector4,lunar:{
   };
 }
 
-export function wetRoad(material: T.MeshStandardMaterial, dirt: boolean, impactsOnly=false) {
-  material.customProgramCacheKey=()=>impactsOnly?'rain-terrain':'rain-road';
+export function wetRoad(material: T.MeshStandardMaterial, dirt: boolean, impactsOnly=false, rutted=false) {
+  material.customProgramCacheKey=()=>rutted?'rain-ruts':impactsOnly?'rain-terrain':'rain-road';
   material.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, {...surfaceRain,bikeContact, weatherNoise:noise, wetness, skyColor, earth:{value:Number(dirt)}});
+    Object.assign(shader.uniforms, {...surfaceRain,bikeContact,puddleOrigin, weatherNoise:noise, wetness, skyColor, earth:{value:Number(dirt)}});
     shader.vertexShader = 'varying vec2 roadPosition;\n' + shader.vertexShader.replace(
       '#include <project_vertex>', '#include <project_vertex>\nroadPosition = (modelMatrix * vec4(transformed, 1.)).xz;');
+    if(rutted){
+      shader.vertexShader='attribute vec3 profile; varying vec3 pathProfile;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\npathProfile=profile;');
+      shader.fragmentShader='uniform vec2 puddleOrigin; varying vec3 pathProfile;\n'+shader.fragmentShader;
+    }
     if(impactsOnly){
       // Absorbent ground gets a brief impact without the road's reflective film.
       shader.fragmentShader=rainShader+'varying vec2 roadPosition;\n'+shader.fragmentShader.replace(
@@ -193,6 +198,29 @@ export function wetRoad(material: T.MeshStandardMaterial, dirt: boolean, impacts
     ` + shader.fragmentShader.replace('#include <map_fragment>', `
       #include <map_fragment>
       float puddle = 0.;
+      ${rutted?`
+      float lateral=abs(pathProfile.x);
+      float groove=lateral-.41-.034*sin(pathProfile.y*.93+sign(pathProfile.x));
+      float lane=1.-smoothstep(.058,.18,abs(groove));
+      float edge=smoothstep(.65,.94,lateral);
+      float distanceFade=1.-smoothstep(32.,68.,distance(roadPosition,puddleOrigin));
+      float grain=texture2D(weatherNoise,roadPosition*.38).r;
+      float rutDepth=pathProfile.z+.23*(grain-.5);
+      float tread=abs(fract(pathProfile.y*4.5+abs(groove)*3.)-.5);
+      float stamp=(1.-smoothstep(.065,.16,tread))*lane*(1.-smoothstep(7.,19.,length(vViewPosition)));
+      float stone=smoothstep(.53,.65,texture2D(weatherNoise,roadPosition*1.6).r);
+      diffuseColor.rgb*=1.12-.32*lane-.16*stamp-.19*pathProfile.z+.14*(grain-.5);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.32,.23,.155)*(.54+stone),edge*.64);
+      if(wetness>.001){
+        diffuseColor.rgb*=1.-.48*wetness;
+        if(distanceFade>0.){
+          float fill=rutDepth+.55*wetness;
+          float mud=smoothstep(.77,1.08,fill)*wetness*distanceFade;
+          diffuseColor.rgb*=1.-.59*mud;
+          puddle=smoothstep(1.01,1.16,fill)*distanceFade*smoothstep(.15,.55,wetness);
+        }
+      }
+      `:`
       if (wetness > .001) {
         vec2 uv = roadPosition / 270.;
         float n = texture2D(weatherNoise, uv).r * .67
@@ -201,6 +229,7 @@ export function wetRoad(material: T.MeshStandardMaterial, dirt: boolean, impacts
         puddle = smoothstep(.83, .92, n + .26 * wetness) * wetness;
         diffuseColor.rgb *= 1. - wetness * (.34 + .21 * earth) - .18 * puddle;
       }
+      `}
     `).replace('#include <roughnessmap_fragment>', `
       #include <roughnessmap_fragment>
       roughnessFactor *= mix(1., .52 + earth * .2, wetness);
@@ -222,6 +251,13 @@ export function wetRoad(material: T.MeshStandardMaterial, dirt: boolean, impacts
       // lighting above also responds to real headlamps at the new roughness.
       float grazing = 1. - saturate(dot(normalize(vViewPosition), normal));
       float sheen = .028 + .74 * pow(grazing, 5.);
+      ${rutted?`
+      if(puddle>0.){
+        vec3 reflected=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
+        float cloud=texture2D(weatherNoise,reflected.xz*.58+roadPosition*.003).r;
+        vec3 sky=skyColor*(.52+.48*cloud+.14*reflected.y);
+        outgoingLight=mix(outgoingLight,sky,puddle*(.32+.28*grazing));
+      }`:''}
       outgoingLight += skyColor * sheen * (puddle * .58 + wetness * .075);
       ${groundImpacts}
       #include <opaque_fragment>

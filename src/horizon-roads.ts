@@ -1,3 +1,4 @@
+import {DirtStrip,dirtMaterial} from './dirt-strip';
 import * as T from 'three';
 import {footbridge} from './alem-da-rodovia';
 import {interior} from './map-layout';
@@ -65,6 +66,7 @@ export function horizonRoads(water=inlandWater().river){
    sections.push({track,start,end});cells.set(key,sections);start=end;
   }
  }
+ const soil=dirtMaterial();
  const cube=new T.BoxGeometry(),materials=new Map<SurfaceKind,T.MeshStandardMaterial>();
  function roadMaterial(kind:SurfaceKind){
   let mat=materials.get(kind);
@@ -75,6 +77,7 @@ export function horizonRoads(water=inlandWater().river){
  const up=new T.Vector3(0,1,0);
  return function* build(gx:number,gz:number,group:T.Group,hits:Obstacle[]){
   const sections=cells.get(gx+','+gz)??[];
+  const ruts=new DirtStrip(sections.reduce((n,s)=>s.track.surface==='terra'?n+s.end-s.start:n,0));
   const batches=new Map<SurfaceKind,number[]>();
   function batch(kind:SurfaceKind){
    let indices=batches.get(kind);
@@ -134,7 +137,7 @@ export function horizonRoads(water=inlandWater().river){
     dest.push(base,base+2,base+1,base+1,base+2,base+3);
    }
    for(let i=start;i<end;i++){
-    if((i-start)%4===0)yield;
+    if((i-start)%(dirt?2:4)===0)yield;
     const half=width/2,forest=track===interior.forest;
     // The planks replace the dirt ribbon across the ravine.
     if(forest&&Math.abs((points[i].x+points[i+1].x)/2-footbridge.x)<8)continue;
@@ -148,11 +151,14 @@ export function horizonRoads(water=inlandWater().river){
     approach=!!span&&!bridge;
     const join=joins.get(i),verge=bridge?0x8b8b82:dirt?0xb87d52:0xab9076;
     const shoulder=forest?.23:shoulderWidth;
-    strip(i,-half-shoulder,-half,forest?0x716341:verge,pavementLift,bridge?'stone':'dirt',join?.shoulder);
-    strip(i,half,half+shoulder,forest?0x716341:verge,pavementLift,bridge?'stone':'dirt',join?.shoulder);
     const center=points[i];
-    const kind=track.cobbles?'cobble':dirt?'dirt':'asphalt';
-    strip(i,-half,half,onCreekDeck(center.x,center.z)?0xabaa9e:dirt?0xb67e51:track.cobbles?0xa89d8e:track.id==='estrada-capela'?0x69665c:0x515655,pavementLift,kind,join?.pavement);
+    if(dirt&&!join&&!bridge&&!track.cobbles&&!onCreekDeck(center.x,center.z))ruts.append(track,i,pavementLift,shoulder);
+    else{
+     strip(i,-half-shoulder,-half,forest?0x716341:verge,pavementLift,bridge?'stone':'dirt',join?.shoulder);
+     strip(i,half,half+shoulder,forest?0x716341:verge,pavementLift,bridge?'stone':'dirt',join?.shoulder);
+     const kind=track.cobbles?'cobble':dirt?'dirt':'asphalt';
+     strip(i,-half,half,onCreekDeck(center.x,center.z)?0xabaa9e:dirt?0xb67e51:track.cobbles?0xa89d8e:track.id==='estrada-capela'?0x69665c:0x515655,pavementLift,kind,join?.pavement);
+    }
     if(bridge){
      for(const sign of [-1,1]){
       strip(i,sign*.15-.065,sign*.15+.065,0xffc345,pavementLift+.014);
@@ -164,8 +170,7 @@ export function horizonRoads(water=inlandWater().river){
      for(let offset=1-half;offset<half-.5;offset++)strip(i,offset-.28,offset+.28,0xf3ecd7,.119);
     }
     if(forest||join)continue;
-    if(dirt&&!onCreekDeck(center.x,center.z)){for(const sign of [-1,1])strip(i,sign*1.2-.32,sign*1.2+.32,0xad754d,.12)}
-    else if(!track.cobbles){
+    if(!dirt&&!track.cobbles){
      if(i%3===0)strip(i,-.085,.085,0xf4e4b6,.14);
      for(const sign of [-1,1])strip(i,sign*(half-.23)-.07,sign*(half-.23)+.07,0xeaddc2,.14);
     }
@@ -208,6 +213,7 @@ export function horizonRoads(water=inlandWater().river){
     beam(new T.Vector3(creek.x-30,43.68,creek.z),new T.Vector3(creek.x+30,43.68,creek.z),.6,8.45,0xa59b84);
    }
   }
+  ruts.addTo(group,soil);yield;
   if(xyz.length){
    const g=new T.BufferGeometry(),indices:number[]=[],used:T.MeshStandardMaterial[]=[];
    g.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
