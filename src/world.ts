@@ -20,7 +20,7 @@ import {channelGeometry,inlandWater} from './inland-water';
 import {vegetationFactory} from './vegetation';
 import {natureMaterial} from './nature-materials';
 import {basinNear,shoreDistance} from './interior-terrain';
-import {biomeAt,BIOME_TUNING,keepWildDetail,plantAt,detailVerge,wildDetailArea} from './biomes';
+import {biomeAt,BIOME_TUNING,keepWildDetail,plantAt,detailVerge,wildDetailArea,cropRoads} from './biomes';
 import {enableShadows,surfaceMaterial,worldUV} from './graphics';
 import {prepareSurfaceTextures} from './surface-textures';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
@@ -474,7 +474,9 @@ export function* makeWorldSteps(scene:T.Scene){
    const x=cx+(rand()-.5)*256,z=cz+(rand()-.5)*256;
    if(x<-1700&&Math.abs(height(x+4,z)-height(x-4,z))>3.5)continue;
    if(inCoastalCity(x,z)||!interiorProps.clear(x,z))continue;
-   const distance=roadDistance<roadReach?nearestRoute(x,z,detailVerge).distance:Infinity;
+   const verge=roadDistance<roadReach?nearestRoute(x,z,detailVerge):undefined;
+   const distance=verge?.distance??Infinity;
+   const planted=verge&&distance<44&&cropRoads.has(verge.track.id);
    if(distance<15||deepWater(x,z)||(z>=riverStart&&z<=riverEnd&&Math.abs(x-riverX(z))<48)
     ||nearbySites.some(p=>Math.hypot(x-p.x,z-p.z)<(p.kind==='village'?85:45))
     ||lakes.some(p=>Math.hypot(x-p.x,z-p.z)<p.r+20))continue;
@@ -483,11 +485,11 @@ export function* makeWorldSteps(scene:T.Scene){
     // Finish the original random draw first so rocks, shrubs and all
     // subsequent candidates keep their exact positions.
     const r=rand(),rotation=rand()*Math.PI*2,tint=rand(),kind=plantAt(x,z,r);
-    if(!keepWildDetail(x,z,distance,kind))continue;
+    if(planted||!keepWildDetail(x,z,distance,kind))continue;
     samples.push({x,y:height(x,z),z,s,r,rotation,tint,kind});
    }else{
     const yaw=rand()*6;
-    if(!keepWildDetail(x,z,distance))continue;
+    if(planted||!keepWildDetail(x,z,distance))continue;
     dummy.position.set(x,height(x,z)+.5*s,z);dummy.scale.set(s*1.5,s,s);
     dummy.rotation.set(0,yaw,0);dummy.updateMatrix();
     const moss=mossyRock(x,z),list=rocks.get(moss)??[];

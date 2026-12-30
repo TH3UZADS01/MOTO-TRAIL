@@ -306,7 +306,7 @@ export function* terrainSteps(cx=0,cz=0,size=256,material?:T.MeshStandardMateria
    const c=biomeColor(x,z),basin=basinNear(x,z,25);
    if(basin&&shoreDistance(basin,x,z)<25)c.setHex(0xcbb782);
    else if(lakes.some(l=>Math.abs(x-l.x)<l.r+35&&Math.abs(z-l.z)<l.r+35)&&h<17)c.setHex(0xc8b782);
-   else if((z>=riverStart&&z<=riverEnd&&h<waterY(z)&&Math.abs(x-riverX(z))<riverWidth/2)||
+   else if((z>=riverStart&&z<=riverEnd&&h<waterY(z)+3&&Math.abs(x-riverX(z))<riverWidth/2+6)||
            (Math.abs(z-creek.z)<=creekHalfLength&&h<42&&Math.abs(x-creekX(z))<creekWidth/2))
     c.setHex(0xa79a80);
    else{

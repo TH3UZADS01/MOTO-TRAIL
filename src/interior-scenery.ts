@@ -1,26 +1,66 @@
-import {keepWildDetail,detailVerge} from './biomes';
+import {keepWildDetail,detailVerge,cropRoads} from './biomes';
 import {natureMaterial} from './nature-materials';
 import {buildingMaterial,pyramidRoof,type Finish} from './building-materials';
 import {school,schoolDoor,schoolBuilding,lane,cones,path as course,edge,boundaries,edgeCones,boardStart,boardEnd,boardHalf,finish,straightX,start} from './driving-school';
 import * as T from 'three';
-import {interior,stations} from './map-layout';
+import {interior,stations,tracks,river,riverBedWidth} from './map-layout';
 import {besideTrack,dam,town,inSaoBento,forestFord,streamSection,footbridge,mossWall,type InteriorSite} from './alem-da-rodovia';
 import {basins,reservoir,tailwater,shoreDistance,shoreline,ford,fordSection,railSpan} from './interior-terrain';
 import {flowingDrops} from './waterfall';
-import {height,nearRoute,deepWater,nearest,nearestRoute,roadBed,terrainPatch,pavementLift} from './terrain';
+import {height,routes,nearRoute,deepWater,nearest,nearestRoute,roadBed,terrainPatch,pavementLift} from './terrain';
 import {floors} from './floors';
 import {crossings,eastBridge,reservoirBridge,onReservoirBridge} from './reservoir-bridge';
 import {surfaceMaterial,worldUV} from './graphics';
 import type {Obstacle} from './obstacle';
 
-type Shape=Finish|'trunk'|'cut'|'moss'|'lamp'|'box'|'roof'|'stone'|'pole'|'crown'|'log';
+type Shape='crop'|'sunflower'|Finish|'trunk'|'cut'|'moss'|'lamp'|'box'|'roof'|'stone'|'pole'|'crown'|'log';
 type Geo={x:number;z:number};
 type Draw=(b:Batch)=>void;
 const cell=(x:number,z:number)=>Math.round(x/256)+','+Math.round(z/256);
 const palettes=[0xe6c591,0x8dc9bb,0xf1d9b0,0xdf9073,0x81b6d2,0xada1d7];
 const tile=[0xc75239,0x9f4638,0xc96940,0xb4433c];
+const windSites=[{x:-24510,z:-12240},{x:-24670,z:-12234},{x:-24830,z:-12240},{x:-24590,z:-12000},{x:-24750,z:-12000}];
+const cascadeBank={x:-13729,z:-11648,angle:1.96};
 const wood=0x79523a,iron=0x696d63;
+// One shared patch per crop. The local X axis runs across the field.
+// Each instance spans two survey intervals, so bends follow the road grade.
+function cropPatch(flower=false){
+ const position:number[]=[],colors:number[]=[];
+ function triangle(a:number[],b:number[],c:number[],tone:number){
+  position.push(...a,...b,...c);
+  const color=new T.Color(tone);
+  for(let i=0;i<3;i++)colors.push(color.r,color.g,color.b);
+ }
+ for(let row=0;row<4;row++){
+  const z=(row-1.5)/4;
+  for(let i=0;i<8;i++){
+   const x=(i-3.5)/8+.015*Math.sin(row+i*3),h=.86+.13*Math.sin(row*12+i*5);
+   const stem=[x,h,z],base=[x-.055,-.19,z],root=[x+.055,-.19,z];
+   triangle(base,root,stem,0xb5c470);
+   triangle(base,[x+.08,h*.76,z+.073],[x,h*.32,z],0x82974b);
+   triangle(root,[x-.08,h*.84,z-.067],[x,h*.24,z],0xabb957);
+   if(flower){
+    const left=[x-.018,h,z],right=[x+.018,h,z];
+    const top=[x,h+.12,z+.011],bottom=[x,h-.12,z-.011];
+    triangle(left,right,top,0xffce28);
+    triangle(left,[x-.012,h+.097,z+.009],top,0xffbd22);
+    triangle(right,[x+.012,h+.097,z+.009],top,0xffbd22);
+    triangle(left,[x-.012,h-.097,z-.009],bottom,0xffbd22);
+    triangle(right,[x+.012,h-.097,z-.009],bottom,0xffbd22);
+    triangle(right,left,bottom,0xfba718);
+    for(const d of [-.001,.001])for(const s of [-1,1])
+     triangle([x-.01,h,z+d],[x+.01,h,z+d],[x,h+s*.065,z+d+s*.006],0x773b16);
+   }
+  }
+ }
+ const g=new T.BufferGeometry();
+ g.setAttribute('position',new T.Float32BufferAttribute(position,3));
+ g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+ g.computeVertexNormals();return g;
+}
+const leaves=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
 const primitives={
+ crop:cropPatch(),sunflower:cropPatch(true),
  log:new T.CylinderGeometry(.5,.5,1,10).rotateZ(Math.PI/2),
  box:new T.BoxGeometry(),roof:pyramidRoof(.71,1).rotateY(Math.PI/4),
  stone:new T.DodecahedronGeometry(1,0),pole:new T.CylinderGeometry(.5,.55,1,8),crown:new T.IcosahedronGeometry(1,0)
@@ -44,9 +84,9 @@ function lettering(text:string){
 class Batch{
  parts=new Map<Shape,{matrix:T.Matrix4;color:number}[]>();
  constructor(public group:T.Group,public hits:Obstacle[],public details=group){}
- part(type:Shape,x:number,y:number,z:number,w:number,h:number,d:number,color:number,yaw=0,solid=false,tilt=0){
+ part(type:Shape,x:number,y:number,z:number,w:number,h:number,d:number,color:number,yaw=0,solid=false,tilt=0,roll=0){
   if(type==='box'&&color===wood)type='timber';
-  const q=new T.Quaternion().setFromEuler((type==='log'||type==='cut')?new T.Euler(0,yaw,tilt,'YXZ'):new T.Euler(tilt,yaw,0,'YXZ'));
+  const q=new T.Quaternion().setFromEuler((type==='log'||type==='cut')?new T.Euler(0,yaw,tilt,'YXZ'):new T.Euler(tilt,yaw,roll,'YXZ'));
   const list=this.parts.get(type)??[];
   list.push({matrix:new T.Matrix4().compose(new T.Vector3(x,y,z),q,new T.Vector3(w,h,d)),color});
   this.parts.set(type,list);
@@ -62,14 +102,15 @@ class Batch{
  }
  *finish(){
   for(const [shape,list] of this.parts){
-   const material=shape==='trunk'||shape==='log'?natureMaterial('bark'):
+   const field=shape==='crop'||shape==='sunflower';
+   const material=field?leaves:shape==='trunk'||shape==='log'?natureMaterial('bark'):
     shape==='cut'?natureMaterial('rings'):shape==='crown'?natureMaterial('leaves'):
     shape==='stone'?natureMaterial('rock'):shape==='moss'?natureMaterial('moss'):
     shape==='roof'?buildingMaterial('terracotta'):
     shape==='box'||shape==='lamp'||shape==='pole'?standard:buildingMaterial(shape);
    const mesh=new T.InstancedMesh(shapes[shape],material,list.length);
    list.forEach((part,i)=>{mesh.setMatrixAt(i,part.matrix);mesh.setColorAt(i,new T.Color(part.color))});
-   mesh.castShadow=mesh.receiveShadow=true;mesh.computeBoundingSphere();
+   mesh.castShadow=!field;mesh.receiveShadow=true;mesh.computeBoundingSphere();
    this.group.add(mesh);yield;
   }
  }
@@ -117,12 +158,12 @@ function shelter(b:Batch,p:Geo,yaw:number,s=1){
  b.part('roof',p.x,y+3.75*s,p.z,7*s,1.7*s,5.7*s,0xb26843,yaw);
  b.part('box',p.x,y+.48*s,p.z,3.8*s,.65*s,.78*s,wood,yaw,true);
 }
-function signpost(b:Batch,p:Geo,yaw:number,text:string,w=5){
+function signpost(b:Batch,p:Geo,yaw:number,text:string,w=5,both=true){
  const y=height(p.x,p.z);
  const pole=2.65-w*.1875/2;
  b.part('pole',p.x,y+pole/2,p.z,.15,pole,.15,wood,0,true);
  b.part('box',p.x,y+2.65,p.z,w,w*.1875,.08,iron,yaw);
- for(const side of [0,Math.PI]){
+ for(const side of both?[0,Math.PI]:[0]){
   const face=local(p,yaw+side,0,.052);b.board(text,face.x,y+2.65,face.z,w,yaw+side);
  }
 }
@@ -184,15 +225,15 @@ function townSquare(b:Batch,plaza:Geo){
  face(0,3.3,0,23,8,13,cream,true);
  for(const side of [-1,1]){
   b.part('box',p.x,y+8.55,p.z+side*3.25,24,.37,7.32,0xad5332,0,false,side*.37);
-  face(-10,5.9,side*5.4,3.6,11.8,3.3,cream,true);
-  for(const h of [1,7.1,11.5])face(-10,h,side*5.4,3.92,.42,3.72,ochre);
-  for(const h of [4.2,9.4]){
+  face(-10,8.9,side*5.4,3.6,17.8,3.3,cream,true);
+  for(const h of [1,7.1,11.5,17.7])face(-10,h,side*5.4,3.92,.42,3.72,ochre);
+  for(const h of [4.2,9.4,15.1]){
    face(-11.86,h,side*5.4,.16,2.52,1.76,ochre);
    face(-11.96,h,side*5.4,.14,2.14,1.28,0x37342f);
   }
   for(const x of [-6,-1,4,9])face(x,3.65,side*6.53,1.8,3.5,.2,0x4c7171);
-  b.part('roof',p.x-10,y+13.1,p.z+side*5.4,4,2.8,4,0xb87240);
-  face(-10,15,side*5.4,.15,1.65,.15,wood);face(-10,15.3,side*5.4,.15,.14,.86,wood);
+  b.part('roof',p.x-10,y+20.1,p.z+side*5.4,4.6,5.1,4.6,0xb87240);
+  face(-10,23,side*5.4,.26,2.7,.26,wood);face(-10,23.5,side*5.4,.26,.24,1.45,wood);
  }
  for(let i=0;i<10;i++)face(-11.56,7.42+i*.24,0,.42,.26,8-i*.8,cream);
  face(-11.62,7.12,0,.35,.31,8,ochre);
@@ -380,6 +421,25 @@ export function interiorScenery(){
    },18);
   }
  }
+ // Set the pillars beyond both shoulders on the last bend into town.
+ const approach=routes.find(t=>t.id==='agreste-sul')!;
+ const gate=besideTrack(approach,approach.points.length-34,0);
+ add(gate,b=>{
+  const yaw=gate.angle+Math.PI,y=height(gate.x,gate.z);
+  for(const side of [-1,1]){
+   const p=local(gate,yaw,side*7.8,0);
+   b.part('stucco',p.x,y+3.4,p.z,1.6,8.2,2.2,0xffe2ae,yaw,true);
+   b.part('concrete',p.x,y+.55,p.z,2,1.65,2.55,0xae7147,yaw);
+   b.part('roof',p.x,y+8,p.z,2.9,1.8,3.35,0xad4531,yaw);
+   const face=local(gate,yaw,0,side*.62);
+   b.board('SÃO BENTO DO HORIZONTE',face.x,y+6.49,face.z,13.95,yaw+(side<0?Math.PI:0),1.83);
+  }
+  b.part('timber',gate.x,y+6.5,gate.z,15,2.1,1.2,wood,yaw);
+  b.part('terracotta',gate.x,y+7.66,gate.z,15.6,.33,2.3,0xb44830,yaw);
+ });
+ for(const p of windSites)add(p,b=>{
+  b.part('concrete',p.x,height(p.x,p.z)-.4,p.z,6,2.3,6,0xb3afa4,0,true);
+ },6);
  const pass=interior.roads.find(t=>t.id==='aguias-serra')!;
  for(let i=75;i<pass.points.length-12;i+=64){
   const side=i%3?1:-1,p=besideTrack(pass,i,side*22);
@@ -394,6 +454,19 @@ export function interiorScenery(){
    const r=besideTrack(pass,i,8*Math.sign(Math.sin(turn)));
    if(!nearRoute(r.x,r.z,5.4))add(r,b=>signpost(b,r,p.angle+Math.PI,Math.sin(turn)>0?'❯  ❯':'❮  ❮',2.3));
   }
+ }
+ // Inside of the hairpins: exposed layers on one bank, open sightlines opposite.
+ for(let i=32;i<pass.points.length-32;i+=3){
+  const a=besideTrack(pass,i-25,0),c=besideTrack(pass,i+25,0);
+  const turn=Math.sin(c.angle-a.angle);
+  if(Math.abs(turn)<.48)continue;
+  const p=besideTrack(pass,i,23*Math.sign(turn));
+  if(!emptyLot(p,11))continue;
+  add(p,b=>{
+   const h=11+3*Math.sin(i*.26),y=height(p.x,p.z);
+   for(let j=0;j<3;j++)b.part('stone',p.x,y+j*h*.3,p.z,8,h*.48,12,
+    [0x6c635a,0x947965,0xab9982][j],p.angle+j*.13,true);
+  },12);
  }
  for(const span of crossings)reservoirCrossing(add,span);
  add(footbridge,timberBridge);
@@ -487,6 +560,36 @@ export function interiorScenery(){
    b.part('box',x+side*17,tailwater.level-1,z+64,2.4,7,31,0x9c9b91);
   }
  },18);
+ // Downstream bluff at the surveyed edge, facing into the lower pool.
+ add(cascadeBank,b=>{
+  for(let j=-6;j<=6;j++){
+   const top=51-Math.max(0,Math.abs(j)-1)*6+2*Math.sin(j*7);
+   for(let layer=0;layer<4;layer++){
+    const q=local(cascadeBank,cascadeBank.angle,j*10,Math.abs(j)*1.6-layer*1.5);
+    b.part('stone',q.x,tailwater.level+top*(layer+.4)/4,q.z,15,top*.245,15,
+     [0x695f54,0x918373,0x7b7369,0x726759][(j+layer+8)%4],j*.21,true);
+   }
+  }
+ },68);
+ function marsh(p:Geo,i:number){
+  if(!clear(p.x,p.z)||nearRoute(p.x,p.z,12))return;
+  add(p,(_,near)=>{
+   const y=height(p.x,p.z);
+   near.part('stone',p.x,y,p.z,1.25,.67,1,0xa5977e,i);
+   for(let j=-3;j<=3;j++){
+    const h=1+.48*Math.cos(i+j);
+    near.part('pole',p.x+j*.23,y+h*.43,p.z+1.1+.17*Math.sin(j),.085,h,.1,j%2?0x949345:0x63834c,i,false,j*.12);
+   }
+  });
+ }
+ for(const basin of [reservoir,tailwater])shoreline(basin).forEach(marsh);
+ for(let i=1;i<river.length;i+=3)for(const side of [-1,1]){
+  const p=river[i];
+  for(let d=riverBedWidth/2;d<=28;d+=2){
+   const x=p.x+side*d;
+   if(height(x,p.z)>=p.y-.25){marsh({x,z:p.z},i);break}
+  }
+ }
  let seed=9127;
  const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
  for(let i=0;i<900;i++){
@@ -592,6 +695,91 @@ export function interiorScenery(){
     entranceSigns.push({...p,name:t.name,width});
     add(p,b=>signpost(b,p,p.angle,t.name,width),width/2+1);
     break;
+   }
+  }
+ }
+ // Kilometres along the same 3D segments used by GPS, up to the signed junction.
+ for(const [id,from,to] of [
+  ['agreste-sul','Rodovia do Poente','São Bento'],
+  ['agreste-leste','São Bento','Estrada da Capela'],
+  ['aguias-serra','São Bento','Vale do Milho'],
+  ['rodovia-poente','Vila do Ipê','Serra do Cobre'],
+  ['serra-cobre','Rodovia do Poente','Vale do Milho'],
+  ['vale-milho','Serra do Cobre','Estrada da Capela'],
+  ['estrada-capela','Vale do Milho','Vila do Ipê']
+ ]){
+  const t=routes.find(t=>t.id===id)!,points=t.points;
+  const metres=[0];
+  for(let i=1;i<points.length;i++)metres.push(metres[i-1]+points[i].distanceTo(points[i-1]));
+  const crest=id==='agreste-leste'?points.findIndex(p=>p.x>=dam.x&&p.z===dam.z):-1;
+  for(const dir of [1,-1]){
+   let next=750;
+   for(let i=dir>0?1:points.length-2;i>0&&i<points.length-1;i+=dir){
+    const remaining=dir>0?metres[points.length-1]-metres[i]:metres[i];
+    if(metres[points.length-1]-remaining<next||remaining<500)continue;
+    const p=besideTrack(t,i,-dir*(t.width/2+6));
+    if(Math.abs(p.x-dam.x)<490&&Math.abs(p.z-dam.z)<50||!emptyLot(p,4)||deepWater(p.x,p.z))continue;
+    const viaDam=crest>0&&(crest-i)*dir>0;
+    const km=((viaDam?Math.abs(metres[crest]-metres[i]):remaining)/1000).toFixed(1).replace('.',',');
+    const label=(viaDam?'Barragem':dir>0?to:from)+'  '+km+' km';
+    add(p,b=>signpost(b,p,p.angle+(dir>0?Math.PI:0),label,6.8,false),5);
+    next=metres[points.length-1]-remaining+2450;
+   }
+  }
+ }
+ // Maize, sunflower, beans and cane.
+ const tint=[0xbed364,0xffffff,0x70ae54,0x99d271],size=[1.95,1.56,.64,2.45];
+ // Divide fields at bends, leaving a headland at every junction and driveway.
+ for(const t of tracks){
+  if(!cropRoads.has(t.id))continue;
+  for(const side of [-1,1]){
+   let start=0,plot=side===1?0:2;
+   for(let i=14;i<t.points.length-15;i+=2){
+    const setback=t.width/2+4+.8*Math.sin(i*.052);
+    const a=besideTrack(t,i,side*setback),c=besideTrack(t,i+2,side*setback);
+    const length=Math.hypot(a.x-c.x,a.z-c.z);
+    if(i-start>43&&Math.abs(Math.sin(a.angle-besideTrack(t,i+12,0).angle))>.08){
+     start=i;plot++;
+    }
+    if(length<1||length>16||inSaoBento(a)||Math.abs(a.x-ford.x)<14&&Math.abs(a.z-ford.z)<45)continue;
+    const yaw=Math.atan2(c.x-a.x,c.z-a.z),gate=i===start+6;
+    const middle={x:(a.x+c.x)/2,z:(a.z+c.z)/2};
+    const crop=plot%4,rows=5+Math.round(1.5*Math.sin(i*.066+side));
+    add(middle,(b,near)=>{
+     if(!clear(a.x,a.z)||!clear(c.x,c.z)||nearRoute(middle.x,middle.z,t.width/2+2)||deepWater(a.x,a.z))return;
+     const ya=height(a.x,a.z),yc=height(c.x,c.z),slope=Math.atan2(ya-yc,length);
+     const rail=(offset:number,w:number,h:number,tilt=slope)=>{
+      const q=local(middle,yaw,0,offset);
+      near.part('timber',q.x,(ya+yc)/2+h-offset*Math.sin(slope),q.z,.11,.105,w,gate?0xb47c49:wood,yaw,false,tilt);
+     };
+     for(const h of [.48,1.04])rail(0,Math.hypot(length,ya-yc),h);
+     near.part('timber',a.x,ya+.58,a.z,.18,1.5,.18,wood,yaw);
+     near.part('timber',middle.x,(ya+yc)/2+.58,middle.z,.16,1.43,.16,wood,yaw);
+     if(gate){
+      for(const s of [-1,1])rail(s*length/4,length/2,.76,slope+s*Math.atan2(1.12,length));
+      rail(0,length,.76);return;
+     }
+     for(let j=0;j<rows;j++){
+      const q=local(middle,yaw,side*(7.5+j*11),0);
+      if(!clear(q.x,q.z)||nearRoute(q.x,q.z,13)||deepWater(q.x,q.z)||
+       t.id==='via-da-estacao'&&nearest(q.x,q.z,interior.rail).distance<10)break;
+      const left=local(q,yaw,-5,0),right=local(q,yaw,5,0);
+      const dy=height(right.x,right.z)-height(left.x,left.z);
+      if(Math.abs(dy)>2.4)break;
+      const k=(crop+Math.floor(j/2))%4;
+      if(j>=2){
+       // Outer furrows use a single low canopy per band.
+       near.part('crown',q.x,height(q.x,q.z),q.z,7.4,size[k],length*.72,[0x919b34,0xb6a539,0x578430,0x73902a][k],yaw,false,slope);
+       continue;
+      }
+      near.part(k===1&&j===0?'sunflower':'crop',q.x,height(q.x,q.z),q.z,11,size[k],length*.99,tint[k],yaw,false,slope,Math.atan2(dy,10));
+     }
+    });
+    if(i===start+14){
+     const barn=besideTrack(t,i,side*76);
+     if(emptyLot(barn,17)&&!deepWater(barn.x,barn.z)&&nearest(barn.x,barn.z,interior.rail).distance>20)
+      add(barn,b=>building(b,barn,yaw-side*Math.PI/2,17,5,11,i,'',true),16);
+    }
    }
   }
  }
@@ -754,8 +942,15 @@ function forestVerge(b:Batch,i:number){
    b.part('moss',moss.x,y+3*s,moss.z,.85,1.6*s,2.4,0x526b33,a);
   }else if(clearing<.55||wave>.1){
    b.part('trunk',q.x,y+2.9,q.z,.52*s,6.55,.52*s,0x503e2c,a,true);
-   const crown=local(q,a,-side*.65,side*1.2);
-   b.part('crown',crown.x,y+6.5*s,crown.z,3.5*s,2.55*s,3.35,wave>0?0x356630:0x214d31,a+i);
+   const arch=1-T.MathUtils.smoothstep(clearing,.12,.58);
+   const crown=local(q,a,-side*(.65+1.25*arch),side*1.2);
+   b.part('crown',crown.x,y+6.5*s+.6*arch,crown.z,3.5*s+2.1*arch,2.55*s,3.35+1.65*arch,wave>0?0x356630:0x214d31,a+i);
+  }
+  if(i%3===0&&!bank){
+   const grove=besideTrack(t,i,side*(15+3*wave));
+   const h=height(grove.x,grove.z);
+   b.part('trunk',grove.x,h+3,grove.z,.7,7,.7,wood,a);
+   b.part('crown',grove.x,h+7,grove.z,7,5,8,side>0?0x35733c:0x326744,a);
   }
   const outer=local(q,a,side*3.8,-1.5);
   if(i%2===0&&clearing<.46)b.part('crown',outer.x,height(outer.x,outer.z)+2*s,outer.z,3,3.3*s,3.8,side>0?0x396331:0x477539,i);
@@ -777,6 +972,47 @@ function forestVerge(b:Batch,i:number){
 
 function siteScene(b:Batch,site:InteriorSite,yaw:number){
  const at=(x:number,z:number)=>local(site,yaw,x,z);
+ // Keep landmarks off the discovery point and the surveyed approach.
+ const landmark=at(16,12),base=height(landmark.x,landmark.z);
+ if(site.name==='Vila dos Pescadores'){
+  // A painted fishing skiff on its cradle with the mast and boom raised.
+  const boat=at(-11,12),y=height(boat.x,boat.z);
+  b.part('timber',boat.x,y+.32,boat.z,1.5,.7,5,wood,yaw,true);
+  for(const side of [-1,1]){
+   const gunwale=local(boat,yaw,side*.76,0);
+   b.part('enamel',gunwale.x,y+1,gunwale.z,.23,.94,5.4,0x18858b,yaw);
+   b.part('box',gunwale.x,y+1.45,gunwale.z,.28,.14,5.55,0xffcf71,yaw);
+   const bow=local(boat,yaw,side*.38,3.42);
+   b.part('enamel',bow.x,y+1,bow.z,.24,.98,1.75,0x18858b,yaw-side*.46);
+  }
+  b.part('pole',boat.x,y+4,boat.z,.15,7,.15,wood);
+  const sail=local(boat,yaw,0,-1.3);
+  for(let j=0;j<9;j++){
+   const p=local(sail,yaw,0,j*.15);
+   b.part('box',p.x,y+2+j*.57,p.z,.09,.59,2.7-j*.3,j===2?0xe58d42:0xffecb7,yaw);
+  }
+ }else if(site.feature==='farm'||site.feature==='hamlet'){
+  const silo=at(-14,30),h=height(silo.x,silo.z);
+  b.part('pole',silo.x,h+5,silo.z,7,11,7,0xc9bca4,0,true);
+  for(const j of [2,6,10])b.part('pole',silo.x,h+j,silo.z,7.5,.3,7.5,iron);
+  b.part('roof',silo.x,h+11.6,silo.z,8,2.6,8,0x964a33,yaw);
+ }else if(site.feature==='station'){
+  const signal=at(-13,9),h=height(signal.x,signal.z);
+  b.part('pole',signal.x,h+3.5,signal.z,.22,7,.22,iron);
+  b.part('box',signal.x,h+6,signal.z,.28,.54,3.4,0xc94231,yaw,false,-.5);
+ }else if(!nearRoute(landmark.x,landmark.z,7)){
+  if(site.feature==='lookout'){
+   for(let j=0;j<6;j++)b.part('stone',landmark.x,base+.45+j*.81,landmark.z,2-j*.26,.68,1.72-j*.2,0x978670,j);
+  }else{
+   const beach=site.feature==='beach';
+   b.part('pole',landmark.x,base+3.4,landmark.z,.18,7,.18,wood);
+   if(beach)b.part('roof',landmark.x,base+6.5,landmark.z,7,2,7,0xd98142,yaw);
+   else{
+    const p=local(landmark,yaw,1.45,0);
+    b.part('box',p.x,base+6,p.z,3,1.65,.08,site.feature==='camp'?0xdf9146:0x347788,yaw);
+   }
+  }
+ }
  const name=at(site.feature==='station'?-10:-7,2);
  if(!nearRoute(name.x,name.z,3))signpost(b,name,yaw+Math.PI,site.name);
  if(site.feature==='farm'||site.feature==='hamlet'){
@@ -872,6 +1108,38 @@ export function interiorWaters(scene:T.Scene,mat:T.Material,fordMaterial=mat){
  g.computeVertexNormals();
  const crossing=new T.Mesh(g,fordMaterial);
  crossing.position.set(ford.x,0,ford.z);scene.add(crossing);
+ // Keep the rotating parts outside frozen chunk transforms, like the spillway.
+ const farm=new T.Group();
+ farm.name='Parque eólico da Serra das Águias';
+ const white=new T.MeshStandardMaterial({color:0xfaf7ea,roughness:.68});
+ const mast=new T.CylinderGeometry(1.35,2.35,65,10);
+ const blade=new T.CylinderGeometry(.22,1.42,29,5).scale(1,1,.42).translate(0,15,0);
+ const rotors=windSites.map(({x,z},i)=>{
+  const tower=new T.Mesh(mast,white);
+  tower.position.set(x,height(x,z)+30,z);
+  tower.rotation.y=1.22;
+  const housing=new T.Mesh(primitives.box,white);
+  housing.position.y=32.5;housing.scale.set(4,3.7,9);
+  const rotor=new T.Mesh(primitives.stone,white);
+  rotor.position.set(0,32.5,5);
+  for(let j=0;j<3;j++){
+   const arm=new T.Mesh(blade,white);arm.rotation.z=j*2*Math.PI/3;
+   rotor.add(arm);
+  }
+  tower.add(housing,rotor);farm.add(tower);
+  rotor.rotation.z=i*1.2;
+  return rotor;
+ });
+ scene.add(farm);
+ const cascade=new T.Group();
+ cascade.name='Cachoeira do paredão';
+ cascade.position.set(cascadeBank.x,tailwater.level,cascadeBank.z);
+ cascade.rotation.y=cascadeBank.angle;
+ const flow=flowingDrops(cascade,[-1,0,1].map(i=>({
+  x:i*9,y:50,z:8,w:i===0?12:6,drop:50,reach:i===0?25:21
+ })),4);
+ cascade.getObjectByName('Cascatas')!.name='Queda do paredão';
+ scene.add(cascade);
  const spillway=new T.Group();
  spillway.name='Vertedouro da Barragem do Horizonte';
  spillway.position.set(dam.x,tailwater.level,dam.z);
@@ -883,6 +1151,10 @@ export function interiorWaters(scene:T.Scene,mat:T.Material,fordMaterial=mat){
  return (x:number,z:number,time:number)=>{
   const d=Math.hypot(x-dam.x,z-dam.z);
   spillway.visible=d<920;
+  cascade.visible=Math.hypot(x-cascadeBank.x,z-cascadeBank.z)<920;
   if(spillway.visible)animate(time*.001);
+  if(cascade.visible)flow(time*.001);
+  farm.visible=Math.abs(x+24670)<1100&&Math.abs(z+12120)<950;
+  if(farm.visible)for(let i=0;i<rotors.length;i++)rotors[i].rotation.z=i*1.2+time*(.00051+i*.000019);
  };
 }

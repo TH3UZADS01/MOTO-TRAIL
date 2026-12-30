@@ -31,6 +31,7 @@ export function plantAt(x:number,z:number,r:number):Plant{const b=biomeAt(x,z);i
 
 export const isTree=(kind:Plant)=>kind==='broadleaf'||kind==='pine'||kind==='palm';
 export const detailVerge=56;
+export const cropRoads=new Set(['roca','baixio','farm','fields','vale-milho','atalho-pasto','via-da-estacao']);
 
 // Keep the existing density in mountain views. Index the winding passes once
 // so distant scenery candidates need no extra nearest-road searches.
