@@ -8,6 +8,12 @@ import type {Quality} from './graphics-quality';
 export function motionAmount(speed:number,enabled:boolean){
  return enabled?T.MathUtils.smoothstep(Math.abs(speed),9,42):0;
 }
+// Half of a 1/100 s shutter, bounded so long streaks never wrap around the rim.
+export function wheelArc(speed:number,radius:number){
+ const v=Math.abs(speed);
+ return radius>0?Math.min(.52,v/(200*radius))*T.MathUtils.smoothstep(v,1,6):0;
+}
+type WheelRig={wheels:T.Group[];radii:number[]};
 const blurPairs:Record<Quality,number>={'ultra-baixo':2,baixo:3,medio:4,personalizado:4,alto:6};
 
 // Current view space -> previous clip space. Compose in double precision
@@ -69,6 +75,8 @@ export class RideEffects {
   occlusion:{value:null as T.Texture|null},aoSize:{value:this.ao.size},
   frame:{value:null as T.Texture|null},sceneDepth:{value:null as T.Texture|null},
   previousClip:{value:this.history.reprojection},resolution:{value:new T.Vector2()},blur:{value:0},pairs:{value:3},shafts:{value:0},
+  hubs:{value:[new T.Vector4(),new T.Vector4()]},
+  spins:{value:[new T.Vector4(),new T.Vector4()]},
   viewToBike:{value:new T.Matrix3()},cockpit:{value:false},
   beams:{value:null as T.Texture|null},
   sunView:{value:new T.Vector3()},inverseProjection:{value:new T.Matrix4()},
@@ -89,6 +97,7 @@ export class RideEffects {
    varying vec2 sampleUV;
    varying vec3 ray;
    uniform sampler2D frame,beams,sceneDepth;
+   uniform vec4 hubs[2],spins[2];
    uniform mat3 viewToBike;
    uniform mat4 inverseProjection,previousClip;
    uniform vec2 resolution;
@@ -105,6 +114,48 @@ export class RideEffects {
     float sampleZ=inverseProjection[2].w*z+inverseProjection[3].w;
     float weight=1.-smoothstep(inverseZ*1.12,inverseZ*1.28,sampleZ);
     return vec4(texture2D(frame,at).rgb*weight,weight);
+   }
+   vec4 wheelTap(vec3 p,vec2 focal){
+    vec2 uv=.5-focal*p.xy/p.z;
+    float z=texture2D(sceneDepth,uv).r*2.-1.;
+    float sampleZ=inverseProjection[2].w*z+inverseProjection[3].w;
+    float weight=1.-smoothstep(.04,.075,-p.z-1./sampleZ);
+    return vec4(texture2D(frame,uv).rgb*weight,weight);
+   }
+   // Rotate samples in the actual wheel plane, then project back to screen.
+   // View-space depth keeps the fork and the rider in front of the streaks.
+   bool wheelPixel(vec3 pos,vec4 hub,vec4 spin,inout vec3 color){
+    if(spin.w<=0.)return false;
+    vec3 delta=pos-hub.xyz;
+    float side=dot(delta,spin.xyz);
+    vec3 radial=delta-side*spin.xyz;
+    float r2=dot(radial,radial)/(hub.w*hub.w);
+    float halfWidth=mix(.049,.085,smoothstep(.50,.78,r2));
+    if(abs(side)>halfWidth || r2>1.){
+     // Between spokes depth belongs to the background. Intersect the rim
+     // plane only when viewed from the side, and never over the outer tyre.
+     float denom=dot(pos,spin.xyz);
+     if(abs(denom)<.24*length(pos))return false;
+     float t=dot(hub.xyz,spin.xyz)/denom;
+     if(t<=0.||t>=1.)return false;
+     radial=pos*t-hub.xyz;
+     if(dot(radial,radial)>.65*hub.w*hub.w)return false;
+     side=0.;
+    }
+    vec3 tangent=cross(spin.xyz,radial);
+    vec3 center=hub.xyz+side*spin.xyz;
+    vec2 focal=.5/vec2(inverseProjection[0][0],inverseProjection[1][1]);
+    vec4 sum=vec4(color,1.);
+    for(int i=1;i<=6;i++){
+     if(i>pairs)break;
+     float a=spin.w*float(i)/float(pairs);
+     vec3 mid=center+cos(a)*radial,offset=sin(a)*tangent;
+     vec3 p=mid+offset,q=mid-offset;
+     sum+=wheelTap(p,focal);
+     sum+=wheelTap(q,focal);
+    }
+    color=sum.rgb/sum.a;
+    return true;
    }
    void main(){
     float depthAtPixel=texture2D(sceneDepth,sampleUV).r;
@@ -123,7 +174,12 @@ export class RideEffects {
     }
     vec3 color=texture2D(frame,sampleUV).rgb;
     vec4 old=previousClip*view;
-    if(blur>0. && old.w>0. && protect>0.){
+    bool wheel=false;
+    if(!cockpit){
+     wheel=wheelPixel(pos,hubs[0],spins[0],color);
+     if(!wheel)wheel=wheelPixel(pos,hubs[1],spins[1],color);
+    }
+    if(!wheel && blur>0. && old.w>0. && protect>0.){
      vec2 travel=(sampleUV-.5-.5*old.xy/old.w)*resolution*blur;
      float radius=length(travel);
      if(radius>.45){
@@ -173,8 +229,11 @@ export class RideEffects {
   this.target=undefined;
   this.uniforms.frame.value=this.uniforms.sceneDepth.value=null;
  }
- renderScene(renderer:T.WebGLRenderer,scene:T.Scene,camera:T.PerspectiveCamera,amount:number,now:number,shafts=0){
-  if(!this.bloom&&!this.ambientOcclusion&&amount<=0&&shafts<=0){
+ renderScene(renderer:T.WebGLRenderer,scene:T.Scene,camera:T.PerspectiveCamera,amount:number,now:number,shafts=0,rig?:WheelRig,rear=0,front=0){
+  const {hubs,spins}=this.uniforms;
+  for(let i=0;i<2;i++)spins.value[i].w=rig?wheelArc(i===0?rear:front,rig.radii[i]):0;
+  const spinning=spins.value[0].w>0||spins.value[1].w>0;
+  if(!spinning&&!this.bloom&&!this.ambientOcclusion&&amount<=0&&shafts<=0){
    this.history.reset();
    renderer.render(scene,camera);
    return null;
@@ -197,6 +256,15 @@ export class RideEffects {
   renderer.setRenderTarget(target);
   try{renderer.render(scene,camera)}
   finally{renderer.setRenderTarget(previous)}
+  // The scene draw updated both wheel transforms, including suspension and steering.
+  if(rig&&spinning)for(let i=0;i<2;i++){
+   const spin=spins.value[i];
+   if(!spin.w)continue;
+   const m=this.bikeRotation.multiplyMatrices(camera.matrixWorldInverse,rig.wheels[i].matrixWorld).elements;
+   hubs.value[i].set(m[12],m[13],m[14],rig.radii[i]);
+   const scale=Math.hypot(m[0],m[1],m[2]);
+   spin.set(m[0]/scale,m[1]/scale,m[2]/scale,spin.w);
+  }
   this.uniforms.frame.value=target.texture;
   this.uniforms.sceneDepth.value=target.depthTexture;
   this.uniforms.resolution.value.set(width,height);

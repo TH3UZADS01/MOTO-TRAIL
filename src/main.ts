@@ -4444,10 +4444,12 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     else bikeContact.value.set(ride.x,ride.z,Math.sin(ride.heading),Math.cos(ride.heading));
     world.cull(camera.camera,renderer.shadowMap.needsUpdate?sun.shadow.getFrustum():undefined);
     const activeEffects=playing&&!crashView.active;
-    const blurAmount=motionAmount(ride.speed,activeEffects&&foot.riding&&settings.motionBlur&&!reducedMotion.matches);
+    const motionEnabled=activeEffects&&foot.riding&&settings.motionBlur&&!reducedMotion.matches;
+    const blurAmount=motionAmount(ride.speed,motionEnabled);
     const shafts=activeEffects?rideEffects.visibleShafts(camera.camera,sun,
       dayCycle.sunlight*shaftAmount(day.elevation,forestDensity,weather.clouds,weather.mist)):0;
-    const blur=rideEffects.renderScene(renderer,scene,camera.camera,blurAmount,now,shafts);
+    const blur=rideEffects.renderScene(renderer,scene,camera.camera,blurAmount,now,shafts,
+      motionEnabled&&!ride.fallen?bike:undefined,ride.burnoutSpeed||ride.rearWheelSpeed,ride.frontWheelSpeed);
     world.restoreView();
     const sceneEnd=performancePanel.enabled?performance.now():0;
     rideEffects.render(renderer,camera.camera,sun,foot.riding?bike.root.position:null,blur,shafts,settings.quality,ride.heading,ride.pitch);

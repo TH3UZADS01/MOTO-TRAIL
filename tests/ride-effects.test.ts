@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
-import {motionAmount,MotionHistory,shaftAmount,RideEffects} from '../src/ride-effects';
+import {wheelArc,motionAmount,MotionHistory,shaftAmount,RideEffects} from '../src/ride-effects';
 import {normalizeSettings} from '../src/settings';
 import {configureShadows,shadowPresets} from '../src/graphics';
 
@@ -225,5 +225,38 @@ test('depth is captured in a single scene draw, restored after cuts and skipped 
  renderer.render=()=>{assert.ok(bound?.depthTexture);throw Error('interrupted')};
  assert.throws(()=>draw(1,80),/interrupted/);
  assert.equal(bound,null);
+ fx.release();
+});
+
+test('wheel exposure follows rolling speed and radius, including reverse and lockup',()=>{
+ assert.equal(wheelArc(0,.3),0);
+ assert.equal(wheelArc(.5,.3),0);
+ assert.ok(wheelArc(3,.3)<wheelArc(8,.3));
+ assert.ok(wheelArc(8,.3)>wheelArc(8,.4));
+ assert.equal(wheelArc(-12,.32),wheelArc(12,.32));
+ assert.equal(wheelArc(50,.3),wheelArc(100,.3));
+});
+
+test('burnout blurs only the rear wheel and clearing the rig skips the pass',()=>{
+ const scene=new T.Scene(),camera=new T.PerspectiveCamera(),fx=new RideEffects();
+ fx.bloom=fx.ambientOcclusion=false;
+ const rig={wheels:[new T.Group(),new T.Group()],radii:[.3,.32]};
+ scene.add(...rig.wheels);
+ rig.wheels[0].position.set(1,2,-4);
+ rig.wheels[0].rotation.y=Math.PI/2;
+ const gl={domElement:{width:640,height:360},getContext:()=>({getContextAttributes:()=>null}),
+  getRenderTarget:()=>null,setRenderTarget:()=>{},autoClear:true,info:{autoReset:true},
+  render(obj:T.Scene|T.Mesh<T.BufferGeometry,T.ShaderMaterial>){
+   if(obj instanceof T.Scene){obj.updateMatrixWorld();return}
+   const {spins,hubs}=obj.material.uniforms;
+   assert.equal(spins.value[0].w,wheelArc(12,.3));
+   assert.ok(Math.abs(spins.value[0].z+1)<1e-6);
+   assert.equal(spins.value[1].w,0);
+   assert.deepEqual(hubs.value[0].toArray(),[1,2,-4,.3]);
+  }} as unknown as T.WebGLRenderer;
+ const blur=fx.renderScene(gl,scene,camera,0,0,0,rig,12,0);
+ assert.equal(blur,0);
+ fx.render(gl,camera,new T.DirectionalLight(),rig.wheels[0].position,blur,0,'medio');
+ assert.equal(fx.renderScene(gl,scene,camera,0,16),null);
  fx.release();
 });
