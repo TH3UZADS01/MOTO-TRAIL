@@ -4,7 +4,7 @@ import * as T from 'three';
 import {footbridge} from './alem-da-rodovia';
 import {interior} from './map-layout';
 import {places,horizons,creekWidth,creekHalfLength,type Track} from './map-layout';
-import {streamedTracks,clipRoad,junctions,roadQuad,shoulderWidth} from './road-junctions';
+import {bendStation,streamedTracks,clipRoad,junctions,roadQuad,shoulderWidth} from './road-junctions';
 import {surfaceMaterial,worldUV,type SurfaceKind} from './graphics';
 import {onCreekDeck,height,roadBed,nearRoute,creekX,pavementLift,STEP} from './terrain';
 import {crossings,reservoirBridge} from './reservoir-bridge';
@@ -25,7 +25,7 @@ export function fenceClear(a:Point,b:Point){
  }
  return true;
 }
-function fitTerrain(polys:Point[][]){
+export function fitTerrain(polys:Point[][]){
  for(const axis of [(p:Point)=>p.x,(p:Point)=>p.z,(p:Point)=>p.x+p.z]){
   if(!polys.length)break;
   const values=polys.flatMap(poly=>poly.map(axis)),max=Math.max(...values);
@@ -76,6 +76,7 @@ export function horizonRoads(water=inlandWater().river){
  }
  const timber=new T.MeshStandardMaterial({roughness:1});
  const up=new T.Vector3(0,1,0);
+ const ringColor=new T.Color(0x555d59),capela=new T.Color(0x69665c),poente=new T.Color(0x515655);
  return function* build(gx:number,gz:number,group:T.Group,hits:Obstacle[]){
   const sections=cells.get(gx+','+gz)??[];
   const ruts=new DirtStrip(sections.reduce((n,s)=>s.track.surface==='terra'?n+s.end-s.start:n,0));
@@ -104,9 +105,9 @@ export function horizonRoads(water=inlandWater().river){
    let uneven=false,approach=false;
    function strip(i:number,left:number,right:number,color:number,lift:number,kind:SurfaceKind=dirt?'dirt':'asphalt',masks?:{x:number;z:number}[][]){
     const base=xyz.length/3,tint=new T.Color(color),dest=batch(kind);
-    if(approach||masks?.length){
+    if(approach||masks){
      const parts=clipRoad(roadQuad(track,i,left,right),masks??[]);
-     for(const poly of approach?fitTerrain(parts):parts){
+     for(const poly of fitTerrain(parts)){
       const start=xyz.length/3;
       for(const p of poly){
        xyz.push(p.x,roadBed(p.x,p.z)+lift,p.z);
@@ -154,18 +155,37 @@ export function horizonRoads(water=inlandWater().river){
     const join=joins.get(i),verge=bridge?0x8b8b82:dirt?0xb87d52:0xab9076;
     const shoulder=forest?.23:shoulderWidth;
     const center=points[i];
+    const nearIpe=center.distanceToSquared(horizons.origin)<160**2;
     if(dirt&&!join&&!bridge&&!track.cobbles&&!onCreekDeck(center.x,center.z))ruts.append(track,i,pavementLift,shoulder);
     else{
      strip(i,-half-shoulder,-half,forest?0x716341:verge,pavementLift,bridge?'stone':'dirt',join?.shoulder);
      strip(i,half,half+shoulder,forest?0x716341:verge,pavementLift,bridge?'stone':'dirt',join?.shoulder);
      const kind=track.cobbles?'cobble':dirt?'dirt':'asphalt';
      const first=xyz.length/3;
-     strip(i,-half,half,onCreekDeck(center.x,center.z)?0xabaa9e:dirt?0xb67e51:track.cobbles?0xa89d8e:track.id==='estrada-capela'?0x69665c:0x515655,pavementLift,kind,join?.pavement);
+     strip(i,-half,half,onCreekDeck(center.x,center.z)?0xabaa9e:dirt?0xb67e51:track.cobbles?0xa89d8e:nearIpe?0x555d59:track.id==='estrada-capela'?0x69665c:0x515655,pavementLift,kind,join?.pavement);
      if(kind==='asphalt'){
       const a=points[i],b=points[i+1],dx=b.x-a.x,dz=b.z-a.z,len=Math.max(.001,Math.hypot(dx,dz));
-      const style=join?5:bridge||onCreekDeck(a.x,a.z)?4:stripeStyle(track,i),s=distances(track);
+      const head=bendStation(track,i),tail=bendStation(track,i+1);
+      const style=head&&tail?2:join?5:bridge||onCreekDeck(a.x,a.z)?4:stripeStyle(track,i),s=distances(track);
       for(let j=first;j<xyz.length/3;j++){
+       if((track===horizons.roads[3]||track===horizons.roads[0])&&center.distanceToSquared(horizons.origin)<230**2){
+        const blend=T.MathUtils.smoothstep(Math.hypot(xyz[j*3]-horizons.origin.x,xyz[j*3+2]-horizons.origin.z),160,215);
+        const dest=track===horizons.roads[3]?capela:poente;
+        rgb[j*3]=T.MathUtils.lerp(ringColor.r,dest.r,blend);
+        rgb[j*3+1]=T.MathUtils.lerp(ringColor.g,dest.g,blend);
+        rgb[j*3+2]=T.MathUtils.lerp(ringColor.b,dest.b,blend);
+       }
        const x=xyz[j*3]-a.x,z=xyz[j*3+2]-a.z;
+       if(head&&tail){
+        const px=xyz[j*3],pz=xyz[j*3+2];
+        const h=(px-head.x)*Math.sin(head.angle)+(pz-head.z)*Math.cos(head.angle);
+        const k=(tail.x-px)*Math.sin(tail.angle)+(tail.z-pz)*Math.cos(tail.angle);
+        const f=T.MathUtils.clamp(h/(h+k),0,1),angle=head.angle+Math.atan2(Math.sin(tail.angle-head.angle),Math.cos(tail.angle-head.angle))*f;
+        const lateral=(px-head.x-f*(tail.x-head.x))*Math.cos(angle)-(pz-head.z-f*(tail.z-head.z))*Math.sin(angle);
+        paving[j*4]=lateral;paving[j*4+1]=s[i]+f*(s[i+1]-s[i]);
+        paving[j*4+2]=head.half+f*(tail.half-head.half);paving[j*4+3]=style;
+        continue;
+       }
        let v=T.MathUtils.clamp((x*dx+z*dz)/(len*len),0,1);
        // Unclipped rows meet at the same station on both sides of a bend.
        if(!join&&!approach)v=v<.18?0:v>.82?1:v;

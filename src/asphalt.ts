@@ -69,6 +69,7 @@ const colour=`
   polish=1.-smoothstep(.05,.56,wheel+.14*(broad-.5));
   float verge=smoothstep(halfWidth-.52,halfWidth,lateral+.12*(chip-.5));
   float joint=1.-smoothstep(.008,.022+px,abs(lanes.x+.035*sin(.75*s)));
+  if(lanes.w>4.5){polish=0.;joint=0.;verge=0.;}
   diffuseColor.rgb*=vec3(.94,.9,.99)*(.88+.30*(broad-.5)+.4*(grit-.5)-.17*polish-.21*joint);
   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.205,.155,.105),verge*(.08+.52*chip));
   // Keep cavity placement in sync with asphaltContact.

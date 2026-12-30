@@ -1,5 +1,7 @@
-import {markRibbon} from './asphalt';
-import {DirtStrip,dirtMaterial} from './dirt-strip';
+import {ipeApron} from './road-junctions';
+import {junctionPaint} from './junction-paint';
+import {permanentSection} from './permanent-roads';
+import {dirtMaterial} from './dirt-strip';
 import {makeLandscapeLife} from './landscape-life';
 import {buildingMaterial,pyramidRoof,type Finish} from './building-materials';
 import {StaticCell,RenderView} from './render-cells';
@@ -14,7 +16,7 @@ import {speedHumpMeshes} from './speed-hump-meshes';
 import {WorkQueue,STREAMING_TUNING,type ChunkState} from './streaming';
 import {terrainSteps,terrainSurface,creekX} from './terrain';
 import {regionalGround} from './regional-ground';
-import {interior,horizons,creekHalfLength} from './map-layout';
+import {interior,horizons,creekHalfLength,tracks} from './map-layout';
 import {scars} from './pavement';
 import {makePlaceLights} from './place-lights';
 import {serviceBuildings} from './service-buildings';
@@ -30,7 +32,7 @@ import {enableShadows,surfaceMaterial,worldUV} from './graphics';
 import {prepareSurfaceTextures} from './surface-textures';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import * as T from 'three';
-import {height,terrain,ribbon,terrainPatch,road,nearest,pois,stations,villages,viewpoints,lakes,routes,nearestRoute,nearRoute,bridges,specials,deepWater,lakeRadius,viaductRoadBed} from './terrain';
+import {height,terrain,ribbon,terrainPatch,road,nearest,pois,stations,villages,viewpoints,lakes,routes,nearestRoute,nearRoute,bridges,specials,deepWater,lakeRadius} from './terrain';
 import {coastTown,river,riverWidth,waterY,riverX,riverStart,riverEnd,point,BRISA_VIADUCT,brisaBeachEntrance,brisaPortoEntrance} from './map-layout';
 import type {Obstacle} from './obstacle';
 export type {Obstacle} from './obstacle';
@@ -85,29 +87,24 @@ export function* makeWorldSteps(scene:T.Scene){
  const buildSpeedHumps=speedHumpMeshes();
  const soil=dirtMaterial();
  const streamedIds=new Set([...horizons.roads,horizons.bypass,...interior.roads].map(t=>t.id));
- for(const route of routes.filter(t=>!streamedIds.has(t.id))){const bed=route.id===BRISA_VIADUCT?viaductRoadBed:undefined;
-  const beachfront=route.id==='brisa-orla';
+ yield* permanentSection(scene,ipeApron,0,soil);
+ yield* junctionPaint(scene);
+ for(const route of tracks.filter(t=>!streamedIds.has(t.id))){
   for(let i=0;i<route.points.length-1;i+=100){
    yield;
-   const section=route.points.slice(i,i+101);
-   const ends=beachfront?{start:i===0?4:0,end:i+section.length===route.points.length?4:0}:undefined;
-   if(route.surface==='terra'){
-    const strip=new DirtStrip(section.length-1);
-    for(let j=i;j<i+section.length-1;j++){
-     strip.append(route,j,.065);
-     if(j%8===7)yield;
-    }
-    strip.addTo(scene,soil);
-   }else{
-    const mesh=ribbon(section,route.width,0x555d59,.075,bed,ends);
-    markRibbon(mesh,route,i);scene.add(mesh);
-   }
+   yield* permanentSection(scene,route,i,soil);
   }
  }
  const brisaRoad=routes.find(t=>t.id==='coast')!,brisaViaduct=routes.find(t=>t.id===BRISA_VIADUCT)!;
  scene.add(buildBrisaViaduct(brisaViaduct,brisaRoad,fixed));
  const structures=new T.Group(),boards=new Batch(structures,fixed);
  scene.add(structures);
+ // Black and yellow hazard marker on the grass nose, clear of the turn.
+ const nose=horizons.origin.x-17,base=height(nose,-.8);
+ boards.part('pole',nose,base+.8,-.8,.09,1.6,.09,0x848884,0,true);
+ boards.part('box',nose,base+1.45,-.8,.76,1.24,.09,0x171a1c,Math.PI/2);
+ for(const side of [-1,1])for(const y of [.99,1.37,1.75])
+  boards.part('box',nose+.053,base+y,-.8+side*.17,.42,.135,.023,0xffc31b,Math.PI/2,false,0,side*.63);
  for(const [points,index,dir,label] of [
   [brisaRoad.points,brisaBeachEntrance-15,1,'PORTO DO SOL · VIADUTO'],
   [road,brisaPortoEntrance-15,1,'PRAIA DA BRISA · VIADUTO'],
@@ -317,7 +314,8 @@ export function* makeWorldSteps(scene:T.Scene){
  for(let i=0;i<20;i++){
   const p=road[i*250],q=road[i*250+1];
   if(stations.some(s=>Math.hypot(s.x-p.x,s.z-p.z)<60))continue;
-  const a=Math.atan2(q.x-p.x,q.z-p.z),x=p.x+Math.cos(a)*8,z=p.z-Math.sin(a)*8;
+  const a=Math.atan2(q.x-p.x,q.z-p.z),offset=i===0?-8:8;
+  const x=p.x+Math.cos(a)*offset,z=p.z-Math.sin(a)*offset;
   if(i%4===2){
    const ahead=(j:number)=>(i*250-j+5000)%5000;
    towns.sort((u,v)=>ahead(u.index)-ahead(v.index));
