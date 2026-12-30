@@ -31,6 +31,29 @@ test('the sky follows the sun direction at 09:50 and fades the corona under clou
  update(23,'clear');assert.equal(solar.w,0);assert.equal(lunar.value,1);
 });
 
+test('evening orange builds before sunset, survives a hidden sun and fades into night',()=>{
+ const scene=new T.Scene(),sky=makeSky(scene),sun=new T.DirectionalLight();
+ scene.background=new T.Color();
+ const fog=scene.fog=new T.Fog(0,10,600);
+ const cycle=new DayCycle(scene,sun,new T.HemisphereLight(),sky,()=>100);
+ const shader={...T.ShaderLib.basic,uniforms:{}} as Parameters<typeof sky.material.onBeforeCompile>[0];
+ sky.material.onBeforeCompile(shader,{} as T.WebGLRenderer);
+ const sample=(h:number,weather:'clear'|'storm'='clear')=>{
+  cycle.update(timeOfDay(h)-startTime,0,0,0,0,600,timeOfDay(h),weather);
+  return shader.uniforms.sunset.value as number;
+ };
+ assert.equal(sample(6.5),0);
+ assert.equal(sample(12),0);
+ const afternoon=sample(16.75),evening=sample(17.55);
+ assert.ok(afternoon>0&&evening>afternoon&&evening>.95);
+ assert.equal(sun.intensity,0);
+ assert.ok(fog.color.r>fog.color.g*2&&fog.color.g>fog.color.b*4);
+ assert.ok(sample(17.55,'storm')<evening*.2);
+ const twilight=sample(18.1);
+ assert.ok(twilight>0&&twilight<evening);
+ assert.equal(sample(19),0);
+});
+
 test('reuse only a shared occlusion and roughness map and keep the fallback for separate maps',()=>{
  const a=new T.Texture(),b=new T.Texture();
  const packed=new T.MeshStandardMaterial({aoMap:a,roughnessMap:a});

@@ -6,6 +6,7 @@ export const DAY_TUNING={cycleSeconds:dayMs/1000,startHour,sunIntensity:2.6,moon
 export function sampleDay(timeMs:number){const hour=hourOfDay(timeMs+startTime),angle=(hour-6)/24*Math.PI*2,elevation=Math.sin(angle),daylight=T.MathUtils.smoothstep(elevation,-.12,.22),night=1-T.MathUtils.smoothstep(elevation,-.08,.12);return {hour,angle,elevation,daylight,night}}
 const colors={
  dayFog:new T.Color(0xb5d3fa),seaFog:new T.Color(0xabe2f6),nightFog:new T.Color(0x111e32),
+ sunset:new T.Color(0xff921f),twilight:new T.Color(0x492c67),
  gold:new T.Color(0xffc078),dusk:new T.Color(0xe8a47b),daySky:new T.Color(0x246ec5),nightSky:new T.Color(0x071327),
  sun:new T.Color(0xffebce),duskSun:new T.Color(0xffa367),moon:new T.Color(0x91b6ed),
  skyLight:new T.Color(0xc6dfff),bounce:new T.Color(0x969080),
@@ -41,6 +42,7 @@ export function terrainSunlight(height:TerrainHeight,x:number,y:number,z:number,
  return visibility;
 }
 export class DayCycle {
+ private sunset={value:0};
  sunlight=1;
  weather=sampleWeather(0,startHour,0);
  private readonly overcast=new T.Color();
@@ -48,7 +50,7 @@ export class DayCycle {
  private focus=new T.Vector3();private solar=new T.Vector4();private lunar={value:0};private stars:T.Points;private direction=new T.Vector3();private horizon=new T.Color();private zenith=new T.Color();
  state=sampleDay(0);private lastSky=-Infinity;
  constructor(private scene:T.Scene,private key:T.DirectionalLight,private ambient:T.HemisphereLight,private sky:T.Mesh,private terrain?:TerrainHeight){
-  weatherSky(sky.material as T.MeshBasicMaterial,this.solar,this.lunar);
+  weatherSky(sky.material as T.MeshBasicMaterial,this.solar,this.lunar,this.sunset);
   const positions:number[]=[];let seed=724;for(let i=0;i<180;i++){seed=(seed*1664525+1013904223)>>>0;const a=seed/4294967296*Math.PI*2;seed=(seed*1664525+1013904223)>>>0;const y=.12+seed/4294967296*.88,r=Math.sqrt(1-y*y);positions.push(Math.cos(a)*r*400,y*400,Math.sin(a)*r*400)}const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(positions,3));this.stars=new T.Points(g,new T.PointsMaterial({color:0xdce8ff,size:1.3,transparent:true,opacity:0,depthWrite:false,fog:false,toneMapped:false}));this.stars.userData.noShadow=true;scene.add(this.stars);
  }
  update(timeMs:number,x:number,y:number,z:number,coast:number,fogFar:number,weatherTime=timeMs,preview?:WeatherPreview,reducedMotion=false){
@@ -69,6 +71,12 @@ export class DayCycle {
   const w=this.weather=sampleWeather(weatherTime,s.hour,y,preview);
   const flash=reducedMotion?0:w.flash;
   const obscured=Math.max(w.clouds,w.mist*.85);
+  // Keep the afterglow when a ridge hides the disc. Only the evening warms up.
+  const evening=s.hour>12?(1-T.MathUtils.smoothstep(s.elevation,.115,.5))
+    *T.MathUtils.smoothstep(s.elevation,-.115,.035):0;
+  this.sunset.value=evening*(1-obscured);
+  this.horizon.lerp(colors.sunset,evening);
+  this.zenith.lerp(colors.twilight,evening*.83);
   this.key.intensity*=1-.87*obscured;
   this.ambient.intensity+=.16*obscured*s.daylight+.85*flash;
   const diskScale=1-T.MathUtils.smoothstep(obscured,.15,.65);

@@ -100,10 +100,10 @@ function loadMoon(){
   moonMap.value.colorSpace=T.SRGBColorSpace;
 }
 
-export function weatherSky(material: T.MeshBasicMaterial,solar:T.Vector4,lunar:{value:number}) {
+export function weatherSky(material: T.MeshBasicMaterial,solar:T.Vector4,lunar:{value:number},sunset:{value:number}) {
   loadMoon();
   material.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, {...cloudUniforms,solar:{value:solar},lunar,moonMap});
+    Object.assign(shader.uniforms, {...cloudUniforms,solar:{value:solar},lunar,moonMap,sunset});
     shader.vertexShader = 'varying vec3 skyRay;\n' + shader.vertexShader.replace(
       '#include <begin_vertex>', '#include <begin_vertex>\nskyRay = (modelMatrix*vec4(position,1.)).xyz-cameraPosition;')
       // Draw the sky last at the far plane. Opaque scenery can now reject
@@ -112,7 +112,7 @@ export function weatherSky(material: T.MeshBasicMaterial,solar:T.Vector4,lunar:{
     shader.fragmentShader = `
       varying vec3 skyRay;
       uniform sampler2D moonMap;
-      uniform float lunar;
+      uniform float lunar,sunset;
       ${cloudShader}
       uniform vec4 solar;
     ` + shader.fragmentShader.replace('#include <color_fragment>', `
@@ -120,7 +120,15 @@ export function weatherSky(material: T.MeshBasicMaterial,solar:T.Vector4,lunar:{
       vec3 ray = normalize(skyRay);
       vec2 clouds=cloudField(ray);
       float transmission=(1.-.55*clouds.x*fairSky)*(1.-clouds.y*cloudCover);
-      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.91,.95,1.),.65*fairSky*clouds.x);
+      vec3 cloudTint=vec3(.91,.95,1.);
+      if(sunset>.001){
+        float west=smoothstep(-.25,.96,dot(ray.xz,solar.xz));
+        float band=smoothstep(0.,.16,ray.y)*(1.-smoothstep(.21,.72,ray.y));
+        vec3 ember=mix(vec3(.81,.075,.055),vec3(1.,.205,.012),west);
+        diffuseColor.rgb=mix(diffuseColor.rgb,ember,sunset*band*(.62+.38*west));
+        cloudTint=mix(cloudTint,vec3(1.,.47,.12),sunset);
+      }
+      diffuseColor.rgb=mix(diffuseColor.rgb,cloudTint,.65*fairSky*clouds.x);
       diffuseColor.rgb*=mix(1.,1.32-.85*clouds.y,cloudCover*smoothstep(0.,.22,ray.y));
       // Angular distance keeps the solar disc fixed across cameras and view distances.
       vec3 offsetRay=ray-solar.xyz;
