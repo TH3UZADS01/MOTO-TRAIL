@@ -1,5 +1,6 @@
 import * as T from 'three';
 import type {Batch} from './interior-scenery';
+import {reflectiveSign} from './reflective-sign';
 import {height,roadBed} from './terrain';
 
 type Point={x:number;z:number};
@@ -35,7 +36,7 @@ function paint(lines:string[],exit:string,warning:boolean){
   }
  }
  const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
- mat=new T.MeshBasicMaterial({map});faces.set(key,mat);return mat;
+ mat=reflectiveSign(map);faces.set(key,mat);return mat;
 }
 
 // Local +X is the approaching rider's right. The mast stays on the surveyed shoulder.
@@ -91,7 +92,7 @@ export function kilometre(b:Batch,p:Point,yaw:number,km:number,standalone=true){
   c.textAlign='center';c.font='bold 54px Arial';c.fillText('km',96,83);
   c.font='bold 118px Arial';c.fillText(String(km),96,207,154);
   const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;
-  mat=new T.MeshBasicMaterial({map});faces.set(key,mat);
+  mat=reflectiveSign(map);faces.set(key,mat);
  }
  for(const side of [1,-1]){
   const face=new T.Mesh(plane,mat);

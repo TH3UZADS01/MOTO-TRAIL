@@ -71,6 +71,7 @@ import {CourierRoutes} from './courier-route';
 import {warmCourier} from './courier-view';
 import {forecast,mountPhone} from "./phone";
 import {bindRoomInvite} from "./room-invite";
+import {updateSignLight} from './reflective-sign';
 import * as T from "three";
 import { makeWorldProgressively, obstacles } from "./world";
 import { createBike, disposeBike } from "./vehicle-models";
@@ -3404,6 +3405,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     }
     const brightness=ride.engine.dimPanel?.4:1;
     bike.headlight.update(brightness, headlightOn&&!foot.stored&&activeBattery().batteryCharge>0, highBeam);
+    updateSignLight(bike.headlight.light,day.night);
     gearIndicator.parentElement!.style.opacity=ride.engine.dimPanel?'0.4':'';
     world.updatePlaceLights(ride.x, ride.z, day.night);
     if (performancePanel.enabled)

@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import * as T from 'three';
+import {makeHeadlight} from '../src/headlight';
+import {reflectiveSign,updateSignLight} from '../src/reflective-sign';
+
+test('signs follow the mounted lamp, beam switch, power and daylight',()=>{
+ const mount=new T.Group(),lens=new T.Mesh(new T.BoxGeometry(),new T.MeshStandardMaterial());
+ lens.name='lens';mount.add(lens);
+ const lamp=makeHeadlight(mount,lens.name);
+ const material=reflectiveSign(new T.Texture());
+ const shader={...T.ShaderLib.basic,uniforms:{}} as Parameters<typeof material.onBeforeCompile>[0];
+ material.onBeforeCompile(shader,{} as T.WebGLRenderer);
+ const {lampTint,lampMatrix,aimMatrix,beamLimits,signNight}=shader.uniforms;
+ lamp.update(1,false);
+ updateSignLight(lamp.light,1);
+ assert.equal(lampTint.value.getHex(),0);
+ assert.equal(signNight.value,1);
+ lamp.update(1,true);
+ updateSignLight(lamp.light,1);
+ const low=lampTint.value.r,reach=beamLimits.value.z;
+ assert.ok(low>0);
+ lamp.update(1,true,true);
+ updateSignLight(lamp.light,1);
+ assert.ok(lampTint.value.r>low&&beamLimits.value.z>reach);
+ mount.rotation.y=.3;mount.updateMatrixWorld();
+ assert.equal(lampMatrix.value,lamp.light.matrixWorld);
+ assert.equal(aimMatrix.value,lamp.light.target.matrixWorld);
+ updateSignLight(lamp.light,0);
+ assert.equal(signNight.value,0);
+});
