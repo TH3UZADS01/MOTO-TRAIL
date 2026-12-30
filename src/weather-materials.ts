@@ -1,5 +1,6 @@
 import * as T from 'three';
 import type { Weather } from './weather';
+import {surfaceRain,rainShader,groundImpacts} from './surface-rain';
 
 // Tileable value noise, shared by the moving cloud bank and stationary puddles.
 function makeNoise() {
@@ -159,12 +160,24 @@ export function weatherSky(material: T.MeshBasicMaterial,solar:T.Vector4,lunar:{
   };
 }
 
-export function wetRoad(material: T.MeshStandardMaterial, dirt: boolean) {
+export function wetRoad(material: T.MeshStandardMaterial, dirt: boolean, impactsOnly=false) {
+  material.customProgramCacheKey=()=>impactsOnly?'rain-terrain':'rain-road';
   material.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, {bikeContact, weatherNoise:noise, wetness, skyColor, earth:{value:Number(dirt)}});
+    Object.assign(shader.uniforms, {...surfaceRain,bikeContact, weatherNoise:noise, wetness, skyColor, earth:{value:Number(dirt)}});
     shader.vertexShader = 'varying vec2 roadPosition;\n' + shader.vertexShader.replace(
       '#include <project_vertex>', '#include <project_vertex>\nroadPosition = (modelMatrix * vec4(transformed, 1.)).xz;');
+    if(impactsOnly){
+      // Absorbent ground gets a brief impact without the road's reflective film.
+      shader.fragmentShader=rainShader+'varying vec2 roadPosition;\n'+shader.fragmentShader.replace(
+        '#include <opaque_fragment>',`
+          const float earth=1.,puddle=0.;
+          ${groundImpacts}
+          #include <opaque_fragment>
+        `);
+      return;
+    }
     shader.fragmentShader = `
+      ${rainShader}
       varying vec2 roadPosition;
       uniform sampler2D weatherNoise;
       uniform vec4 bikeContact;\n      uniform float wetness, earth;
@@ -202,6 +215,7 @@ export function wetRoad(material: T.MeshStandardMaterial, dirt: boolean) {
       float grazing = 1. - saturate(dot(normalize(vViewPosition), normal));
       float sheen = .028 + .74 * pow(grazing, 5.);
       outgoingLight += skyColor * sheen * (puddle * .58 + wetness * .075);
+      ${groundImpacts}
       #include <opaque_fragment>
     `);
   };

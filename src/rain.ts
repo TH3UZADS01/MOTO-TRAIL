@@ -1,6 +1,7 @@
 import * as T from 'three';
 import type { Quality } from './graphics-quality';
 import { LOCAL_BIKE_LAYER } from './rear-view-mirror';
+import {surfaceRain} from './surface-rain';
 
 type Roof = {x:number; z:number; angle:number;halfWidth?:number;halfDepth?:number};
 const counts = {'ultra-baixo':1250, baixo:2400, medio:4300, alto:6400, personalizado:4300};
@@ -110,6 +111,7 @@ export class Rain {
   }
 
   update(timeMs:number,rain:number,daylight:number,camera:T.Camera,firstPerson:boolean,quality:Quality,height:number){
+    surfaceRain.rainRate.value=rain;
     this.drops.visible=rain>.001;
     this.visor.visible=false;
     if(!this.drops.visible)return false;
@@ -126,6 +128,10 @@ export class Rain {
     this.clock.value=(timeMs/1000)%256;
     this.amount.value=rain;
     this.light.value=.29+.71*daylight;
+    surfaceRain.rainTime.value=this.clock.value;
+    surfaceRain.rainLight.value=this.light.value;
+    surfaceRain.rainRoof.value.copy(this.roof.value);
+    surfaceRain.rainExtent.value.copy(this.extent.value);
     this.scale.value=Math.max(.65,height/800);
     this.drops.geometry.setDrawRange(0,2*Math.round(counts[quality]*rain));
     this.visor.visible=firstPerson&&!sheltered;

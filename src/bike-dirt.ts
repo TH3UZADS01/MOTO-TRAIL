@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {vehicles,type VehicleId} from './vehicles';
 import {localProgress} from './save-store';
+import {surfaceRain,rainShader,bikeBeads} from './surface-rain';
 
 const metresToFull={asfalto:432000,paralelepipedo:432000,grama:36000,terra:19500,cascalho:21600,areia:16500,lama:9600};
 export function nextDirt(level:number,surface:keyof typeof metresToFull,metres:number,washSeconds:number){
@@ -79,7 +80,7 @@ export function bindDirt(body:T.Group,excluded:T.Object3D[],wheels:T.Group[]){
 export function soilMaterials(materials:Iterable<T.MeshStandardMaterial>,staged=false){
  const level={value:0,wet:{value:0}};
  for(const material of materials){
-  material.customProgramCacheKey=()=>staged?'bike-grime-v2':'clothes-grime-v2';
+  material.customProgramCacheKey=()=>staged?'bike-grime-v3':'clothes-grime-v2';
   material.onBeforeCompile=shader=>{
    shader.uniforms.bikeDirt=level;
    shader.uniforms.soilWet=level.wet;
@@ -103,6 +104,16 @@ if(bikeDirt>soilStart){
  vec3 soil=mix(vec3(.33,.209,.11),vec3(.098,.044,.016),soilWet);
  diffuseColor.rgb=mix(diffuseColor.rgb,soil*(.65+.65*mud),cover*.9);
 }`);
+   if(staged){
+    Object.assign(shader.uniforms,surfaceRain);
+    const varying='varying vec2 bikeRainXZ;\n';
+    shader.vertexShader=varying+shader.vertexShader.replace('#include <project_vertex>',`
+     #include <project_vertex>
+     bikeRainXZ=(modelMatrix*vec4(transformed,1.)).xz;
+    `);
+    shader.fragmentShader=varying+rainShader+shader.fragmentShader.replace(
+     '#include <opaque_fragment>',bikeBeads+'\n#include <opaque_fragment>');
+   }
   };
  }
  return level;

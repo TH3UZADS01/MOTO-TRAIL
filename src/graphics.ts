@@ -82,7 +82,7 @@ export function surfaceMaterial(kind:SurfaceKind,color:number,vertexColors=false
   color,vertexColors,...surfaceTextures(kind),roughness:1,metalness:0,side:T.DoubleSide,
  });
  usePackedARM(material);
- if(kind!=='grass'&&kind!=='stone')wetRoad(material,kind==='dirt'||kind==='mud'||kind==='sand');
+ wetRoad(material,kind==='dirt'||kind==='mud'||kind==='sand',kind==='grass'||kind==='stone');
  return material;
 }
 export function worldUV(geometry:T.BufferGeometry,meters=5){const p=geometry.attributes.position,uv=[];for(let i=0;i<p.count;i++)uv.push(p.getX(i)/meters,p.getZ(i)/meters);geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));}
