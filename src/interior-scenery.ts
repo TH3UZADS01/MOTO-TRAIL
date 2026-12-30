@@ -1,3 +1,4 @@
+import {gantry,roadTitle} from './road-gantry';
 import {leafGeometry} from './landscape-life';
 import {keepWildDetail,detailVerge,cropRoads} from './biomes';
 import {regionalScenery,bandstand,marketHall,ironCrossing} from './regional-scenery';
@@ -710,7 +711,8 @@ export function interiorScenery(){
      return n.distance>n.track.width/2+1.3&&clear(q.x,q.z)&&!deepWater(q.x,q.z);
     }))continue;
     entranceSigns.push({...p,name:t.name,width});
-    add(p,b=>signpost(b,p,p.angle,t.name,width),width/2+1);
+    if(t.surface==='asfalto')add(p,b=>gantry(b,p,p.angle+(dir>0?Math.PI:0),t.width/2+width/2+2,roadTitle(t.name)),width/2+1);
+    else add(p,b=>signpost(b,p,p.angle,t.name,width),width/2+1);
     break;
    }
   }
@@ -739,7 +741,9 @@ export function interiorScenery(){
     const viaDam=crest>0&&(crest-i)*dir>0;
     const km=((viaDam?Math.abs(metres[crest]-metres[i]):remaining)/1000).toFixed(1).replace('.',',');
     const label=(viaDam?'Barragem':dir>0?to:from)+'  '+km+' km';
-    add(p,b=>signpost(b,p,p.angle+(dir>0?Math.PI:0),label,6.8,false),5);
+    const yaw=p.angle+(dir>0?Math.PI:0);
+    if(t.surface==='asfalto')add(p,b=>gantry(b,p,yaw,t.width/2+6,[viaDam?'Barragem':dir>0?to:from,km+' km']),t.width/2+8);
+    else add(p,b=>signpost(b,p,yaw,label,6.8,false),5);
     next=metres[points.length-1]-remaining+2450;
    }
   }

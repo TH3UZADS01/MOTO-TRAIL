@@ -7,7 +7,8 @@ import {coastalCity,inCoastalCity} from './coastal-city';
 import {floors} from './floors';
 import {jobLocations,type Workplace} from './professions';
 import {buildHome,homeLots,homeLighting,type Home} from './homes';
-import {interiorScenery,interiorWaters} from './interior-scenery';
+import {gantry,kilometre,roadTitle} from './road-gantry';
+import {Batch,interiorScenery,interiorWaters} from './interior-scenery';
 import {horizonRoads} from './horizon-roads';
 import {speedHumpMeshes} from './speed-hump-meshes';
 import {WorkQueue,STREAMING_TUNING,type ChunkState} from './streaming';
@@ -105,12 +106,16 @@ export function* makeWorldSteps(scene:T.Scene){
  }
  const brisaRoad=routes.find(t=>t.id==='coast')!,brisaViaduct=routes.find(t=>t.id===BRISA_VIADUCT)!;
  scene.add(buildBrisaViaduct(brisaViaduct,brisaRoad,fixed));
+ const structures=new T.Group(),boards=new Batch(structures,fixed);
+ scene.add(structures);
  for(const [points,index,dir,label] of [
   [brisaRoad.points,brisaBeachEntrance-15,1,'PORTO DO SOL · VIADUTO'],
   [road,brisaPortoEntrance-15,1,'PRAIA DA BRISA · VIADUTO'],
  ] as const){
   const p=points[index],q=points[index+dir],angle=Math.atan2(q.x-p.x,q.z-p.z);
-  sign(label,p.x-Math.cos(angle)*8,p.z+Math.sin(angle)*8,angle);
+  const coast=points===brisaRoad.points;
+  gantry(boards,{x:p.x-Math.cos(angle)*8,z:p.z+Math.sin(angle)*8},angle+Math.PI,8,
+   coast?['Estrada da Brisa','Est. do Horizonte']:['Vila do Ipê','Santa Aurora'],label.split(' · ')[0],!coast);
  }
  // River geometry follows its water level, never the road/bridge collision surface.
  for(let start=0;start<river.length-1;start+=80){
@@ -308,7 +313,17 @@ export function* makeWorldSteps(scene:T.Scene){
   const x=n.x+Math.cos(angle)*9-Math.sin(angle)*20,z=n.z-Math.sin(angle)*9-Math.cos(angle)*20;
   if(!nearRoute(x,z,6)&&interiorProps.clear(x,z))sign(p.name,x,z,angle);
  }
- for(let i=0;i<20;i++){const p=road[i*250],q=road[i*250+1];if(stations.some(s=>Math.hypot(s.x-p.x,s.z-p.z)<60))continue;const a=Math.atan2(q.x-p.x,q.z-p.z);sign('Estrada do Horizonte · km '+i,p.x+Math.cos(a)*8,p.z-Math.sin(a)*8,a)}
+ const towns=villages.map(v=>({name:v.name,...nearest(v.x,v.z)})).filter(v=>v.distance<100);
+ for(let i=0;i<20;i++){
+  const p=road[i*250],q=road[i*250+1];
+  if(stations.some(s=>Math.hypot(s.x-p.x,s.z-p.z)<60))continue;
+  const a=Math.atan2(q.x-p.x,q.z-p.z),x=p.x+Math.cos(a)*8,z=p.z-Math.sin(a)*8;
+  if(i%4===2){
+   const ahead=(j:number)=>(i*250-j+5000)%5000;
+   towns.sort((u,v)=>ahead(u.index)-ahead(v.index));
+   gantry(boards,{x,z},a,8,towns.map(t=>t.name),'',!nearRoute(2*p.x-x,2*p.z-z,6),i);
+  }else kilometre(boards,{x,z},a,i);
+ }
  const shore=lakes[1],overlook=viewpoints[1];
  const trail=Array.from({length:38},(_,i)=>{const t=i/37;return new T.Vector3(overlook.x+10*Math.sin(t*Math.PI*2),0,T.MathUtils.lerp(overlook.z+19,shore.z-lakeRadius(shore.r,-Math.PI/2)-10,t))});
  addPavement(ribbon(trail,3,0xb8aa7d,.075));
@@ -336,11 +351,14 @@ export function* makeWorldSteps(scene:T.Scene){
   if(route.roadClass||route.id==='main'||route.id===BRISA_VIADUCT)continue;
   for(const i of [8,route.points.length-9]){
    const p=route.points[i],q=route.points[i+1],angle=Math.atan2(q.x-p.x,q.z-p.z);
-   const x=p.x+Math.cos(angle)*9,z=p.z-Math.sin(angle)*9;
-   if(!nearRoute(x,z,6)&&interiorProps.clear(x,z)&&!fixed.some(o=>Math.hypot(o.x-x,o.z-z)<o.r+3))
-    sign(route.name+(route.surface==='terra'?' · terra':' · asfalto'),x,z,angle);
+   const dir=route.surface==='asfalto'&&i===8?-1:1;
+   const x=p.x+dir*Math.cos(angle)*9,z=p.z-dir*Math.sin(angle)*9;
+   if(nearRoute(x,z,6)||!interiorProps.clear(x,z)||fixed.some(o=>Math.hypot(o.x-x,o.z-z)<o.r+3))continue;
+   if(route.surface==='terra')sign(route.name+' · terra',x,z,angle);
+   else gantry(boards,{x,z},angle+(dir<0?Math.PI:0),9,roadTitle(route.name));
   }
  }
+ yield* boards.finish();
  // Two separated, tapered access lanes let riders pull off the Poente in either direction.
  const posto=stations.find(p=>p.name==='Posto Trevo do Poente')!,axis=nearestRoute(posto.x,posto.z),pt=axis.track.points;
  for(const dir of [-1,1]){
