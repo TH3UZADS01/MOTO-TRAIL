@@ -3,7 +3,7 @@ import * as T from 'three';
 // Linear tint multiplies the biome / road colour already stored on the mesh.
 // The two packed channels follow Three's AO (R) and roughness (G) convention.
 const profiles={
- asphalt:{rough:.78,grain:.17,relief:.21,pebbles:4300},
+ asphalt:{rough:.82,grain:.37,relief:.32,pebbles:7400},
  dirt:   {rough:.9,grain:.19,relief:.26,pebbles:680},
  gravel: {rough:.85,grain:.24,relief:.39,pebbles:2600},
  mud:    {rough:.58,grain:.11,relief:.15,pebbles:170},
@@ -118,7 +118,7 @@ function* generate(kind:SurfaceKind){
    h+=bevel*(1.55+block*.38);
    c*=.42+bevel*(.58+block*.24);
   }else if(kind==='asphalt'){
-   h*=.65;c-=Math.max(0,f-.35)*.12;
+   h*=.82;c-=Math.max(0,f-.28)*.2;
   }else if(kind==='sand'||kind==='mud'){
    const ridge=Math.sin(y*Math.PI/8+f*2+Math.sin(x*Math.PI/32));
    h+=ridge*.21;c+=ridge*.04;

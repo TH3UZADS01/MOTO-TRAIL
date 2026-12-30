@@ -1,3 +1,4 @@
+import {markRibbon} from './asphalt';
 import {DirtStrip,dirtMaterial} from './dirt-strip';
 import {makeLandscapeLife} from './landscape-life';
 import {buildingMaterial,pyramidRoof,type Finish} from './building-materials';
@@ -96,9 +97,11 @@ export function* makeWorldSteps(scene:T.Scene){
      if(j%8===7)yield;
     }
     strip.addTo(scene,soil);
-   }else scene.add(ribbon(section,route.width,0x555d59,.075,bed,ends));
+   }else{
+    const mesh=ribbon(section,route.width,0x555d59,.075,bed,ends);
+    markRibbon(mesh,route,i);scene.add(mesh);
+   }
   }
-  if(route.surface==='asfalto')for(let start=0;start<route.points.length-2;start+=100){yield;const parts:T.BufferGeometry[]=[];for(let i=start;i<Math.min(start+100,route.points.length-2);i+=bed?3:5){const dash=ribbon(route.points.slice(i,i+2),.15,0xf0d9a0,.105,bed);parts.push(dash.geometry);(dash.material as T.Material).dispose()}if(parts.length){scene.add(new T.Mesh(mergeGeometries(parts),material(0xf0d9a0)));parts.forEach(g=>g.dispose())}}
  }
  const brisaRoad=routes.find(t=>t.id==='coast')!,brisaViaduct=routes.find(t=>t.id===BRISA_VIADUCT)!;
  scene.add(buildBrisaViaduct(brisaViaduct,brisaRoad,fixed));
