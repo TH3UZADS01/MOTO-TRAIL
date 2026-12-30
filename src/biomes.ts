@@ -14,15 +14,21 @@ export function biomeAt(x:number,z:number):BiomeWeights{
   return {urban,forest:0,dry,pasture:1-dry-urban,coast:0};
  }
  const t=BIOME_TUNING,dry=(1-T.MathUtils.smoothstep(Math.hypot(x-t.dryCenterX,z-t.dryCenterZ),t.dryRadius*.45,t.dryRadius))*.95;
- const urban=1-T.MathUtils.smoothstep(Math.min(...villages.map(v=>Math.hypot(x-v.x,z-v.z))),85,240);
+ // Past 240 m the urban weight is exactly zero.
+ let nearest=240;
+ for(const v of villages){
+  const dx=x-v.x,dz=z-v.z;
+  if(Math.abs(dx)<nearest&&Math.abs(dz)<nearest)nearest=Math.min(nearest,Math.hypot(dx,dz));
+ }
+ const urban=1-T.MathUtils.smoothstep(nearest,85,240);
  const western=1-T.MathUtils.smoothstep(-x,1800,2700)*(.62+.18*Math.cos(x/510)*Math.sin(z/670));
  const coast=coastalBlend(x,z),forest=western*T.MathUtils.smoothstep(-z,-t.forestNorth-t.transition,-t.forestNorth+t.transition);
  return {forest:(1-dry)*(1-urban)*forest*(1-coast),pasture:(1-dry)*(1-urban)*(1-forest)*(1-coast),dry:dry*(1-urban)*(1-coast),urban:urban*(1-coast),coast};
 }
 const tones={forest:new T.Color('#528344'),pasture:new T.Color('#99af57'),dry:new T.Color('#bd9d6b'),urban:new T.Color('#98ad60'),coast:new T.Color('#dfcf9c')};
 const toneKeys=Object.keys(tones) as (keyof BiomeWeights)[];
-export function biomeColor(x:number,z:number){
- const weights=biomeAt(x,z),c=new T.Color(0,0,0);
+export function biomeColor(x:number,z:number,c=new T.Color()){
+ const weights=biomeAt(x,z);c.setRGB(0,0,0);
  for(const k of toneKeys){const w=weights[k],t=tones[k];c.r+=t.r*w;c.g+=t.g*w;c.b+=t.b*w}
  return c.multiplyScalar(.96+.04*Math.sin(x/71)*Math.cos(z/83));
 }

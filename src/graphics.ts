@@ -88,7 +88,11 @@ export function surfaceMaterial(kind:SurfaceKind,color:number,vertexColors=false
  wetRoad(material,kind==='dirt'||kind==='mud'||kind==='sand',kind==='grass'||kind==='stone');
  return material;
 }
-export function worldUV(geometry:T.BufferGeometry,meters=5){const p=geometry.attributes.position,uv=[];for(let i=0;i<p.count;i++)uv.push(p.getX(i)/meters,p.getZ(i)/meters);geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));}
+export function worldUV(geometry:T.BufferGeometry,meters=5){
+ const p=geometry.attributes.position,uv=new Float32Array(2*p.count);
+ for(let i=0;i<p.count;i++){uv[i*2]=p.getX(i)/meters;uv[i*2+1]=p.getZ(i)/meters}
+ geometry.setAttribute('uv',new T.BufferAttribute(uv,2));
+}
 export function enableShadows(root:T.Object3D,minRadius=.4){root.traverse(o=>{if(o instanceof T.Mesh&&!o.userData.noShadow){o.receiveShadow=true;if(!(o instanceof T.InstancedMesh)&&o.geometry.type!=='PlaneGeometry'&&o.geometry.type!=='BufferGeometry'){o.geometry.computeBoundingSphere();const r=(o.geometry.boundingSphere?.radius??0)*Math.max(o.scale.x,o.scale.y,o.scale.z);o.castShadow=r>minRadius}}})}
 export function makeSky(scene:T.Scene){
  const g=new T.SphereGeometry(440,32,16),colors=new T.Float32BufferAttribute(new Float32Array(g.attributes.position.count*3),3);

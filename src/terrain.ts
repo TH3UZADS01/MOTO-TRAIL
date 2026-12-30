@@ -169,14 +169,29 @@ function raw(x:number,z:number){let h=interiorHeight(x,z,baseHeight(x,z),()=>nea
  return h-cut*smooth(n.distance,clearance,clearance+3);
 }
 // Road ribbons, streamed terrain and physics sample the same eight-metre lattice.
-const heightCache=new Map<number,number>();
+// A sliding 4096 m window covers the active cells. Distant samples replace
+// only their own slot instead of flushing the whole cache during a trip.
+const heightKeys=new Int32Array(512*512).fill(-1);
+const heightValues=new Float64Array(heightKeys.length);
 function gridHeight(x:number,z:number){
- const key=(x/STEP+8192)*16384+z/STEP;
- const cached=heightCache.get(key);if(cached!==undefined)return cached;
- if(heightCache.size>=180000)heightCache.clear();
- const h=raw(x,z);heightCache.set(key,h);return h;
+ const i=x/STEP,j=z/STEP,slot=((i&511)<<9)|(j&511);
+ const key=(i+8192)*16384+j;
+ if(heightKeys[slot]===key)return heightValues[slot];
+ const h=raw(x,z);
+ heightKeys[slot]=key;
+ return heightValues[slot]=h;
 }
-export function height(x:number,z:number):number{const a=Math.floor(x/STEP)*STEP,b=Math.floor(z/STEP)*STEP,u=(x-a)/STEP,v=(z-b)/STEP,h00=gridHeight(a,b),h10=gridHeight(a+STEP,b),h01=gridHeight(a,b+STEP),h11=gridHeight(a+STEP,b+STEP);return u+v<=1?h00+(h10-h00)*u+(h01-h00)*v:h11+(h01-h11)*(1-u)+(h10-h11)*(1-v)}
+export function height(x:number,z:number):number{
+ const a=Math.floor(x/STEP)*STEP,b=Math.floor(z/STEP)*STEP,u=(x-a)/STEP,v=(z-b)/STEP;
+ if(u===0&&v===0)return gridHeight(a,b);
+ const h10=gridHeight(a+STEP,b),h01=gridHeight(a,b+STEP);
+ if(u+v<=1){
+  const h00=gridHeight(a,b);
+  return h00+(h10-h00)*u+(h01-h00)*v;
+ }
+ const h11=gridHeight(a+STEP,b+STEP);
+ return h11+(h01-h11)*(1-u)+(h10-h11)*(1-v);
+}
 export function bridgeAt(x:number,z:number){return bridges.find(b=>Math.abs((x-b.x)*b.dx+(z-b.z)*b.dz)<=b.halfLength&&Math.abs((x-b.x)*b.dz-(z-b.z)*b.dx)<=b.width/2)}
 export function onCreekDeck(x:number,z:number){return Math.abs(x-creek.x)<=30&&Math.abs(z-creek.z)<=4.4}
 // Small ridges and worn wheel lines are sampled by both the dirt ribbon and the tyres.
@@ -280,12 +295,13 @@ export function deepWater(x:number,z:number){
  return z>=riverStart&&z<=riverEnd&&Math.abs(x-riverX(z))<riverWidth/2&&height(x,z)<waterY(z);
 }
 export const terrainSurface=(cx:number,cz:number)=>cx>shoreline(cz)-200?'sand':'grass';
+const tileTemplate=new T.PlaneGeometry(256,256,256/STEP,256/STEP).rotateX(-Math.PI/2);
 export function* terrainSteps(cx=0,cz=0,size=256,material?:T.MeshStandardMaterial){
- const g=new T.PlaneGeometry(size,size,size/STEP,size/STEP);
- g.rotateX(-Math.PI/2);g.translate(cx,0,cz);
+ const g=size===256?tileTemplate.clone():new T.PlaneGeometry(size,size,size/STEP,size/STEP).rotateX(-Math.PI/2);
+ g.translate(cx,0,cz);
  let complete=false;
  try{
-  const p=g.attributes.position,colors=[];
+  const p=g.attributes.position,colors=new Float32Array(p.count*3),tint=new T.Color();
   const region=new Uint8Array(p.count*2);
   const aligned=(cx-size/2)%STEP===0&&(cz-size/2)%STEP===0&&size%STEP===0;
   const clay=new T.Color(0xaa735a),stone=new T.Color(0x766b59),peak=new T.Color(0x898982);
@@ -293,9 +309,9 @@ export function* terrainSteps(cx=0,cz=0,size=256,material?:T.MeshStandardMateria
    const x=aligned?Math.round(p.getX(i)):p.getX(i),z=aligned?Math.round(p.getZ(i)):p.getZ(i);
    const sample=aligned?gridHeight:height,h=sample(x,z);
    p.setY(i,h);
-   const c=biomeColor(x,z),basin=basinNear(x,z,25);
+   const c=biomeColor(x,z,tint),basin=basinNear(x,z,25);
    if(basin&&shoreDistance(basin,x,z)<25)c.setHex(0xcbb782);
-   else if(lakes.some(l=>Math.abs(x-l.x)<l.r+35&&Math.abs(z-l.z)<l.r+35)&&h<17)c.setHex(0xc8b782);
+   else if(h<17&&lakes.some(l=>Math.abs(x-l.x)<l.r+35&&Math.abs(z-l.z)<l.r+35))c.setHex(0xc8b782);
    else if((z>=riverStart&&z<=riverEnd&&h<waterY(z)+3&&Math.abs(x-riverX(z))<riverWidth/2+6)||
            (Math.abs(z-creek.z)<=creekHalfLength&&h<42&&Math.abs(x-creekX(z))<creekWidth/2))
     c.setHex(0xa79a80);
@@ -306,10 +322,10 @@ export function* terrainSteps(cx=0,cz=0,size=256,material?:T.MeshStandardMateria
     if(h>145)c.lerp(peak,.53);
     if(slope>3)c.lerp(highlands(x)>.2?clay:stone,smooth(slope,3,15));
    }
-   colors.push(c.r,c.g,c.b);
+   c.toArray(colors,i*3);
    if(i%16===15)yield;
   }
-  g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  g.setAttribute('color',new T.BufferAttribute(colors,3));
   g.setAttribute('region',new T.BufferAttribute(region,2,true));
   yield;g.computeVertexNormals();yield;worldUV(g,6);
   const mesh=new T.Mesh(g,material??surfaceMaterial(terrainSurface(cx,cz),0xffffff,true));

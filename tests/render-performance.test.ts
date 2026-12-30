@@ -5,6 +5,33 @@ import {StaticCell,RenderView} from '../src/render-cells';
 import {TrafficView} from '../src/traffic-view';
 import {PerformancePanel} from '../src/performance-panel';
 
+test('road clipping keeps off-camera shadow casters and restores the full mirror pass',()=>{
+ const cell=new StaticCell(),g=new T.BufferGeometry();
+ const vertices:number[]=[],indices:number[]=[];
+ for(const x of [-100,0,100]){
+  const offset=vertices.length/3;
+  vertices.push(x,0,-10,x+1,0,-10,x,1,-10);
+  for(let i=0;i<256;i++)indices.push(offset,offset+1,offset+2);
+ }
+ g.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+ g.setAttribute('paving',new T.Float32BufferAttribute(new Float32Array(36),4));
+ g.setIndex(indices);
+ const mesh=new T.Mesh(g);mesh.castShadow=true;cell.add(mesh);cell.freeze();
+ const camera=new T.PerspectiveCamera(60,1,.1,50);
+ const front=new RenderView().set(camera).frustum;
+ camera.position.x=100;
+ const side=new RenderView().set(camera).frustum;
+ const [road]=cell.roads;
+ assert.ok(road.clip(front));
+ assert.deepEqual(g.drawRange,{start:768,count:768});
+ assert.ok(road.clip(front,side));
+ assert.deepEqual(g.drawRange,{start:768,count:1536});
+ road.restore();
+ assert.deepEqual(g.drawRange,{start:0,count:Infinity});
+ assert.ok(road.clip(side));
+ assert.deepEqual(g.drawRange,{start:1536,count:768});
+});
+
 test('static bounds include scaled instances away from the origin, not unused slots',()=>{
  const cell=new StaticCell(),batch=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshBasicMaterial(),4);
  batch.count=1;
@@ -33,10 +60,16 @@ test('culling a car leaves the authoritative pose and obstacle intact',()=>{
  view.inView=()=>false;
  view.render(121,eye);
  assert.equal(scene.children[0].visible,false);
+ const rig=scene.children[0],child=new T.Group();
+ rig.add(child);child.position.y=5;
+ scene.updateMatrixWorld();
+ assert.equal(child.matrixWorld.elements[13],0);
  assert.deepEqual(view.crashObstacles(),before);
  view.inView=()=>true;
  view.render(121,eye);
  assert.equal(scene.children[0].visible,true);
+ scene.updateMatrixWorld();
+ assert.equal(child.matrixWorld.elements[13],rig.position.y+5);
  view.clear();
  assert.deepEqual(view.crashObstacles(),[]);
 });

@@ -4,9 +4,23 @@ import * as T from 'three';
 import {WorkQueue,STREAMING_TUNING} from '../src/streaming';
 import {makeWorld,obstacles} from '../src/world';
 import {Roadside} from '../src/roadside';
-import {stations} from '../src/terrain';
+import {height,stations} from '../src/terrain';
 import {context} from './canvas-stub';
 (globalThis as any).document={createElementNS:()=>new EventTarget(),createElement:()=>({width:0,height:0,getContext:()=>context})};
+test('replacement of distant grid samples preserves both terrain triangles',()=>{
+ const points=[[-17800,-8000],[-17799,-7998],[-17793,-7994]];
+ const values=points.map(([x,z])=>height(x,z));
+ for(const [x,z] of points)height(x+4096,z-4096);
+ assert.deepEqual(points.map(([x,z])=>height(x,z)),values);
+});
+test('a new priority interrupts a previously selected chunk at its next yield',()=>{
+ const q=new WorkQueue(),calls:string[]=[];
+ function* work(id:string){for(let i=0;i<5;i++){calls.push(id);yield}}
+ q.add('a',work('a'),2);q.add('b',work('b'),3);
+ q.run(16,100,1);q.prioritize('b',1);q.run(16,100,1);
+ q.add('c',work('c'),0);q.run(16,100,1);
+ assert.deepEqual(calls,['a','b','c']);
+});
 test('queue prioritizes, deduplicates, bounds work and cleans cancelled tasks',()=>{
  const q=new WorkQueue(),calls:string[]=[];
  function* work(name:string){try{for(let i=0;i<50;i++){calls.push(name);yield}}finally{calls.push('cleanup '+name)}}

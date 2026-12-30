@@ -535,7 +535,18 @@ export function* makeWorldSteps(scene:T.Scene){
   }
   yield;enableShadows(group);
   yield;group.freeze();
-  complete=true;return {group,land,fullIndex:land.geometry.index!.array.slice(),simplified:false,canSimplify:roadDistance>=195&&!pois.some(p=>Math.hypot(p.x-cx,p.z-cz)<245),details:plants.details,hits,cx,cz,lastUsed:0};
+  const canSimplify=roadDistance>=195&&!pois.some(p=>Math.hypot(p.x-cx,p.z-cz)<245);
+  if(canSimplify){
+   const full=land.geometry.index!;
+   if(!terrainIndices){
+    terrainIndices=new Uint16Array(full.count+coarse.length);
+    terrainIndices.set(full.array);terrainIndices.set(coarse,full.count);
+   }
+   // Share immutable CPU data, with a separate disposable GPU buffer per tile.
+   land.geometry.setIndex(new T.BufferAttribute(terrainIndices,1));
+   land.geometry.setDrawRange(0,full.count);
+  }
+  complete=true;return {group,land,simplified:false,canSimplify,details:plants.details,hits,cx,cz,lastUsed:0};
   }finally{if(!complete)release(group)}
  }
  enableShadows(scene);
@@ -549,7 +560,7 @@ export function* makeWorldSteps(scene:T.Scene){
   if(x===30)rim.push(idx(x+2,z+1));rim.push(b);if(z===0)rim.push(idx(x+1,z));
   for(let i=0;i<rim.length;i++)coarse.push(idx(x+1,z+1),rim[i],rim[(i+1)%rim.length]);
  }
- const coarseIndex=new T.Uint16BufferAttribute(coarse,1);
+ let terrainIndices:Uint16Array|undefined;
  let physicsCell='',lastPlan='';let ready=false;
  let cell='';const birds=new T.Group();for(let i=0;i<12;i++){const bird=new T.Mesh(new T.ConeGeometry(.5,2,3),material(0x55645c));bird.rotation.z=Math.PI/2;birds.add(bird)}scene.add(birds);
  const updateHomes=homeLighting(scene,homes);
@@ -560,8 +571,11 @@ export function* makeWorldSteps(scene:T.Scene){
   if(!fixedCells.has(key))fixedCells.set(key,[]);fixedCells.get(key)!.push(obstacle);
  }
  const eye=new T.Vector3(),view=new RenderView(),hidden:T.Object3D[]=[];
+ const clipped:StaticCell['roads']=[];
  function restoreView(){
   for(const group of hidden)group.visible=true;
+  for(const road of clipped)road.restore();
+  clipped.length=0;
   hidden.length=0;
  }
  // Limit each pass independently. Preserve off-camera casters only when
@@ -575,6 +589,11 @@ export function* makeWorldSteps(scene:T.Scene){
     hidden.push(group);
     group.visible=false;
     return;
+   }
+   for(const road of group.roads){
+    if(!road.mesh.visible)continue;
+    if(road.clip(frustum,shadow))clipped.push(road);
+    else{hidden.push(road.mesh);road.mesh.visible=false}
    }
    for(const {object,bounds} of group.batches){
     if(object.visible&&!frustum.intersectsBox(bounds)&&!shadow?.intersectsBox(bounds)){
@@ -661,7 +680,14 @@ export function* makeWorldSteps(scene:T.Scene){
    activeChunks++;
    const d=Math.hypot(c.cx-x,c.cz-z);
    c.details.visible=d<BIOME_TUNING.detailDistance+(c.details.visible?24:-24);
-   if(c.canSimplify){const simplify=d>(c.simplified?380:450);if(simplify!==c.simplified){const index=c.land.geometry.index!,source=simplify?coarseIndex.array:c.fullIndex;index.array.set(source);index.needsUpdate=true;c.land.geometry.setDrawRange(0,source.length);c.simplified=simplify}}
+   if(c.canSimplify){
+    const simplify=d>(c.simplified?380:450);
+    if(simplify!==c.simplified){
+     const g=c.land.geometry,full=g.index!.count-coarse.length;
+     g.setDrawRange(simplify?full:0,simplify?coarse.length:full);
+     c.simplified=simplify;
+    }
+   }
   }
   birds.position.set(x,height(x,z)+55,z);birds.children.forEach((b,i)=>b.position.set(Math.sin(time*.00012+i*.2)*100,Math.sin(time*.002+i)*2,Math.cos(time*.00012+i*.2)*100));}};
 }

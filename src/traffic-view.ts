@@ -15,6 +15,14 @@ const carRenderDistance=650;
 const highBeamGlareGain=5;
 const highBeamGlareDistance=575;
 
+// Hidden pool entries keep their simulation pose for sound and collisions.
+// Rebuild the complete visual rig on its first visible frame.
+class TrafficRig extends T.Group {
+ override updateMatrixWorld(force?:boolean){
+  if(this.visible)super.updateMatrixWorld(force);
+ }
+}
+
 export function trafficGlareTarget(distance:number,facing:number,night:number,high:boolean){
  if(!high)return 0;
  return T.MathUtils.smoothstep(facing,.90,.995)
@@ -154,7 +162,7 @@ export class TrafficView {
   const glowTexture=this.glowTexture??=headlampGlowTexture();
   if(!this.pool.length){renderer?.initTexture(glowTexture);}
   for(let i=this.pool.length;i<count;i++){
-   const group=new T.Group();group.visible=false;this.pool.push(group);this.scene.add(group);
+   const group=new TrafficRig();group.visible=false;this.pool.push(group);this.scene.add(group);
    const material=new T.SpriteMaterial({map:glowTexture,color:0xffe5bd,
     blending:T.AdditiveBlending,depthWrite:false,fog:false,toneMapped:false});
    material.onBeforeCompile=keepDistantGlowInView;
