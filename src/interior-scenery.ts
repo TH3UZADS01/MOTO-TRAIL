@@ -1,4 +1,6 @@
+import {leafGeometry} from './landscape-life';
 import {keepWildDetail,detailVerge,cropRoads} from './biomes';
+import {regionalScenery,bandstand,marketHall,ironCrossing} from './regional-scenery';
 import {natureMaterial} from './nature-materials';
 import {buildingMaterial,pyramidRoof,type Finish} from './building-materials';
 import {school,schoolDoor,schoolBuilding,lane,cones,path as course,edge,boundaries,edgeCones,boardStart,boardEnd,boardHalf,finish,straightX,start} from './driving-school';
@@ -13,7 +15,7 @@ import {crossings,eastBridge,reservoirBridge,onReservoirBridge} from './reservoi
 import {surfaceMaterial,worldUV} from './graphics';
 import type {Obstacle} from './obstacle';
 
-type Shape='crop'|'sunflower'|Finish|'trunk'|'cut'|'moss'|'lamp'|'box'|'roof'|'stone'|'pole'|'crown'|'log';
+type Shape='litter'|'octagon'|'flower'|'crop'|'sunflower'|Finish|'trunk'|'cut'|'moss'|'lamp'|'box'|'roof'|'stone'|'pole'|'crown'|'log';
 type Geo={x:number;z:number};
 type Draw=(b:Batch)=>void;
 const cell=(x:number,z:number)=>Math.round(x/256)+','+Math.round(z/256);
@@ -37,17 +39,15 @@ function cropPatch(flower=false){
    const x=(i-3.5)/8+.015*Math.sin(row+i*3),h=.86+.13*Math.sin(row*12+i*5);
    const stem=[x,h,z],base=[x-.055,-.19,z],root=[x+.055,-.19,z];
    triangle(base,root,stem,0xb5c470);
-   triangle(base,[x+.08,h*.76,z+.073],[x,h*.32,z],0x82974b);
-   triangle(root,[x-.08,h*.84,z-.067],[x,h*.24,z],0xabb957);
-   if(flower){
-    const left=[x-.018,h,z],right=[x+.018,h,z];
-    const top=[x,h+.12,z+.011],bottom=[x,h-.12,z-.011];
-    triangle(left,right,top,0xffce28);
-    triangle(left,[x-.012,h+.097,z+.009],top,0xffbd22);
-    triangle(right,[x+.012,h+.097,z+.009],top,0xffbd22);
-    triangle(left,[x-.012,h-.097,z-.009],bottom,0xffbd22);
-    triangle(right,[x+.012,h-.097,z-.009],bottom,0xffbd22);
-    triangle(right,left,bottom,0xfba718);
+   if((row+i)%2)triangle(base,[x+.08,h*.76,z+.073],[x,h*.32,z],0x82974b);
+   else triangle(root,[x-.08,h*.84,z-.067],[x,h*.24,z],0xabb957);
+   if(flower&&(row+i)%2===0){
+    const left=[x-.023,h,z],right=[x+.023,h,z];
+    // A hexagon keeps the yellow silhouette with four faces.
+    const a=[x-.013,h+.105,z+.01],b=[x+.013,h+.105,z+.01];
+    const c=[x+.013,h-.105,z-.01],d=[x-.013,h-.105,z-.01];
+    triangle(left,a,b,0xffce28);triangle(left,b,right,0xffbd22);
+    triangle(left,right,c,0xffbd22);triangle(left,c,d,0xfba718);
     for(const d of [-.001,.001])for(const s of [-1,1])
      triangle([x-.01,h,z+d],[x+.01,h,z+d],[x,h+s*.065,z+d+s*.006],0x773b16);
    }
@@ -60,6 +60,8 @@ function cropPatch(flower=false){
 }
 const leaves=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
 const primitives={
+ litter:leafGeometry(10),
+ octagon:new T.ConeGeometry(.5,1,8),flower:new T.IcosahedronGeometry(1,0),
  crop:cropPatch(),sunflower:cropPatch(true),
  log:new T.CylinderGeometry(.5,.5,1,10).rotateZ(Math.PI/2),
  box:new T.BoxGeometry(),roof:pyramidRoof(.71,1).rotateY(Math.PI/4),
@@ -81,7 +83,7 @@ function lettering(text:string){
  }
  return mat;
 }
-class Batch{
+export class Batch{
  parts=new Map<Shape,{matrix:T.Matrix4;color:number}[]>();
  constructor(public group:T.Group,public hits:Obstacle[],public details=group){}
  part(type:Shape,x:number,y:number,z:number,w:number,h:number,d:number,color:number,yaw=0,solid=false,tilt=0,roll=0){
@@ -107,9 +109,13 @@ class Batch{
     shape==='cut'?natureMaterial('rings'):shape==='crown'?natureMaterial('leaves'):
     shape==='stone'?natureMaterial('rock'):shape==='moss'?natureMaterial('moss'):
     shape==='roof'?buildingMaterial('terracotta'):
-    shape==='box'||shape==='lamp'||shape==='pole'?standard:buildingMaterial(shape);
+    shape==='box'||shape==='lamp'||shape==='pole'||shape==='flower'||shape==='litter'||shape==='octagon'?standard:buildingMaterial(shape);
    const mesh=new T.InstancedMesh(shapes[shape],material,list.length);
-   list.forEach((part,i)=>{mesh.setMatrixAt(i,part.matrix);mesh.setColorAt(i,new T.Color(part.color))});
+   const color=new T.Color();
+   for(let i=0;i<list.length;i++){
+    mesh.setMatrixAt(i,list[i].matrix);mesh.setColorAt(i,color.setHex(list[i].color));
+    if(i%128===127)yield;
+   }
    mesh.castShadow=!field;mesh.receiveShadow=true;mesh.computeBoundingSphere();
    this.group.add(mesh);yield;
   }
@@ -150,12 +156,12 @@ function tree(b:Batch,p:Geo,s=1){
  b.part('crown',p.x,y+4.9*s,p.z,3.2*s,2.2*s,3*s,0x438e49,.6);
  for(const side of [-1,1])b.part('crown',p.x+side*1.45*s,y+4.45*s,p.z+side*s,2.35*s,1.65*s,2.25*s,side>0?0x68a33f:0x327944,side);
 }
-function shelter(b:Batch,p:Geo,yaw:number,s=1){
+function shelter(b:Batch,p:Geo,yaw:number,s=1,roof=true){
  const y=height(p.x,p.z);
  for(const dx of [-2.7,2.7])for(const dz of [-2,2]){
   const q=local(p,yaw,dx*s,dz*s);b.part('box',q.x,y+1.55*s,q.z,.19*s,3.1*s,.19*s,wood,yaw,true);
  }
- b.part('roof',p.x,y+3.75*s,p.z,7*s,1.7*s,5.7*s,0xb26843,yaw);
+ if(roof)b.part('roof',p.x,y+3.75*s,p.z,7*s,1.7*s,5.7*s,0xb26843,yaw);
  b.part('box',p.x,y+.48*s,p.z,3.8*s,.65*s,.78*s,wood,yaw,true);
 }
 function signpost(b:Batch,p:Geo,yaw:number,text:string,w=5,both=true){
@@ -218,7 +224,8 @@ function townSquare(b:Batch,plaza:Geo){
   b.part('lamp',lamp.x,y+4.97,lamp.z,.48,.62,.48,0xffe6ad);
   b.part('roof',lamp.x,y+5.61,lamp.z,1,.45,1,0x434c42);
  }
- shelter(b,at(-6,-12),0,1.32);
+ shelter(b,at(-6,-12),0,1.32,false);
+ bandstand(b,at(-6,-12));
  const p=at(21,0),y=height(p.x,p.z),cream=0xffedc0,ochre=0xd49738;
  const face=(x:number,h:number,z:number,w:number,t:number,d:number,c:number,solid=false)=>
   b.part('box',p.x+x,y+h,p.z+z,w,t,d,c,0,solid);
@@ -368,7 +375,9 @@ export function interiorScenery(){
    else if(cityLabels.includes(title))townStops.push(entrance);
    const pavement=paving(local(p,yaw,0,depth/2+2.2),width+3,3.8,.115,.13,0xb9b0a0,yaw);
    add(p,b=>{
-    building(b,p,yaw,width,industrial?5:3.6+(k%4===0?3:0)+(title?1.5:0),depth,k,title,industrial);
+    const h=industrial?5:3.6+(k%4===0?3:0)+(title?1.5:0);
+    if(title==='Mercado Público')marketHall(b,p,yaw,width,depth,h);
+    else building(b,p,yaw,width,h,depth,k,title,industrial);
     const y=height(p.x,p.z);
     if(title==='Prefeitura'){
      for(const dx of [-.38,-.14,.14,.38]){const q=local(p,yaw,dx*width,depth/2+1.8);
@@ -643,6 +652,7 @@ export function interiorScenery(){
   }
  }
  add(railSpan,b=>{
+  ironCrossing(b);
   for(let z=-30;z<30;z+=3){
    const p=local(railSpan,railSpan.yaw,0,z+1.5),y=roadBed(p.x,p.z);
    b.part('box',p.x,y-.21,p.z,3.8,.43,3.02,wood,railSpan.yaw);
@@ -728,23 +738,23 @@ export function interiorScenery(){
   }
  }
  // Maize, sunflower, beans and cane.
- const tint=[0xbed364,0xffffff,0x70ae54,0x99d271],size=[1.95,1.56,.64,2.45];
+ const tint=[0xe8ef6b,0xffffff,0x7cda68,0xb7f082],size=[2.6,1.85,.76,3.55];
  // Divide fields at bends, leaving a headland at every junction and driveway.
  for(const t of tracks){
   if(!cropRoads.has(t.id))continue;
   for(const side of [-1,1]){
-   let start=0,plot=side===1?0:2;
+   let start=0;
    for(let i=14;i<t.points.length-15;i+=2){
     const setback=t.width/2+4+.8*Math.sin(i*.052);
     const a=besideTrack(t,i,side*setback),c=besideTrack(t,i+2,side*setback);
     const length=Math.hypot(a.x-c.x,a.z-c.z);
     if(i-start>43&&Math.abs(Math.sin(a.angle-besideTrack(t,i+12,0).angle))>.08){
-     start=i;plot++;
+     start=i;
     }
     if(length<1||length>16||inSaoBento(a)||Math.abs(a.x-ford.x)<14&&Math.abs(a.z-ford.z)<45)continue;
-    const yaw=Math.atan2(c.x-a.x,c.z-a.z),gate=i===start+6;
+    const yaw=Math.atan2(c.x-a.x,c.z-a.z),gate=i===start+6||i%110===36;
     const middle={x:(a.x+c.x)/2,z:(a.z+c.z)/2};
-    const crop=plot%4,rows=5+Math.round(1.5*Math.sin(i*.066+side));
+    const crop=(Math.floor(i/92)+(side===1?1:3))%4,rows=3;
     add(middle,(b,near)=>{
      if(!clear(a.x,a.z)||!clear(c.x,c.z)||nearRoute(middle.x,middle.z,t.width/2+2)||deepWater(a.x,a.z))return;
      const ya=height(a.x,a.z),yc=height(c.x,c.z),slope=Math.atan2(ya-yc,length);
@@ -766,13 +776,7 @@ export function interiorScenery(){
       const left=local(q,yaw,-5,0),right=local(q,yaw,5,0);
       const dy=height(right.x,right.z)-height(left.x,left.z);
       if(Math.abs(dy)>2.4)break;
-      const k=(crop+Math.floor(j/2))%4;
-      if(j>=2){
-       // Outer furrows use a single low canopy per band.
-       near.part('crown',q.x,height(q.x,q.z),q.z,7.4,size[k],length*.72,[0x919b34,0xb6a539,0x578430,0x73902a][k],yaw,false,slope);
-       continue;
-      }
-      near.part(k===1&&j===0?'sunflower':'crop',q.x,height(q.x,q.z),q.z,11,size[k],length*.99,tint[k],yaw,false,slope,Math.atan2(dy,10));
+      near.part(crop===1?'sunflower':'crop',q.x,height(q.x,q.z),q.z,11.2,size[crop],length,tint[crop],yaw,false,slope,Math.atan2(dy,10));
      }
     });
     if(i===start+14){
@@ -783,7 +787,8 @@ export function interiorScenery(){
    }
   }
  }
- return {cityHome,dealers,markets,townStops,lamps,entranceSigns,clear,build:function*(gx:number,gz:number,group:T.Group,hits:Obstacle[],details=group){
+ const blossoms=regionalScenery(add,clear);
+ return {blossoms,cityHome,dealers,markets,townStops,lamps,entranceSigns,clear,build:function*(gx:number,gz:number,group:T.Group,hits:Obstacle[],details=group){
   const jobs=cells.get(gx+','+gz);if(!jobs)return;
   const batch=new Batch(group,hits,details),near=new Batch(details,hits);
   for(const [i,draw] of jobs.entries()){draw(batch,near);if(i%2===0)yield}
@@ -1094,6 +1099,10 @@ function siteScene(b:Batch,site:InteriorSite,yaw:number){
 }
 
 export function interiorWaters(scene:T.Scene,mat:T.Material,fordMaterial=mat){
+ // The existing cut clips the water surface. Keep the original rideable bed.
+ const channel=new T.PlaneGeometry(62,62,12,12).rotateX(-Math.PI/2)
+  .translate(railSpan.x,roadBed(railSpan.x,railSpan.z)-1.85,railSpan.z);
+ worldUV(channel,7);scene.add(new T.Mesh(channel,mat));
  for(const basin of basins){
   const outline=shoreline(basin),shape=new T.Shape(outline.map(p=>new T.Vector2(p.x,-p.z)));
   const g=new T.ShapeGeometry(shape).rotateX(-Math.PI/2).translate(0,basin.level,0);

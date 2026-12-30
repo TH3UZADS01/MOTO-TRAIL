@@ -1,7 +1,7 @@
 import {roadsideRelief} from './roadside-relief';
 import {terrainNoise} from './terrain-noise';
 import {inSchool} from './driving-school';
-import {inForestFord,onTimberDeck,footbridge,forestFord,mossWall} from './alem-da-rodovia';
+import {inForestFord,onTimberDeck,footbridge,forestFord} from './alem-da-rodovia';
 import {ford,fordSection,basins,basinNear,tailwater,shoreDistance,interiorHeight,onFord,railCut,onRailBridge} from './interior-terrain';
 import {onCobbles} from './pavement';
 import {floors} from './floors';
@@ -9,6 +9,7 @@ import {junctionTrack,streamedTracks,shoulderWidth} from './road-junctions';
 import {onReservoirBridge,reservoirBridge} from './reservoir-bridge';
 import {coastalHeight,shoreline} from './coast';
 import {biomeColor} from './biomes';
+import {farmland,scrub} from './regional-ground';
 import {surfaceMaterial,worldUV} from './graphics';
 import * as T from 'three';
 import {interior,horizons,tracks,mainPlan,places,villages,stations,viewpoints,specials,lake,bridges,riverX,riverStart,riverEnd,riverBedWidth,riverWidth,creekX,creekWidth,creekHalfLength,waterY,original,MAP_SCALE,BRISA_VIADUCT,type Track} from './map-layout';
@@ -218,25 +219,13 @@ export function surface(x:number,z:number){
  if(bridgeAt(x,z)||onCobbles(x,z))return 'asfalto';
  return wheelTrack(x,z)?.surface??(pads.some(p=>Math.hypot(x-p.x,z-p.z)<p.r)?'terra':'grama');
 }
-// Stable bands on the existing dirt routes; shared by contact sampling and vertex colours.
-export function trailMaterial(x:number,z:number,road?:string){
- // Compacted motocross jump faces. Rain still softens the packed dirt.
- if(road?.startsWith('motocross')&&Math.cos(x/42-z/59)>-.3)return 'terra';
- if(road===interior.forest.id){
-  if(Math.abs(x-forestFord.x)<20)return 'lama';
-  return mossWall(x)?'cascalho':'terra';
- }
- if(onFord(x,z))return 'lama';
- const band=Math.sin(x/54+z/83)+.55*Math.sin(z/34-x/128);
- return band>1?'areia':band<-.98?'lama':band>.32?'cascalho':'terra';
-}
-export function contactSurface(x:number,z:number){
+export function contactSurface(x:number,z:number):import('./traction').ContactSurface{
  if(inSchool(x,z))return 'asfalto';
  if(bridgeAt(x,z))return 'asfalto';
  if(onCobbles(x,z))return 'paralelepipedo';
  const t=wheelTrack(x,z);
  if(t){
-  return t.cobbles?'paralelepipedo':t.surface==='terra'?trailMaterial(x,z,t.id):'asfalto';
+  return t.cobbles?'paralelepipedo':t.surface==='terra'?'terra':'asfalto';
  }
  if(pads.some(p=>Math.hypot(x-p.x,z-p.z)<p.r))return 'terra';
  return x>shoreline(z)-28?'areia':'grama';
@@ -297,6 +286,7 @@ export function* terrainSteps(cx=0,cz=0,size=256,material?:T.MeshStandardMateria
  let complete=false;
  try{
   const p=g.attributes.position,colors=[];
+  const region=new Uint8Array(p.count*2);
   const aligned=(cx-size/2)%STEP===0&&(cz-size/2)%STEP===0&&size%STEP===0;
   const clay=new T.Color(0xaa735a),stone=new T.Color(0x766b59),peak=new T.Color(0x898982);
   for(let i=0;i<p.count;i++){
@@ -311,6 +301,8 @@ export function* terrainSteps(cx=0,cz=0,size=256,material?:T.MeshStandardMateria
     c.setHex(0xa79a80);
    else{
     const slope=Math.abs(sample(x+STEP,z)-h)+Math.abs(sample(x,z+STEP)-h);
+    region[i*2]=Math.round(255*farmland(x,z)*(1-smooth(slope,2.6,6)));
+    region[i*2+1]=Math.round(255*scrub(x,z));
     if(h>145)c.lerp(peak,.53);
     if(slope>3)c.lerp(highlands(x)>.2?clay:stone,smooth(slope,3,15));
    }
@@ -318,6 +310,7 @@ export function* terrainSteps(cx=0,cz=0,size=256,material?:T.MeshStandardMateria
    if(i%16===15)yield;
   }
   g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  g.setAttribute('region',new T.BufferAttribute(region,2,true));
   yield;g.computeVertexNormals();yield;worldUV(g,6);
   const mesh=new T.Mesh(g,material??surfaceMaterial(terrainSurface(cx,cz),0xffffff,true));
   mesh.receiveShadow=true;complete=true;

@@ -1,3 +1,4 @@
+import {makeLandscapeLife} from './landscape-life';
 import {buildingMaterial,pyramidRoof,type Finish} from './building-materials';
 import {StaticCell,RenderView} from './render-cells';
 import {coastalCity,inCoastalCity} from './coastal-city';
@@ -9,6 +10,7 @@ import {horizonRoads} from './horizon-roads';
 import {speedHumpMeshes} from './speed-hump-meshes';
 import {WorkQueue,STREAMING_TUNING,type ChunkState} from './streaming';
 import {terrainSteps,terrainSurface,creekX} from './terrain';
+import {regionalGround} from './regional-ground';
 import {interior,horizons,creekHalfLength} from './map-layout';
 import {scars} from './pavement';
 import {makePlaceLights} from './place-lights';
@@ -25,7 +27,7 @@ import {enableShadows,surfaceMaterial,worldUV} from './graphics';
 import {prepareSurfaceTextures} from './surface-textures';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import * as T from 'three';
-import {height,terrain,trailMaterial,ribbon,terrainPatch,road,nearest,pois,stations,villages,viewpoints,lakes,routes,nearestRoute,nearRoute,bridges,specials,deepWater,lakeRadius,viaductRoadBed} from './terrain';
+import {height,terrain,ribbon,terrainPatch,road,nearest,pois,stations,villages,viewpoints,lakes,routes,nearestRoute,nearRoute,bridges,specials,deepWater,lakeRadius,viaductRoadBed} from './terrain';
 import {coastTown,river,riverWidth,waterY,riverX,riverStart,riverEnd,point,BRISA_VIADUCT,brisaBeachEntrance,brisaPortoEntrance} from './map-layout';
 import type {Obstacle} from './obstacle';
 export type {Obstacle} from './obstacle';
@@ -75,6 +77,7 @@ export function* makeWorldSteps(scene:T.Scene){
  function sign(text:string,x:number,z:number,angle:number,fasciaY?:number){const c=document.createElement('canvas');c.width=512;c.height=128;const ctx=c.getContext('2d')!;ctx.fillStyle='#304d40';ctx.fillRect(0,0,512,128);ctx.strokeStyle='#e5d8b4';ctx.lineWidth=5;ctx.strokeRect(5,5,502,118);ctx.fillStyle='#fff1cc';ctx.font='bold 27px sans-serif';ctx.textAlign='center';ctx.fillText(text,256,75,490);const texture=new T.CanvasTexture(c);texture.colorSpace=T.SRGBColorSpace;const mat=new T.MeshBasicMaterial({map:texture});const y=height(x,z);for(const side of [-1,1]){const m=new T.Mesh(new T.PlaneGeometry(5,1.25),mat);m.rotation.y=angle+(side<0?Math.PI:0);m.position.set(x+Math.sin(angle)*.07*side,fasciaY??y+2.5,z+Math.cos(angle)*.07*side);m.userData.label=text;scene.add(m)}if(fasciaY!==undefined)return;box(x,y+.94,z,.18,1.88,.18,0x655744);block(x,z,.25)}
  // Paved and dirt routes share the exact geometry used by physics.
  yield;const buildRoads=horizonRoads(waters.river);yield;const interiorProps=interiorScenery();yield;
+
  const spillway=interiorWaters(scene,waters.lake,waters.ford);
  const buildSpeedHumps=speedHumpMeshes();
  const streamedIds=new Set([...horizons.roads,horizons.bypass,...interior.roads].map(t=>t.id));
@@ -86,7 +89,7 @@ export function* makeWorldSteps(scene:T.Scene){
    const ends=beachfront?{start:i===0?4:0,end:i+section.length===route.points.length?4:0}:undefined;
    const mesh=ribbon(section,route.width,route.surface==='terra'?0xb48a58:0x555d59,route.surface==='terra'?.065:.075,bed,ends);
    scene.add(mesh);
-   if(route.surface==='terra'){const p=mesh.geometry.attributes.position,colors:number[]=[];for(let j=0;j<p.count;j++){const shade=.91+.06*Math.sin(p.getX(j)*.8+p.getZ(j)*.3)+.03*Math.cos(p.getZ(j)*1.7);const kind=trailMaterial(p.getX(j),p.getZ(j));const tint=kind==='lama'?[.43,.41,.38]:kind==='areia'?[1.32,1.27,1.10]:kind==='cascalho'?[.85,.94,1.08]:[1,1,1];colors.push(shade*tint[0],shade*tint[1],shade*tint[2])}mesh.geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));(mesh.material as T.MeshStandardMaterial).vertexColors=true;
+   if(route.surface==='terra'){const p=mesh.geometry.attributes.position,colors:number[]=[];for(let j=0;j<p.count;j++){const shade=.91+.06*Math.sin(p.getX(j)*.8+p.getZ(j)*.3)+.03*Math.cos(p.getZ(j)*1.7);colors.push(shade,shade,shade)}mesh.geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));(mesh.material as T.MeshStandardMaterial).vertexColors=true;
     for(const side of [-1,1]){const tread=section.map((p,j)=>{const a=section[Math.max(0,j-1)],b=section[Math.min(section.length-1,j+1)],dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz);return new T.Vector3(p.x+dz/l*side*1.1,0,p.z-dx/l*side*1.1)});scene.add(ribbon(tread,.35,0xa47d51,.08))}
    }
   }
@@ -451,7 +454,7 @@ export function* makeWorldSteps(scene:T.Scene){
  const chunks=new Map<string,Chunk>();const dummy=new T.Object3D();
  const queue=new WorkQueue(),states=new Map<string,ChunkState>();
  let activeChunks=0,lastUpdateTime=0,colliderMs=0,viewDistance=700;
- const landMaterial=surfaceMaterial('grass',0xffffff,true),sandMaterial=surfaceMaterial('sand',0xffffff,true);
+ const landMaterial=regionalGround(surfaceMaterial('grass',0xffffff,true)),sandMaterial=surfaceMaterial('sand',0xffffff,true);
  function release(group:T.Group){group.traverse(o=>{if(o instanceof T.InstancedMesh)o.dispose();else if(o instanceof T.Mesh){if(!o.userData.sharedGeometry)o.geometry.dispose();if(!o.userData.sharedMaterial)(o.material as T.Material).dispose()}});group.removeFromParent()}
 
  function* chunk(gx:number,gz:number){const group=new StaticCell(),hits:Obstacle[]=[],cx=gx*256,cz=gz*256;let complete=false;
@@ -557,7 +560,9 @@ export function* makeWorldSteps(scene:T.Scene){
   for(const group of landmarks.values())test(group);
   for(const c of chunks.values())test(c.group);
  }
- return {courierWalls:fixed as readonly Obstacle[],waters,stageRocks,cull,restoreView,setViewDistance(v:number){viewDistance=Math.min(900,Math.max(300,v))},get ready(){return ready},queue,get activeChunks(){return activeChunks},get colliderMs(){return colliderMs},get chunkCount(){return chunks.size},homes,setHomeAccess(allowed:(index:number)=>boolean,visiting?:(index:number)=>boolean){
+ // Moving objects must stay outside the static landmark cells.
+ const updateLandscape=makeLandscapeLife(scene,interiorProps.blossoms);
+ return {updateLandscape,courierWalls:fixed as readonly Obstacle[],waters,stageRocks,cull,restoreView,setViewDistance(v:number){viewDistance=Math.min(900,Math.max(300,v))},get ready(){return ready},queue,get activeChunks(){return activeChunks},get colliderMs(){return colliderMs},get chunkCount(){return chunks.size},homes,setHomeAccess(allowed:(index:number)=>boolean,visiting?:(index:number)=>boolean){
   for(const home of homes)if(home.setOwned(allowed(home.index),visiting?.(home.index)))physicsCell='';
  },workplaces,dealers,shops,depots,convenienceStores,pumps,washBays,townStops:interiorProps.townStops,updatePlaceLights,update(x:number,z:number,time:number,speed=0,heading=0,loading=false){
   lookout.update(x,z,time);

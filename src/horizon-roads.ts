@@ -4,7 +4,7 @@ import {interior} from './map-layout';
 import {places,horizons,creekWidth,creekHalfLength,type Track} from './map-layout';
 import {streamedTracks,clipRoad,junctions,roadQuad,shoulderWidth} from './road-junctions';
 import {surfaceMaterial,worldUV,type SurfaceKind} from './graphics';
-import {onCreekDeck,trailMaterial,height,roadBed,nearRoute,creekX,pavementLift,STEP} from './terrain';
+import {onCreekDeck,height,roadBed,nearRoute,creekX,pavementLift,STEP} from './terrain';
 import {crossings,reservoirBridge} from './reservoir-bridge';
 import {channelGeometry,inlandWater} from './inland-water';
 import type {Obstacle} from './obstacle';
@@ -150,9 +150,9 @@ export function horizonRoads(water=inlandWater().river){
     const shoulder=forest?.23:shoulderWidth;
     strip(i,-half-shoulder,-half,forest?0x716341:verge,pavementLift,bridge?'stone':'dirt',join?.shoulder);
     strip(i,half,half+shoulder,forest?0x716341:verge,pavementLift,bridge?'stone':'dirt',join?.shoulder);
-    const center=points[i],soil=dirt?trailMaterial(center.x,center.z,track.id):'asfalto';
-    const kind=track.cobbles?'cobble':soil==='cascalho'?'gravel':soil==='lama'?'mud':soil==='areia'?'sand':dirt?'dirt':'asphalt';
-    strip(i,-half,half,onCreekDeck(center.x,center.z)?0xabaa9e:dirt?(soil==='cascalho'?0xa39176:soil==='lama'?0x92694c:soil==='areia'?0xc19768:0xb67e51):track.cobbles?0xa89d8e:track.id==='estrada-capela'?0x69665c:0x515655,pavementLift,kind,join?.pavement);
+    const center=points[i];
+    const kind=track.cobbles?'cobble':dirt?'dirt':'asphalt';
+    strip(i,-half,half,onCreekDeck(center.x,center.z)?0xabaa9e:dirt?0xb67e51:track.cobbles?0xa89d8e:track.id==='estrada-capela'?0x69665c:0x515655,pavementLift,kind,join?.pavement);
     if(bridge){
      for(const sign of [-1,1]){
       strip(i,sign*.15-.065,sign*.15+.065,0xffc345,pavementLift+.014);

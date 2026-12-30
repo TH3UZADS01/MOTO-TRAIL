@@ -109,7 +109,8 @@ test('reservoir, dam, rail deck and enduro use physical heights and rideable sur
   b.x=p.x;b.z=p.z;b.heading=Math.atan2(q.x-p.x,q.z-p.z);b.contact();
   articulation=Math.max(articulation,Math.abs(b.pitch));assert.ok(Number.isFinite(b.pitch));
  }
- assert.ok(soils.has('areia')&&soils.has('lama')&&articulation>.05);
+ assert.deepEqual(soils,new Set(['terra']));
+ assert.ok(articulation>.05);
  const world=makeWorld(new Scene()),old=stations[0],here=interior.sites[0];
  for(const site of [here,old,here]){
   for(let i=0;i<3500;i++){world.update(site.x,site.z,i*16.7);if(!world.queue.pending)break}
@@ -120,6 +121,6 @@ test('reservoir, dam, rail deck and enduro use physical heights and rideable sur
  assert.equal(b.x,site.x);
  const previous={id:b.spec.id,bx:basins[0].x,bz:basins[0].z,bh:1,x:basins[0].x,z:basins[0].z,walking:false,side:1 as const};
  foot.restore(b,previous,[]);
- assert.ok(Math.hypot(b.x-previous.bx,b.z-previous.bz)<2200);
- assert.ok(!deepWater(b.x,b.z)&&b.heading===previous.bh);
+ // Since water became traversable, even a submerged save retains its exact position.
+ assert.deepEqual([b.x,b.z,b.heading],[previous.bx,previous.bz,previous.bh]);
 });

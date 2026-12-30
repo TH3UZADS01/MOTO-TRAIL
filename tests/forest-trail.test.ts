@@ -77,7 +77,7 @@ test('forest route follows adjacent chunk seams and has a clear lane in both dir
   }
   assert.ok(maxGap<.35&&bike.distance>5000);
  }
- for(const material of ['terra','lama','cascalho'])assert.ok(surfaces.has(material));
+ assert.deepEqual(surfaces,new Set(['terra','asfalto']));
 });
 
 test('a coasting bike crosses the stream and raised deck both ways without a fall',()=>{

@@ -4,6 +4,7 @@ import {WheelContact,surfaces,type ContactSurface} from '../src/traction';
 import {BRAKING_TUNING,Ride} from '../src/riding';
 import {vehicles} from '../src/vehicles';
 import {routes,contactSurface} from '../src/terrain';
+import {shoreline} from '../src/coast';
 import {villages} from '../src/map-layout';
 
 function brakeRide(bike='pop',surface:ContactSurface='asfalto',speedKmh=60,pitch?:number){
@@ -255,14 +256,18 @@ test('full pipeline braking stops multiple bikes on every surface',()=>{
 
 test('road samples, engine braking, sand climb and mixed contacts work on each bike',()=>{
  const points=new Map<ContactSurface,{x:number;z:number}>();
+ points.set('areia',{x:shoreline(0)-12,z:0});
  for(const route of routes)for(const p of route.points){
   const kind=contactSurface(p.x,p.z);
   if(kind===contactSurface(p.x,p.z-1)&&kind===contactSurface(p.x,p.z+1))points.set(kind,p);
  }
  for(const spec of vehicles){
   function run(kind:ContactSurface,grade:number,gas:number){
-   const p=points.get(kind)!;assert.ok(p);
+   // Gravel and mud are still supported by the tyre model, but no road uses them.
+   const simulated=kind==='cascalho'||kind==='lama';
+   const p=points.get(simulated?'terra':kind)!;assert.ok(p);
    const r=new Ride();r.spec=spec;
+   if(simulated)r.sampleContact=()=>kind;
    r.gear=Math.min(2,spec.gears);r.contact=()=>{r.pitch=grade};
    for(let i=0;i<90;i++){
     r.x=p.x;r.z=p.z;r.heading=0;r.speed=9;r.step(1/60,gas,0,.35,[],false,0,false);

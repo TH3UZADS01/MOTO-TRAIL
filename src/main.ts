@@ -3370,6 +3370,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         reducedMotion.matches,
       );
     const weather=dayCycle.weather;
+    world.updateLandscape(avatar.x,avatar.y,avatar.z,day.hour,now*.001,weather.windX,weather.windZ);
     ride.wetness=weather.wet;
     ride.windX=weather.windX;ride.windZ=weather.windZ;
     const fordContact=foot.riding&&!ride.airborne&&waterSurfaceAt(ride.x,ride.z)!==undefined;

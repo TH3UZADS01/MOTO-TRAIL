@@ -6,7 +6,7 @@ import {makeWorld,obstacles} from '../src/world';
 import {Roadside} from '../src/roadside';
 import {stations} from '../src/terrain';
 import {context} from './canvas-stub';
-(globalThis as any).document={createElement:()=>({width:0,height:0,getContext:()=>context})};
+(globalThis as any).document={createElementNS:()=>new EventTarget(),createElement:()=>({width:0,height:0,getContext:()=>context})};
 test('queue prioritizes, deduplicates, bounds work and cleans cancelled tasks',()=>{
  const q=new WorkQueue(),calls:string[]=[];
  function* work(name:string){try{for(let i=0;i<50;i++){calls.push(name);yield}}finally{calls.push('cleanup '+name)}}
