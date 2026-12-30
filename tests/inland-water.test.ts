@@ -7,7 +7,8 @@ import {shoreline as seaShore} from '../src/coast';
 import {OnFoot} from '../src/on-foot';
 import {river,riverWidth,riverX,waterY,horizons,creekWidth,creekHalfLength} from '../src/map-layout';
 import {Ride} from '../src/riding';
-import {reservoir,tailwater,shoreline} from '../src/interior-terrain';
+import {enableShadows} from '../src/graphics';
+import {basins,reservoir,tailwater,shoreline} from '../src/interior-terrain';
 import {interiorWaters} from '../src/interior-scenery';
 import {inlandWater,channelGeometry} from '../src/inland-water';
 
@@ -127,5 +128,20 @@ test('river sections share their banks and water animation clock',()=>{
  for(const shader of shaders){
   assert.equal(shader.uniforms.waterTime.value,1.5);
   assert.equal(shader.uniforms.wakes.value,water.rings);
+ }
+});
+
+test('farm ponds receive shadows without casting an opaque shadow on the bed',()=>{
+ const scene=new T.Scene(),water=inlandWater();
+ interiorWaters(scene,water.lake,water.ford);
+ enableShadows(scene);
+ for(const basin of basins.filter(b=>b!==reservoir&&b!==tailwater)){
+  const pond=scene.children.find((o):o is T.Mesh=>o instanceof T.Mesh&&o.material===water.lake&&
+   new T.Box3().setFromObject(o).containsPoint(new T.Vector3(basin.x,Math.fround(basin.level),basin.z)));
+  assert.ok(pond);
+  assert.equal(pond.castShadow,false);
+  assert.equal(pond.receiveShadow,true);
+  const pos=pond.geometry.attributes.position;
+  for(let i=1;i<pos.count;i++)assert.ok(height(pos.getX(i),pos.getZ(i))>basin.level);
  }
 });

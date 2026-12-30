@@ -591,7 +591,14 @@ export function interiorScenery(){
    }
   });
  }
- for(const basin of [reservoir,tailwater])shoreline(basin).forEach(marsh);
+ for(const basin of basins)shoreline(basin).forEach((p,i)=>{
+  if(basin!==reservoir&&basin!==tailwater){
+   if(i%5!==0||Math.cos(i*9)<-.63)return;
+   // Keep the mill wheel and its race clear.
+   if(Math.abs(p.z+8160)<12&&p.x>-21624)return;
+  }
+  marsh(p,i);
+ });
  for(let i=1;i<river.length;i+=3)for(const side of [-1,1]){
   const p=river[i];
   for(let d=riverBedWidth/2;d<=28;d+=2){
@@ -1104,7 +1111,24 @@ export function interiorWaters(scene:T.Scene,mat:T.Material,fordMaterial=mat){
   .translate(railSpan.x,roadBed(railSpan.x,railSpan.z)-1.85,railSpan.z);
  worldUV(channel,7);scene.add(new T.Mesh(channel,mat));
  for(const basin of basins){
-  const outline=shoreline(basin),shape=new T.Shape(outline.map(p=>new T.Vector2(p.x,-p.z)));
+  const outline=shoreline(basin);
+  if(basin!==reservoir&&basin!==tailwater){
+   // Like the other lakes, radiate triangles from the centre into the banks.
+   const pond=new T.CircleGeometry(1,outline.length).rotateX(-Math.PI/2);
+   const pos=pond.attributes.position;
+   for(let i=0;i<=outline.length;i++){
+    const p=outline[(outline.length-i)%outline.length];
+    pos.setXYZ(i+1,(p.x-basin.x)*1.06,0,(p.z-basin.z)*1.06);
+   }
+   pond.translate(basin.x,basin.level,basin.z);
+   worldUV(pond,7);
+   // A transparent lake must not cast a solid rectangle onto its bed at
+   // the edge of the moving directional shadow map.
+   const water=new T.Mesh(pond,mat);
+   water.userData.noShadow=true;water.receiveShadow=true;
+   scene.add(water);continue;
+  }
+  const shape=new T.Shape(outline.map(p=>new T.Vector2(p.x,-p.z)));
   const g=new T.ShapeGeometry(shape).rotateX(-Math.PI/2).translate(0,basin.level,0);
   worldUV(g,7);scene.add(new T.Mesh(g,mat));
  }

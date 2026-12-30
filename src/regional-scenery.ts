@@ -3,7 +3,7 @@ import type {Batch} from './interior-scenery';
 import {tracks,stations,villages} from './map-layout';
 import {besideTrack,inSaoBento} from './alem-da-rodovia';
 import {height,roadBed,groundOnRoute,deepWater,nearRoute} from './terrain';
-import {railSpan} from './interior-terrain';
+import {basinNear,railSpan} from './interior-terrain';
 import {cropRoads} from './biomes';
 
 type Point={x:number;z:number};
@@ -24,6 +24,20 @@ function frame(b:Batch,p:Point,a=0,y=height(p.x,p.z)){
   const q=offset(p,a,x,z);
   b.part(type,q.x,y+h,q.z,w,t,d,c,a+yaw,false,tilt,roll);
  };
+}
+
+// Anchor a level plinth across the whole footprint, including the downhill corners.
+function foundation(b:Batch,p:Point,yaw:number,w:number,d:number){
+ let low=Infinity,high=-Infinity;
+ for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++){
+  const q=offset(p,yaw,w*i/4,d*j/4),y=height(q.x,q.z);
+  low=Math.min(low,y);high=Math.max(high,y);
+ }
+ const top=high+.55,depth=top-low+.55;
+ const part=frame(b,p,yaw,top);
+ part('concrete',0,-depth/2,0,w,depth,d,0xac9678);
+ part('concrete',0,-.16,0,w+.5,.32,d+.5,0xf0dbb2);
+ return part;
 }
 
 export function bandstand(b:Batch,p:Point){
@@ -119,12 +133,14 @@ function farmBuildings(b:Batch,p:Point,a:number,mill=false){
    part('pole',10,1+3*i,-11,w,3.18,w,i%3?0xb34c2b:0x843822);
   }
   part('pole',10,48,-11,3.8,1.8,3.8,iron);
+  const water=basinNear(p.x,p.z,15)!;
+  const wheel=frame(b,p,a,water.level-.47);
   for(let i=0;i<20;i++){
    const t=i*tau/20;
-   part('timber',-18,5.1+5*Math.cos(t),5*Math.sin(t),3.65,.4,1.65,wood,0,t);
-   if(i<10)part('timber',-19.5,5.1,0,.27,10,.33,0xa86a38,0,t);
+   wheel('timber',-18,5.1+5*Math.cos(t),5*Math.sin(t),3.65,.4,1.65,wood,0,t);
+   if(i<10)wheel('timber',-19.5,5.1,0,.27,10,.33,0xa86a38,0,t);
   }
-  part('log',-18,5.1,0,5,1.4,1.4,iron);
+  wheel('log',-18,5.1,0,5,1.4,1.4,iron);
  }else for(let i=0;i<2;i++){
   const x=23+i*11,h=23+i*5;
   part('pole',x,h/2-1,0,9,h+2,9,0xcbd6cf);
@@ -233,18 +249,22 @@ export function regionalScenery(add:Add,clear:(x:number,z:number)=>boolean){
  add(rock,b=>piercedRock(b,rock));
  const summit={x:-23848,z:-12142};
  add(summit,b=>{
-  const part=frame(b,summit,1.29);
-  part('concrete',0,1,0,13,8,13,0xe1cfb2);
-  part('box',0,31,0,4,57,3,0xffffff);
-  part('box',0,43,0,33,4.5,3.3,0xffffff);
-  const chapel=frame(b,offset(summit,1.29,0,19),1.29);
-  chapel('concrete',0,-1,0,11,4,15,0xc2ad90);
-  chapel('stucco',0,3,0,10,9,14,cream);
-  for(const side of [-1,1])chapel('terracotta',side*2.7,8.5,0,6.7,.47,16,tile,0,0,-side*.54);
-  chapel('box',0,3.3,7.05,3.5,5,.17,wood);
-  chapel('box',0,10.6,6.8,.3,3,.3,cream);chapel('box',0,11,6.8,1.8,.3,.3,cream);
+  const part=foundation(b,summit,1.29,13,13);
+  part('concrete',0,.5,0,8,1,8,cream);
+  part('box',0,29.5,0,4,57,3,0xffffff);
+  part('box',0,42,0,33,4.5,3.3,0xffffff);
+  const chapel=foundation(b,offset(summit,1.29,4,20),.87,11,16);
+  chapel('stucco',0,3.35,0,10,6.7,14,cream);
+  for(const side of [-1,1]){
+   chapel('terracotta',side*2.7,7.96,0,6.7,.47,16,tile,0,0,-side*.54);
+   chapel('box',side*3.4,3,7.04,1.25,2.7,.15,0x296370);
+  }
+  for(let i=0;i<6;i++)chapel('stucco',0,6.86+i*.33,0,9.45-i*1.64,.35,14,cream);
+  chapel('box',0,2.5,7.05,3.5,5,.17,wood);
+  chapel('box',0,9.75,6.8,.3,3,.3,cream);chapel('box',0,10.15,6.8,1.8,.3,.3,cream);
+  for(let i=0;i<5;i++)chapel('concrete',0,-.22-i*.3,8.5+i*.52,5.2,.44,.54,0xdfcbab);
  });
- const mill={x:-21601,z:-8160};
+ const mill={x:-21594,z:-8160};
  add(mill,b=>farmBuildings(b,mill,0,true));
  for(const t of tracks){
   if(t.id==='ridge'){
