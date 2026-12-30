@@ -100,6 +100,7 @@ import {
   pois,
   surface,
   ground,
+  height as terrainHeight,
   LOOKOUT,
   stations,
   road,
@@ -240,7 +241,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       progress(25+Math.floor(26*(1-Math.exp(-batches/24))));
     }),
     sky = makeSky(scene),
-    dayCycle = new DayCycle(scene, sun, ambientLight, sky);
+    dayCycle = new DayCycle(scene, sun, ambientLight, sky, terrainHeight);
   const rain = new Rain(scene,[...world.homes,...stations.map(s=>{
     const near=nearestRoute(s.x,s.z);
     return {x:s.x,z:s.z,angle:Math.atan2(s.x-near.x,s.z-near.z)};
@@ -3449,7 +3450,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       if(lens){
         lens.update(phoneView,camera.camera,dt);
         const rays=rideEffects.visibleShafts(phoneView,sun,
-          shaftAmount(day.elevation,forestDensity,weather.clouds,weather.mist));
+          dayCycle.sunlight*shaftAmount(day.elevation,forestDensity,weather.clouds,weather.mist));
         const exposure=rideEffects.renderScene(renderer,scene,phoneView,0,now,rays);
         if(rays)rideEffects.render(renderer,phoneView,sun,null,exposure,rays,settings.quality);
         phone.frame(renderer.domElement);
@@ -4428,7 +4429,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     const activeEffects=playing&&!crashView.active;
     const blurAmount=motionAmount(ride.speed,activeEffects&&foot.riding&&settings.motionBlur&&!reducedMotion.matches);
     const shafts=activeEffects?rideEffects.visibleShafts(camera.camera,sun,
-      shaftAmount(day.elevation,forestDensity,weather.clouds,weather.mist)):0;
+      dayCycle.sunlight*shaftAmount(day.elevation,forestDensity,weather.clouds,weather.mist)):0;
     const blur=rideEffects.renderScene(renderer,scene,camera.camera,blurAmount,now,shafts);
     world.restoreView();
     const sceneEnd=performancePanel.enabled?performance.now():0;

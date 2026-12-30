@@ -20,13 +20,34 @@ export function skyGradient(g:T.BufferGeometry,horizon=colors.dayFog,zenith=colo
  }
  color.needsUpdate=true;
 }
+type TerrainHeight=(x:number,z:number)=>number;
+
+// Trace the actual solar direction, independently of the local shadow camera.
+// Sample nearby banks at half a terrain cell and distant ridges more sparsely.
+export function terrainSunlight(height:TerrainHeight,x:number,y:number,z:number,sun:T.Vector3){
+ const horizontal=Math.hypot(sun.x,sun.z);
+ if(sun.y<=0||horizontal<.0001)return 1;
+ const dx=sun.x/horizontal,dz=sun.z/horizontal,slope=sun.y/horizontal;
+ let visibility=1;
+ for(let d=4;d<=6144;d+=Math.max(4,d*.035)){
+  const ray=y+.6+slope*d;
+  if(ray>1500)break; // Above the highest terrain in the Vale.
+  const clearance=ray-height(x+dx*d,z+dz*d);
+  // A soft edge keeps a moving rider from snapping between light and shade.
+  const edge=.45+d*.006;
+  visibility=Math.min(visibility,T.MathUtils.smoothstep(clearance,-edge,edge));
+  if(visibility===0)break;
+ }
+ return visibility;
+}
 export class DayCycle {
+ sunlight=1;
  weather=sampleWeather(0,startHour,0);
  private readonly overcast=new T.Color();
   private readonly daytimeCloud=new T.Color(0x9babb6);
  private focus=new T.Vector3();private solar=new T.Vector4();private lunar={value:0};private stars:T.Points;private direction=new T.Vector3();private horizon=new T.Color();private zenith=new T.Color();
  state=sampleDay(0);private lastSky=-Infinity;
- constructor(private scene:T.Scene,private key:T.DirectionalLight,private ambient:T.HemisphereLight,private sky:T.Mesh){
+ constructor(private scene:T.Scene,private key:T.DirectionalLight,private ambient:T.HemisphereLight,private sky:T.Mesh,private terrain?:TerrainHeight){
   weatherSky(sky.material as T.MeshBasicMaterial,this.solar,this.lunar);
   const positions:number[]=[];let seed=724;for(let i=0;i<180;i++){seed=(seed*1664525+1013904223)>>>0;const a=seed/4294967296*Math.PI*2;seed=(seed*1664525+1013904223)>>>0;const y=.12+seed/4294967296*.88,r=Math.sqrt(1-y*y);positions.push(Math.cos(a)*r*400,y*400,Math.sin(a)*r*400)}const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(positions,3));this.stars=new T.Points(g,new T.PointsMaterial({color:0xdce8ff,size:1.3,transparent:true,opacity:0,depthWrite:false,fog:false,toneMapped:false}));this.stars.userData.noShadow=true;scene.add(this.stars);
  }
@@ -36,7 +57,8 @@ export class DayCycle {
   // Reuse the existing shadow-casting directional light for sun OR moon.
   this.key.position.copy(this.direction).multiplyScalar(s.elevation>=0?140:-140);this.key.position.y=Math.max(12,this.key.position.y);this.key.position.add(this.focus);this.key.target.position.set(x,y,z);
   const sunPower=T.MathUtils.smoothstep(s.elevation,0,.3),moonPower=T.MathUtils.smoothstep(-s.elevation,0,.25);
-  this.key.intensity=t.sunIntensity*sunPower+t.moonIntensity*moonPower;
+  this.sunlight=this.terrain&&sunPower>0?terrainSunlight(this.terrain,x,y,z,this.direction):1;
+  this.key.intensity=t.sunIntensity*sunPower*this.sunlight+t.moonIntensity*moonPower;
   this.key.color.copy(s.elevation>=0?colors.duskSun:colors.moon);if(s.elevation>=0)this.key.color.lerp(colors.sun,sunPower);
   this.ambient.intensity=T.MathUtils.lerp(t.nightAmbient,t.dayAmbient,s.daylight);
   this.ambient.color.setHex(0x9cb8df).lerp(colors.skyLight,s.daylight);
@@ -50,7 +72,7 @@ export class DayCycle {
   this.key.intensity*=1-.87*obscured;
   this.ambient.intensity+=.16*obscured*s.daylight+.85*flash;
   const diskScale=1-T.MathUtils.smoothstep(obscured,.15,.65);
-  this.solar.set(this.direction.x,this.direction.y,this.direction.z,diskScale*T.MathUtils.smoothstep(s.elevation,-.04,.05));
+  this.solar.set(this.direction.x,this.direction.y,this.direction.z,this.sunlight*diskScale*T.MathUtils.smoothstep(s.elevation,-.04,.05));
   this.lunar.value=diskScale*T.MathUtils.smoothstep(-s.elevation,0,.12);
   (this.stars.material as T.PointsMaterial).opacity*=1-obscured;
   this.overcast.setHex(0x192538).lerp(this.daytimeCloud,s.daylight);

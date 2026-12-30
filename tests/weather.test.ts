@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import * as T from 'three';
 import {frontSeconds,sampleWeather} from '../src/weather';
 import {shaftAmount} from '../src/ride-effects';
-import {DayCycle} from '../src/day-cycle';
+import {DayCycle,terrainSunlight} from '../src/day-cycle';
+import {interior} from '../src/map-layout';
+import {height,roadBed} from '../src/terrain';
 import {worldTimeAt} from '../src/world-clock';
 import {makeSky} from '../src/graphics';
 import {Rain,underRoof} from '../src/rain';
@@ -67,6 +69,33 @@ test('showers occupy less than a fifth of the shared clock and usually admit sun
   }
   assert.ok(rainy/samples>.15&&rainy/samples<.20);
   assert.ok(sunlit>rainy*.5);
+});
+
+test('a distant ridge blocks direct sunlight and shafts without changing ambient light or moonlight',()=>{
+ const scene=new T.Scene(),sun=new T.DirectionalLight(),ambient=new T.HemisphereLight();
+ scene.background=new T.Color();scene.fog=new T.Fog(0,150,780);
+ const cycle=new DayCycle(scene,sun,ambient,makeSky(scene),height);
+ const sample=(index:number,hour:number)=>{
+  const {x,z}=interior.forest.points[index];
+  cycle.update(worldTimeAt(hour),x,roadBed(x,z),z,0,780,0,'clear');
+  return {direct:sun.intensity,ambient:ambient.intensity,visibility:cycle.sunlight};
+ };
+ const open=sample(0,17.3),blocked=sample(1000,17.3);
+ assert.ok(open.direct>0);
+ assert.equal(blocked.direct,0);
+ assert.equal(blocked.visibility,0);
+ assert.equal(blocked.ambient,open.ambient);
+ assert.ok(sample(1000,12).direct>0);
+ assert.ok(sample(1000,0).direct>0);
+});
+
+test('the solar horizon follows the sun direction and fades at the crest',()=>{
+ const hill=(x:number)=>Math.abs(x-200)<15?40.6:0;
+ const light=(slope:number,dx=1)=>terrainSunlight(hill,0,0,0,new T.Vector3(dx,slope,0));
+ assert.equal(light(.1),0);
+ assert.equal(light(.1,-1),1);
+ assert.equal(light(.3),1);
+ assert.ok(light(.21)>0&&light(.21)<1);
 });
 
 test('rain shortens the visible road while the sun and shafts remain visible until a storm',()=>{
