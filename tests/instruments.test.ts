@@ -12,6 +12,45 @@ test('cluster follows HUD units, neutral, gear changes and rolling with engine o
  assert.deepEqual(instrumentReading(-1,0,0),{kmh:4,rpm:0,gear:'N'});
 });
 
+test('Pop shows only the speed scale and three lamps, independent of RPM',()=>{
+ const body=new T.Group();
+ const update=bindInstruments('pop',body,new T.Group());
+ const face=body.getObjectByName('Instrument') as T.Mesh<T.ShapeGeometry,T.MeshBasicMaterial>;
+ const labels:string[]=[],fills:string[]=[],angles:number[]=[];
+ const context={
+  fillStyle:'',beginPath(){},arc(){},save(){},restore(){},translate(){},fillRect(){},
+  strokeRect(){},scale(){},stroke(){},moveTo(){},lineTo(){},closePath(){},bezierCurveTo(){},
+  fill(){fills.push(this.fillStyle)},rotate(a:number){angles.push(a)},
+  fillText(value:string){labels.push(value)}
+ };
+ const previous=Object.getOwnPropertyDescriptor(globalThis,'document');
+ Object.defineProperty(globalThis,'document',{configurable:true,value:{
+  createElement:()=>({getContext:()=>context})
+ }});
+ try{
+  update(1,10,4000,0);
+  assert.deepEqual(labels,['0','20','40','60','80','100','km/h','N']);
+  assert.ok(Math.abs(angles.at(-1)!-Math.PI*1.3048)<1e-10);
+  const off='#272a30';
+  assert.deepEqual(fills.slice(-3),['#009c55',off,off]);
+  update(1,10,4000,1);
+  assert.deepEqual(fills.slice(-3),[off,off,off]);
+  labels.length=0;
+  update(1,10,6000,2);
+  assert.deepEqual(labels,[]);
+  update(1,10,6000,2,true);
+  assert.deepEqual(fills.slice(-3),[off,'#016aff',off]);
+  update(1,10,6000,2,true,0,true);
+  assert.deepEqual(fills.slice(-3),[off,'#016aff','#e57900']);
+  update(0,10,6000,0,true,0,true);
+  assert.deepEqual(fills.slice(-3),[off,off,off]);
+ }finally{
+  if(previous)Object.defineProperty(globalThis,'document',previous);
+  else Reflect.deleteProperty(globalThis,'document');
+  face.geometry.dispose();face.material.dispose();
+ }
+});
+
 test('Cub keeps neutral and each gear centered inside the speedometer',()=>{
  const bars=new T.Group();
  const update=bindInstruments('cub',new T.Group(),bars);

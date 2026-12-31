@@ -47,7 +47,7 @@ import {reservoirBridge} from './reservoir-bridge';
 import {besideTrack,dam} from './alem-da-rodovia';
 import { CrashView } from "./crash-view";
 import { OnFoot } from "./on-foot";
-import { GAS_PRICE, capacities, formatLiters, fuelCents, pumpCents, pumpQuote } from "./fuel";
+import { GAS_PRICE, RESERVE_RATIO, capacities, formatLiters, fuelCents, pumpCents, pumpQuote } from "./fuel";
 import { RoadEvents } from "./road-events";
 import { destination } from "./adventures";
 import { criticalCondition, carriedKg, recordJobFall } from "./career";
@@ -4041,7 +4041,8 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       );
     bike.instruments(ignition.inserted&&!foot.stored&&activeBattery().batteryCharge>0?brightness:0,
       ride.speed,ride.engine.indicatedRpm,ride.gear,headlightOn && highBeam,
-      ride.spec.id==='urban'?(career.state.garage.urban?.km??0)+(pendingWear.get('urban')?.km??0):0);
+      ride.spec.id==='urban'?(career.state.garage.urban?.km??0)+(pendingWear.get('urban')?.km??0):0,
+      ride.spec.id==='pop' && ride.fuel.ratio('pop') < RESERVE_RATIO);
     bike.brakeLight.update(playing && !refueling ? ride.brakeInput : 0, dt);
     if (!ride.fallen)
       applyBikePose(
@@ -4374,7 +4375,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       forestDensity=foot.riding&&route.track===interior.forest?1-T.MathUtils.smoothstep(route.distance,8,48):biomeAt(avatar.x,avatar.z).forest;
       updateRadars(route,ride,driving(),radarDay());
       el("fuel-level").textContent =
-        `${fuel.toFixed(1)} L · ${Math.round(ratio * 100)}%${ratio < 0.2 ? " · RESERVA" : ""}`;
+        `${fuel.toFixed(1)} L · ${Math.round(ratio * 100)}%${ratio < RESERVE_RATIO ? " · RESERVA" : ""}`;
       (el("fuel-meter") as HTMLMeterElement).value = ratio;
       let next=stations[0],nearestDistance=Infinity;
       for(const site of stations){

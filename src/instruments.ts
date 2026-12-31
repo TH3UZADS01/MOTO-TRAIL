@@ -1,15 +1,14 @@
 import * as T from 'three';
 import {getVehicle,type VehicleId} from './vehicles';
 
-type Update=(brightness:number,speed:number,rpm?:number,gear?:number,highBeam?:boolean,km?:number)=>void;
-type Draw=(ctx:CanvasRenderingContext2D,kmh:number,rpm:number,gear:string)=>void;
+type Update=(brightness:number,speed:number,rpm?:number,gear?:number,highBeam?:boolean,km?:number,reserve?:boolean)=>void;
+type Draw=(ctx:CanvasRenderingContext2D,kmh:number,rpm:number,gear:string,high:boolean,reserve:boolean)=>void;
 
 // Neutral chassis coordinates in mm, tilt from vertical, width and height.
 // The XT and GSX displays are offset from the centre of the cluster.
 type Screen=[number,number,number,number,number,number];
 const screens:Partial<Record<VehicleId,Screen>>={
  sahara:[-9,1230,429,36,108,45],r15:[0,878,522,36,126,42],
- pop:[0,951,336,53,89,36],
  xj6:[43,1023,498,31,80,40],r1200gs:[0,1186,494,39,96,39],
  xt660r:[-41,1160,372,51,78,40],twister:[-2,947,409,16,110,40],
  gsx750:[63,913,596,44,60,43],tiger800:[-5,1279,481,35,134,80],
@@ -27,15 +26,16 @@ function surface(mesh:T.Mesh<T.BufferGeometry,T.MeshBasicMaterial>,width:number,
  material.color.setHex(0x101617);
  mesh.name='Instrument';
  let ctx:CanvasRenderingContext2D|undefined;
- let lastSpeed=-1,lastRpm=-1,lastGear='';
- return (level,speed,rpm=0,gear=0)=>{
+ let lastSpeed=-1,lastRpm=-1,lastGear='',lastHigh=false,lastReserve=false;
+ return (level,speed,rpm=0,gear=0,high=false,_km=0,reserve=false)=>{
   if(!level&&!ctx)return;
   if(!level&&!analog){material.color.setScalar(.002);return}
   material.color.setScalar(level||.045);
   if(typeof document==='undefined')return;
   const reading=instrumentReading(level?speed:0,level?rpm:0,gear);
   const label=level?reading.gear:'';
-  if(lastSpeed===reading.kmh&&lastRpm===reading.rpm&&lastGear===label)return;
+  high=!!level&&high;reserve=!!level&&reserve;
+  if(lastSpeed===reading.kmh&&lastRpm===reading.rpm&&lastGear===label&&lastHigh===high&&lastReserve===reserve)return;
   if(!ctx){
    const canvas=document.createElement('canvas');
    canvas.width=width;canvas.height=height;
@@ -46,7 +46,8 @@ function surface(mesh:T.Mesh<T.BufferGeometry,T.MeshBasicMaterial>,width:number,
    material.addEventListener('dispose',()=>map.dispose());
   }
   lastSpeed=reading.kmh;lastRpm=reading.rpm;lastGear=label;
-  draw(ctx,lastSpeed,lastRpm,label);
+  lastHigh=high;lastReserve=reserve;
+  draw(ctx,lastSpeed,lastRpm,label,high,reserve);
   material.map!.needsUpdate=true;
  };
 }
@@ -63,7 +64,7 @@ function lcd(id:VehicleId,body:T.Group,steering:T.Group,placement:Screen){
  mount.add(screen);
  const limit=getVehicle(id).redlineRpm;
  const dark=id==='africaTwin'||id==='r1200gs'||id==='r15'||id==='sahara';
- const paper=dark?'#0b1825':id==='xt660r'?'#47c8ff':id==='pop'?'#c2dbbf':'#9de5ef';
+ const paper=dark?'#0b1825':id==='xt660r'?'#47c8ff':'#9de5ef';
  const ink=dark?'#f6fbff':'#071b25';
  const accent=dark?'#57d9ff':ink;
  const width=320,height=Math.round(width*h/w);
@@ -93,6 +94,85 @@ function lcd(id:VehicleId,body:T.Group,steering:T.Group,placement:Screen){
   ctx.font='bold '+Math.round(height*.24)+'px Arial';
   if(!gsx)ctx.fillText(rpm+' RPM',118,height*.89,220);
  });
+}
+
+function popInstruments(body:T.Group):Update{
+ // Match the tapered recess to the left of the ignition switch.
+ const outline=[[5,110],[8,92],[88,15],[112,5],[834,5],[839,12],[792,76],[690,107],
+  [678,116],[503,308],[484,316],[287,316],[228,311],[71,273],[54,260]];
+ const shape=new T.Shape(outline.map(([x,y])=>new T.Vector2(x/840,1-y/320)));
+ const geometry=new T.ShapeGeometry(shape);
+ geometry.translate(-.5,-.5,0).scale(.140,.053,1);
+ const face=new T.Mesh(geometry,new T.MeshBasicMaterial());
+ face.position.set(.025,.933,.327);
+ face.rotation.y=Math.PI;
+ face.rotateX(-T.MathUtils.degToRad(53));
+ body.add(face);
+ const update=surface(face,840,320,(ctx,speed,_,gear,high,reserve)=>{
+  function polygon(points:number[][]){
+   ctx.beginPath();
+   for(const [x,y] of points)ctx.lineTo(x,y);
+   ctx.closePath();
+  }
+  ctx.fillStyle='#17181c';ctx.fillRect(0,0,840,320);
+  polygon(outline);
+  ctx.lineJoin='round';
+  for(const [width,color] of [[25,'#323235'],[15,'#a2a3a6'],[8,'#494a50']] as const){
+   ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke();
+  }
+  ctx.textAlign='center';ctx.textBaseline='middle';
+  // The printed scale extends one tick beyond 100 km/h.
+  const angle=(kmh:number)=>Math.PI*(.97+kmh*.0093);
+  ctx.save();ctx.translate(319,230);ctx.scale(1,.82);
+  ctx.strokeStyle=ctx.fillStyle='#f4f3ef';
+  ctx.lineWidth=2;
+  ctx.beginPath();ctx.arc(0,0,214,angle(0),angle(110));ctx.stroke();
+  ctx.beginPath();ctx.arc(0,0,119,.87*Math.PI,2.13*Math.PI);ctx.stroke();
+  ctx.font='italic 900 39px Arial';
+  for(let i=0;i<=110;i+=10){
+   const a=angle(i);
+   if(i%20===0){
+    ctx.lineWidth=9;
+    ctx.beginPath();ctx.arc(0,0,229,a+.02,angle(Math.min(110,i+20))-.025);ctx.stroke();
+    if(i===0)ctx.fillText('0',-145,46);
+    else ctx.fillText(String(i),158*Math.cos(a),158*Math.sin(a),68);
+   }
+   ctx.save();ctx.rotate(a);
+   if(i===0)ctx.fillRect(191,-18,42,36);
+   else if(i%20===0)ctx.fillRect(196,-3,36,6);
+   else ctx.fillRect(188,-1.5,27,3);
+   ctx.restore();
+  }
+  ctx.font='italic bold 30px Arial';ctx.fillText('km/h',0,60);
+  ctx.beginPath();ctx.arc(0,0,30,0,2*Math.PI);ctx.fillStyle='#38393e';ctx.fill();
+  ctx.rotate(angle(Math.min(speed,110)));
+  ctx.fillStyle='#ff5924';polygon([[-36,-8],[207,-3],[207,3],[-36,8]]);ctx.fill();
+  ctx.fillStyle='#ff9662';ctx.fillRect(-34,-5,235,2);
+  ctx.restore();
+
+  function lamp(points:number[][],on:boolean,color:string){
+   polygon(points);
+   ctx.fillStyle=on?color:'#272a30';ctx.fill();
+   ctx.strokeStyle=ctx.fillStyle=on?'#ffffff':'#838990';ctx.lineWidth=4;
+  }
+  lamp([[42,104],[108,40],[158,40],[161,46],[91,129],[49,119]],gear==='N','#009c55');
+  ctx.font='bold 32px Arial';ctx.fillText('N',98,85);
+  ctx.save();ctx.translate(762,48);
+  lamp([[-47,-23],[42,-23],[16,15],[-21,27]],high,'#016aff');
+  ctx.beginPath();ctx.moveTo(-6,-14);ctx.lineTo(-6,13);
+  ctx.bezierCurveTo(23,13,23,-14,-6,-14);ctx.stroke();
+  for(let i=0;i<4;i++)ctx.fillRect(-27,-13+i*7,16,4);
+  ctx.restore();
+  ctx.save();ctx.translate(652,60);
+  lamp([[-71,-34],[41,-34],[71,12],[-14,40],[-26,39]],reserve,'#e57900');
+  ctx.strokeRect(-19,-20,25,39);ctx.fillRect(-24,17,35,5);ctx.fillRect(-19,-4,25,5);
+  ctx.beginPath();ctx.moveTo(6,-1);ctx.lineTo(13,-1);
+  ctx.bezierCurveTo(13,23,24,23,24,7);
+  ctx.lineTo(24,-8);ctx.lineTo(14,-18);ctx.stroke();
+  ctx.restore();
+ },true);
+ // Only transitions into and out of neutral affect this face.
+ return (level,speed,_,gear=0,high,km,reserve)=>update(level,speed,0,gear?1:0,high,km,reserve);
 }
 
 function cubInstruments(steering:T.Group):Update{
@@ -327,6 +407,7 @@ function mlInstruments(steering:T.Group):Update{
 export function bindInstruments(id:VehicleId,body:T.Group,steering:T.Group):Update{
  if(id==='urban')return mlInstruments(steering);
  if(id==='cub')return cubInstruments(steering);
+ if(id==='pop')return popInstruments(body);
  if((id==='ktm450'||id==='yz450f'||id==='crf450r'))return ()=>{};
  const placement=screens[id];
  const main=placement?lcd(id,body,steering,placement):dial(id,body,steering);

@@ -2,6 +2,7 @@ import {getVehicle,vehicles,economySpeed,type VehicleId} from './vehicles';
 import type {Career,openCareer} from './career';
 
 export const GAS_PRICE=7;
+export const RESERVE_RATIO=0.2;
 export const fuelCents=(liters:number)=>Math.max(0,Math.ceil(liters*GAS_PRICE*100-1e-8));
 export const formatLiters=(liters:number)=>liters.toFixed(2).replace('.',',')+' L';
 export function pumpCents(input:string){
