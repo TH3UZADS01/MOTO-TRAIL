@@ -25,10 +25,10 @@ export function normalizeNeeds(value:unknown):Needs{
  return {...(camp?{camp}:{}),enabled:n?.enabled!==false,food:valid(n?.food,100),water:valid(n?.water,100),energy:valid(n?.energy,100),coffee:valid(n?.coffee,0,300),bag};
 }
 export function needs(s:Career){return s.needs??=normalizeNeeds(null)}
-export const energySecondsPerPoint=45;
+export const energySecondsPerPoint=45,foodSecondsPerPoint=36,waterSecondsPerPoint=24;
 export function advanceNeeds(n:Needs,seconds:number,pauseEnergy=false){
  if(!n.enabled)return;
- n.food=clamp(n.food-seconds/36);n.water=clamp(n.water-seconds/24);
+ n.food=clamp(n.food-seconds/foodSecondsPerPoint);n.water=clamp(n.water-seconds/waterSecondsPerPoint);
  if(!pauseEnergy){
   n.energy=clamp(n.energy-seconds/energySecondsPerPoint);
   n.coffee=Math.max(0,n.coffee-seconds);

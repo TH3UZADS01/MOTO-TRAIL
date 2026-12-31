@@ -154,7 +154,7 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
   }
   if(n.coffee)line('p','Café ativo por mais '+Math.ceil(n.coffee/60)+' min');
 
-  const rules=document.createElement('details');rules.className='menu-rules';rules.innerHTML='<summary>Como funcionam as necessidades</summary><p>Fome ou sede acima de 85% ou energia abaixo de 15%: você anda mais devagar. Café afasta o sono por 5 minutos. Abaixo de 25% de energia os olhos fecham; com 0%, acorda na casa mais próxima e perde até R$ 1.000.</p>';dialog.append(rules);
+  const rules=document.createElement('details');rules.className='menu-rules';rules.innerHTML='<summary>Como funcionam as necessidades</summary><p>Fome ou sede acima de 85% ou energia abaixo de 15%: você anda mais devagar. Café afasta o sono por 5 minutos. Abaixo de 25% de energia, os olhos começam a fechar. Acima de 80% de fome ou sede, a visão escurece pelas bordas. Ao chegar a 100% de fome ou sede ou a 0% de energia, você desmaia, perde até R$ 1.000 e acorda na sua casa disponível mais próxima.</p>';dialog.append(rules);
   line('h3',shop?mode:'Mochila · '+countItems(n)+'/8');
   for(const k of items){
    if(k==='kit'){

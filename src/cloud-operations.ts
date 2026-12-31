@@ -100,8 +100,12 @@ export function operationBetween(before:ProgressSave,after:ProgressSave):CloudAc
  }
  const spent=a.money-b.money;
  const n=b.needs;
- if(n?.enabled&&n.energy===100&&n.food===10&&n.water===10&&
-    (a.needs?.energy??100)<=1&&sameBalance(spent,Math.min(1000,a.money)))return {kind:'blackout'};
+ if(n?.enabled&&sameBalance(spent,Math.min(1000,a.money))){
+  const asleep=n.energy===100&&n.food===10&&n.water===10&&(a.needs?.energy??100)<=1;
+  const depleted=a.needs?.enabled&&Math.min(a.needs.food,a.needs.water)<=1&&
+    Math.min(n.food,n.water)===35&&n.energy>=25;
+  if(asleep||depleted)return {kind:'blackout'};
+ }
  if(n&&items.some(item=>(item==='water'||item==='meal'||item==='coffee'?n.enabled:
     (n.bag[item]??0)>(a.needs?.bag[item]??0))&&sameBalance(spent,supplies[item].price))&&
     b.owned.every(id=>a.tanks?.[id]===b.tanks?.[id]))return {kind:'supply'};

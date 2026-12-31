@@ -15,7 +15,7 @@ import {penalty,policeReasons,type Ticket} from './fines';
 import {saveRadarPhoto} from './radar-photos';
 import {checkpointSites,TrafficStop,witness,type Order} from './police';
 import {policeView} from './police-view';
-import {eyelids,nearestHome,recoverFromExhaustion,sleepiness} from './fatigue';
+import {eyelids,deprivation,recoveryHome,recoverFromExhaustion,sleepiness} from './fatigue';
 import {camping} from './camping';
 import {campView} from './camp-view';
 import {advanceNeeds,chairRest,needs,tired} from './needs';
@@ -2639,13 +2639,16 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   }
   function blackout(){
     if(personal)training.cancel();
-    const home=nearestHome(person(),world.homes.filter(h=>!career.state.finance?.leases[h.index]));
+    const home=recoveryHome(person(),world.homes,career.state);
+    let cause='sono';
     let charge:number|null=null;
     try{
       career.changeNow(s=>{
         advanceCalendar(s,needsSeconds);
         advanceNeeds(needs(s),needsSeconds,fatiguePaused);
         chairRest(needs(s),seatedSeconds);seatedSeconds=0;
+        const n=needs(s);
+        if(n.water<=0||n.food<=0)cause=n.water<=0?'sede':'fome';
         charge=recoverFromExhaustion(s,canRestAlone(),fatiguePaused);
       });
       needsSeconds=0;
@@ -2653,17 +2656,16 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     if(charge===null)return;
     deactivateCruise();keys.clear();clearTouchInputs();accumulator=0;
     crashView.reset();fallEventHandled=false;
-    const owned=ownsHome(career.state,home.index);
-    const parking=owned?home.bays.find(b=>!fleetPlayers().some(p=>p.list.some(v=>inBay(v,b))))??home.garage:home.garage;
+    const parking=home.bays.find(b=>!fleetPlayers().some(p=>p.list.some(v=>inBay(v,b))))??home.garage;
     ride.x=parking.x;ride.z=parking.z;ride.y=ground(ride.x,ride.z);
     ride.heading=home.bay.heading;ride.liftHere();ride.engine.stop();
     world.setHomeAccess(index=>ownsHome(career.state,index));
     world.update(ride.x,ride.z,performance.now());
-    const wake=owned?home.bedside:home.entry;
+    const wake=home.bedside;
     foot.disembark(wake.x,wake.z,Math.PI,nearbyObstacles(),home.y);
     camera.initialized=false;mapHeading=NaN;
     saveTravel();syncGps();
-    notify('Você apagou · '+home.group.name+(owned?'':' (entrada)')+' · −'+cash(charge)+' · Coma e beba água');
+    notify('Você desmaiou de '+cause+' · '+home.group.name+' · −'+cash(charge)+' · Coma e beba água');
   }
   function saveTravel() {
     if(personal||!started||network.active||network.connecting||ride.fallen||ride.airborne)return;
@@ -3349,8 +3351,10 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       needsSeconds+=dt;
       if(career.state.carrier?.crew.some(w=>w.trip&&w.trip.due<=career.state.finance!.time+needsSeconds*1000)||needsSeconds>=20||((career.state.finance?.time??initial(career.state).time)%dayMs)+needsSeconds*1000>=dayMs)flushNeeds();
       // Moving a shared motorcycle would also teleport the other player.
-      const shared=network.hasPassenger||network.passengerOf||network.connecting;
-      eyes.update(dt,shared?0:sleepiness(needs(career.state),needsSeconds,fatiguePaused),reducedMotion.matches,blackout);
+      const shared=network.hasPassenger||network.passengerOf||network.connecting||friendBike||lentHere;
+      const n=needs(career.state);
+      eyes.update(dt,shared?0:sleepiness(n,needsSeconds,fatiguePaused),reducedMotion.matches,blackout,
+        shared?0:deprivation(n,needsSeconds));
     }else eyes.hide();
     const worldStart = performancePanel.enabled ? performance.now() : 0;
     updateHomeAccess();

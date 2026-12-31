@@ -757,6 +757,10 @@ select {
   background: radial-gradient(ellipse 75% 65%, transparent 40%, #0905098c 80%, #030204 100%);
 }
 .sleep-shade.asleep { z-index: 10; }
+.sleep-shade.depleted {
+  background: radial-gradient(ellipse at center, transparent calc(var(--radius) * .56), #020103 var(--radius));
+}
+.sleep-shade.depleted i { display: none; }
 .sleep-shade i {
   position: absolute;
   left: -10%;

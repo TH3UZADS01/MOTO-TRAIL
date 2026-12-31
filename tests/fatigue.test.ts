@@ -1,8 +1,66 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {nearestHome,recoverFromExhaustion,sleepiness} from '../src/fatigue';
+import {eyelids,deprivation,recoveryHome,nearestHome,recoverFromExhaustion,sleepiness} from '../src/fatigue';
 import {advanceNeeds,normalizeNeeds,tired} from '../src/needs';
 import {validateCareer} from '../src/save-schema';
+
+test('vignette stays steady, closes once and opens after recovery',t=>{
+ const previous=Object.getOwnPropertyDescriptor(globalThis,'document');
+ const classes=new Set<string>(),values=new Map<string,string>();
+ const shade={hidden:false,setAttribute(){},classList:{
+  toggle:(key:string,on:boolean)=>on?classes.add(key):classes.delete(key)
+ },style:{setProperty:(key:string,value:string)=>values.set(key,value)}};
+ Object.defineProperty(globalThis,'document',{configurable:true,value:{body:{append(){}},createElement:()=>shade}});
+ t.after(()=>{if(previous)Object.defineProperty(globalThis,'document',previous);else Reflect.deleteProperty(globalThis,'document')});
+ const view=eyelids();
+ let collapses=0;
+ const tick=(level:number)=>view.update(.1,0,false,()=>{collapses++},level);
+ tick(.5);assert.ok(classes.has('depleted'));
+ const radius=values.get('--radius')!;
+ for(let i=0;i<40;i++)tick(.5);
+ assert.equal(values.get('--radius'),radius);assert.ok(!values.has('--open'));
+ tick(.9);assert.ok(parseFloat(values.get('--radius')!)<parseFloat(radius));
+ for(let i=0;i<16;i++)tick(1);
+ assert.equal(collapses,1);assert.equal(values.get('--radius'),'0.00%');
+ for(let i=0;i<17;i++)tick(0);
+ assert.equal(collapses,1);assert.equal(shade.hidden,true);
+ view.update(.1,.5,false,()=>{});
+ assert.ok(!classes.has('depleted'));assert.ok(values.has('--open'));
+});
+
+test('steady hunger and thirst vignette follows the lower reserve even with coffee',()=>{
+ const n=normalizeNeeds({food:20,water:45,coffee:300});
+ assert.equal(deprivation(n),0);
+ assert.equal(deprivation(n,360),.5);
+ assert.equal(deprivation(n,720),1);
+ n.food=80;n.water=10;
+ assert.equal(deprivation(n),.5);
+ assert.equal(deprivation(n,240),1);
+ n.enabled=false;
+ assert.equal(deprivation(n,600),0);
+});
+
+test('depletion charges once even with both needs empty, respects balance and preserves time',()=>{
+ for(const [food,water] of [[0,70],[80,0],[0,0]]){
+  const s={...validateCareer({money:1500,needs:{food,water,energy:65,coffee:100}}),job:null,cooldowns:[]};
+  assert.equal(recoverFromExhaustion(s,true,true),1000);
+  assert.equal(s.money,500);
+  assert.equal(recoverFromExhaustion(s,true,true),null);
+  assert.equal(s.needs!.food,Math.max(35,food));assert.equal(s.needs!.water,Math.max(35,water));
+  assert.equal(s.needs!.energy,65);assert.equal(s.sleepHours??0,0);
+ }
+ const s={...validateCareer({money:50,needs:{energy:0,food:0}}),job:null,cooldowns:[]};
+ assert.equal(recoverFromExhaustion(s,true),50);assert.equal(s.money,0);
+ assert.equal(recoverFromExhaustion(s,true),null);
+});
+
+test('wake at nearest available purchase or starter home',()=>{
+ const p={x:0,z:0},homes=[0,1,2,3].map(index=>({index,x:index,z:0}));
+ assert.equal(recoveryHome(p,homes,{homes:[3,2]}).index,2);
+ assert.equal(recoveryHome(p,homes,{homes:[]}).index,0);
+ const s=validateCareer({homes:[2,3]});
+ assert.equal(recoveryHome(p,homes,{...s,finance:{...s.finance!,leases:{2:1}}}).index,3);
+});
 
 test('sleepiness increases below 25%, respects coffee, disabled needs and time between saves',()=>{
  const n=normalizeNeeds({energy:25});

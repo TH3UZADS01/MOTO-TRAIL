@@ -1375,6 +1375,28 @@ async function migrate041(pg:PGlite){
   await pg.exec(await readFile(new URL('../supabase/migrations/'+file+'.sql',import.meta.url),'utf8'));
 }
 
+test('049: hunger and thirst settle once at the correct fee, including low balances',async t=>{
+ const seed=profileStore(storage(),null).read();
+ seed.data.career.money=1250;seed.data.career.needs=normalizeNeeds({food:.5,water:70,energy:60});
+ const {pg,a,owner}=await cloudFixture(t,seed,true);
+ await pg.exec('reset role');await migrate041(pg);
+ for(const name of ['042_workshop_mirror_choices','043_workshop_prices','044_dealership_color','045_ml125','046_carrier_realtime','047_motocross_450','048_camp','049_needs_blackout','049_needs_blackout'])
+  await pg.exec(await readFile(new URL('../supabase/migrations/'+name+'.sql',import.meta.url),'utf8'));
+ await pg.exec('set role authenticated');
+ let prev=(await a.read(owner))!.document;
+ const steps=[[35,70,250],[35,.7,250],[35,35,0]].map(([food,water,money],i)=>{
+  const document=structuredClone(prev);document.revision++;
+  Object.assign(document.data.career.needs!,{food,water});document.data.career.money=money;
+  const action=operationBetween(prev,document);
+  assert.equal(action.kind,i===1?'checkpoint':'blackout');prev=document;
+  return {id:crypto.randomUUID(),origin:1,document,action};
+ });
+ const bad=structuredClone(steps[0]);bad.document.data.career.money++;
+ await assert.rejects(a.resolve!(owner,1,[bad]),RejectedProgress);
+ const saved=await a.resolve!(owner,1,steps);
+ assert.equal(saved.document.data.career.money,0);
+});
+
 test('048: legacy bag, camp receipts and exact food prices through the Cloud journal',async t=>{
  const seed=profileStore(storage(),null).read();
  seed.data.career.money=1000;seed.data.career.needs=normalizeNeeds({});

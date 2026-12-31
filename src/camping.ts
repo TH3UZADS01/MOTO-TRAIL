@@ -135,7 +135,7 @@ export function camping(store:ReturnType<typeof openCareer>,net:RideNetwork,foot
  }
  function update(){
   if(soloSeat&&(net.active||!canWalk()||!near()))soloSeat=undefined;
-  const at=(net.active||soloSeat)&&canWalk()&&seat();
+  const at=(net.active||soloSeat)&&canWalk()&&near()&&seat();
   if(at){Object.assign(foot,at);foot.stride=0}
   return !!at;
  }
