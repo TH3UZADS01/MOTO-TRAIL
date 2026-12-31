@@ -62,7 +62,7 @@ const rpmLimit = {
   sahara: 8500,
   cg150: 9500,
   pop: 8500,
-  cub: 9000,
+  cub: 9200,
   urban: 10000,
   caloi: 6500,
 };

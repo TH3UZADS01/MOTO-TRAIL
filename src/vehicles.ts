@@ -217,30 +217,31 @@ export const vehicles: VehicleSpec[] = [
     tuckDragReduction: 0.384,
     note: "Clássica de escudo creme · 9,8 cv · 4 marchas",
     maxSpeed: 105 / 3.6,
-    aerodynamicDrag: 0.002655,
+    aerodynamicDrag: 0.00208,
     power: 0.9,
     wheelbase: 1.22,
     eyeHeight: 1.46,
     gears: 4,
-    // At 9,000 rpm the stock gears reach 32, 64, 90 and 125 km/h.
-    gearRatios: [3.6498, 1.8249, 1.2977, 0.93434],
-    finalDrive: 3.428 * 2.5,
+    // Internal ratios from the C125 spec. Final drive includes primary reduction.
+    gearRatios: [2.500, 1.550, 1.150, 0.923],
+    finalDrive: 8.70,
     wheelRadius: 0.295,
     idleRpm: 1350,
     stallRpm: 980,
     clutchEngagementRpm: 1700,
     peakPowerRpm: 7500,
-    redlineRpm: 9000,
+    redlineRpm: 9200,
     cutFrequencyHz: 5,
     torqueCurve: [
       { rpm: 1350, torqueNm: 5 },
       { rpm: 3000, torqueNm: 8 },
-      { rpm: 5000, torqueNm: 10 },
-      { rpm: 6250, torqueNm: 10.4 },
+      { rpm: 5000, torqueNm: 10.4 },
+      { rpm: 6250, torqueNm: 10.15 },
       { rpm: 7500, torqueNm: (7200 * 60) / (2 * Math.PI * 7500) },
       { rpm: 8000, torqueNm: 8.55 },
       { rpm: 8500, torqueNm: 7.85 },
       { rpm: 9000, torqueNm: 7.0 },
+      { rpm: 9200, torqueNm: 6.66 },
     ],
     gearMinSpeedKmh: [0, 15, 25, 38],
     centerOfMassHeight: 0.59,
@@ -554,7 +555,11 @@ const cub = vehicles.find(v=>v.id==="cub")!;
 vehicles.push({
   ...cub,
   // The Biz retains its original cutoff, torque curve and standard tuck drag.
-  redlineRpm:8500,torqueCurve:cub.torqueCurve.filter(point=>point.rpm<=8500),
+  redlineRpm:8500,torqueCurve:cub.torqueCurve.filter(point=>point.rpm<=8500).map(point=>{
+    if(point.rpm===5000)return {rpm:5000,torqueNm:10};
+    if(point.rpm===6250)return {rpm:6250,torqueNm:10.4};
+    return point;
+  }),
   aerodynamicDrag:0.0032,tuckDragReduction:undefined,
   id:"biz",name:"Honda Biz 125 2018",note:"125 cc · semiautomática · 4 marchas",
   mass:100,wheelbase:1.272,wheelRadius:.252,eyeHeight:1.46,maxSpeed:105/3.6,

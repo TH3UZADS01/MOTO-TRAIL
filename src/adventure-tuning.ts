@@ -35,7 +35,7 @@ const reductions:Record<VehicleId,Record<Prep['gearing'],number>>={
  sahara:     {short:1.0804,original:1,long:.9376,xlong:.8994},
  cg150:      {short:1.0807,original:1,long:.9070,xlong:.8484},
  pop:        {short:1.0809,original:1,long:.8336,xlong:.6800},
- cub:        {short:1.0550,original:1,long:.8957,xlong:.8025},
+ cub:        {short:1.0154,original:1,long:.8580,xlong:.7870},
  urban:      {short:1.0805,original:1,long:.9214,xlong:.8680},
  caloi:      {short:1.0798,original:1,long:.8894,xlong:.8462},
  gsx750:     {short:1.0800,original:1,long:.9638,xlong:.9469},

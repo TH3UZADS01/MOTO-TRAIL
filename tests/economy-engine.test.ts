@@ -21,7 +21,7 @@ test('Pop fourth-gear roll-on at 40 km/h stays coupled until road speed changes'
 });
 
 test('each calibrated power curve peaks at the requested RPM before its own cutoff',()=>{
- const expected={xt660r:[6000,7500],tiger800:[9300,10000],biz:[7500,8500],r15:[10000,11000],xj6:[10000,11500],harley:[5500,6200],yz450f:[8500,9500],crf450r:[8500,9500],ktm450:[8500,9500],gsx750:[12800,14000],africaTwin:[7500,8500],twister:[7500,9000],r1200gs:[7750,8500],sahara:[7500,8500],cg150:[8000,9500],pop:[7250,8500],cub:[7500,9000],urban:[9000,10000],caloi:[5500,6500]};
+ const expected={xt660r:[6000,7500],tiger800:[9300,10000],biz:[7500,8500],r15:[10000,11000],xj6:[10000,11500],harley:[5500,6200],yz450f:[8500,9500],crf450r:[8500,9500],ktm450:[8500,9500],gsx750:[12800,14000],africaTwin:[7500,8500],twister:[7500,9000],r1200gs:[7750,8500],sahara:[7500,8500],cg150:[8000,9500],pop:[7250,8500],cub:[7500,9200],urban:[9000,10000],caloi:[5500,6500]};
  const engine=new Powertrain();
  for(const v of vehicles){
   assert.deepEqual([v.peakPowerRpm,v.redlineRpm],expected[v.id]);
