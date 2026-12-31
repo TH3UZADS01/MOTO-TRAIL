@@ -9,7 +9,7 @@ type Draw=(ctx:CanvasRenderingContext2D,kmh:number,rpm:number,gear:string)=>void
 type Screen=[number,number,number,number,number,number];
 const screens:Partial<Record<VehicleId,Screen>>={
  sahara:[-9,1230,429,36,108,45],r15:[0,878,522,36,126,42],
- pop:[0,951,336,53,89,36],cub:[0,1058,209,62,78,32],
+ pop:[0,951,336,53,89,36],
  xj6:[43,1023,498,31,80,40],r1200gs:[0,1186,494,39,96,39],
  xt660r:[-41,1160,372,51,78,40],twister:[-2,947,409,16,110,40],
  gsx750:[63,913,596,44,60,43],tiger800:[-5,1279,481,35,134,80],
@@ -53,7 +53,7 @@ function surface(mesh:T.Mesh<T.BufferGeometry,T.MeshBasicMaterial>,width:number,
 
 function lcd(id:VehicleId,body:T.Group,steering:T.Group,placement:Screen){
  const [x,y,z,angle,w,h]=placement;
- const moving=id==='xt660r'||id==='twister'||id==='cub'||id==='xj6';
+ const moving=id==='xt660r'||id==='twister'||id==='xj6';
  const mount=moving?steering:body;
  const screen=new T.Mesh(new T.PlaneGeometry(w/1000,h/1000),new T.MeshBasicMaterial());
  screen.position.set(x/1000,y/1000,z/1000);
@@ -63,7 +63,7 @@ function lcd(id:VehicleId,body:T.Group,steering:T.Group,placement:Screen){
  mount.add(screen);
  const limit=getVehicle(id).redlineRpm;
  const dark=id==='africaTwin'||id==='r1200gs'||id==='r15'||id==='sahara';
- const paper=dark?'#0b1825':id==='xt660r'?'#47c8ff':id==='cub'||id==='pop'?'#c2dbbf':'#9de5ef';
+ const paper=dark?'#0b1825':id==='xt660r'?'#47c8ff':id==='pop'?'#c2dbbf':'#9de5ef';
  const ink=dark?'#f6fbff':'#071b25';
  const accent=dark?'#57d9ff':ink;
  const width=320,height=Math.round(width*h/w);
@@ -93,6 +93,51 @@ function lcd(id:VehicleId,body:T.Group,steering:T.Group,placement:Screen){
   ctx.font='bold '+Math.round(height*.24)+'px Arial';
   if(!gsx)ctx.fillText(rpm+' RPM',118,height*.89,220);
  });
+}
+
+function cubInstruments(steering:T.Group):Update{
+ const face=new T.Mesh(new T.CircleGeometry(.030,64),new T.MeshBasicMaterial());
+ face.position.set(0,1.076,.251).sub(steering.position);
+ face.rotation.y=Math.PI;
+ face.rotateX(-T.MathUtils.degToRad(65));
+ steering.add(face);
+ const update=surface(face,512,512,(ctx,speed,_,gear)=>{
+  function disc(x:number,y:number,r:number,color:string){
+   ctx.fillStyle=color;
+   ctx.beginPath();ctx.arc(x,y,r,0,2*Math.PI);ctx.fill();
+  }
+  disc(256,256,256,'#bac1ca');
+  disc(256,256,248,'#101115');
+  ctx.textAlign='center';ctx.textBaseline='middle';
+  // Only the outer end of the needle is visible around the LCD.
+  const angle=(kmh:number)=>Math.PI*(1+kmh/120);
+  for(let i=0;i<=120;i+=2){
+   const a=angle(i),x=Math.cos(a),y=Math.sin(a);
+   ctx.fillStyle='#f7f8ff';
+   ctx.save();ctx.translate(256,256);ctx.rotate(a);
+   ctx.fillRect(148,-2,i%10===0?26:14,4);
+   ctx.restore();
+   if(i%20===0){
+    ctx.font='bold 32px Arial';
+    ctx.fillText(String(i),256+204*x,256+204*y,60);
+   }
+  }
+  ctx.save();ctx.translate(256,256);ctx.rotate(angle(Math.min(speed,120)));
+  ctx.fillStyle='#ff4927';ctx.fillRect(131,-6,65,12);ctx.restore();
+  disc(256,256,140,'#777c84');
+  disc(256,256,133,'#17191d');
+  disc(256,256,125,'#d3dfed');
+  if(!gear)return;
+  ctx.fillStyle='#101b2a';
+  ctx.font='bold 24px Arial';ctx.fillText('GEAR',256,174);
+  ctx.font='900 138px Arial';ctx.fillText(gear,256,256);
+  ctx.fillRect(161,313,190,3);
+  ctx.font='bold 30px Arial';ctx.fillText(speed+' km/h',256,339);
+  disc(388,390,24,gear==='N'?'#22ed88':'#14392d');
+  ctx.fillStyle=gear==='N'?'#082e20':'#719489';
+  ctx.font='bold 32px Arial';ctx.fillText('N',388,390);
+ },true);
+ return (level,speed,_,gear)=>update(level,speed,0,gear);
 }
 
 function africaLowerDisplay(body:T.Group){
@@ -281,6 +326,7 @@ function mlInstruments(steering:T.Group):Update{
 
 export function bindInstruments(id:VehicleId,body:T.Group,steering:T.Group):Update{
  if(id==='urban')return mlInstruments(steering);
+ if(id==='cub')return cubInstruments(steering);
  if((id==='ktm450'||id==='yz450f'||id==='crf450r'))return ()=>{};
  const placement=screens[id];
  const main=placement?lcd(id,body,steering,placement):dial(id,body,steering);

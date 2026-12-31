@@ -12,6 +12,30 @@ test('cluster follows HUD units, neutral, gear changes and rolling with engine o
  assert.deepEqual(instrumentReading(-1,0,0),{kmh:4,rpm:0,gear:'N'});
 });
 
+test('Cub keeps neutral and each gear centered inside the speedometer',()=>{
+ const bars=new T.Group();
+ const update=bindInstruments('cub',new T.Group(),bars);
+ const face=bars.getObjectByName('Instrument') as T.Mesh<T.CircleGeometry,T.MeshBasicMaterial>;
+ const center:string[]=[];
+ const context={
+  beginPath(){},arc(){},fill(){},save(){},restore(){},translate(){},rotate(){},fillRect(){},
+  fillText(value:string,x:number,y:number){if(x===256&&y===256)center.push(value)}
+ };
+ const previous=Object.getOwnPropertyDescriptor(globalThis,'document');
+ Object.defineProperty(globalThis,'document',{configurable:true,value:{
+  createElement:()=>({getContext:()=>context})
+ }});
+ try{
+  for(let gear=0;gear<=4;gear++)update(1,10,3000,gear);
+  update(0,10,3000,4);
+  assert.deepEqual(center,['N','1','2','3','4']);
+ }finally{
+  if(previous)Object.defineProperty(globalThis,'document',previous);
+  else Reflect.deleteProperty(globalThis,'document');
+  face.geometry.dispose();face.material.dispose();
+ }
+});
+
 test('LCD refreshes on a gear or RPM change at constant speed and blanks with the key off',()=>{
  const body=new T.Group(),bars=new T.Group();
  body.add(bars);
