@@ -474,3 +474,40 @@ test('the room checkpoint validates live cargo and cannot bring back a paid or c
  assert.equal(store.state.job,null);
  assert.equal(store.state.money,balance);
 });
+
+test('an old socket still closing after four attempts does not strand the rider',t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ const {socket,welcome}=browser(t),network=makeNetwork(openCareer());
+ t.after(()=>network.leave());
+ network.connect('create','Ana','pop');welcome(network,'PORTO010');
+ socket(network).close();
+ const deadline=network.recovery!.deadline;
+ for(const delay of [600,2000,5000,10000]){
+  t.mock.timers.tick(delay);
+  assert.ok(network.connecting);
+  socket(network).receive({type:'error',fatal:true,reason:'busy',message:'A conexão anterior ainda está encerrando.'});
+  assert.equal(network.recovery!.deadline,deadline);
+ }
+ assert.ok(network.retryScheduled);
+ t.mock.timers.tick(15000);
+ assert.ok(network.connecting);
+ welcome(network,'PORTO010');
+ assert.ok(network.connected);
+});
+
+test('late browser timers let queued snapshots arrive before declaring a timeout',t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ let now=100;
+ t.mock.method(performance,'now',()=>now);
+ const {socket,welcome}=browser(t),network=makeNetwork(openCareer());
+ t.after(()=>network.leave());
+ network.connect('create','Ana','pop');welcome(network,'PORTO010');
+ now+=18000;t.mock.timers.tick(15000);
+ assert.ok(network.connected);
+ socket(network).receive({type:'snapshot',world:WORLD,players:[],at:Date.now()});
+ now+=750;t.mock.timers.tick(750);
+ assert.ok(network.connected);
+ now+=18000;t.mock.timers.tick(15000);
+ now+=750;t.mock.timers.tick(750);
+ assert.equal(network.recovery?.cause,'timeout');
+});

@@ -110,7 +110,7 @@ export class RideNetwork {
  get clock(){return Date.now()+this.clockOffset}
  constructor(private events:Events,readonly url=multiplayerUrl){
   window.addEventListener('offline',()=>{if(this.session&&!this.recovery)this.interrupt('offline')});
-  window.addEventListener('online',()=>{if(this.recovery?.cause==='offline')this.retry()});
+  window.addEventListener('online',()=>{if(this.recovery&&!this.recovery.end&&!this.connecting)this.retry()});
  }
  get active(){return !!this.session}
  get retryScheduled(){return this.retryTimer!==undefined}
@@ -145,10 +145,11 @@ export class RideNetwork {
   else this.recovery.attemptFailed=true;
   this.recovery.message=message;
   if(automatic&&navigator.onLine!==false&&this.wanted){
-   const delay=[600,2000,5000,10000][this.retryIndex];
-   if(delay!==undefined&&delay<this.remaining){
+   // A half-open socket may occupy the seat longer than the initial backoff.
+   const delay=[600,2000,5000,10000][this.retryIndex]??15000;
+   if(delay<this.remaining){
     this.retryIndex++;
-    this.retryTimer=setTimeout(()=>{this.retryTimer=undefined;if(navigator.onLine!==false)this.retry()},delay);
+    this.retryTimer=setTimeout(()=>{this.retryTimer=undefined;if(navigator.onLine!==false&&this.remaining>0)this.retry()},delay);
    }
   }
   this.events.recovery?.(this.recovery);
@@ -167,11 +168,18 @@ export class RideNetwork {
   if(this.remaining<=0){this.finishRecovery('expired');return}
   this.open('resume',this.session.code);
  }
- private watch(){
+ private watch(due?:number){
   clearTimeout(this.timer);
-  const remaining=15000-(performance.now()-this.lastMessage);
+  const now=performance.now();
+  const remaining=15000-(now-this.lastMessage);
+  // After a suspended tab or long frame the timer can run before queued
+  // WebSocket events. Give them one short turn before tearing down the room.
+  if(remaining<=0&&due!==undefined&&now-due>500){
+   this.timer=setTimeout(()=>this.watch(),750);
+   return;
+  }
   if(remaining<=0)this.interrupt('timeout');
-  else this.timer=setTimeout(()=>this.watch(),remaining);
+  else this.timer=setTimeout(()=>this.watch(now+remaining),remaining);
  }
  private open(type:'create'|'join'|'resume',code:string,trafficEnabled?:boolean,trafficDensity?:TrafficDensity){
   if(!this.wanted)return;this.connecting=true;const generation=++this.generation;this.events.status(type==='resume'?'Reconectando à sala…':'Conectando…');
@@ -421,7 +429,7 @@ export class RideNetwork {
     ws.onclose=()=>clearTimeout(timer);ws.onerror=()=>{};
    }catch{}
   }
-  this.wanted=false;this.detach();clearTimeout(this.expiry);this.recovery=undefined;
+  this.wanted=false;this.retryIndex=0;this.detach();clearTimeout(this.expiry);this.recovery=undefined;
   this.session=undefined;this.lastBraking=undefined;this.store();this.events.sessionChanged?.('solo');
   this.events.recovery?.(null);this.events.clearTraffic?.();this.setCarpool();this.hasPassenger=false;
   this.events.roomPlayers?.(undefined);this.events.players([]);this.events.ended();

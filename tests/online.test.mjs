@@ -914,3 +914,30 @@ test('beach double garage and a transport receipt survive room restart without d
  assert.equal(stored.haul,undefined);assert.equal(stored.parking[0].list.length,1);
  back.ws.terminate();
 });
+
+test('slow riders receive fewer periodic frames without delaying their peers or losing their connection',async t=>{
+ const dir=mkdtempSync(join(tmpdir(),'mototrail-pace-'));
+ const game=createGameServer({dataDir:dir,origins:[origin]});
+ const {port}=await game.listen(0);
+ const fast=await client(port);
+ const slow=new WebSocket(`ws://127.0.0.1:${port}/ws`,{origin,autoPong:false});
+ t.after(async()=>{slow.terminate();fast.ws.terminate();await game.close();rmSync(dir,{recursive:true,force:true})});
+ await new Promise((resolve,reject)=>{slow.once('open',resolve);slow.once('error',reject)});
+ fast.send(hello('create','Ana'));
+ const {code}=await fast.wait(m=>m.type==='welcome');
+ let count=0;
+ slow.on('message',data=>{if(JSON.parse(data).type==='snapshot')count++});
+ const ping=new Promise(resolve=>slow.once('ping',resolve));
+ slow.send(JSON.stringify(hello('join','Bia',{code})));
+ const probe=await ping;
+ await new Promise(r=>setTimeout(r,900));
+ count=0;fast.messages.length=0;
+ await new Promise(r=>setTimeout(r,1200));
+ assert.ok(count<=2);
+ assert.ok(fast.messages.filter(m=>m.type==='snapshot').length>=5);
+ slow.pong(probe);
+ count=0;
+ await new Promise(r=>setTimeout(r,750));
+ assert.ok(count>=3);
+ assert.equal(slow.readyState,WebSocket.OPEN);
+});

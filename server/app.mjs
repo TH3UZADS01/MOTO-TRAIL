@@ -281,7 +281,7 @@ export function createGameServer({
     res.end(
       JSON.stringify(
         req.url === "/health"
-          ? { ok: true, world: WORLD, speedVersion, assistanceVersion, cloudAssistance:!!assistanceCloud, motocrossVersion:1,carrierVersion:2 }
+          ? { ok: true, world: WORLD, speedVersion, assistanceVersion, cloudAssistance:!!assistanceCloud, motocrossVersion:1,carrierVersion:2,flowVersion:1 }
           : { error: "Not found" },
       ),
     );
@@ -308,6 +308,22 @@ export function createGameServer({
   const send = (ws, data) => {
     if (ws?.readyState === WebSocket.OPEN && ws.bufferedAmount < 65536)
       ws.send(JSON.stringify(data));
+  };
+  // Proxies can drain bufferedAmount while the rider is still far behind.
+  // Pace only replaceable frames, never admission, garage or recovery messages.
+  const stream=(ws,data)=>{
+    if(ws?.readyState!==WebSocket.OPEN||ws.bufferedAmount>16384)return;
+    const now=performance.now();
+    if(ws.probeAt!==undefined&&now-ws.probeAt>800){
+      if(now-(ws.lastFrame[data.type]??0)<1000)return;
+    }
+    ws.lastFrame[data.type]=now;
+    send(ws,data);
+    if(ws.probeAt===undefined&&now>=ws.nextProbe){
+      ws.probeAt=now;
+      ws.nextProbe=now+1000;
+      ws.ping('pace');
+    }
   };
   const assistance=roomAssistance(send,{...assistanceCloud,persist:persistDeparture});
   function finishLoan(member){
@@ -344,7 +360,8 @@ export function createGameServer({
     }
     return room.roadEvents;
   }
-  const broadcast = (r) => {
+  const broadcast = (r,periodic=false) => {
+    const deliver=periodic?stream:send;
     if(releaseGuestBikes(r))dirty=true;
     const message = {
       type: "snapshot",
@@ -367,11 +384,11 @@ export function createGameServer({
     };
     let legacy;
     for (const p of r.members.values()) {
-      if(p.supportsJacket){send(p.socket,message);continue;}
+      if(p.supportsJacket){deliver(p.socket,message);continue;}
       legacy??={...message,players:message.players.map(player=>({
         ...player,state:compatibleJacket(player.state,false),
       }))};
-      send(p.socket,legacy);
+      deliver(p.socket,legacy);
     }
   };
   function dropPassenger(passenger,driver){
@@ -406,7 +423,14 @@ export function createGameServer({
       send(ws, { type: "error", message, fatal, reason });
       if (fatal) ws.close(1008, "Invalid request");
     };
-    ws.on("pong", () => {
+    ws.nextProbe=0;
+    ws.lastFrame={};
+    ws.on("pong", data => {
+      if(data.toString()==='pace'){
+        ws.probeAt=undefined;
+        ws.alive=true;
+        return;
+      }
       ws.alive = true;
       if(member?.socket===ws){member.lastSeen=Date.now();dirty=true}
     });
@@ -1008,7 +1032,7 @@ export function createGameServer({
     ws.on("error", () => {});
   });
   const tick = setInterval(() => {
-    for (const room of rooms.values()) {assistance.tick(room,Date.now());broadcast(room)}
+    for (const room of rooms.values()) {assistance.tick(room,Date.now());broadcast(room,true)}
   }, 100);
   tick.unref();
   const activeTrafficRooms=new Set();
@@ -1036,7 +1060,7 @@ export function createGameServer({
       room.contacts.record(room.traffic.cars,room.traffic.last);
       const packet=room.traffic.packet();
       if(online.some(p=>p.couriers?.length))shareDeliveries(packet,online);
-      for(const p of online)send(p.socket,packet);
+      for(const p of online)stream(p.socket,packet);
     }
   }
   const maintenance = setInterval(() => {
