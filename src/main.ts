@@ -48,6 +48,7 @@ import {besideTrack,dam} from './alem-da-rodovia';
 import { CrashView } from "./crash-view";
 import { OnFoot } from "./on-foot";
 import { GAS_PRICE, RESERVE_RATIO, capacities, formatLiters, fuelCents, pumpCents, pumpQuote } from "./fuel";
+import { beamIndicator } from "./instruments";
 import { RoadEvents } from "./road-events";
 import { destination } from "./adventures";
 import { criticalCondition, carriedKg, recordJobFall } from "./career";
@@ -4049,7 +4050,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         handLevers,ignition,
       );
     bike.instruments(ignition.inserted&&!foot.stored&&activeBattery().batteryCharge>0?brightness:0,
-      ride.speed,ride.engine.indicatedRpm,ride.gear,headlightOn && highBeam,
+      ride.speed,ride.engine.indicatedRpm,ride.gear,beamIndicator(ride.spec.id,headlightOn,highBeam),
       ride.spec.id==='urban'?(career.state.garage.urban?.km??0)+(pendingWear.get('urban')?.km??0):0,
       ride.spec.id==='pop' && ride.fuel.ratio('pop') < RESERVE_RATIO);
     bike.brakeLight.update(playing && !refueling ? ride.brakeInput : 0, dt);

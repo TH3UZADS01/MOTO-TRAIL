@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {getVehicle,type VehicleId} from './vehicles';
 
-type Update=(brightness:number,speed:number,rpm?:number,gear?:number,highBeam?:boolean,km?:number,reserve?:boolean)=>void;
+type Update=(brightness:number,speed:number,rpm?:number,gear?:number,beamIndicator?:boolean,km?:number,reserve?:boolean)=>void;
 type Draw=(ctx:CanvasRenderingContext2D,kmh:number,rpm:number,gear:string,high:boolean,reserve:boolean)=>void;
 
 // Neutral chassis coordinates in mm, tilt from vertical, width and height.
@@ -14,6 +14,10 @@ const screens:Partial<Record<VehicleId,Screen>>={
  gsx750:[63,913,596,44,60,43],tiger800:[-5,1279,481,35,134,80],
  africaTwin:[0,1204,485,17,77,31]
 };
+
+export function beamIndicator(id:VehicleId,headlightOn:boolean,highBeam:boolean){
+ return headlightOn&&(id==='pop'||highBeam);
+}
 
 export function instrumentReading(speed:number,rpm:number,gear:number){
  return {kmh:Math.round(Math.abs(speed)*3.6),rpm:Math.round(rpm/100)*100,gear:String(gear||'N')};

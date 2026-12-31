@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import * as T from 'three';
 import {Ignition} from '../src/ignition';
-import {bindInstruments,instrumentReading} from '../src/instruments';
+import {beamIndicator,bindInstruments,instrumentReading} from '../src/instruments';
 import {createBike,disposeBike} from '../src/vehicle-models';
 
 test('cluster follows HUD units, neutral, gear changes and rolling with engine off',()=>{
@@ -38,8 +38,14 @@ test('Pop shows only the speed scale and three lamps, independent of RPM',()=>{
   labels.length=0;
   update(1,10,6000,2);
   assert.deepEqual(labels,[]);
-  update(1,10,6000,2,true);
+  update(1,10,6000,2,beamIndicator('pop',true,false));
   assert.deepEqual(fills.slice(-3),[off,'#016aff',off]);
+  update(1,10,6000,2,beamIndicator('pop',false,true));
+  assert.deepEqual(fills.slice(-3),[off,off,off]);
+  update(1,10,6000,2,beamIndicator('pop',true,true));
+  assert.deepEqual(fills.slice(-3),[off,'#016aff',off]);
+  assert.equal(beamIndicator('urban',true,false),false);
+  assert.equal(beamIndicator('urban',true,true),true);
   update(1,10,6000,2,true,0,true);
   assert.deepEqual(fills.slice(-3),[off,'#016aff','#e57900']);
   update(0,10,6000,0,true,0,true);
