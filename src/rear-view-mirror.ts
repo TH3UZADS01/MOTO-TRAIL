@@ -37,6 +37,7 @@ export class RearViewMirror {
  private readonly scissor=new T.Vector4();
  private enabled:boolean;
  private active=false;
+ private physical=false;
  private fps:number;
  private lastCapture=-Infinity;
  private rect?:DOMRect;
@@ -120,8 +121,14 @@ export class RearViewMirror {
  }
 
  get showing(){return this.enabled&&this.active}
+ get texture(){return this.target.texture}
+ get capturing(){return this.physical||this.showing}
+ setPhysical(visible:boolean){
+  if(visible&&!this.capturing)this.lastCapture=-Infinity;
+  this.physical=visible;
+ }
  capture(scene:T.Scene,ride:Ride,now:number,shadowLight?:T.DirectionalLight,beforeRender?:(camera:T.Camera)=>void){
-  if(!this.enabled||!this.active||!rearMirrorCaptureDue(this.lastCapture,now,this.fps))return;
+  if(!this.capturing||!rearMirrorCaptureDue(this.lastCapture,now,this.fps))return;
   updateRearViewCamera(this.camera,ride);
   const viewport=this.renderer.getViewport(this.viewport);
   const scissor=this.renderer.getScissor(this.scissor);

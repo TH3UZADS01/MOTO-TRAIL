@@ -8,7 +8,7 @@ const trafficOptions='<option value="off">Desligado</option>'+Object.entries(tra
 
 const settingsGroups = [
  ['graphics','Gráficos','Qualidade visual, escala de resolução e desempenho.'],
- ['camera','Câmera','Enquadramento, posição e retrovisor virtual.'],
+ ['camera','Câmera','Enquadramento, posição e retrovisores.'],
  ['controls','Controles','Sensibilidade, botões e comandos de pilotagem.'],
  ['gameplay','Jogabilidade','Câmbio, assistências de pilotagem e tráfego.'],
  ['audio','Áudio','Volumes do motor, dos efeitos e do ambiente.'],
@@ -72,7 +72,7 @@ ${(['firstPersonFov','firstPersonDistance','firstPersonHeight','firstPersonTilt'
 <small>A posição é relativa aos olhos do piloto. A pé, o recuo e a descida têm limites menores para evitar o capacete.</small>
 </div><div id="camera-third-options">
 ${(['thirdPersonFov','cameraDistance','cameraHeight','cameraTilt'] as const).map(cameraSlider).join('')}
-</div><button type="button" id="camera-reset" class="settings-action">Restaurar padrão</button><label class="mirror-setting"><input id="rear-mirror-enabled" type="checkbox"> Retrovisor virtual</label><label>Atualização do retrovisor <select id="rear-mirror-fps"><option value="10">10 FPS · menor custo</option><option value="15">15 FPS</option><option value="20">20 FPS · padrão</option><option value="30">30 FPS · mais fluido</option></select></label><label>Resolução do retrovisor <select id="rear-mirror-resolution"><option value="256">256 × 128 · econômica</option><option value="512">512 × 256 · padrão</option><option value="768">768 × 384 · mais nítida</option></select></label>
+</div><button type="button" id="camera-reset" class="settings-action">Restaurar padrão</button><label class="mirror-setting"><input id="bike-mirrors-enabled" type="checkbox"> Reflexos nos retrovisores da moto</label><label class="mirror-setting"><input id="rear-mirror-enabled" type="checkbox"> Retrovisor virtual</label><label>Atualização dos retrovisores <select id="rear-mirror-fps"><option value="10">10 FPS · menor custo</option><option value="15">15 FPS</option><option value="20">20 FPS · padrão</option><option value="30">30 FPS · mais fluido</option></select></label><label>Resolução dos retrovisores <select id="rear-mirror-resolution"><option value="256">256 × 128 · econômica</option><option value="512">512 × 256 · padrão</option><option value="768">768 × 384 · mais nítida</option></select></label>
 `)}
 ${settingsSection('controls', `
 <label>Sensibilidade <input id="sensitivity" type="range" min=".5" max="1.8" step=".05"></label><label>Zona morta <input id="deadzone" type="range" min=".05" max=".4" step=".01"></label><label>Sentar / ficar em pé · teclado<select id="posture-key"><option value="KeyT">T</option><option value="KeyU">U</option><option value="KeyO">O</option></select></label><label>Sentar / ficar em pé · controle<select id="posture-button"><option value="10">L3</option><option value="11">R3</option><option value="8">Voltar / View</option></select></label><label>Comando de postura aerodin&#xE2;mica <select id="aero-posture-mode"><option value="hold">Manter pressionado</option><option value="toggle">Alternar com um toque</option></select></label><small id="gamepad-status">Conecte o controle e pressione um botão.</small>

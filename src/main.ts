@@ -491,6 +491,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   }
   const traffic=new TrafficView(scene,()=>sound.courierHorn(),()=>person());
   const previewQuery=new URLSearchParams(location.search);
+  const mirrorPreview=import.meta.env.DEV&&["first","firstdown","model"].includes(previewQuery.get("inspect")??"");
   const trafficPreview=import.meta.env.DEV&&(previewQuery.get("inspect")==="trafego"||
     (["viaduto-brisa","ponte-barragem"].includes(previewQuery.get("inspect")??"")&&previewQuery.get("traffic")==="on"));
   let soloTrafficEnabled=settings.soloTraffic||trafficPreview;
@@ -1331,6 +1332,12 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     applyCameraPreferences();
     save(settings);
   }; 
+  const bikeMirrors = el("bike-mirrors-enabled") as HTMLInputElement;
+  bikeMirrors.checked = settings.bikeMirrors;
+  bikeMirrors.onchange = () => {
+    settings.bikeMirrors = bikeMirrors.checked;
+    save(settings);
+  };
   const mirrorEnabled = el("rear-mirror-enabled") as HTMLInputElement;
   mirrorEnabled.checked = settings.rearMirror;
   mirrorEnabled.onchange = () => {
@@ -3320,7 +3327,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   let lastPresented=-Infinity,presentedFrames=0,lastShadow=-Infinity,lastPrograms=0;
   const shadowFocus=new T.Vector3(),frontView=new RenderView(),backView=new RenderView();
   const visibleToRider=(x:number,y:number,z:number,r:number)=>
-    !!phone.lens||frontView.contains(x,y,z,r)||rearMirror.showing&&backView.contains(x,y,z,r);
+    !!phone.lens||frontView.contains(x,y,z,r)||rearMirror.capturing&&backView.contains(x,y,z,r);
   traffic.inView=traffic.couriers.inView=visibleToRider;
   function frame(now: number) {
     performancePanel.begin();
@@ -3404,7 +3411,9 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     bike.dirt.wet.value=bike.riderRig.clothingDirt.wet.value=Math.max(weather.wet,1-(now-lastSplash)/18000);
     const trafficLights=Math.max(day.night,weather.visibility);
     frontView.set(camera.camera);
-    if(rearMirror.showing){
+    const reflect=settings.bikeMirrors&&foot.riding&&(playing||mirrorPreview);
+    rearMirror.setPhysical(bike.reflectMirrors(reflect?rearMirror.texture:null));
+    if(rearMirror.capturing){
       updateRearViewCamera(rearMirror.camera,ride);
       backView.set(rearMirror.camera);
     }
@@ -4487,7 +4496,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       sizeCanvas(adaptiveResolution.scale);
     }
     const effectsEnd=performancePanel.enabled?performance.now():0;
-    if (playing && foot.riding) {
+    if ((playing||mirrorPreview) && foot.riding) {
       rearMirror.capture(scene, ride, now, sun,world.cull);
       world.restoreView();
       rearMirror.renderOverlay();

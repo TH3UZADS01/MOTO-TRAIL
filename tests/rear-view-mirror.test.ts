@@ -4,6 +4,39 @@ import * as T from 'three';
 import {assignLocalBikeLayer,createMirroredQuadGeometry,enableLocalBikeLayer,LOCAL_BIKE_LAYER,REAR_MIRROR_DEFAULTS,rearMirrorCaptureDue,RearViewMirror,updateRearViewCamera} from '../src/rear-view-mirror';
 import {Ride} from '../src/riding';
 
+test('physical mirrors can capture without a HUD and share one pass with the overlay',()=>{
+ let renders=0;
+ const renderer={
+  shadowMap:{autoUpdate:true},autoClear:true,
+  getViewport(){return new T.Vector4()},getScissor(){return new T.Vector4()},
+  getScissorTest(){return false},getRenderTarget(){return null},
+  setRenderTarget(){},setViewport(){},setScissor(){},setScissorTest(){},
+  render(){renders++}
+ };
+ const slot={classList:{toggle(){}}} as unknown as HTMLElement;
+ const mirror=new RearViewMirror(renderer as unknown as T.WebGLRenderer,slot,{enabled:false});
+ const scene=new T.Scene(),ride=new Ride();
+ mirror.setActive(true);
+ mirror.setPhysical(true);
+ assert.equal(mirror.showing,false);
+ mirror.capture(scene,ride,100);
+ mirror.renderOverlay();
+ assert.equal(renders,1);
+ const low=mirror.texture;
+ mirror.setConfiguration({width:768});
+ assert.notEqual(mirror.texture,low);
+ mirror.setEnabled(true);
+ mirror.capture(scene,ride,200);
+ mirror.capture(scene,ride,201);
+ assert.equal(renders,2);
+ mirror.setPhysical(false);
+ assert.equal(mirror.showing,true);
+ mirror.setEnabled(false);
+ mirror.capture(scene,ride,300);
+ assert.equal(renders,2);
+ mirror.dispose();
+});
+
 test('overlay uses CSS measurements from the observer, including after a resize',t=>{
  let notify=()=>{},reads=0,top=14,detached=false;
  const viewport=new EventTarget();

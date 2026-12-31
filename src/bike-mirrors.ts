@@ -2,6 +2,7 @@ import {validMirror,type MirrorChoice} from './custom-kit.mjs';
 import * as T from 'three';
 import {r15Mirrors} from './r15-details';
 import {gsMirrorPart} from './imported-bike';
+import {buildMirrorGlass,glassSelector} from './mirror-glass';
 import type {VehicleId} from './vehicles';
 
 // Points on the exported control clamps, in millimetres in the neutral bike frame.
@@ -84,12 +85,14 @@ const point=(p:Mount)=>new T.Vector3(...p).multiplyScalar(.001);
 
 // Copy just the factory triangles on one side. Controls, guards and the
 // rest of the source bike never become part of the cached accessory.
-function extract(mesh:T.Mesh,ranges:number[],side:number,origin:T.Vector3){
+function extract(id:Donor,mesh:T.Mesh,ranges:number[],side:number,origin:T.Vector3){
  const g=mesh.geometry,index=g.index!,pos=g.attributes.position;
+ const select=glassSelector(id,mesh),glassOffsets:number[]=[];
  const ids=new Map<number,number>(),faces:number[]=[];
  for(let r=0;r<ranges.length;r+=2)for(let k=ranges[r];k<ranges[r+1];k+=3){
   const a=index.getX(k),b=index.getX(k+1),c=index.getX(k+2);
   if((pos.getX(a)+pos.getX(b)+pos.getX(c))*side<=0)continue;
+  if(select?.(k))glassOffsets.push(faces.length);
   for(const v of [a,b,c]){
    if(!ids.has(v))ids.set(v,ids.size);
    faces.push(ids.get(v)!);
@@ -107,6 +110,7 @@ function extract(mesh:T.Mesh,ranges:number[],side:number,origin:T.Vector3){
  geometry.setIndex(faces);
  geometry.applyMatrix4(mesh.matrixWorld).translate(-origin.x,-origin.y,-origin.z);
  const part=new T.Mesh(geometry,mesh.material);
+ if(glassOffsets.length)part.userData.glassOffsets=glassOffsets;
  part.castShadow=part.receiveShadow=true;
  return part;
 }
@@ -119,6 +123,7 @@ function donorTemplate(id:Donor,build:Factory){
  if(id==='r15')r15Mirrors(pair,[new T.Vector3(),new T.Vector3()]);
  else if(id==='r1200gs'){
   const stem=gsMirrorPart(false),glass=gsMirrorPart(true);
+  glass.name='Steering_object_17';
   stem.position.y=glass.position.y=.021;
   const socket=new T.Mesh(new T.CylinderGeometry(.015,.019,.037,8),stem.material);
   socket.position.y=.006;
@@ -141,11 +146,11 @@ function donorTemplate(id:Donor,build:Factory){
     if(!(mesh instanceof T.Mesh))continue;
     const spans=stock[id]?.[mesh.name];
     if(spans){
-     const part=extract(mesh,spans,source?1:-1,origin);
+     const part=extract(id,mesh,spans,source?1:-1,origin);
      if(part)mount.add(part);
     }else if(mesh.name==='FactoryMirror'){
      if(mesh.geometry.index&&mesh.position.lengthSq()===0){
-      const part=extract(mesh,[0,mesh.geometry.index.count],source?1:-1,origin);
+      const part=extract(id,mesh,[0,mesh.geometry.index.count],source?1:-1,origin);
       if(part)mount.add(part);
      }else{
       const part=mesh.clone();
@@ -173,10 +178,35 @@ export function bindMirrors(id:VehicleId,bike:Rig,build:Factory){
  if(id==='r15')r15Mirrors(parent,anchors);
  const pairs=new Map<Donor,T.Group>();
  let active:MirrorChoice|undefined,toggle:ReturnType<typeof splitStock>|undefined,protectedBar=false;
- return (choice:MirrorChoice|undefined,protect=false)=>{
+ const panes=new Map<VehicleId,T.Group>();
+ let current:T.Group|undefined;
+ function reflect(texture:T.Texture|null){
+  if(!texture||active==='none'){
+   if(current)current.visible=false;
+   return false;
+  }
+  const model=active??id;
+  if(!current){
+   current=panes.get(model);
+   if(!current){
+    current=buildMirrorGlass(model,parent,active?pairs.get(active):undefined);
+    panes.set(model,current);
+    if(current.children.length)parent.add(current);
+   }
+  }
+  current.visible=true;
+  for(const pane of current.children){
+   const material=(pane as T.Mesh<T.BufferGeometry,T.MeshBasicMaterial>).material;
+   if(material.map!==texture){material.map=texture;material.needsUpdate=true}
+  }
+  return current.children.length>0;
+ }
+ function apply(choice:MirrorChoice|undefined,protect=false){
   if(choice===id||!validMirror(choice))choice=undefined;
   protect=protect&&!!guards[id];
   if(active===choice&&protectedBar===protect)return;
+  if(current)current.visible=false;
+  current=undefined;
   protectedBar=protect;
   toggle??=splitStock(parent,id);
   toggle(choice!==undefined,protect);
@@ -194,5 +224,6 @@ export function bindMirrors(id:VehicleId,bike:Rig,build:Factory){
    parent.add(pair);pairs.set(choice,pair);
   }
   pair.visible=true;
- };
+ }
+ return {apply,reflect};
 }
