@@ -45,7 +45,8 @@ export const R15_AUDIO_TUNING = {
 };
 
 function sampleUrl(name: string) {
-  if (name === "gearbox") return "/audio/gearbox.mp3";
+  // Both impacts are already retimed and pitched down in the sample.
+  if (name === "gearbox") return "/audio/gearbox-fast.wav";
   return `/audio/${name}.${name.startsWith("r15-") ? "m4a" : name.startsWith("xj6-") ? "mp3" : "wav"}`;
 }
 
@@ -273,7 +274,6 @@ export class Sound {
     if(ctx?.state!=='running'||!this.effectsOutput||!this.effects||!this.gearboxBuffer)return;
     const source=ctx.createBufferSource(),gain=ctx.createGain();
     source.buffer=this.gearboxBuffer;
-    source.detune.value=-400; // Four semitones lower for the gearbox click.
     gain.gain.value=.55;
     source.connect(gain);
     gain.connect(this.effectsOutput);
