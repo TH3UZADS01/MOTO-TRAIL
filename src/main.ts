@@ -335,6 +335,8 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     controller = new Controller();
   enableLocalBikeLayer(camera.camera);
   sound.ctx=audio;
+  const playShift=()=>{if(playing&&!document.hidden&&!foot.stored)sound.gearShift()};
+  ride.engine.onGearShift=playShift;
   ride.spec = getVehicle(settings.vehicle);
   ride.engine.stop();
   sound.vehicle = settings.vehicle;
@@ -2298,6 +2300,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     personal={bike,ride,stored};
     scene.remove(bike.root);
     bike=loan;ride=temp;scene.add(bike.root);
+    ride.engine.onGearShift=playShift;
     foot.stored=false;crashView.reset();fallEventHandled=false;
     sound.vehicle=temp.spec.id;
     camera.initialized=false;mapHeading=NaN;keys.clear();clearTouchInputs();

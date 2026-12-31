@@ -45,6 +45,7 @@ export const R15_AUDIO_TUNING = {
 };
 
 function sampleUrl(name: string) {
+  if (name === "gearbox") return "/audio/gearbox.mp3";
   return `/audio/${name}.${name.startsWith("r15-") ? "m4a" : name.startsWith("xj6-") ? "mp3" : "wav"}`;
 }
 
@@ -266,6 +267,17 @@ export function parkedEngineGain(distance: number) {
   return 1 / (1 + (beyond * beyond) / 64);
 }
 export class Sound {
+  private gearboxBuffer?:AudioBuffer;
+  gearShift(){
+    const ctx=this.ctx;
+    if(ctx?.state!=='running'||!this.effectsOutput||!this.effects||!this.gearboxBuffer)return;
+    const source=ctx.createBufferSource(),gain=ctx.createGain();
+    source.buffer=this.gearboxBuffer;
+    gain.gain.value=.55;
+    source.connect(gain);
+    gain.connect(this.effectsOutput);
+    source.start();
+  }
   private stepBuffer?:AudioBuffer;
   private trafficBuffer?:AudioBuffer;
   private trafficVoices:ReturnType<typeof trafficVoice>[]=[];
@@ -709,12 +721,12 @@ export class Sound {
   private async load() {
     this.trace?.('audio-load');
     const c = this.ctx!,
-      names = [...AUDIO_ASSETS.map((a) => a.name), "horn", "starter"];
+      names = [...AUDIO_ASSETS.map((a) => a.name), "horn", "starter", "gearbox"];
 
     const buffers = await Promise.all(
       names.map(async (name, index) => {
         const asset=AUDIO_ASSETS[index];
-        const optional=asset && "optional" in asset && asset.optional;
+        const optional=name==="gearbox" || (asset && "optional" in asset && asset.optional);
         try {
         const response = await fetch(
           name === "starter" ? STARTER.audio : sampleUrl(name),
@@ -817,6 +829,7 @@ export class Sound {
     this.trafficBuffer = buffers[AUDIO_ASSETS.findIndex(a=>a.name==='engine-load')];
     this.hornBuffer = buffers[AUDIO_ASSETS.length];
     this.starterBuffer = buffers[AUDIO_ASSETS.length + 1];
+    this.gearboxBuffer = buffers[AUDIO_ASSETS.length + 2];
     this.starterLoop = prepareStarter(this.starterBuffer!);
     this.stepBuffer=stepSample(c);
     this.weatherAudio=new WeatherAudio(c,limiter);

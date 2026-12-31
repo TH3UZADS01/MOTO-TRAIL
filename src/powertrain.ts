@@ -56,6 +56,7 @@ export class Powertrain {
     return this.running ? Math.max(clamp(input, 0, 1), this.blipThrottle) : 0;
   }
   gear = 1;
+  onGearShift?:()=>void;
   rpm = ENGINE_TUNING.idleRpm;
   private shiftFromGear = 0;
   private shiftPulse?: { age: number; gap: number; swing: number; spec: VehicleSpec };
@@ -509,7 +510,9 @@ export class Powertrain {
     const next = clamp(this.gear + direction, 0, spec.gears);
     if(!this.running){
       if(next===this.gear||next===0&&Math.abs(speed)>.001)return false;
-      this.gear=next;this.shiftCooldown=this.shiftDelay;return true;
+      this.gear=next;this.shiftCooldown=this.shiftDelay;
+      this.onGearShift?.();
+      return true;
     }
     if (next === 0 && this.gear === 1) {
       if (Math.abs(speed) > 0.001) return false;
@@ -520,6 +523,7 @@ export class Powertrain {
       this.cancelBlip();
       this.resetLeverRelease();
       this.limiting = this.cutting = this.lugging = this.stalled = false;
+      this.onGearShift?.();
       return true;
     }
     if (next === this.gear) return false;
@@ -542,6 +546,7 @@ export class Powertrain {
       this.revMatchPeak = 0;
     }
     this.rpm = target;
+    this.onGearShift?.();
     return true;
   }
   update(
@@ -575,6 +580,7 @@ export class Powertrain {
       this.updateLimiter(dt,this.rpm,spec,throttle,brake,push);
     }
     if (this.gear !== previousGear) {
+      if (spec.gears > 1) this.onGearShift?.();
       this.shiftFromGear ||= previousGear;
       this.shiftCooldown = this.shiftDelay;
     }

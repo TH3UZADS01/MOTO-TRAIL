@@ -5,6 +5,25 @@ import {AUDIO_ASSETS, Sound} from '../src/audio';
 import {getVehicle} from '../src/vehicles';
 
 const spec = getVehicle('africaTwin');
+test('gearbox clicks once per engaged gear, including neutral, engine off and automatic changes',()=>{
+  const e=new Powertrain(),heard:number[]=[];
+  e.onGearShift=()=>heard.push(e.gear);
+  const shift=(direction:1|-1)=>e.requestShift(direction,0,spec,spec.maxSpeed);
+  assert.ok(shift(-1));
+  assert.equal(shift(1),false);
+  e.pushShiftTick(1);
+  assert.equal(shift(-1),false);
+  assert.ok(shift(1));
+  e.pushShiftTick(1);
+  const tick=(speed:number)=>e.update(1/60,speed,spec,spec.maxSpeed,1,0,false,true);
+  tick(e.speedAtRpm(spec.redlineRpm-100,spec));
+  e.pushShiftTick(1);
+  tick(0);
+  e.stop();
+  e.pushShiftTick(1);
+  assert.ok(shift(1));
+  assert.deepEqual(heard,[0,1,2,1,2]);
+});
 // Three swings and the end of the pulse at 700 ms, in 30 Hz frames.
 const sampleFrames = [5, 11, 17, 21];
 
