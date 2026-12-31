@@ -162,7 +162,7 @@ export class RemoteRiders {
    p.bike.root.position.set(T.MathUtils.lerp(s.x,e.x,u),T.MathUtils.lerp(s.y,e.y,u),T.MathUtils.lerp(s.z,e.z,u));
    p.bike.root.rotation.y=s.heading+Math.atan2(Math.sin(e.heading-s.heading),Math.cos(e.heading-s.heading))*u;
    const light=T.MathUtils.lerp(s.mechanical?.lightStrength??1,e.mechanical?.lightStrength??1,u);
-   p.bike.headlight.update((e.headlightOn===undefined?night:1)*light,e.headlightOn??((e.rpm??1)>0),e.highBeam===true);p.bike.brakeLight.update(p.connected?T.MathUtils.lerp(Number(s.braking??false),Number(e.braking??false),u):0,dt);
+   p.bike.headlight?.update((e.headlightOn===undefined?night:1)*light,e.headlightOn??((e.rpm??1)>0),e.highBeam===true);p.bike.brakeLight.update(p.connected?T.MathUtils.lerp(Number(s.braking??false),Number(e.braking??false),u):0,dt);
    const speed=p.connected?T.MathUtils.lerp(s.speed,e.speed,u):0,steer=T.MathUtils.lerp(s.steer,e.steer,u),lift=T.MathUtils.lerp(s.wheelie??0,e.wheelie??0,u);
    const fallback=steeringAngle(speed,steer,lift);
    p.bike.setSteering(T.MathUtils.lerp(s.barAngle??fallback,e.barAngle??fallback,u));
@@ -201,8 +201,8 @@ export class RemoteRiders {
    if(!e.fallen)p.bike.roll((p.connected?(e.frontWheelSpeed??e.speed):0)*dt,false,(p.connected?(burnout||(e.rearWheelSpeed??e.speed)):0)*dt);
    hideVehicle(p.bike,!!e.stored);
    const distance=listener?listener.distanceTo(e.crash?p.bike.body.position:p.bike.root.position):0;
-   const head=p.bike.headlight.light,tail=p.bike.brakeLight.glow;
-   if(!e.stored&&head.intensity>0&&distance<beamDistance){
+   const head=p.bike.headlight?.light,tail=p.bike.brakeLight.glow;
+   if(!e.stored&&head&&head.intensity>0&&distance<beamDistance){
     beamDistance=distance;
     head.getWorldPosition(this.beam.position);
     head.target.getWorldPosition(this.beam.target.position);

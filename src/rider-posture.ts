@@ -11,7 +11,7 @@ export const ergonomics = {
   r15:{rise:.15,lean:.48,assist:.32},
   xj6:{rise:.165,lean:.22,assist:.05},
   harley:{rise:.135,lean:.08,assist:.035},
-  ktm450:{rise: .200, lean: .14, assist: .080},
+  yz450f:{rise:.20,lean:.14,assist:.08},crf450r:{rise:.20,lean:.14,assist:.08},ktm450:{rise: .200, lean: .14, assist: .080},
   sahara:{rise: .200, lean: .14,  assist: .080},
   urban: {rise: .135, lean: .10,  assist: .030},
   caloi: {rise: .130, lean: .085, assist: .025}

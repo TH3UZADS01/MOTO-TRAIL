@@ -45,7 +45,7 @@ export function plugStart(health:number,wear:number,failures:number){
 export function bumpSpeed(id:VehicleId){
  if(!manualClutchModels.has(id))return Infinity;
  if(id==='urban'||id==='cg150'||id==='r15')return 4;
- return id==='twister'||id==='sahara'||id==='ktm450'?5:6;
+ return id==='twister'||id==='sahara'||(id==='ktm450'||id==='yz450f'||id==='crf450r')?5:6;
 }
 export function electricStart(charge:number,health:number){
  const low=Math.max(0,Math.min(1,(35-charge)/30));

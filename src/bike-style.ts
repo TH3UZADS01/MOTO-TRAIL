@@ -7,7 +7,7 @@ import type {VehicleId} from './vehicles';
 // Axles are always rear first. Rolling radii and contact patches are independent.
 export type RimFit=readonly [radius:number,halfWidth:number];
 export const rimFits:Record<VehicleId,readonly [RimFit,RimFit]>={
- sahara:[[.228,.049],[.279,.037]],ktm450:[[.232,.048],[.264,.033]],
+ sahara:[[.228,.049],[.279,.037]],yz450f:[[.24,.044],[.266,.032]],crf450r:[[.24,.044],[.266,.032]],ktm450:[[.232,.048],[.264,.033]],
  xt660r:[[.235,.065],[.275,.034]],tiger800:[[.236,.07],[.26,.045]],africaTwin:[[.237,.064],[.278,.033]],r1200gs:[[.224,.071],[.248,.056]],
  biz:[[.182,.021],[.215,.022]],r15:[[.218,.047],[.218,.034]],xj6:[[.222,.052],[.222,.039]],harley:[[.197,.056],[.238,.038]],pop:[[.19,.032],[.209,.032]],
  gsx750:[[.216,.094],[.216,.049]],twister:[[.228,.072],[.228,.044]],

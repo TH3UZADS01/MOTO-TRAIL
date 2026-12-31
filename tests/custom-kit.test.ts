@@ -37,13 +37,13 @@ test('all bikes accept, switch and remove touring equipment without duplicate me
  for(const {id} of vehicles){
   const b=createBike(id);
   try{
-   const original=b.headlight.light.color.getHex();
+   const original=b.headlight?.light.color.getHex();
    const stock=b.cargo.children.filter(o=>o.name==='factory-case');
    assert.equal(stock.length,3);
    b.applyStyle({kit,finish:'cromado'});
    // Legacy kits can still contain a spring tint, but must never add external shocks.
    assert.equal(b.body.getObjectByName('kit-spring'),undefined,id);
-   assert.equal(b.headlight.light.color.getHex(),0x9ed6ff);
+   assert.equal(b.headlight?.light.color.getHex(),['yz450f','crf450r'].includes(id)?undefined:0x9ed6ff);
    assert.equal(b.steering.getObjectByName('kit-gps')?.visible,true);
    assert.ok(b.body.getObjectByName('kit-screen-high')?.visible);
    assert.ok(b.steering.getObjectByName('kit-pcx')?.visible,id);
@@ -114,7 +114,7 @@ test('all bikes accept, switch and remove touring equipment without duplicate me
    b.applyStyle({});
    assert.ok(stock.every(o=>o.visible));
    b.root.traverseVisible(o=>assert.ok(!o.name.startsWith('kit-'),id+o.name));
-   assert.equal(b.headlight.light.color.getHex(),original);
+   assert.equal(b.headlight?.light.color.getHex(),original);
   }finally{disposeBike(b)}
  }
 });

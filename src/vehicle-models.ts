@@ -15,13 +15,13 @@ import {createCG150} from './cg150';
 import {createCub} from './cub';
 import * as T from 'three';
 import {createPop} from './vehicle';
-import {getVehicle,type VehicleId} from './vehicles';
+import {getVehicle,motocross450,type VehicleId} from './vehicles';
 import {CARAMELO_PET_TUNING,createCarameloPet} from './caramelos-mission';
 // Neutral tyre contact offsets (rear / front, metres) measured at parkLean.
 const contactOffsets:Record<VehicleId,[number,number]>={
  sahara:[-.0022,-.0007],cg150:[-.0054,.0199],pop:[0,.0054],cub:[-.0036,-.0018],
- urban:[0,0],caloi:[0,0],gsx750:[-.0098,-.0036],twister:[-.0056,-.0025],
- r1200gs:[-.0016,-.0039],xt660r:[-.0055,-.003],tiger800:[-.0052,.0001],africaTwin:[-.0041,-.0006],biz:[-.0017,-.0008],r15:[-.0028,-.0013],xj6:[-.0043,-.0023],harley:[-.0051,.0002],ktm450:[-.0051,-.0041]
+ urban:[0,0],caloi:[-.00115,.00015],gsx750:[-.0098,-.0036],twister:[-.0056,-.0025],
+ r1200gs:[-.0016,-.0039],xt660r:[-.0055,-.003],tiger800:[-.0052,.0001],africaTwin:[-.0041,-.0006],biz:[-.0017,-.0008],r15:[-.0028,-.0013],xj6:[-.0043,-.0023],harley:[-.0051,.0002],yz450f:[-.00358,-.00155],crf450r:[-.00358,-.00155],ktm450:[-.0051,-.0041]
 };
 function baseBike(id:VehicleId){
  if(id==='sahara')return createSahara();
@@ -31,7 +31,12 @@ function baseBike(id:VehicleId){
  return createImportedBike(id);
 }
 export function createBike(id:VehicleId='pop',registration=plate('Moto Trail',id)){
- const bike=baseBike(id),brakeLight=createBrakeLight(bike.body,bike.wheels[0].position.z-(id==='pop'?.115:id==='cg150'?.135:id==='cub'?.14:id==='sahara'?.16:id==='ktm450'?.18:0),id==='r1200gs'||id==='gsx750'?.08:1);
+ const bike=baseBike(id),brakeLight=createBrakeLight(bike.body,bike.wheels[0].position.z-(id==='pop'?.115:id==='cg150'?.135:id==='cub'?.14:id==='sahara'?.16:(id==='ktm450'||id==='yz450f'||id==='crf450r')?.18:0),id==='r1200gs'||id==='gsx750'?.08:1);
+ if(motocross450(id)){
+  brakeLight.lens.position.set(0,.97,-.99);
+  brakeLight.lens.scale.set(.056,.015,.016);
+  brakeLight.glow.position.set(0,.97,-1.02);
+ }
  if(id!=='gsx750'&&id!=='harley')bike.riderRig.setExtraTuckPitch(.29);
  // The deployed foot ends on the ground after the chassis rolls onto its stand.
  const spec=getVehicle(id),stand=new T.Group();
@@ -49,14 +54,14 @@ export function createBike(id:VehicleId='pop',registration=plate('Moto Trail',id
  // Saddle, rack height and longitudinal centres measured in neutral chassis space.
  const mounts:Record<VehicleId,[number,number,number,number]>={
   pop:[.857,-.66,.868,-1.00], cub:[.854,-.65,.866,-.99],
-  cg150:[.891,-.67,.946,-1.04], biz:[.826,-.584,.84,-.91], r15:[.906,-.63,.927,-.915], xj6:[.934,-.69,.97,-1.03], harley:[.834,-.61,.96,-1.07], ktm450:[1.03,-.565,1.06,-.90], sahara:[1.073,-.655,1.145,-1.055],
+  cg150:[.891,-.67,.946,-1.04], biz:[.826,-.584,.84,-.91], r15:[.906,-.63,.927,-.915], xj6:[.934,-.69,.97,-1.03], harley:[.834,-.61,.96,-1.07], yz450f:[1.012,-.54,1.045,-.89],crf450r:[1.012,-.54,1.045,-.89],ktm450:[1.03,-.565,1.06,-.90], sahara:[1.073,-.655,1.145,-1.055],
   urban:[.838,-.603,.899,-.975], caloi:[.819,-.488,.821,-.864],
   gsx750:[.9,-.65,.93,-.95],twister:[.905,-.68,.916,-1.055], xt660r:[1,-.675,1.04,-1.045],tiger800:[1,-.68,1.03,-1.05],africaTwin:[1.00,-.54,1.025,-.88],r1200gs:[1.077,-.70,1.107,-1.09]
  };
  const [passengerY,passengerZ,rackY,tailZ]=mounts[id];
  // Keep the forward edge of the widest lid clear of the pet on short tails.
- const petZ=passengerZ-(id==='africaTwin'?.102:id==='ktm450'?.078:id==='biz'?.052:id==='harley'?.032:0);
- const rackZ=Math.min(tailZ,petZ-.368);
+ const petZ=passengerZ-(id==='africaTwin'?.102:(id==='ktm450'||id==='yz450f'||id==='crf450r')?.078:id==='biz'?.052:id==='harley'?.032:0);
+ const rackZ=Math.min(tailZ,petZ-.368-(id==='caloi'?.10:0));
  const passengerSeat=new T.Object3D();
  passengerSeat.name='passenger-seat';
  passengerSeat.position.set(0,passengerY,passengerZ-(id==='africaTwin'||id==='caloi'?.13:.025));
@@ -71,7 +76,7 @@ export function createBike(id:VehicleId='pop',registration=plate('Moto Trail',id
  const fixedFairing=id==='tiger800'||id==='r15'||id==='gsx750'||id==='sahara'||id==='pop'||id==='r1200gs'||id==='africaTwin';
  const mount=fixedFairing?bike.body:bike.steering;
  const lensName=fixedFairing?'Body_Headlamp':id==='cg150'?'Steering_HeadlampGlass':'Steering_Headlamp';
- const headlight=makeHeadlight(mount,lensName);
+ const headlight=motocross450(id)?undefined:makeHeadlight(mount,lensName);
  const cargo=new T.Group();cargo.visible=false;
  cargo.position.set(0,rackY,rackZ);
  const shell=new T.MeshStandardMaterial({color:0x293036,roughness:.72});
@@ -103,7 +108,7 @@ export function createBike(id:VehicleId='pop',registration=plate('Moto Trail',id
  }
  const instruments=bindInstruments(id,bike.body,bike.steering);
  instruments(0,0);
- const dirt=bindDirt(bike.body,[bike.rider,passengerPetAnchor,headlight.lens,brakeLight.lens],bike.wheels);
+ const dirt=bindDirt(bike.body,[bike.rider,passengerPetAnchor,...(headlight?[headlight.lens]:[]),brakeLight.lens],bike.wheels);
  const touring=touringKit(id,bike,rimFits[id],cargo,passengerPetAnchor,passengerY,passengerZ,headlight,brakeLight.lens,shell);
  const licensePlate=mountPlate(bike.body,id,registration);
  function roll(distance:number,rearLocked:boolean,rearDistance=distance){

@@ -9,7 +9,7 @@ import {vehicles} from '../src/vehicles';
 import {mirrorDonors,validMirror} from '../src/custom-kit.mjs';
 
 test('only factory mirrors can be donated and every vehicle can fit and remove a pair',()=>{
- for(const id of ['cg150','ktm450','sahara','invalid'])assert.equal(validMirror(id),false);
+ for(const id of ['cg150','yz450f','crf450r','ktm450','sahara','invalid'])assert.equal(validMirror(id),false);
  for(const choice of [...mirrorDonors,'none','invalid']){
   const save=validateProgress({career:{garage:{cg150:{mirrors:choice}}}});
   assert.equal(save.career.garage.cg150?.mirrors,choice==='invalid'?undefined:choice);
@@ -164,7 +164,7 @@ test('GS mirrors replace factory assemblies and stay bolted on through steering'
    assert.ok(pair?.visible,id);
    assert.equal(pair.children.length,2);
    if(factoryAssemblies.length)assert.ok(factoryAssemblies.every(m=>!m.visible),id);
-   else if(!['sahara','cg150','ktm450'].includes(id))
+   else if(!['sahara','cg150','yz450f','crf450r','ktm450'].includes(id))
     assert.ok(meshes.some(m=>!m.visible||m.geometry.drawRange.count<m.geometry.index!.count),id);
    for(const mount of pair.children){
     const triangle=new Triangle(),closest=new Vector3(),socket=mount.getWorldPosition(new Vector3());

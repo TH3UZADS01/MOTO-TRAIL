@@ -14,7 +14,7 @@ export const steeringProfiles = {
   r15:{hz:7.7, transmission:.64, damping:.33, limit:.072},
   xj6:{hz:7.4, transmission:.65, damping:.32, limit:.075},
   harley: {hz:5.8, transmission:.56, damping:.36, limit:.064},
-  ktm450: {hz: 6.6, transmission: .75, damping: .22, limit: .100},
+  yz450f:{hz:6.6,transmission:.75,damping:.22,limit:.10},crf450r:{hz:6.6,transmission:.75,damping:.22,limit:.10},ktm450: {hz: 6.6, transmission: .75, damping: .22, limit: .100},
   sahara: {hz: 6.6, transmission: .75, damping: .22, limit: .100},
   urban:  {hz: 8.4, transmission: .87, damping: .27, limit: .073},
   caloi:  {hz: 8.9, transmission: 1.08, damping: .27, limit: .065}

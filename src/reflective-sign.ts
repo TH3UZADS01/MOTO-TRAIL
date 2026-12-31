@@ -11,8 +11,9 @@ const optics={
  beamLimits:{value:new T.Vector3()},
 };
 
-export function updateSignLight(light:T.SpotLight,night:number){
+export function updateSignLight(light:T.SpotLight|undefined,night:number){
  optics.signNight.value=night;
+ if(!light){optics.lampTint.value.setHex(0);return}
  optics.lampMatrix.value=light.matrixWorld;
  optics.aimMatrix.value=light.target.matrixWorld;
  optics.lampTint.value.copy(light.color).multiplyScalar(light.visible?light.intensity/HEADLIGHT_TUNING.intensity:0);

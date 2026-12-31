@@ -12,7 +12,7 @@ import type {makeHeadlight} from './headlight';
 const anchors:Record<VehicleId,[number,number,number]>={
  pop:[1.02,.24,.632],cub:[1.03,.23,.417],cg150:[1.04,.22,.91],
  sahara:[1.25,.21,1.14],gsx750:[.89,.34,.97],twister:[.98,.30,.892],
- r1200gs:[1.16,.28,1.10],xt660r:[1.18,.35,1.02],tiger800:[1.2,.38,1.06],africaTwin:[1.17,.18,1.065],ktm450:[1.21,.27,.96],
+ r1200gs:[1.16,.28,1.10],xt660r:[1.18,.35,1.02],tiger800:[1.2,.38,1.06],africaTwin:[1.17,.18,1.065],yz450f:[1.23,.25,.96],crf450r:[1.23,.25,.96],ktm450:[1.21,.27,.96],
  biz:[.988,.238,.76],r15:[.815,.28,.933],xj6:[1.03,.30,1.01],harley:[1.10,.16,.85],urban:[1.049,.185,.901],caloi:[.91,.15,.304]
 };
 const stockGlass:Partial<Record<VehicleId,string>>={
@@ -90,7 +90,7 @@ function webbing(g:T.Group,m:T.Material,points:XYZ[],width:number){
 const gripMount:Record<VehicleId,[number,number,number,number,number,number]>={
  pop:[.304,1.002,.18,.15,0,1.25],cub:[.30,1.013,.203,.12,0,1.13],cg150:[.277,1.004,.182,.2,-.04,1.23],
  sahara:[.334,1.226,.13,.34,-.13,1.52],gsx750:[.278,.843,.348,.54,-.38,1.65],twister:[.34,.961,.258,.29,0,1.55],
- r1200gs:[.378,1.157,.251,.37,-.04,1.52],xt660r:[.323,1.2,.2095,.345,-.048,1.6],tiger800:[.38,1.2,.23,.36,0,1.6],africaTwin:[.333,1.147,.178,.36,0,1.69],ktm450:[.39,1.21,.222,.27,0,1.56],
+ r1200gs:[.378,1.157,.251,.37,-.04,1.52],xt660r:[.323,1.2,.2095,.345,-.048,1.6],tiger800:[.38,1.2,.23,.36,0,1.6],africaTwin:[.333,1.147,.178,.36,0,1.69],yz450f:[.36,1.226,.211,.31,0,1.6],crf450r:[.36,1.226,.211,.31,0,1.6],ktm450:[.39,1.21,.222,.27,0,1.56],
  biz:[.249,.988,.238,.15,0,1.05],r15:[.275,.815,.28,.15,-.12,1.15],xj6:[.35,1.03,.30,.25,0,1.08],harley:[.277,1.041,.122,.55,-.20,1.55],urban:[.298,1.046,.185,.33,-.06,1.3],caloi:[.245,.908,.158,.29,0,1.31]
 };
 function handguards(group:T.Group,id:VehicleId,materials:Record<string,T.Material>){
@@ -124,7 +124,7 @@ const gripEnds:Record<VehicleId,GripFit>={
  twister:[[-402,960,237],[402,961,236.5],-.014,-.458],
  r1200gs:[[-458,1152,211],[458,1152,211],-.09,-.50],
  xt660r:[[-372,1198,193],[371,1198,193],-.048,-.345],tiger800:[[-450,1200,210],[450,1200,210],-.06,-.4],africaTwin:[[-406,1141,141],[406,1141,141],-.073,-.443],
- ktm450:[[-463,1209,207.5],[463,1208,207],.02,-.20],
+ yz450f:[[-425,1210,177],[425,1210,177],.02,-.20],crf450r:[[-425,1210,177],[425,1210,177],.02,-.20],ktm450:[[-463,1209,207.5],[463,1208,207],.02,-.20],
  biz:[[-306,988,229],[306,988,229],-.14,0],
  r15:[[-329,812,278],[333,812,278],-.14,-.12],
  xj6:[[-413,1030,286],[413,1030,286],-.25,0],
@@ -197,11 +197,11 @@ function wheelKit(group:T.Group,[radius,halfWidth]:RimFit,alloy:boolean,metal:T.
  }
 }
 export function touringKit(id:VehicleId,bike:Bike,fits:readonly RimFit[],cargo:T.Group,pet:T.Group,passengerY:number,passengerZ:number,
- head:ReturnType<typeof makeHeadlight>,tail:T.Mesh,shell:T.MeshStandardMaterial){
+ head:ReturnType<typeof makeHeadlight>|undefined,tail:T.Mesh,shell:T.MeshStandardMaterial){
  const {body,steering,wheels}=bike,[gripY,gripZ,tankY]=anchors[id];
- const paint=customPaint(id,body,wheels,fits,bike.paintMaterials,passengerY,[cargo,pet,bike.rider,head.lens,tail]);
+ const paint=customPaint(id,body,wheels,fits,bike.paintMaterials,passengerY,[cargo,pet,bike.rider,...(head?[head.lens]:[]),tail]);
  const stock=body.getObjectByName(stockGlass[id]??'__none');
- const beam=head.light.color.clone(),bulb=head.lens.material.emissive.clone();
+ const beam=head?.light.color.clone(),bulb=head?.lens.material.emissive.clone();
  const dark=material(0x171c22),strap=material(0x373d42),steel=material(0xc0c7cd,.57,.32),cloth=material(0x464b50,.01,.94);
  const ruby=material(0xcb1822,.17,.24),reflect=material(0xc4d0d6,.25,.32),casePaint=material(0x232528);
  const factoryCase=cargo.children.filter(o=>o.name==='factory-case');
@@ -257,13 +257,13 @@ export function touringKit(id:VehicleId,bike:Bike,fits:readonly RimFit[],cargo:T
   for(const g of groups.values())g.visible=false;
   if(stock)stock.visible=!k.screen;
   const light=k.lamp&&({white:0xffffff,yellow:0xffc142,ice:0x9ed6ff})[k.lamp];
-  if(light){head.light.color.setHex(light);head.lens.material.emissive.setHex(light)}
-  else{head.light.color.copy(beam);head.lens.material.emissive.copy(bulb)}
+  if(head&&light){head.light.color.setHex(light);head.lens.material.emissive.setHex(light)}
+  else if(head&&beam&&bulb){head.light.color.copy(beam);head.lens.material.emissive.copy(bulb)}
   accent.color.set(k.ink??'#d7dee4');rim.color.set(k.wheel??'#aeb8c2');
   if(k.wheels)wheels.forEach((wheel,i)=>show(String(k.wheels)+i,wheel,[0,0,0],g=>wheelKit(g,fits[i],k.wheels==='alloy',rim)));
   if(k.screen){
-   const parent=head.light.parent as T.Group;
-   const lamp=head.light.position.clone().add(parent===steering?steeringOrigin:new T.Vector3());
+   const parent=head?head.light.parent as T.Group:steering;
+   const lamp=head?head.light.position.clone().add(parent===steering?steeringOrigin:new T.Vector3()):new T.Vector3(0,1.09,.43);
    show('screen-'+k.screen,parent,[0,lamp.y+.085,lamp.z-.035],g=>screen(g,k.screen));
   }
   if(k.barEnds)show('pcx',steering,[0,0,0],g=>pcxWeights(g,id));
@@ -342,8 +342,8 @@ export function touringKit(id:VehicleId,bike:Bike,fits:readonly RimFit[],cargo:T
   });
   loaded=k.baggage;
   // Follow the pillion pad on short tails, including the raised Africa Twin saddle.
-  const bagZ=passengerZ+(id==='africaTwin'?-.122:id==='ktm450'?-.078:id==='harley'?-.032:.012);
-  const bagY=passengerY-(ml?.002:id==='africaTwin'?.036:id==='ktm450'?.01:.018);
+  const bagZ=passengerZ+(id==='africaTwin'?-.122:id==='caloi'?-.10:(id==='ktm450'||id==='yz450f'||id==='crf450r')?-.078:id==='harley'?-.032:.012);
+  const bagY=passengerY-(ml?.002:id==='africaTwin'?.036:(id==='ktm450'||id==='yz450f'||id==='crf450r')?.01:.018);
   if(k.baggage)show('rear-'+k.baggage,body,[0,bagY,bagZ],g=>{
    if(k.baggage==='pack'){
     shellShape(g,cloth,[[-.014,.197,.176,.05],[.027,.29,.232,.069],[.137,.278,.215,.075],[.227,.242,.179,.068],[.26,.163,.125,.05]]);

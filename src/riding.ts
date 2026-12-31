@@ -27,7 +27,7 @@ const CRASH_SPEED=35/3.6; // Closing speed perpendicular to the obstacle, in m/s
 export const intakeHeights:Record<VehicleSpec['id'],number>={
   caloi:.43,urban:.49,biz:.54,cub:.56,pop:.58,cg150:.64,harley:.60,
   twister:.68,xj6:.70,r15:.71,gsx750:.73,xt660r:.76,sahara:.79,
-  ktm450:.82,tiger800:.84,r1200gs:.86,africaTwin:.88
+  yz450f:.82,crf450r:.82,ktm450:.82,tiger800:.84,r1200gs:.86,africaTwin:.88
 };
 export const BRAKING_TUNING={deceleration:7.5,inputResponse:20,gripReserve:.96};
 const TUCKED_REAR_BRAKE_GAIN=.30;

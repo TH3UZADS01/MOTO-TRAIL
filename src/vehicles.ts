@@ -12,7 +12,7 @@ export type VehicleId =
   | "r15"
   | "xj6"
   | "harley"
-  | "ktm450"
+  | "ktm450" | "yz450f" | "crf450r"
   | "sahara";
 
 export interface TorquePoint {
@@ -485,6 +485,26 @@ vehicles.push({
   torqueCurve:[{rpm:1600,torqueNm:15},{rpm:3500,torqueNm:32},{rpm:6000,torqueNm:41},
     {rpm:8500,torqueNm:37},{rpm:9500,torqueNm:30}],
   centerOfMassHeight:.74,centerOfMassRearDistance:.75,audio:"ktm450"
+});
+// Competition gearing includes the primary reduction. Torque points are
+// game calibration in N·m, independent of the shared single-cylinder audio.
+export function motocross450(id:VehicleId){return id==='yz450f'||id==='crf450r'}
+const mxBase={
+  ...vehicles.find(v=>v.id==="ktm450")!,
+  gears:5,gearMinSpeedKmh:[0,18,32,47,62],wheelbase:1.48,wheelRadius:.335,
+  centerOfMassRearDistance:.74,maxSpeed:150/3.6,eyeHeight:1.61,
+  clutchEngagementRpm:2400,stability:1.04,
+};
+vehicles.push({
+  ...mxBase,id:"yz450f",name:"Yamaha YZ450F",note:"450 cc · 53,5 cv · motocross · 5 marchas · KYB",
+  mass:109,power:2.95,gearRatios:[2.14,1.69,1.38,1.15,1],finalDrive:8,
+  torqueCurve:[{rpm:1600,torqueNm:15},{rpm:3500,torqueNm:31},{rpm:6500,torqueNm:44.6},
+    {rpm:8500,torqueNm:44.2},{rpm:9500,torqueNm:36}],
+},{
+  ...mxBase,id:"crf450r",name:"Honda CRF450R",note:"449,7 cc · 59 cv · motocross · 5 marchas · Showa",
+  mass:108,power:3.1,gearRatios:[2.13,1.71,1.42,1.21,1.04],finalDrive:2.04*49/13,
+  torqueCurve:[{rpm:1600,torqueNm:16},{rpm:3500,torqueNm:35},{rpm:7000,torqueNm:52.76},
+    {rpm:8500,torqueNm:48.75},{rpm:9500,torqueNm:39}],
 });
 // Low saddle, forward controls and a broad low-RPM torque curve tuned for the game.
 vehicles.push({

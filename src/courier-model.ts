@@ -78,11 +78,11 @@ export function courierModel(r:Courier,preparing:boolean){
     update(speed:number,dt:number,night:number){
      source.roll(speed*dt,false);
      source.riderRig.update(speed,0,dt,false,0,0,false,0,0,false);
-     source.headlight.update(night,true,false);
+     source.headlight?.update(night,true,false);
     }};
   }
   source.riderRig.update(12,0,1);
-  source.headlight.lens.material.opacity=1;
+  if(source.headlight)source.headlight.lens.material.opacity=1;
   source.root.updateMatrixWorld(true);
 
   const root=new T.Group();
@@ -93,7 +93,7 @@ export function courierModel(r:Courier,preparing:boolean){
   const zero=new T.Vector3(),hubs=source.wheels.map(w=>new T.Vector3().setFromMatrixPosition(w.matrixWorld));
   source.root.traverseVisible(o=>{
    if(!(o instanceof T.Mesh))return;
-   if(o===source.headlight.lens){lamp.add(o,zero);return}
+   if(o===source.headlight?.lens){lamp.add(o,zero);return}
    for(let part:T.Object3D|null=o;part;part=part.parent){
     if(part===source.wheels[0]){rear.add(o,hubs[0]);return}
     if(part===source.wheels[1]){front.add(o,hubs[1]);return}
@@ -102,7 +102,8 @@ export function courierModel(r:Courier,preparing:boolean){
   });
   const wheels=[rear.mesh(paint),front.mesh(paint)];
   wheels.forEach((w,i)=>w.position.copy(hubs[i]));
-  root.add(body.mesh(paint),...wheels,lamp.mesh(light));
+  root.add(body.mesh(paint),...wheels);
+  if(source.headlight)root.add(lamp.mesh(light));
   const cargo=new T.Group();
   cargo.applyMatrix4(source.cargo.matrixWorld);
   root.add(cargo);

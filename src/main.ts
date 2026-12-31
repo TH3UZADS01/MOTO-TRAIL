@@ -75,7 +75,7 @@ import {updateSignLight} from './reflective-sign';
 import * as T from "three";
 import { makeWorldProgressively, obstacles } from "./world";
 import { createBike, disposeBike } from "./vehicle-models";
-import { vehicles, getVehicle, type VehicleId } from "./vehicles";
+import { vehicles, motocross450, getVehicle, type VehicleId } from "./vehicles";
 import {hasPedal} from './battery';
 import {Ignition} from "./ignition";
 import { bumpSpeed,safeToStart } from "./starter";
@@ -277,12 +277,14 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   let beamPress:BeamSource|undefined;
   let beamTimer:number|undefined;
   const beamButton=touchControls.querySelector<HTMLButtonElement>('[data-touch-action="beam"]')!;
-  function setBeam(high:boolean){
-    highBeam=high;
+  function setBeam(high:boolean,id=settings.vehicle){
+    beamButton.disabled=motocross450(id);
+    if(beamButton.disabled)headlightOn=false;
+    highBeam=high&&!beamButton.disabled;
     beamButton.textContent=headlightOn?(high?"Alto":"Baixo"):"Apagado";
     beamButton.setAttribute("aria-pressed",String(headlightOn));
   }
-  function canUseBeam(){return playing&&foot.riding&&!ride.fallen}
+  function canUseBeam(){return !beamButton.disabled&&playing&&foot.riding&&!ride.fallen}
   function cancelBeamPress(){
     window.clearTimeout(beamTimer);
     beamTimer=undefined;
@@ -2282,7 +2284,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     const loan=createBike('cg150','DTR1A50');
     markSchoolBike(loan);
     useTemporaryBike(loan,schoolRide(),foot.stored);
-    foot.reset();headlightOn=true;setBeam(false);
+    foot.reset();headlightOn=true;setBeam(false,ride.spec.id);
     el('vehicle-current').textContent='Autoescola · CG 150 DETRAN';
     return true;
   }
@@ -2359,7 +2361,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       Object.assign(temp.equipment,{kit:s.kit,mirrors:s.mirrors,rimColor:s.rimColor,boxColor:s.boxColor,finish:s.finish});
       loan.dirt.value=s.dirt??0;
       useTemporaryBike(loan,temp,stored);
-      ignition=new Ignition();ignition.inserted=true;headlightOn=!!s.headlightOn;setBeam(!!s.highBeam);
+      ignition=new Ignition();ignition.inserted=true;headlightOn=!!s.headlightOn;setBeam(!!s.highBeam,ride.spec.id);
       deactivateCruise();
       el('vehicle-current').textContent='Moto de '+event.name+' · '+ride.spec.name;
       notify('Moto de '+event.name+' · pare e desça para devolver.');
@@ -3404,8 +3406,8 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       traffic.couriers.render(deliveries.poses,network.session?.id,network.clock,dt,trafficLights,camera.camera.position);
     }
     const brightness=ride.engine.dimPanel?.4:1;
-    bike.headlight.update(brightness, headlightOn&&!foot.stored&&activeBattery().batteryCharge>0, highBeam);
-    updateSignLight(bike.headlight.light,day.night);
+    bike.headlight?.update(brightness, headlightOn&&!foot.stored&&activeBattery().batteryCharge>0, highBeam);
+    updateSignLight(bike.headlight?.light,day.night);
     gearIndicator.parentElement!.style.opacity=ride.engine.dimPanel?'0.4':'';
     world.updatePlaceLights(ride.x, ride.z, day.night);
     if (performancePanel.enabled)

@@ -10,7 +10,7 @@ import type {Fleet,Park,Point} from './parking.mjs';
 type Bike=ReturnType<typeof createBike>;
 // Even at zero intensity, adding lights changes the shader program for the scene.
 export function disableBikeLights(bike:Bike){
- bike.headlight.light.visible=false;
+ if(bike.headlight)bike.headlight.light.visible=false;
  bike.brakeLight.glow.visible=false;
 }
 // The walking rig shares a parent with the active bike. Keep its transforms live.
@@ -18,16 +18,17 @@ const hidden=new WeakMap<T.Object3D,boolean>();
 export function hideVehicle(bike:Bike,stored:boolean){
  // Removing the local lights changes the shaders for the entire scene.
  // Keep the unlit headlamp outside the hidden steering assembly while parked.
- const {light,lens}=bike.headlight;
+ const light=bike.headlight?.light,lens=bike.headlight?.lens;
  const glow=bike.brakeLight.glow;
  if(stored){
-  light.intensity=glow.intensity=0;
-  if(light.visible&&light.parent!==bike.body)bike.body.add(light,light.target);
- }else if(light.parent===bike.body&&lens.parent&&lens.parent!==bike.body){
+  glow.intensity=0;
+  if(light)light.intensity=0;
+  if(light?.visible&&light.parent!==bike.body)bike.body.add(light,light.target);
+ }else if(light?.parent===bike.body&&lens?.parent&&lens.parent!==bike.body){
   lens.parent.add(light,light.target);
  }
  for(const parent of [bike.root,bike.body])for(const child of parent.children){
-  if(child===bike.body||child===bike.rider||child===light||child===light.target||child===glow)continue;
+  if(child===bike.body||child===bike.rider||child===light||child===light?.target||child===glow)continue;
   // The pose computes stand visibility each frame. Never restore a stale pose.
   if(child===bike.stand){if(stored)child.visible=false;continue}
   if(stored){

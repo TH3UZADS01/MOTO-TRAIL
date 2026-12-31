@@ -281,7 +281,7 @@ function mlInstruments(steering:T.Group):Update{
 
 export function bindInstruments(id:VehicleId,body:T.Group,steering:T.Group):Update{
  if(id==='urban')return mlInstruments(steering);
- if(id==='ktm450')return ()=>{};
+ if((id==='ktm450'||id==='yz450f'||id==='crf450r'))return ()=>{};
  const placement=screens[id];
  const main=placement?lcd(id,body,steering,placement):dial(id,body,steering);
  const secondary=id==='africaTwin'?africaLowerDisplay(body):

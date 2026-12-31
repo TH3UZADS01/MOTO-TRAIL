@@ -11,7 +11,7 @@ for(const {id} of vehicles)test(id+' displays one readable rear plate attached t
   const {frame,panel}=bike.licensePlate;
   assert.equal(bike.licensePlate.code,code);
   assert.equal(frame.parent,bike.body);
-  const added=['sahara','gsx750','caloi'].includes(id);
+  const added=['sahara','gsx750','caloi','yz450f','crf450r'].includes(id);
   assert.equal(frame.children.length,added?3:2);
   assert.equal(!!frame.getObjectByName('Suporte da placa'),added);
   assert.equal(bike.root.getObjectsByProperty('name','Placa Mercosul').length,1);
