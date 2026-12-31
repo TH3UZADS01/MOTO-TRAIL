@@ -273,6 +273,7 @@ export class Sound {
     if(ctx?.state!=='running'||!this.effectsOutput||!this.effects||!this.gearboxBuffer)return;
     const source=ctx.createBufferSource(),gain=ctx.createGain();
     source.buffer=this.gearboxBuffer;
+    source.detune.value=-400; // Four semitones lower for the gearbox click.
     gain.gain.value=.55;
     source.connect(gain);
     gain.connect(this.effectsOutput);
