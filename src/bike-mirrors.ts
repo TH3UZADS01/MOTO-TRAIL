@@ -1,6 +1,7 @@
 import {validMirror,type MirrorChoice} from './custom-kit.mjs';
 import * as T from 'three';
 import {r15Mirrors} from './r15-details';
+import {removeTwisterMirrors,twisterMirrors} from './twister-mirrors';
 import {gsMirrorPart} from './imported-bike';
 import {buildMirrorGlass,glassSelector} from './mirror-glass';
 import type {VehicleId} from './vehicles';
@@ -34,8 +35,6 @@ const stock:Partial<Record<VehicleId,Record<string,number[]>>>={
  cub:{Steering_Atlas:[1824,2313]},
  gsx750:{Body_renan__spec:[990,28392],Body_Matte__FF00FFC8__spec_FR:[0,2733],
   Body_Matte__FFCCCCCC__spec:[0,69],Body_Matte__6BFFFFFF__prim_spec_trans:[0,2304]},
- twister:{'Steering_plastico_fosco.002':[51399,51468,51471,51618,51630,51663,51666,51837,51849,51852],
-  'Steering_espelho.002':[0,582]},
  africaTwin:{Steering_plastics_d:[6693,12447],Steering_wheeltexture:[0,138]},
  biz:{Steering_Mirror:[0,36096],Steering_MirrorGlass:[0,300]},
  xj6:{Steering_Mirror:[0,7956],Steering_MirrorGlass:[0,270]},
@@ -121,6 +120,7 @@ function donorTemplate(id:Donor,build:Factory){
  const pair=new T.Group();
  pair.name=id.toUpperCase()+'_Mirrors';
  if(id==='r15')r15Mirrors(pair,[new T.Vector3(),new T.Vector3()]);
+ else if(id==='twister')twisterMirrors(pair,[new T.Vector3(),new T.Vector3()]);
  else if(id==='r1200gs'){
   const stem=gsMirrorPart(false),glass=gsMirrorPart(true);
   glass.name='Steering_object_17';
@@ -176,6 +176,10 @@ export function bindMirrors(id:VehicleId,bike:Rig,build:Factory){
  const parent=parentOf(id,bike);
  const anchors=mounts[id].map(p=>parent.worldToLocal(point(p)));
  if(id==='r15')r15Mirrors(parent,anchors);
+ if(id==='twister'){
+  removeTwisterMirrors(parent);
+  twisterMirrors(parent,anchors);
+ }
  const pairs=new Map<Donor,T.Group>();
  let active:MirrorChoice|undefined,toggle:ReturnType<typeof splitStock>|undefined,protectedBar=false;
  const panes=new Map<VehicleId,T.Group>();

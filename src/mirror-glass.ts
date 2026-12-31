@@ -9,7 +9,7 @@ const glass:Partial<Record<VehicleId,[string,...number[]]>>={
  urban:['FactoryMirror'],
  caloi:['FactoryMirror',3069,3216],
  biz:['Steering_MirrorGlass'],
- twister:['Steering_espelho.002'],
+ twister:['Twister glass'],
  xj6:['Steering_MirrorGlass'],
  harley:['Steering_Mirror'],
  gsx750:['Body_Matte__FFCCCCCC__spec'],
@@ -92,9 +92,6 @@ export function buildMirrorGlass(id:VehicleId,parent:T.Group,pair?:T.Group){
   const material=new T.MeshBasicMaterial({side:T.DoubleSide,toneMapped:false,
    polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2});
   const lens=new T.Mesh(geometry,material);
-  // The Twister's upper trim crosses the pane by about 3 mm.
-  // Seat only the reflection just above it, leaving the exported mesh intact.
-  if(id==='twister')lens.position.z=-.0038;
   lens.name=side?'Left reflection':'Right reflection';
   lens.layers.mask=parent.layers.mask;
   group.add(lens);

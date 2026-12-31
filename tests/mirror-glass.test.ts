@@ -7,6 +7,36 @@ import {normalizeSettings} from '../src/settings';
 import {createBike,disposeBike} from '../src/vehicle-models';
 
 const texture=new T.Texture();
+test('Twister replaces both broken shells and uses the recessed panes for reflections',()=>{
+ const bike=createBike('twister');
+ try{
+  const mounts=bike.steering.children.filter(m=>m.name==='FactoryMirror');
+  assert.equal(mounts.length,2);
+  assert.equal(bike.steering.getObjectByName('Steering_espelho.002')!.visible,false);
+  const plastic=bike.steering.getObjectByName('Steering_plastico_fosco.002') as T.Mesh;
+  const {index,attributes:{position}}=plastic.geometry;
+  for(let i=0;i<index!.count;i++){
+   const v=index!.getX(i);
+   if(Math.abs(position.getX(v))>.19&&position.getZ(v)<-.03)assert.ok(position.getY(v)<0);
+  }
+  for(const mount of mounts){
+   for(const part of ['housing','stem','seal','glass']){
+    const mesh=mount.getObjectByName('Twister '+part) as T.Mesh;
+    mesh.geometry.computeBoundingBox();
+    assert.ok(!mesh.geometry.boundingBox!.isEmpty());
+   }
+  }
+  bike.reflectMirrors(texture);
+  for(const pane of lenses(bike))assert.equal(pane.position.z,0);
+  bike.applyStyle({mirrors:'none'});
+  assert.ok(mounts.every(m=>!m.visible));
+  bike.applyStyle({});
+  assert.ok(mounts.every(m=>m.visible));
+  bike.reflectMirrors(texture);
+  assert.equal(lenses(bike).length,2);
+ }finally{disposeBike(bike)}
+});
+
 function lenses(bike:ReturnType<typeof createBike>){
  const result:T.Mesh<T.BufferGeometry,T.MeshBasicMaterial>[]=[];
  bike.root.traverseVisible(o=>{
