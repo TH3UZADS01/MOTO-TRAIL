@@ -57,6 +57,53 @@ test('network accepts each engine at its own cutoff',()=>{
 async function client(port, autoConfirm=true){const ws=new WebSocket(`ws://127.0.0.1:${port}/ws`,{origin});const messages=[];let resuming=false;ws.on('message',data=>{const m=JSON.parse(data.toString());if(autoConfirm&&m.type==='reservation'){resuming=true;ws.send(JSON.stringify({type:'resumeConfirm'}))}if(autoConfirm&&resuming&&m.type==='welcome')ws.send(JSON.stringify({type:'resumeReady'}));messages.push(m)});await new Promise((resolve,reject)=>{ws.once('open',resolve);ws.once('error',reject)});return {ws,messages,send:m=>ws.send(JSON.stringify(m)),wait:async predicate=>{const deadline=Date.now()+5000;while(Date.now()<deadline){const index=messages.findIndex(predicate);if(index>=0)return messages.splice(index,1)[0];await new Promise(r=>setTimeout(r,10))}throw new Error('Timed out waiting for server message')}}}
 const hello=(type,name,extra={})=>({type,name,world:WORLD,vehicleId:'pop',...extra});
 
+test('Camp: two seats, shared grill, concurrent meals and a five-minute reservation',async t=>{
+ const dir=mkdtempSync(join(tmpdir(),'mototrail-camp-'));
+ const game=createGameServer({dataDir:dir,origins:[origin]});
+ const clients=[];
+ let now=Date.now();t.mock.method(Date,'now',()=>now);
+ t.after(async()=>{for(const c of clients)c.ws.terminate();await game.close();rmSync(dir,{recursive:true,force:true})});
+ const {port}=await game.listen(0);
+ const open=async()=>{const c=await client(port);clients.push(c);return c};
+ const a=await open();a.send(hello('create','Ana',{trafficEnabled:false}));
+ const host=await a.wait(m=>m.type==='welcome');assert.equal(host.campVersion,1);
+ const b=await open();b.send(hello('join','Beto',{code:host.code}));
+ const guest=await b.wait(m=>m.type==='welcome');
+ const walk=c=>c.send({type:'state',state:{...state(-310),vehicleId:'pop',speed:0,
+  walker:{x:-305,y:12,z:16,heading:0,blend:1,side:1,phase:0,stride:0,hold:0}}});
+ walk(a);walk(b);
+ const send=(c,seq,op)=>{c.send({type:'camp',op,seq});return c.wait(m=>m.type==='campResult'&&m.seq===seq)};
+ const snapshot=(c,check)=>c.wait(m=>m.type==='snapshot'&&check(m.camps));
+ const pitch={action:'pitch',x:-305,y:12,z:19};
+ assert.ok(!(await send(a,1,pitch)).error);
+ const {id}=(await snapshot(b,l=>l?.length===1)).camps[0];
+ assert.ok((await send(a,2,pitch)).error);
+ assert.ok((await send(b,1,{action:'pack',id})).error);
+ await send(a,3,{action:'sit',id});await send(b,2,{action:'sit',id});
+ await snapshot(a,l=>l?.[0]?.seats.includes(host.id)&&l[0].seats.includes(guest.id));
+ const put={action:'put',id,item:'picanha'};
+ const first=await send(a,4,put);assert.equal(first.spent,'picanha');
+ assert.deepEqual(await send(a,4,put),first);
+ const piece=(await snapshot(b,l=>l?.[0]?.pieces.length===1)).camps[0].pieces[0].id;
+ now+=12000;assert.ok(!(await send(b,3,{action:'turn',id,piece})).error);
+ now+=12000;const eat={action:'eat',id,piece};
+ const results=await Promise.all([send(a,5,eat),send(b,4,eat)]);
+ assert.equal(results.filter(m=>m.ate==='no ponto').length,1);
+ assert.equal(results.filter(m=>m.error).length,1);
+ const next=await send(a,6,put);assert.equal(next.spent,'picanha');
+ a.ws.terminate();
+ await b.wait(m=>m.type==='snapshot'&&!m.camps.length&&m.players.some(p=>p.id===host.id&&!p.connected));
+ now+=299000;
+ const back=await open();back.send(hello('resume','Ana',{code:host.code,id:host.id,instance:host.instance,token:host.token}));
+ assert.equal((await back.wait(m=>m.type==='welcome')).campReceipt.seq,6);
+ await back.wait(m=>m.type==='resumed');
+ const restored=(await snapshot(back,l=>l?.[0]?.id===id)).camps[0];
+ assert.equal(restored.pieces.length,1);assert.equal(restored.pieces[0].start,now-299000);
+ assert.deepEqual(await send(back,6,put),next);
+ back.send({type:'leave'});
+ await b.wait(m=>m.type==='snapshot'&&m.players.length===1&&!m.camps.length);
+});
+
 test('Sunday room shares the two personal records and retains them after reconnect and closure',async t=>{
  const dir=mkdtempSync(join(tmpdir(),'mototrail-motocross-'));
  const game=createGameServer({dataDir:dir,origins:[origin]});

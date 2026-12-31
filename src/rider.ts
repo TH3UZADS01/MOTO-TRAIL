@@ -655,7 +655,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   l.hand.quaternion.slerp(wristTurn,amount);
  }
  function onFoot(x:number,y:number,z:number,heading:number,mix:number,side:number,phase:number,stride:number,holding:number,
-  floor?:(x:number,z:number,referenceY:number)=>number,spraying=false){
+  floor?:(x:number,z:number,referenceY:number)=>number,spraying=false,sitting=false){
   if(!root.parent||mix<=0)return;
   headRollCompensation=0;headRollPivot.rotation.z=0;
   root.parent.updateWorldMatrix(true,false);root.parent.getWorldQuaternion(bodyQ).invert();
@@ -677,6 +677,10 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   torso.rotation.x+=arc*.54;
   torso.rotation.y-=side*arc*.24;
   head.quaternion.slerp(neutralRotation,mix);
+  if(sitting){
+   hips.position.set(0,.505,-.03);
+   torso.rotation.x=.1;
+  }
   if(holding>0){
    // Push through the shoulders with the weight over the boots.
    hips.position.x-=side*.05*holding;
@@ -704,7 +708,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   }
   // Keep the boots under the hips, with room for small steering adjustments
   // before moving the stance. Sample the ground at the actual boot positions.
-  const baseZ=holding*T.MathUtils.clamp(0,hips.position.z-.05,hips.position.z+.08);
+  const baseZ=sitting?.44:holding*T.MathUtils.clamp(0,hips.position.z-.05,hips.position.z+.08);
   const sin=Math.sin(heading),cos=Math.cos(heading);
   const dx=.12*cos+stepZ*sin,dz=stepZ*cos-.12*sin;
   const left=floor?T.MathUtils.clamp(floor(x+baseZ*sin+dx,z+baseZ*cos+dz,y)-y,-.14,.14):0;
@@ -771,6 +775,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
    l.hand.position.copy(grip);
    if(holding>0)l.hand.quaternion.copy(root.quaternion).invert().multiply(steering.quaternion).multiply(l.gripRotation);
    relaxHand(l,step,release);
+   if(sitting)l.hand.position.set(sign*.175,.62,.32);
    if(spraying)l.hand.position.set(sign*.075,1.17,sign===1?.41:.3);
    placeArm(l,0,0,false,spraying?0:release);
   }

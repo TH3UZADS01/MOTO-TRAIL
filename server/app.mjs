@@ -1,3 +1,4 @@
+import {camps,campCommand} from './camp.mjs';
 import {courierTraffic,validDelivery,shareDeliveries} from '../src/couriers.mjs';
 import {finishes,validKit,validMirror} from '../src/custom-kit.mjs';
 import {blockedBay,fleets,parkingCommand,restoreParking,releaseGuestBikes,validRegistration} from './parking.mjs';
@@ -281,7 +282,7 @@ export function createGameServer({
     res.end(
       JSON.stringify(
         req.url === "/health"
-          ? { ok: true, world: WORLD, speedVersion, assistanceVersion, cloudAssistance:!!assistanceCloud, motocrossVersion:1,carrierVersion:2,flowVersion:1 }
+          ? { ok: true, world: WORLD, campVersion:1, speedVersion, assistanceVersion, cloudAssistance:!!assistanceCloud, motocrossVersion:1,carrierVersion:2,flowVersion:1 }
           : { error: "Not found" },
       ),
     );
@@ -378,6 +379,7 @@ export function createGameServer({
         return f;
       }),
       motocross:motocross.snapshot(r,Date.now()),
+      camps:camps(r),
       players: [...r.members.values()].map(player=>({
         ...publicMember(player),assistVersion:assistance.supports(player)?assistanceVersion:undefined,
       })),
@@ -627,7 +629,7 @@ export function createGameServer({
           activateTraffic(room);
         }
         send(ws, {
-          type: "welcome",speedVersion,
+          type: "welcome",speedVersion,campVersion:1,campReceipt:member.campReceipt,
           appearanceVersion: 2,
           customMirrors: true,
           expeditionJacket: true,
@@ -668,6 +670,14 @@ export function createGameServer({
           return fail("Não foi possível confirmar a reconexão. Tente novamente.",true,"busy");
         }
         send(ws,{type:"resumed",parking:fleets(room),haul:member.haul,state:compatibleJacket(member.state,member.supportsJacket)});broadcast(room);assistance.redeliver(member);return;
+      }
+      if(message.type==='camp'){
+        const result=campCommand(room,member,message,now,()=>{dirty=true;persist()});
+        if(result){
+          send(ws,{type:'campResult',...result});
+          if(!result.error)broadcast(room);
+        }
+        return;
       }
       if(message.type==='bikeLoan'){
         if(message.action==='ack'){returning.delete(member);return}

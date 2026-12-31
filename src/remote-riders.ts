@@ -40,6 +40,7 @@ export class RemoteRiders {
  trace?:(event:string)=>void;
  private occupiedSeats=new Set<string>();
  private live=new Set<string>();
+ campSeat?:(id:string)=>{x:number;y:number;z:number;heading:number}|undefined;
  private toPosition=new T.Vector3();
  private toRotation=new T.Quaternion();
  private pool=new Map<string,Peer['bike'][]>();
@@ -179,7 +180,9 @@ export class RemoteRiders {
     T.MathUtils.lerp(s.frontCompression??0,e.frontCompression??0,u),T.MathUtils.lerp(s.rearCompression??0,e.rearCompression??0,u),
     getVehicle(e.vehicleId).wheelbase,!!e.fallen,e.walker?e.walker.side*hold:0,dismount);
    if(e.walker){const w=e.walker,f=s.walker??w;
-    p.bike.riderRig.onFoot(T.MathUtils.lerp(f.x,w.x,u),T.MathUtils.lerp(f.y,w.y,u),T.MathUtils.lerp(f.z,w.z,u),w.heading,dismount,w.side,w.phase,w.stride,hold,ground);
+    const seat=this.campSeat?.(id);
+    if(seat)p.bike.riderRig.onFoot(seat.x,seat.y,seat.z,seat.heading,1,w.side,0,0,0,ground,false,true);
+    else p.bike.riderRig.onFoot(T.MathUtils.lerp(f.x,w.x,u),T.MathUtils.lerp(f.y,w.y,u),T.MathUtils.lerp(f.z,w.z,u),w.heading,dismount,w.side,w.phase,w.stride,hold,ground);
    }
    if(e.crash){
     const previous=s.crash??e.crash;

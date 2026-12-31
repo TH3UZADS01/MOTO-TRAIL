@@ -43,8 +43,10 @@ export function makePlaceLights(scene:T.Scene,obstacles:Block[],serviceFixtures:
  const pool=Array.from({length:3},()=>{const l=new T.PointLight(0xffcf98,0,26,2);scene.add(l);return l});
  const nearest=[...bulbs,...serviceFixtures];
  let lastX=Infinity,lastZ=Infinity,lastNight=-1;
- return (x:number,z:number,night:number)=>{
-  if(lastNight===night&&lastX===x&&lastZ===z)return;
+ let wasLit=false;
+ return (x:number,z:number,night:number,fire?:Site&{y:number})=>{
+  if(lastNight===night&&lastX===x&&lastZ===z&&!wasLit&&!fire)return;
+  wasLit=!!fire;
   lastNight=night;
   glow.emissiveIntensity=night*2.8;
   if(Math.abs(lastX-x)+Math.abs(lastZ-z)>2){
@@ -55,6 +57,13 @@ export function makePlaceLights(scene:T.Scene,obstacles:Block[],serviceFixtures:
    const p=nearest[i],distance=p?Math.hypot(p.x-x,p.z-z):Infinity;
    // Stable light count avoids new shader variants on every approach/day transition.
    l.visible=true;l.intensity=0;
+   if(i===pool.length-1){
+    if(fire&&night>.002){
+     l.position.set(fire.x,fire.y+1.16,fire.z-1.24);
+     l.color.setHex(0xff9142);l.distance=10;l.intensity=night*(24+2*Math.sin(performance.now()*.009));return;
+    }
+    l.color.setHex(0xffcf98);l.distance=26;
+   }
    if(p&&night>.002&&distance<100){l.position.copy(p);l.position.y-=.16;l.intensity=night*115*(1-T.MathUtils.smoothstep(distance,65,100))}
   });
  };

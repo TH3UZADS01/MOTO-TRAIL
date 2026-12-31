@@ -16,7 +16,9 @@ import {saveRadarPhoto} from './radar-photos';
 import {checkpointSites,TrafficStop,witness,type Order} from './police';
 import {policeView} from './police-view';
 import {eyelids,nearestHome,recoverFromExhaustion,sleepiness} from './fatigue';
-import {advanceNeeds,needs,tired} from './needs';
+import {camping} from './camping';
+import {campView} from './camp-view';
+import {advanceNeeds,chairRest,needs,tired} from './needs';
 import {createRider} from './rider';
 import type {HandLevers} from './rider-hand';
 import {hideVehicle,ParkedBikes} from './parked-bikes';
@@ -250,16 +252,16 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   const career = openCareer();
   const eyes=eyelids();
-  let needsSeconds=0;
+  let needsSeconds=0,seatedSeconds=0;
   let roomConnectedPlayers:number|undefined;
   let fatiguePaused=false;
   let roomChanged=()=>{};
   function flushNeeds(pauseFatigue=fatiguePaused){
     if(needsSeconds<=0)return;
-    const seconds=needsSeconds;
-    needsSeconds=0;
+    const seconds=needsSeconds,rest=seatedSeconds;
+    needsSeconds=seatedSeconds=0;
     try{
-      career.changeNow(s=>{advanceCalendar(s,seconds);advanceNeeds(needs(s),seconds,pauseFatigue)});
+      career.changeNow(s=>{advanceCalendar(s,seconds);advanceNeeds(needs(s),seconds,pauseFatigue);chairRest(needs(s),rest)});
     }
     catch{notify('Falha ao salvar necessidades')}
   }
@@ -1666,7 +1668,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     cancelPhysicalAssistance();
     eyes.hide();
     flushNeeds();
-    sound.updateWeather();
+    sound.updateWeather();sound.grill(0);
     sound.update(0,ride.gear,0,true);
     aeroPosture.cancel();
     rearBrakeTuckContext = false;
@@ -2280,6 +2282,12 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     },
     id=>plugUsage.get(id)?.hot(performance.now())??false,
   );
+  const camp=camping(career,network,foot,
+    ()=>foot.mode==='WALKING'&&!personal&&!ride.fallen&&!network.passengerOf&&!garageBusy&&!network.assistance,
+    ()=>foot.stored?nearbyObstacles():[...nearbyObstacles(),{x:ride.x,z:ride.z,r:1}],notify);
+  const drawCamps=campView(scene,camera.camera);
+  roadLife.bindCamp(camp,cloudMenu.campReady);
+  remoteRiders.campSeat=camp.seat;
   function borrowSchoolBike(){
     if(personal||lentHere||garageBusy||network.passengerOf||network.hasPassenger)return false;
     flushLocalProgress();
@@ -2504,6 +2512,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   }
   let lifting: {crash:typeof ride.crash;elapsed:number;duration:number;upright:T.Quaternion}|undefined;
   function changeMount() {
+    if(camp.seat())return notify('Levante da cadeira primeiro.');
     if(assistanceLocked()){cancelPhysicalAssistance();return}
     if(lentHere)return notify('Sua moto está com outro jogador.');
     if(personal&&!friendBike){training.cancel();return}
@@ -2588,6 +2597,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       .finally(()=>{assistanceSending=false});
   }
   function changePush() {
+    if(camp.seat())return;
     if(assistanceLocked()){cancelPhysicalAssistance();return}
     if(personal)return;
     if (playing && !ride.fallen && !network.passengerOf && !garageBusy && !selectParked(true)) foot.push(ride, nearbyObstacles());
@@ -2635,6 +2645,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       career.changeNow(s=>{
         advanceCalendar(s,needsSeconds);
         advanceNeeds(needs(s),needsSeconds,fatiguePaused);
+        chairRest(needs(s),seatedSeconds);seatedSeconds=0;
         charge=recoverFromExhaustion(s,canRestAlone(),fatiguePaused);
       });
       needsSeconds=0;
@@ -2743,10 +2754,12 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       return;
     }
     if (nearbyCaramelo) return collectNearbyCaramelo();
-    if (!roadLife.prompt.hidden) return roadLife.open();
+    const pitch=!roadLife.prompt.hidden&&roadLife.isCampSetup();
+    if (!roadLife.prompt.hidden&&!pitch) return roadLife.open();
     if ((network.assistance?.phase === "pending" && !network.assistance.requester) || assistCandidate())
       return assistAction();
-    if (network.passengerOf || nearbyDriver()) changeCarpool();
+    if (network.passengerOf || nearbyDriver()) return changeCarpool();
+    if (pitch) roadLife.open();
   }
   function openPump() {
     const {limit} = pumpEstimate();
@@ -3317,7 +3330,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     const elapsed = Math.max(0, (now - last) / 1000),
       dt = Math.min(elapsed, 0.1);
     last = now;
-    if (network.recovery){eyes.hide();return}
+    if (network.recovery){sound.grill(0);eyes.hide();return}
     const pad = controller.poll(
       settings.deadzone,
       settings.sensitivity,
@@ -3330,7 +3343,9 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       chart.pad(pad, dt);
       return;
     }
+    const seated=camp.update();
     if(playing){
+      if(seated)seatedSeconds+=dt;
       needsSeconds+=dt;
       if(career.state.carrier?.crew.some(w=>w.trip&&w.trip.due<=career.state.finance!.time+needsSeconds*1000)||needsSeconds>=20||((career.state.finance?.time??initial(career.state).time)%dayMs)+needsSeconds*1000>=dayMs)flushNeeds();
       // Moving a shared motorcycle would also teleport the other player.
@@ -3412,7 +3427,9 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     bike.headlight?.update(brightness, headlightOn&&!foot.stored&&activeBattery().batteryCharge>0, highBeam);
     updateSignLight(bike.headlight?.light,day.night);
     gearIndicator.parentElement!.style.opacity=ride.engine.dimPanel?'0.4':'';
-    world.updatePlaceLights(ride.x, ride.z, day.night);
+    const fire=drawCamps(camp.list(),avatar,network.active?network.clock:Date.now());
+    sound.grill(playing&&!document.hidden?fire.sizzle:0);
+    world.updatePlaceLights(ride.x, ride.z, day.night,fire.light);
     if (performancePanel.enabled)
       performancePanel.worldMs = performance.now() - worldStart;
     if (beamPress === "pad" && (!pad.connected || !canUseBeam() || training.active || document.querySelector("dialog[open]")))
@@ -3762,7 +3779,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
           const previousPhase=foot.phase;
           const help=sharedPush?.requester?remoteRiders.peers.get(sharedPush.peer)?.frames.at(-1)?.state:undefined;
           const hits=foot.mode==='WALKING'||foot.mode==='PUSHING'?(footHits??=nearbyObstacles(sharedPush?.requester?sharedPush.peer:undefined)):[];
-          if(!help||!foot.assistPush(1/60,help,help.walker?.side===1?-1:1,!stopped&&walkingForward>.15,hits))foot.step(
+          if(!seated&&(!help||!foot.assistPush(1/60,help,help.walker?.side===1?-1:1,!stopped&&walkingForward>.15,hits)))foot.step(
             1 / 60,
             ride,
             stopped ? 0 : walkingForward*walkingPace,
@@ -4120,15 +4137,17 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         foot.hold,
         ground,
         washing,
+        seated,
       );
+      const center=seated&&!camera.firstPerson?camp.near():undefined;
       camera.followWalker(
-        foot.x,
-        foot.y,
-        foot.z,
-        ride.heading,
+        center?.x??foot.x,
+        center?center.y-.28:foot.y,
+        center?.z??foot.z,
+        center?0:seated?foot.heading:ride.heading,
         dt,
         bike.riderRig.head,
-        foot.blend,
+        center ? .32 : foot.blend,
       );
     }
 
@@ -4373,7 +4392,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
             ? "Tanque vazio · desça com V e empurre com P"
             : exploration.known(next)?`${next.name}: ${(nearestDistance / 1000).toFixed(1)} km em linha reta`:"";
       footButton.hidden =
-        !playing ||
+        !playing || seated ||
         crashView.active ||
         !!network.passengerOf ||
         (foot.riding
@@ -4385,7 +4404,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
           ? "Descer · V"
           : "Montar · V";
       pushButton.hidden =
-        !playing ||
+        !playing || seated ||
         !!network.passengerOf ||
         !(
           foot.mode === "PUSHING" ||
@@ -4614,7 +4633,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       traffic,
       npc,
       performancePanel,
-      network,remoteRiders,sound,foot,crashView,prepareOnline,
+      network,remoteRiders,sound,foot,crashView,prepareOnline,camp,career,
       dayCycle,
       stations,
       villages: pois.filter((p) => p.kind === "village"),

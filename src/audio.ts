@@ -279,6 +279,36 @@ export class Sound {
     gain.connect(this.effectsOutput);
     source.start();
   }
+  private sizzle?:{source:AudioBufferSourceNode;gain:GainNode};
+  private grillBuffer?:AudioBuffer;
+  grill(level:number){
+    const ctx=this.ctx;
+    if(!ctx||!this.effectsOutput)return;
+    if(!this.effects||level<=0){
+      if(this.sizzle){
+        this.sizzle.gain.gain.setTargetAtTime(0,ctx.currentTime,.025);
+        this.sizzle.source.stop(ctx.currentTime+.12);this.sizzle=undefined;
+      }
+      return;
+    }
+    if(!this.sizzle){
+      const source=ctx.createBufferSource(),gain=ctx.createGain();
+      if(!this.grillBuffer){
+        this.grillBuffer=ctx.createBuffer(1,32000,16000);
+        const samples=this.grillBuffer.getChannelData(0);
+        let prev=0,pop=0;
+        for(let i=0;i<samples.length;i++){
+          const noise=Math.random()-.5;
+          pop=Math.random()<.0015?.44:pop*.952;
+          samples[i]=(noise-prev)*(.086+pop);prev=noise;
+        }
+      }
+      source.buffer=this.grillBuffer;source.loop=true;gain.gain.value=0;
+      source.connect(gain);gain.connect(this.effectsOutput);source.start();
+      this.sizzle={source,gain};
+    }
+    this.sizzle.gain.gain.setTargetAtTime(level*.47,ctx.currentTime,.08);
+  }
   private stepBuffer?:AudioBuffer;
   private trafficBuffer?:AudioBuffer;
   private trafficVoices:ReturnType<typeof trafficVoice>[]=[];

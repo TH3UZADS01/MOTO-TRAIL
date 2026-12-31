@@ -115,13 +115,24 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
  const depotOffers:Job[]=[];
  type DepotTarget=(typeof villages)[number]|(typeof specials)[number]|(typeof depots)[number];
  let spares:DepotTarget[]=[];
+ let camp:ReturnType<typeof import('./camping').camping>|undefined;
+ let campReady:()=>Promise<boolean>=async()=>false;
+ async function buyCamp(k:import('./needs').Item){
+  const purchaseSite=site;
+  try{
+   if(!await campReady())throw Error('A nuvem ainda não aceita compras de acampamento.');
+   if(dialog.open&&site===purchaseSite)await transaction(s=>supply(s,k,'buy'),supplies[k].name+' na mochila',false);
+  }catch(e){const out=dialog.querySelector('output');if(out)out.textContent=(e as Error).message}
+ }
  function canOpen(){
+  if(mode==='Montar acampamento'||mode==='Churrasco')return mode===camp?.prompt();
   if(mode==='Autoescola')return !!training?.nearby(position())&&(player.walking()||parked());
   if(mode==='Conveniência')return !!site&&distance(site,position())<2.5&&(player.walking()||parked());
   return parked();
  }
  function open(){
   if(!site||!mode||!canOpen()||dialog.open)return;
+  if(mode==='Montar acampamento')return camp?.pitch();
   depotOffers.length=0;
   spares=[];
   pause();dialog.showModal();render();
@@ -146,8 +157,22 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
   const rules=document.createElement('details');rules.className='menu-rules';rules.innerHTML='<summary>Como funcionam as necessidades</summary><p>Fome ou sede acima de 85% ou energia abaixo de 15%: você anda mais devagar. Café afasta o sono por 5 minutos. Abaixo de 25% de energia os olhos fecham; com 0%, acorda na casa mais próxima e perde até R$ 1.000.</p>';dialog.append(rules);
   line('h3',shop?mode:'Mochila · '+countItems(n)+'/8');
   for(const k of items){
+   if(k==='kit'){
+    line('h3','Acampamento');
+    if(!shop)line('p',n.bag.kit?'Kit na mochila · a pé, use a ação em terreno plano fora da pista.':'Kit disponível na oficina.');
+    continue;
+   }
    const {name,price}=supplies[k];
-   line('p',name+' · '+n.bag[k]+' na mochila');
+   const units=n.bag[k]??0;
+   if(k!=='meal'&&k!=='water'&&k!=='coffee'){
+    if(shop)button(name+' · '+cash(price)+' · guardar ('+units+')',()=>void buyCamp(k)).disabled=countItems(n)>=8||store.state.money<price;
+    else if(units){
+     if(k==='soda')button('Beber refrigerante · '+units,()=>void transaction(s=>supply(s,k,'use'),'Refrigerante consumido',false));
+     else line('p',name+' · '+units+' para assar');
+    }
+    continue;
+   }
+   line('p',name+' · '+units+' na mochila');
    if(shop){
     button('Consumir · '+cash(price),()=>void transaction(s=>supply(s,k,'eat'),'Item consumido',false)).disabled=store.state.money<price;
     button('Guardar · '+cash(price),()=>void transaction(s=>supply(s,k,'buy'),name+' na mochila',false)).disabled=countItems(n)>=8||store.state.money<price;
@@ -233,7 +258,8 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
    tabs([['Entregar comida',()=>render(),tab===''],['Cardápio',()=>render('restaurant'),tab==='restaurant']]);
   }
   const action=housing();
-  if(mode==='Mochila'){oils('Mochila');suppliesMenu(false)}
+  if(mode==='Churrasco')camp?.menu(dialog,line,button,()=>render());
+  else if(mode==='Mochila'){oils('Mochila');suppliesMenu(false)}
   else if(mode==='Conveniência'||tab==='restaurant')suppliesMenu(true);
   else if(workplace||(mode==='Oficina'&&tab==='jobs')){
    if(store.state.job)line('p','Conclua ou cancele o trabalho atual para aceitar outro.');
@@ -391,6 +417,10 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
   }
   else if(mode==='Oficina'){
    const install=(label:string,price:number,action:(g:ReturnType<typeof gear>)=>void)=>button(label+' · '+cash(price),()=>void transaction(s=>purchase(s,price,()=>action(equipment(s,id()))),'Serviço concluído'));
+   line('h3','Acampamento');
+   const n=needs(store.state);
+   line('p','Barraca, churrasqueira, caixa térmica e quatro cadeiras · 1 espaço na mochila.');
+   button(n.bag.kit?'Kit na mochila':'Comprar kit · '+cash(supplies.kit.price),()=>void buyCamp('kit')).disabled=!!n.bag.kit||countItems(n)>=8||store.state.money<supplies.kit.price;
    oils('Oficina');
    line('h3','Manutenção');line('p',getVehicle(id()).name);
    const vehicle=id();
@@ -455,7 +485,7 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
   if(tab!=='visual'&&tab!=='preview')organize();
  }
  prompt.onclick=open;
- return {prompt,bindDispatch(fn:NonNullable<typeof dispatch>){dispatch=fn},dialog,open,manage,bank,classifieds,backpack,bindSchool(view:NonNullable<typeof training>){training=view},endVisit(){if(dialog.open&&(mode==='Garagem'||mode==='Casa'||mode==='Descansar'))close()},roomChanged(){
+ return {prompt,isCampSetup:()=>mode==='Montar acampamento',bindCamp(controller:NonNullable<typeof camp>,ready:typeof campReady){camp=controller;campReady=ready},bindDispatch(fn:NonNullable<typeof dispatch>){dispatch=fn},dialog,open,manage,bank,classifieds,backpack,bindSchool(view:NonNullable<typeof training>){training=view},endVisit(){if(dialog.open&&(mode==='Garagem'||mode==='Casa'||mode==='Descansar'))close()},roomChanged(){
   if(!dialog.open||(mode!=='Casa'&&mode!=='Descansar'))return;
   if(resting)close();else render();
  },refreshGarage(){if(dialog.open&&mode==='Garagem')render()},isGarageActive:()=>dialog.open&&mode==='Garagem',clearFreight(){
@@ -505,6 +535,10 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
   mode=repair&&player.walking()?'Reparo':action?.mode??(entrance?'Conveniência':workplace?jobLocations[workplace.profession]:dealer?'Concessionária':shop?'Oficina':!j&&nearNpc?'Ajudar motociclista':!j&&depot?'Fretes':'');
   site=repair?target(j!):(action?.mode==='Garagem'?action.home.garage:action?.home.entry)||entrance||workplace||dealer||shop||(nearNpc?npc.site:null)||depot||null;
   if(training?.nearby(p)&&!inside){mode='Autoescola';site=schoolDoor}
+  if(active&&!inside&&(!mode||!canOpen())){
+   const label=camp?.prompt();
+   if(label){mode=label;site=p}
+  }
   prompt.hidden=!active||!mode||!canOpen()||(inside&&mode!=='Reparo');  prompt.textContent=(mode==='Oficina'?'Oficina · Mecânico':action?.mode==='Casa à venda'?'Casa · '+cash(homePrices[action.home.index]):action?.mode==='Descansar'?(solo()?'Dormir 6 h':'Descanso pausado'):mode)+' · F / A / ✕';
   if(active&&parked()&&j&&!repair&&(j.profession!=='guide'||player.walking())&&
      (j.profession!=='taxi'||(!player.walking()&&player.seatFree()))&&id()===j.vehicle&&arriving&&!busy&&freightAvailable()){

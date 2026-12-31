@@ -16,7 +16,7 @@ import {trips} from '../src/adventures';
 import {needs as restNeeds} from '../src/needs';
 import {buyHome,sleepSixHours} from '../src/real-estate';
 import {chargeTransport,financePurchase,advanceCalendar,transfer,setAutopay,nextAutopay,payLoan,lease,evictTenant,depositRent,insure,today,quote} from '../src/finance';
-import {normalizeNeeds} from '../src/needs';
+import {normalizeNeeds,supply} from '../src/needs';
 import {Fuel} from '../src/fuel';
 import {passExam,recordPoints} from '../src/license';
 import {payFine} from '../src/fines';
@@ -1374,6 +1374,34 @@ async function migrate041(pg:PGlite){
  for(const file of ['032_multiplayer_assistance','033_speed_limits','034_extra_long_gearing','035_exploration_cub','036_expedition_rewards','037_sunday_motocross','038_motocross_timing','039_carrier','040_carrier_timing','041_trail_bikes'])
   await pg.exec(await readFile(new URL('../supabase/migrations/'+file+'.sql',import.meta.url),'utf8'));
 }
+
+test('048: legacy bag, camp receipts and exact food prices through the Cloud journal',async t=>{
+ const seed=profileStore(storage(),null).read();
+ seed.data.career.money=1000;seed.data.career.needs=normalizeNeeds({});
+ const {pg,a,owner}=await cloudFixture(t,seed,true);
+ await pg.exec('reset role');await migrate041(pg);
+ for(const name of ['042_workshop_mirror_choices','043_workshop_prices','044_dealership_color','045_ml125','046_carrier_realtime','047_motocross_450','048_camp','048_camp'])
+  await pg.exec(await readFile(new URL('../supabase/migrations/'+name+'.sql',import.meta.url),'utf8'));
+ await pg.exec('set role authenticated');
+ let prev=(await a.read(owner))!.document;
+ const steps=['kit','picanha','linguica','frango','alho','soda'].map(item=>{
+  const document=structuredClone(prev);document.revision++;
+  supply(document.data.career as Career,item as Parameters<typeof supply>[1],'buy');
+  const action=operationBetween(prev,document);assert.equal(action.kind,'supply');prev=document;
+  return {id:crypto.randomUUID(),origin:1,document,action};
+ });
+ for(const patch of [{kit:2},{kit:1,frango:1},{picanha:1},{foo:1}]){
+  const bad=structuredClone(steps[0]);bad.document.data.career.needs!.bag={water:0,meal:0,coffee:0,...patch};
+  await assert.rejects(a.resolve!(owner,1,[bad]),RejectedProgress);
+ }
+ const document=structuredClone(prev);document.revision++;
+ const n=document.data.career.needs!;delete n.bag.picanha;
+ n.camp={id:'a',owner:'solo',x:12,y:1,z:30,seats:[null,null,null,null],pieces:[{item:'picanha',id:'b',start:10}]};
+ steps.push({id:crypto.randomUUID(),origin:1,document,action:operationBetween(prev,document)});
+ const saved=await a.resolve!(owner,1,steps);
+ assert.equal(saved.document.data.career.money,415);
+ assert.equal(saved.document.data.career.needs?.camp?.pieces[0].item,'picanha');
+});
 
 test('041: matching server listings, resale, legacy and offline journal',async t=>{
  const seed=profileStore(storage(),null).read();seed.data.career.money=200000;

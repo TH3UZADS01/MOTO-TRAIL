@@ -1,0 +1,44 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {campAction,doneness,grillLabel} from '../src/camp.mjs';
+import {applyGrill,chairRest,countItems,normalizeNeeds,supply} from '../src/needs';
+import {campSite} from '../src/camping';
+import {nearestRoute} from '../src/terrain';
+import type {Career} from '../src/career';
+
+test('Kit permanente, capacidade compartilhada e preços exatos',()=>{
+ const n=normalizeNeeds({energy:10,food:10,water:10});
+ const s={money:600,needs:n} as Career;
+ for(const item of ['kit','picanha','linguica','frango','alho','soda','water','coffee'] as const)supply(s,item,'buy');
+ assert.equal(s.money,5);assert.equal(countItems(n),8);
+ assert.throws(()=>supply(s,'water','buy'),/cheia/);
+ assert.throws(()=>supply(s,'kit','use'));
+ assert.throws(()=>supply(s,'picanha','use'));
+ supply(s,'soda','use');assert.equal(n.water,45);
+ assert.throws(()=>supply(s,'kit','buy'),/já tem/);
+ applyGrill(n,{spent:'picanha'});assert.throws(()=>applyGrill(n,{spent:'picanha'}));
+ applyGrill(n,{ate:'no ponto'});assert.equal(n.food,65);assert.equal(n.energy,19);
+ applyGrill(n,{ate:'queimada'});assert.equal(n.food,75);
+ chairRest(n,2400);assert.equal(n.energy,60);n.energy=90;chairRest(n,30);assert.equal(n.energy,90);
+ assert.equal(n.bag.kit,1);
+ assert.deepEqual(normalizeNeeds({bag:{water:1}}).bag,{water:1,meal:0,coffee:0});
+});
+test('Churrasco solo sobrevive ao save e a travessa interrompe o cozimento',()=>{
+ const c=campAction(undefined,{action:'pitch',x:5,y:6,z:3},'solo',100,'c').camp!;
+ campAction(c,{action:'put',item:'alho',id:'c'},'solo',100,'p');
+ const p=c.pieces[0];
+ const run=(action:'turn'|'serve'|'eat',time:number)=>campAction(c,{action,id:'c',piece:'p'},'solo',time,'x');
+ assert.equal(doneness(p,100),'crua');assert.throws(()=>run('eat',200));assert.throws(()=>run('turn',210));
+ assert.equal(grillLabel(p,6100),'hora de virar');run('turn',6100);
+ assert.equal(doneness(p,12100),'no ponto');assert.equal(doneness(p,35000),'queimada');
+ run('serve',12100);
+ const save=normalizeNeeds(JSON.parse(JSON.stringify({bag:{kit:1},camp:c})));
+ assert.equal(doneness(save.camp!.pieces[0],70000),'no ponto');
+ assert.equal(run('eat',70000).ate,'no ponto');assert.throws(()=>run('eat',70000));
+});
+test('Montagem exige espaço livre fora da pista',()=>{
+ const road=nearestRoute(-310,0);
+ assert.throws(()=>campSite(road.x,road.z,[]),/pista/);
+ assert.throws(()=>campSite(-305,19,[{x:-304,z:19,r:1}]),/espaço/);
+ assert.ok(Number.isFinite(campSite(-305,19,[]).y));
+});

@@ -102,7 +102,8 @@ export function operationBetween(before:ProgressSave,after:ProgressSave):CloudAc
  const n=b.needs;
  if(n?.enabled&&n.energy===100&&n.food===10&&n.water===10&&
     (a.needs?.energy??100)<=1&&sameBalance(spent,Math.min(1000,a.money)))return {kind:'blackout'};
- if(n?.enabled&&items.some(item=>sameBalance(spent,supplies[item].price))&&
+ if(n&&items.some(item=>(item==='water'||item==='meal'||item==='coffee'?n.enabled:
+    (n.bag[item]??0)>(a.needs?.bag[item]??0))&&sameBalance(spent,supplies[item].price))&&
     b.owned.every(id=>a.tanks?.[id]===b.tanks?.[id]))return {kind:'supply'};
  const bought=b.owned.find(id=>!a.owned.includes(id));
  if(bought){

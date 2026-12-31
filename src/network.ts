@@ -1,3 +1,4 @@
+import type {Camp,CampOp,CampResult} from './camp.mjs';
 import type {Fleet,Request} from './parking.mjs';
 import {roomSpeedLimit,speedVersion} from './ride-limits.mjs';
 import type {BikeStyle} from './bike-style';
@@ -101,6 +102,24 @@ export class RideNetwork {
  get remaining(){return Math.max(0,this.endsAt-performance.now())}
  passengerOf?:string;
  hasPassenger=false;
+ camps:Camp[]=[];
+ campEnabled=false;
+ private campSeq=0;
+ campResult?:(result:CampResult&{error?:string})=>void;
+ private campKey(){return 'camp:'+this.session!.instance+':'+this.session!.id}
+ camp(op:CampOp){
+  if(!this.connected||!this.campEnabled)throw Error('Acampamento indisponível neste servidor.');
+  if(sessionStorage.getItem(this.campKey()))throw Error('Aguarde a grelha sincronizar.');
+  const seq=this.campSeq+1;
+  sessionStorage.setItem(this.campKey(),String(seq));
+  this.socket!.send(JSON.stringify({type:'camp',seq,op}));
+ }
+ private receiveCamp(m:{seq:number;error?:string}&CampResult){
+  if(!this.session||sessionStorage.getItem(this.campKey())!==String(m.seq))return;
+  this.campSeq=m.seq;
+  this.campResult?.(m);
+  sessionStorage.removeItem(this.campKey());
+ }
  private clockOffset=0;
  private setCarpool(driverId?:string,walker?:WalkerPose){
   if(this.passengerOf===driverId)return;
@@ -122,6 +141,7 @@ export class RideNetwork {
   this.name=name.trim();this.vehicleId=vehicleId;this.wanted=true;this.open(type,code.trim().toUpperCase(),trafficEnabled,trafficDensity);
  }
  private detach(){
+  this.camps=[];this.campEnabled=false;
   this.loanKey=undefined;
   this.loanChanged?.({action:'end'});
   clearTimeout(this.retryTimer);this.retryTimer=undefined;
@@ -232,6 +252,7 @@ export class RideNetwork {
     if(Number.isFinite(m.x)&&Number.isFinite(m.z))this.events.bayBlocked?.(m.x,m.z);
     return;
    }
+   if(m.type==='campResult'&&this.campEnabled){this.receiveCamp(m);return}
    if(m.type==='parkingResult'){
     if(this.pendingParking&&m.request===this.pendingParking.id)this.pendingParking.finish(m.error);
     return;
@@ -257,6 +278,12 @@ export class RideNetwork {
      this.fail('O servidor não confirmou a configuração de tráfego. Confira a versão do servidor.');return;
     }
     this.session={trafficEnabled:m.trafficEnabled,trafficDensity:density,code:m.code,instance:m.instance,id:m.id,token:m.token,name:this.name,vehicleId:m.state.vehicleId??this.vehicleId,url:this.url,reservationMs:m.reservationMs};this.connecting=false;this.sequence=0;this.lastBraking=undefined;this.store();
+    this.campEnabled=m.campVersion===1;
+    this.campSeq=m.campReceipt?.seq??0;
+    if(this.campEnabled&&type==='resume'){
+     if(m.campReceipt)this.receiveCamp(m.campReceipt);
+     sessionStorage.removeItem(this.campKey());
+    }
     this.events.roomPlayers?.(undefined);
     clearTimeout(this.expiry);this.recovery=undefined;this.events.recovery?.(null);this.watch();
     this.events.sessionChanged?.(JSON.stringify([ws.url,m.instance,m.id]));
@@ -284,6 +311,7 @@ export class RideNetwork {
     return;
    }
    if(m.type==='snapshot'&&Array.isArray(m.players)&&m.world===WORLD){
+    if(this.campEnabled&&Array.isArray(m.camps))this.camps=m.camps;
     if(this.motocrossVersion===1)this.motocross=m.motocross;
     if(Number.isFinite(m.at))this.clockOffset=m.at-Date.now();
     const players:RemotePlayer[]=m.players;

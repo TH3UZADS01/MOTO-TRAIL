@@ -255,6 +255,9 @@ export function mountCloudMenu(blocked:()=>string,flush:()=>void,onWriterLost?:(
   if(!remote){
    line('Salvando o progresso na conta…');
    await verifyOwner(user.id);
+   const bag=local.document.data.career.needs?.bag;
+   if(bag&&Object.keys(bag).some(k=>!['water','coffee','meal'].includes(k))&&!await supportsCamp())
+    throw Error('A nuvem ainda não aceita itens de acampamento. Seu progresso permanece neste dispositivo.');
    if(local.document.data.career.carrier&&!await supportsCarrier())throw Error('A nuvem ainda não aceita transportadoras. Seu progresso permanece neste dispositivo.');
    const snapshot=await link.upload(user.id,local);
    await activate(snapshot);
@@ -363,6 +366,12 @@ export function mountCloudMenu(blocked:()=>string,flush:()=>void,onWriterLost?:(
  const timingKey=profileKey('carrier-timing');
  let currentTiming:1|2|3=currentOwner()?1:3;
  try{if(localStorage.getItem(timingKey)==='3')currentTiming=3}catch{/* Storage unavailable. */}
+ let campSupported=false;
+ async function supportsCamp(){
+  if(!client)return false;
+  if(!campSupported)campSupported=(await client.rpc('moto_camp_version')).data===1;
+  return campSupported;
+ }
  async function supportsCarrier(){
   if(!client)return false;
   const {data}=await client.rpc('moto_carrier_version');
@@ -372,7 +381,7 @@ export function mountCloudMenu(blocked:()=>string,flush:()=>void,onWriterLost?:(
   return true;
  }
  if(currentOwner())void supportsCarrier().catch(()=>{ /* Offline accounts retain the original minimum. */ });
- return {dialog,open,pad,carrierTiming:()=>currentTiming,carrierReady:async()=>!currentOwner()||await supportsCarrier(),pix:async(request:import('./cloud-sync').PixRequest)=>{
+ return {dialog,open,pad,campReady:async()=>!currentOwner()||await supportsCamp(),carrierTiming:()=>currentTiming,carrierReady:async()=>!currentOwner()||await supportsCarrier(),pix:async(request:import('./cloud-sync').PixRequest)=>{
   if(!sync)throw Error('Entre no Moto Trail Cloud para ter uma chave Pix.');
   flush();
   return sync.pix(request);

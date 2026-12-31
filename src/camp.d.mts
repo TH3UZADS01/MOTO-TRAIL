@@ -1,0 +1,13 @@
+export type GrillItem='picanha'|'linguica'|'frango'|'alho';
+export type Point='no ponto'|'queimada';
+export type Piece={id:string;item:GrillItem;start:number;flip?:number;served?:Point};
+export type Spot={x:number;y:number;z:number};
+export type Camp=Spot&{owner:string;id:string;pieces:Piece[];seats:(string|null)[]};
+export type CampOp=({action:'pitch'}&Spot)|{action:'pack'|'stand'|'sit'|'turn'|'serve'|'eat'|'put';id:string;piece?:string;item?:GrillItem};
+export type CampResult={camp?:Camp;spent?:GrillItem;ate?:Point};
+export const grillItems:readonly GrillItem[];
+export function validCamp(value:unknown):value is Camp;
+export function doneness(piece:Piece,now:number):Point|'crua';
+export function grillLabel(piece:Piece,now:number):string;
+export function chair(c:Camp,index:number):Spot&{heading:number};
+export function campAction(c:Camp|undefined,op:CampOp,actor:string,now:number,id:string):CampResult;
