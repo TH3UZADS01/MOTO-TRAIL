@@ -128,6 +128,6 @@ export async function prepareTitle(){
    const tab=el(character?'settings-tab-other':'settings-tab-graphics');
    tab.click();tab.focus();
   },
-  dispose(){disposed=true;release?.();cloud.dialog.remove()},
+  dispose(){disposed=true;release?.();cloud.stopGift?.();cloud.dialog.remove()},
  };
 }

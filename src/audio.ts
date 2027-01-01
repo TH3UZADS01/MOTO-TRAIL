@@ -279,7 +279,8 @@ export class Sound {
     if(ctx?.state!=='running'||!this.effectsOutput||!this.effects||!this.gearboxBuffer)return;
     const source=ctx.createBufferSource(),gain=ctx.createGain();
     source.buffer=this.gearboxBuffer;
-    gain.gain.value=.55;
+    source.playbackRate.value=.82;
+    gain.gain.value=.35;
     source.connect(gain);
     gain.connect(this.effectsOutput);
     source.start();

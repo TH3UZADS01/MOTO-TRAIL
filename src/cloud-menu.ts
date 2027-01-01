@@ -87,6 +87,34 @@ function describe(save:ProgressSave){
   (1+(save.data.career.homes?.length??0))+' casa(s)',save.data.caramelos.found.length+' caramelos'].join(' · ');
 }
 
+// Match migration 052. Supabase checks the registration date when granting the bike.
+const giftDeadline=Date.parse('2027-01-02T00:00:00-03:00');
+function watchTigerGift(signup:()=>void){
+ const notice=document.getElementById('tiger-gift');
+ if(!notice||!client||currentOwner()||Date.now()>=giftDeadline)return;
+ let guest=false,timer:number|undefined;
+ const refresh=()=>{
+  window.clearTimeout(timer);
+  const remaining=giftDeadline-Date.now();
+  notice.hidden=!guest||remaining<=0;
+  if(!notice.hidden)timer=window.setTimeout(refresh,Math.min(remaining,2147483647));
+ };
+ const {data:{subscription}}=client.auth.onAuthStateChange((_event,session)=>{
+  guest=!session;
+  refresh();
+ });
+ document.addEventListener('visibilitychange',refresh);
+ window.addEventListener('pageshow',refresh);
+ notice.onclick=()=>{refresh();if(!notice.hidden)signup()};
+ return ()=>{
+  window.clearTimeout(timer);
+  subscription.unsubscribe();
+  document.removeEventListener('visibilitychange',refresh);
+  window.removeEventListener('pageshow',refresh);
+  notice.onclick=null;
+ };
+}
+
 export function mountCloudMenu(blocked:()=>string,flush:()=>void,onWriterLost?:(text:string)=>void){
  if(onWriterLost)writerLost=onWriterLost;
  const dialog=document.createElement('dialog');
@@ -355,6 +383,12 @@ export function mountCloudMenu(blocked:()=>string,flush:()=>void,onWriterLost?:(
    else status.textContent='';
   },!sync);
  }
+ const stopGift=watchTigerGift(()=>{
+  if(dialog.open)return;
+  if(blocked()){open();return}
+  dialog.showModal();
+  form('signup');
+ });
  for(const id of ['cloud-home','cloud-pause'])document.getElementById(id)!.onclick=open;
  function pad(next:boolean,prev:boolean,confirm:boolean,back:boolean){
   if(busy)return;
@@ -382,7 +416,7 @@ export function mountCloudMenu(blocked:()=>string,flush:()=>void,onWriterLost?:(
   return true;
  }
  if(currentOwner())void supportsCarrier().catch(()=>{ /* Offline accounts retain the original minimum. */ });
- return {dialog,open,pad,campReady:async()=>!currentOwner()||await supportsCamp(),carrierTiming:()=>currentTiming,carrierReady:async()=>!currentOwner()||await supportsCarrier(),pix:async(request:import('./cloud-sync').PixRequest)=>{
+ return {dialog,open,pad,stopGift,campReady:async()=>!currentOwner()||await supportsCamp(),carrierTiming:()=>currentTiming,carrierReady:async()=>!currentOwner()||await supportsCarrier(),pix:async(request:import('./cloud-sync').PixRequest)=>{
   if(!sync)throw Error('Entre no Moto Trail Cloud para ter uma chave Pix.');
   flush();
   return sync.pix(request);

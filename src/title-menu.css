@@ -50,6 +50,25 @@
 #intro-traffic option { color:white; background:#181928 }
 #intro #cloud-home,.menu-tools { position:absolute; right:3.5vw; font-size:clamp(13px,1vw,18px) }
 #intro #cloud-home { top:4vh; border-radius:3em; padding:.65em 1.15em }
+#intro #tiger-gift[hidden] { display:none }
+#intro #tiger-gift {
+  position:absolute; right:3.5vw; top:calc(4vh + clamp(50px,4vw,70px));
+  width:clamp(270px,25vw,350px); padding:1em; gap:.85em; text-align:left;
+  background:linear-gradient(115deg,#28213afc,#101124f5); border-color:#ffd04499;
+  font-size:clamp(13px,1vw,16px); font-weight:500; line-height:1.4; color:#fff9e9;
+}
+#intro #tiger-gift svg { align-self:flex-start; color:var(--gold); width:2em; height:2em }
+#tiger-gift strong,#tiger-gift b { display:block; color:var(--gold) }
+#tiger-gift strong { font-size:1.22em; margin-bottom:.18em }
+#tiger-gift b { margin-top:.45em }
+#intro #tiger-gift:is(:hover,:focus-visible) { border-color:var(--gold); background:#27223a }
+@media(max-aspect-ratio:11/10) {
+  #intro #tiger-gift { position:static; width:100%; margin-bottom:14px; padding:.8em }
+}
+@media(max-height:570px) {
+  #intro #tiger-gift { font-size:11px; padding:.65em; line-height:1.25 }
+  #tiger-gift b { margin-top:.2em }
+}
 .menu-tools { bottom:5vh; display:flex; gap:10px }
 #intro .menu-tools button { padding:.8em 1em }
 #intro #cloud-boot-status { padding:8px 14px; color:#ffeebe; font-size:13px; background:#101122df; line-height:1.4; border-radius:8px }

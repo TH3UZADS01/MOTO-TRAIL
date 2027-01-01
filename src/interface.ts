@@ -43,6 +43,13 @@ app.innerHTML=`<div id="scene"></div><header><div class="region">VALE DO HORIZON
       <h1 aria-label="Moto Trail">Moto<br><em>Trail</em></h1>
       <span>Vale do Horizonte</span>
     </div>
+    <button type="button" id="tiger-gift" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h18v4H3zM5 12v9h14v-9M12 8v13M12 8C2 8 5-2 10 4l2 4 2-4c5-6 8 4-2 4Z"/></svg>
+      <span><strong>Ganhe a Tiger Sport 660</strong>
+        Crie sua conta hoje, até as 23h59 (horário de Brasília).
+        <b>Criar conta →</b>
+      </span>
+    </button>
     <div class="intro-actions">
       <button id="start"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M6 4v16l14-8z"/></svg>Jogar solo</button>
       <button id="online-open"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21v-2a7 6 0 0 1 14 0v2M16 5a4 4 0 0 1 0 7m2 2q4 1 4 7"/></svg>Jogar online</button>
