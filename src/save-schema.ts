@@ -115,7 +115,7 @@ function validateEquipment(value:unknown,id:VehicleId):Equipment|undefined {
  if(validMirror(saved.mirrors))gear.mirrors=saved.mirrors;
  const finish=finishes.find(f=>f===saved.finish);
  if(finish)gear.finish=finish;
- if(validKit(saved.kit)&&Object.keys(saved.kit).length)gear.kit={...saved.kit};
+ if(validKit(saved.kit,id)&&Object.keys(saved.kit).length)gear.kit={...saved.kit};
  if(finite(saved.km))gear.km=nonnegative(saved.km);
  if(saved.maintenance!==undefined){
   const maintenance=validateMaintenance(saved.maintenance,id);

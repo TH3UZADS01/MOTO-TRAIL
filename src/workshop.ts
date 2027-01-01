@@ -71,7 +71,7 @@ export function workshop(dialog:HTMLElement,renderer:T.WebGLRenderer,id:VehicleI
   camera.zoom=closeUp?2.05:.85;
   camera.updateProjectionMatrix();
   if(closeUp){
-   const y=({sahara:1.32,yz450f:1.29,crf450r:1.29,ktm450:1.29,africaTwin:1.26,r1200gs:1.28,xt660r:1.3,tiger800:1.32,gsx750:1.06,biz:1.11,r15:1.04,xj6:1.08,twister:1.07} as Partial<Record<VehicleId,number>>)[id]??1.16;
+   const y=({sahara:1.32,yz450f:1.29,crf450r:1.29,ktm450:1.29,africaTwin:1.26,r1200gs:1.28,xt660r:1.3,tiger660:1.16,tiger800:1.32,gsx750:1.06,biz:1.11,r15:1.04,xj6:1.08,twister:1.07} as Partial<Record<VehicleId,number>>)[id]??1.16;
    camera.position.set(0,y+.78,-3);camera.lookAt(0,y,.27);
   }else{
    camera.position.set(4*Math.sin(angle),1.42,4*Math.cos(angle));camera.lookAt(0,.78,0);
@@ -137,8 +137,12 @@ export function workshop(dialog:HTMLElement,renderer:T.WebGLRenderer,id:VehicleI
  choice(panels,'carbon','Fibra de carbono',{tank:'Tanque',fairing:'Carenagens',both:'Conjunto'});
  const controls=section('Guidão, bolha e iluminação');
  choice(controls,'screen','Bolha',{clear:'Transparente',smoke:'Fumê',high:'Alta',sport:'Esportiva'});
- choice(controls,'barEnds','Pesos de guidão',{pcx:'PCX cromados'});
- choice(controls,'guards','Protetores de mão');choice(controls,'gps','Celular com GPS');
+ if(id==='tiger660')choice(controls,'guards','Protetores de mão',{none:'Remover originais'});
+ else{
+  choice(controls,'barEnds','Pesos de guidão',{pcx:'PCX cromados'});
+  choice(controls,'guards','Protetores de mão');
+ }
+ choice(controls,'gps','Celular com GPS');
  if(preview.headlight)choice(controls,'lamp','Farol',{white:'Branco',yellow:'Amarelo',ice:'Azulado'});
  const running=section('Rodas e banco');
  choice(running,'wheels','Rodas',{spokes:'Raiadas',alloy:'Liga leve'});

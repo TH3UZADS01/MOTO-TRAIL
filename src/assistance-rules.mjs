@@ -9,4 +9,4 @@ export const symptomFields=['crank','roughness','misfire','lightStrength'];
 export const validSymptoms=value=>value===undefined||!!value&&
  Object.keys(value).length===symptomFields.length&&
  symptomFields.every(field=>Number.isFinite(value[field])&&value[field]>=0&&value[field]<=1);
-export const manualClutchModels=new Set(['urban','gsx750','r15','xj6','harley','ktm450','yz450f','crf450r','sahara','cg150','twister','r1200gs','africaTwin','xt660r','tiger800']);
+export const manualClutchModels=new Set(['urban','gsx750','r15','xj6','harley','ktm450','yz450f','crf450r','sahara','cg150','twister','r1200gs','africaTwin','xt660r','tiger660','tiger800']);

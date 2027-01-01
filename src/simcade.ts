@@ -18,7 +18,7 @@ export const simcadeTuning={
 // ceiling the online room accepts; no bike exceeds it.
 const leanLimits:Record<string,number>={
  gsx750:.80,r15:.75,xj6:.72,yz450f:.74,crf450r:.74,ktm450:.74,sahara:.68,twister:.66,
- xt660r:.61,tiger800:.63,africaTwin:.64,r1200gs:.62,cg150:.58,pop:.52,biz:.52,cub:.52,
+ xt660r:.61,tiger660:.63,tiger800:.63,africaTwin:.64,r1200gs:.62,cg150:.58,pop:.52,biz:.52,cub:.52,
  urban:.50,caloi:.48,harley:.42,
 };
 export function leanLimit(spec:VehicleSpec){return Math.min(simcadeTuning.maxLean,leanLimits[spec.id]??simcadeTuning.maxLean)}

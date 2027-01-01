@@ -1,7 +1,8 @@
+import {tigerSportInstruments} from './tiger-sport-instruments';
 import * as T from 'three';
 import {getVehicle,type VehicleId} from './vehicles';
 
-type Update=(brightness:number,speed:number,rpm?:number,gear?:number,beamIndicator?:boolean,km?:number,reserve?:boolean)=>void;
+type Update=(brightness:number,speed:number,rpm?:number,gear?:number,beamIndicator?:boolean,km?:number,reserve?:boolean,fuel?:number,hour?:number,day?:number)=>void;
 type Draw=(ctx:CanvasRenderingContext2D,kmh:number,rpm:number,gear:string,high:boolean,reserve:boolean)=>void;
 
 // Neutral chassis coordinates in mm, tilt from vertical, width and height.
@@ -409,6 +410,7 @@ function mlInstruments(steering:T.Group):Update{
 }
 
 export function bindInstruments(id:VehicleId,body:T.Group,steering:T.Group):Update{
+ if(id==='tiger660')return tigerSportInstruments(body);
  if(id==='urban')return mlInstruments(steering);
  if(id==='cub')return cubInstruments(steering);
  if(id==='pop')return popInstruments(body);

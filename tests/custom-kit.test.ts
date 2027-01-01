@@ -46,10 +46,10 @@ test('all bikes accept, switch and remove touring equipment without duplicate me
    assert.equal(b.headlight?.light.color.getHex(),['yz450f','crf450r'].includes(id)?undefined:0x9ed6ff);
    assert.equal(b.steering.getObjectByName('kit-gps')?.visible,true);
    assert.ok(b.body.getObjectByName('kit-screen-high')?.visible);
-   assert.ok(b.steering.getObjectByName('kit-pcx')?.visible,id);
+   assert.equal(!!b.steering.getObjectByName('kit-pcx')?.visible,id!=='tiger660',id);
    if(id==='sahara')assert.equal(b.steering.getObjectByName('Steering_Steering_Material5'),undefined);
-   const plugs=b.steering.getObjectByName('kit-guards')!.children.filter(o=>['endWeight','endPlug'].includes(o.name));
-   assert.equal(plugs.length,4);
+   const plugs=(b.steering.getObjectByName('kit-guards')?.children??[]).filter(o=>['endWeight','endPlug'].includes(o.name));
+   assert.equal(plugs.length,id==='tiger660'?0:4);
    assert.ok(plugs.every(o=>!o.visible));
    const labels:string[]=[];
    const screen={getContext:()=>({clearRect(){},drawImage(){},beginPath(){},roundRect(){},fill(){},
@@ -97,10 +97,10 @@ test('all bikes accept, switch and remove touring equipment without duplicate me
    assert.equal(b.body.getObjectByName('kit-rear-roll')?.visible,false);
    assert.equal(b.steering.children.filter(o=>o.name==='kit-gps').length,1);
    b.applyStyle({kit:{barEnds:'pcx'}});
-   assert.ok(b.steering.getObjectByName('kit-pcx')?.visible,id);
+   assert.equal(!!b.steering.getObjectByName('kit-pcx')?.visible,id!=='tiger660',id);
    b.applyStyle({kit:{guards:'on'}});
    assert.ok(plugs.every(o=>o.visible));
-   assert.equal(b.steering.getObjectByName('kit-pcx')?.visible,false,id);
+   assert.equal(!!b.steering.getObjectByName('kit-pcx')?.visible,false,id);
    b.pet.setUnlocked(true);
    b.root.updateMatrixWorld(true);
    const dog=new Box3().setFromObject(b.pet.group,true);
@@ -200,4 +200,26 @@ test('Titan, Pop and XT chrome tips follow the measured grip axes through steeri
    }
   }finally{disposeBike(bike)}
  }
+});
+
+test('Tiger Sport 660 keeps the original guards removable independently of mirrors',()=>{
+ const b=createBike('tiger660');
+ try{
+  const stock=(b.steering.getObjectByName('Steering_Guards') as Mesh).geometry;
+  assert.ok(validKit({guards:'none'},'tiger660'));
+  assert.ok(!validKit({guards:'none'},'tiger800'));
+  for(const part of [{guards:'on'},{barEnds:'pcx'}] as const){
+   assert.ok(!validKit(part,'tiger660'));
+   b.applyStyle({kit:part});
+   assert.equal(b.steering.getObjectByName('kit-pcx'),undefined);
+   assert.equal(b.steering.getObjectByName('kit-guards'),undefined);
+   assert.equal(stock.drawRange.count,Infinity);
+  }
+  for(const mirrors of [undefined,'none','xj6'] as const){
+   b.applyStyle({mirrors,kit:{guards:'none'}});
+   assert.equal(stock.drawRange.count,0);
+   b.applyStyle({mirrors});
+   assert.equal(stock.drawRange.count,Infinity);
+  }
+ }finally{disposeBike(b)}
 });

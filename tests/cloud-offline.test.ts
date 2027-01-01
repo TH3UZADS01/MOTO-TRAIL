@@ -1425,10 +1425,16 @@ test('048: legacy bag, camp receipts and exact food prices through the Cloud jou
  assert.equal(saved.document.data.career.needs?.camp?.pieces[0].item,'picanha');
 });
 
-test('041: matching server listings, resale, legacy and offline journal',async t=>{
+async function migrate050(pg:PGlite){
+ await migrate041(pg);
+ for(const file of ['042_workshop_mirror_choices','043_workshop_prices','044_dealership_color','045_ml125','046_carrier_realtime','047_motocross_450','048_camp','049_needs_blackout','050_tiger_sport_660'])
+  await pg.exec(await readFile(new URL('../supabase/migrations/'+file+'.sql',import.meta.url),'utf8'));
+}
+
+test('050: matching server listings, resale, legacy and offline journal',async t=>{
  const seed=profileStore(storage(),null).read();seed.data.career.money=200000;
  const {pg,a,owner,deviceA,loseNextReply}=await cloudFixture(t,seed,true);
- await migrate041(pg);
+ await migrate050(pg);
  for(const id of Object.keys(bikePrices) as VehicleId[]){
   const prices:Record<string,(number|null)[]>={plug:[plugPrice(id,false),plugPrice(id,true)],battery:[batteryPrice(id,false),batteryPrice(id,true)]};
   if(id==='caloi')prices['2t']=[15,15];
@@ -1580,10 +1586,10 @@ test('044: replay a painted XT purchase, box, gearing and cam without allowing f
  assert.equal(saved?.document.data.career.money,15191.6);
 });
 
-test('041: all bike prices, maintenance, resale and freight match the current client',async t=>{
+test('050: all bike prices, maintenance, resale and freight match the current client',async t=>{
  const {pg}=await cloudFixture(t,profileStore(storage(),null).read(),true);
  await pg.exec('reset role');
- await migrate041(pg);
+ await migrate050(pg);
  // Compare the server catalog with actual in-game invoices, including model-specific workshop pricing.
  for(const bike of Object.keys(bikePrices) as VehicleId[]){
   const g={...factory(),km:825,motor:64.5,pneus:85,forkCondition:76};
@@ -1601,14 +1607,15 @@ test('041: all bike prices, maintenance, resale and freight match the current cl
  }
 });
 
-for(const [id,litres] of [['yz450f',6.2],['crf450r',6.3],['ktm450',8.4],['harley',7.8],['xj6',17.2],['r15',10.9],['biz',5.0],['xt660r',14.9],['tiger800',18.9]] as const)
+for(const [id,litres] of [['yz450f',6.2],['crf450r',6.3],['ktm450',8.4],['harley',7.8],['xj6',17.2],['r15',10.9],['biz',5.0],['xt660r',14.9],['tiger800',18.9],['tiger660',18.6]] as const)
 test(id+' purchase persists its tank and garage',async t=>{
  const seed=profileStore(storage(),null).read();
  seed.data.career.money=bikePrices[id]+123;
  if(id==='harley')seed.data.career.completedTrips=['travessia'];
  const {pg,owner,a}=await cloudFixture(t,seed,true);
  await pg.exec('reset role');
- if(id==='yz450f'||id==='crf450r'){
+ if(id==='tiger660')await migrate050(pg);
+ else if(id==='yz450f'||id==='crf450r'){
   await migrate041(pg);
   for(const file of ['042_workshop_mirror_choices','043_workshop_prices','044_dealership_color','045_ml125','046_carrier_realtime','047_motocross_450'])
    await pg.exec(await readFile(new URL('../supabase/migrations/'+file+'.sql',import.meta.url),'utf8'));

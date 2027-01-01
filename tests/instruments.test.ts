@@ -140,3 +140,23 @@ test('XT display follows key contact before cranking and goes dark on removal',(
  assert.equal(frame(),0);
  disposeBike(bike);
 });
+
+test('Tiger Sport display uses the recessed glass and stays fixed when steering',()=>{
+ const b=createBike('tiger660');
+ try{
+  const screen=b.body.getObjectByName('Instrument') as T.Mesh;
+  assert.equal(screen.parent,b.body);
+  assert.equal(screen.geometry.index!.count,29*3);
+  const p=screen.geometry.attributes.position,uv=screen.geometry.attributes.uv;
+  for(let i=0;i<p.count;i++){
+   const depth=.866*p.getZ(i)-.5*p.getY(i);
+   assert.ok(Math.abs(depth+.062)<.003,String(depth));
+   assert.ok(uv.getX(i)>=0&&uv.getX(i)<=1&&uv.getY(i)>=0&&uv.getY(i)<=1);
+  }
+  b.root.updateMatrixWorld(true);
+  const rest=screen.matrixWorld.clone();
+  b.setSteering(.38);
+  b.root.updateMatrixWorld(true);
+  assert.ok(screen.matrixWorld.equals(rest));
+ }finally{disposeBike(b)}
+});

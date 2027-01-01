@@ -15,6 +15,7 @@ const mounts:Record<VehicleId,[Mount,Mount]>={
  cg150:[[-202,1043,216],[202,1043,216]],
  sahara:[[-223,1251,212],[223,1250,206]],
  cub:[[-236,1032,234],[221,1032,234]],
+ tiger660:[[-231,1098,415],[246,1097,416]],
  xt660r:[[-206,1211,270],[212,1201,220]],tiger800:[[-272,1224,300],[285,1233,293]],africaTwin:[[-287,1194,251],[219,1183,256]],
  twister:[[-202,987,332],[201,987,332]],
  yz450f:[[-247,1227,253],[246,1225,253]],crf450r:[[-247,1227,253],[246,1225,253]],ktm450:[[-230,1203,295],[231,1214,296]],
@@ -30,6 +31,7 @@ const mounts:Record<VehicleId,[Mount,Mount]>={
 // Half-open index spans of the factory stems, shells, indicators and glass.
 // The same meshes also contain controls and chassis parts that must stay visible.
 const stock:Partial<Record<VehicleId,Record<string,number[]>>>={
+ tiger660:{Steering_Mirror:[0,11406],Steering_MirrorGlass:[0,84]},
  r1200gs:{Steering_object_0:[12585,16569],Steering_object_17:[0,144]},
  pop:{Steering_DarkMetal:[13596,14124],Steering_BlackPlastic:[10575,13743],Steering_MirrorGlass:[0,3168]},
  cub:{Steering_Atlas:[1824,2313]},
@@ -44,6 +46,7 @@ const stock:Partial<Record<VehicleId,Record<string,number[]>>>={
 // Handguards and mirrors share the same index buffer on the Africa Twin.
 // Always rebuild from the original indices when either selection changes.
 const guards:typeof stock={
+ tiger660:{Steering_Guards:[0,2412]},
  r1200gs:{Steering_object_0:[1299,2043,2154,2898]},
  africaTwin:{Steering_plastics_d:[13971,21066]},
  ktm450:{Steering_Orange_Plastics:[0,1848,7719,9444],Steering_Dark_Plastics:[2166,2844,9666,10164,13578,13758]}

@@ -27,7 +27,7 @@ test('packing live particles preserves each simulation position after a dead slo
  const pos=dust.points.geometry.getAttribute('position');assert.equal(pos.getX(0),10);assert.equal(pos.getX(1),20);dust.dispose();
 });
 test('only powerful bikes can lift with rearward input and throttle alone',()=>{
- const powerful=['gsx750','r1200gs','africaTwin','xt660r','tiger800','ktm450','harley','xj6'];
+ const powerful=['gsx750','r1200gs','africaTwin','xt660r','tiger660','tiger800','yz450f','crf450r','ktm450','harley','xj6'];
  for(const spec of vehicles){
   const r=new Ride(()=>0);r.spec=spec;r.speed=3;r.sampleContact=()=> 'asfalto';
   let peak=0;

@@ -7,7 +7,7 @@ export function validCourier(v,validVehicle){
   typeof v.name==='string'&&/^[\p{L}\d .&'-]{1,24}$/u.test(v.name)&&!!v.name.trim()&&color(v.vest)&&
   [v.color,v.rimColor,v.boxColor].every(c=>c===undefined||color(c))&&
   (v.finish===undefined||finishes.includes(v.finish))&&(v.mirrors===undefined||validMirror(v.mirrors))&&
-  (v.kit===undefined||validKit(v.kit));
+  (v.kit===undefined||validKit(v.kit,v.bike));
 }
 
 // Only the owner needs to search the road graph. Peers interpolate the same poses

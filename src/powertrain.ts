@@ -243,6 +243,9 @@ export class Powertrain {
   }
   oilRoughness=0;
   private get shiftDelay(){return ENGINE_TUNING.shiftDelay+this.oilRoughness*ENGINE_TUNING.shiftBlend}
+  private engagedShiftDelay(spec:VehicleSpec,from:number){
+    return spec.id==='tiger660'&&from>0&&this.gear>0?this.shiftDelay*.45:this.shiftDelay;
+  }
   private shiftCooldown = 0;
   private phase = 0;
   private releaseGear = 0;
@@ -535,7 +538,8 @@ export class Powertrain {
     this.shiftFromGear ||= oldGear;
     this.gear = next;
     this.clutch = 0;
-    this.shiftCooldown = this.shiftDelay;
+    // Bidirectional quickshifter shortens the torque interruption between gears.
+    this.shiftCooldown = this.engagedShiftDelay(spec,oldGear);
     this.limiting = false;
     this.cutting = false;
     if (direction === -1) {
@@ -582,7 +586,7 @@ export class Powertrain {
     if (this.gear !== previousGear) {
       if (spec.gears > 1) this.onGearShift?.();
       this.shiftFromGear ||= previousGear;
-      this.shiftCooldown = this.shiftDelay;
+      this.shiftCooldown = this.engagedShiftDelay(spec,previousGear);
     }
     this.updateLaunchLever(dt,speed,throttle,lever);
     this.clutch = Math.min(this.clutch, 1 - this.assistedLever);

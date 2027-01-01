@@ -17,6 +17,7 @@ const fixed:Partial<Record<VehicleId,Record<string,number[]>>>={
  xt660r:{Metal:[26271,28836,29289,31854]},
  r1200gs:{object_12:[72,1368]},
  africaTwin:{gray56:[1140,4386]},
+ tiger660:{Lever:[0,1371]},
  tiger800:{ID156:[5994,11760],ID1736:[19980,23487]},
  harley:{chrome:[0,1230,23538,24768]},
  xj6:{ID618:[5808,6102,6369,6669]},

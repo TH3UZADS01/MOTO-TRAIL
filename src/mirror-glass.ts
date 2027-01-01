@@ -17,6 +17,7 @@ const glass:Partial<Record<VehicleId,[string,...number[]]>>={
  africaTwin:['Steering_wheeltexture'],
  r1200gs:['Steering_object_17'],
  xt660r:['FactoryMirror',4653,4821,13980,14148],
+ tiger660:['Steering_MirrorGlass'],
  tiger800:['FactoryMirror',1272,1359,2445,2532]
 };
 

@@ -5,7 +5,7 @@ import {AUDIO_ASSETS} from '../src/audio';
 import {getVehicle} from '../src/vehicles';
 import {checkWav} from './wav';
 
-for(const [id,prefix] of [['xt660r','xt'],['tiger800','tiger'],['twister','twister'],['r1200gs','gs']] as const){
+for(const [id,prefix] of [['xt660r','xt'],['tiger660','tiger660'],['tiger800','tiger'],['twister','twister'],['r1200gs','gs']] as const){
  test(id+' uses dedicated acceleration, overrun and idle recordings',()=>{
   const bank=getVehicle(id).audio;
   assert.equal(bank,id);
@@ -13,7 +13,7 @@ for(const [id,prefix] of [['xt660r','xt'],['tiger800','tiger'],['twister','twist
   assert.deepEqual(layers.map(a=>[a.name,a.load]),[[prefix+'-on',true],[prefix+'-off',false]]);
   for(const mode of ['idle','on','off']){
    const trail=id==='xt660r'||id==='tiger800';
-   const stereo=trail||id==='twister'&&mode!=='idle';
+   const stereo=id==='tiger660'||trail||id==='twister'&&mode!=='idle';
    checkWav(prefix+'-'+mode,stereo?2:1,44100,trail?100:stereo?12000:1500);
   }
  });

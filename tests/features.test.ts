@@ -144,8 +144,8 @@ test('push backwards escapes an overlapping obstacle without teleporting',()=>{
 });
 test('pushing at speed first brakes before moving backwards',()=>{const r=new Ride();r.speed=15;r.step(1/60,0,0,0,[],true);assert.ok(r.speed>14);});
 // Different bikes may legitimately use the same number of batched meshes.
-test('all vehicle models have distinct geometry and dispose GPU resources',()=>{
- const fingerprints=[];
+test('vehicle models have distinct geometry except the shared MX450 chassis and dispose GPU resources',()=>{
+ const fingerprints=new Map<string,string>();
  for(const spec of vehicles){
   const b=createBike(spec.id);assert.equal(b.wheels.length,2);assert.ok(b.rider.children.length>0);
   const hash=createHash('sha256');let disposed=0;
@@ -154,7 +154,8 @@ test('all vehicle models have distinct geometry and dispose GPU resources',()=>{
    hash.update(Buffer.from(positions.buffer,positions.byteOffset,positions.byteLength));
    o.geometry.addEventListener('dispose',()=>disposed++);
   }});
-  fingerprints.push(hash.digest('hex'));disposeBike(b);assert.ok(disposed>0);
+  fingerprints.set(spec.id,hash.digest('hex'));disposeBike(b);assert.ok(disposed>0);
  }
- assert.equal(new Set(fingerprints).size,vehicles.length);
+ assert.equal(fingerprints.get('yz450f'),fingerprints.get('crf450r'));
+ assert.equal(new Set(fingerprints.values()).size,vehicles.length-1);
 });

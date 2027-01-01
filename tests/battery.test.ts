@@ -82,7 +82,7 @@ test('bump starts require forward speed, second gear, fuel, motor and a manual c
  for(const spec of vehicles){
   const e=new Powertrain();e.stop();
   const threshold=['urban','cg150','r15'].includes(spec.id)?4:['twister','sahara','yz450f','crf450r','ktm450'].includes(spec.id)?5:
-   ['xt660r','tiger800','africaTwin','r1200gs','harley','gsx750','xj6'].includes(spec.id)?6:Infinity;
+   ['xt660r','tiger660','tiger800','africaTwin','r1200gs','harley','gsx750','xj6'].includes(spec.id)?6:Infinity;
   assert.equal(bumpSpeed(spec.id),threshold);
   assert.equal(e.bumpStart(spec,4,100,1,0),false);
   e.gear=2;

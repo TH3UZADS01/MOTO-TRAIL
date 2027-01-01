@@ -4052,7 +4052,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     bike.instruments(ignition.inserted&&!foot.stored&&activeBattery().batteryCharge>0?brightness:0,
       ride.speed,ride.engine.indicatedRpm,ride.gear,beamIndicator(ride.spec.id,headlightOn,highBeam),
       ride.spec.id==='urban'?(career.state.garage.urban?.km??0)+(pendingWear.get('urban')?.km??0):0,
-      ride.spec.id==='pop' && ride.fuel.ratio('pop') < RESERVE_RATIO);
+      ride.fuel.ratio(ride.spec.id)<RESERVE_RATIO,ride.fuel.ratio(ride.spec.id),day.hour,today(career.state));
     bike.brakeLight.update(playing && !refueling ? ride.brakeInput : 0, dt);
     if (!ride.fallen)
       applyBikePose(

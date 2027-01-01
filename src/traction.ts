@@ -18,7 +18,7 @@ const looseGround:Record<ContactSurface,number>={
 // Long-travel trail bikes retain their grip deeper into the speed range. The
 // second value shapes how quickly repeated impacts take grip away above it.
 const looseGroundPace:Record<VehicleId,[startKmh:number,riseKmh:number]>={
- yz450f:[65,55],crf450r:[65,55],ktm450:[65,55],sahara:[50,67],xt660r:[58,51],tiger800:[74,36],africaTwin:[84,31],caloi:[25,120],
+ yz450f:[65,55],crf450r:[65,55],ktm450:[65,55],sahara:[50,67],xt660r:[58,51],tiger660:[72,38],tiger800:[74,36],africaTwin:[84,31],caloi:[25,120],
  pop:[25,100],biz:[25,83],cub:[25,88],urban:[25,95],cg150:[25,79],twister:[40,60],
  r1200gs:[68,40],xj6:[42,58],r15:[42,55],gsx750:[45,60],harley:[40,50], 
 };

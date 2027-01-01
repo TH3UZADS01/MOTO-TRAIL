@@ -6,6 +6,7 @@ import ml from './assets/ml125-model.json';
 import twister from './assets/twister-model.json';
 import gsx from './assets/gsx750-model.json';
 import xt from './assets/xt660r-model.json';
+import sport660 from './assets/tiger660-model.json';
 import tiger from './assets/tiger800-model.json';
 import africa from './assets/africaTwin-model.json';
 import biz from './assets/biz-model.json';
@@ -58,15 +59,15 @@ export function gsMirrorPart(glass:boolean){
  const props=gs.materials[name];
  return new T.Mesh(geometry,new T.MeshStandardMaterial({...props,color:new T.Color().fromArray(props.color),side:T.DoubleSide}));
 }
-export function createImportedBike(id:'yz450f'|'crf450r'|'caloi'|'urban'|'xt660r'|'tiger800'|'gsx750'|'twister'|'r1200gs'|'africaTwin'|'ktm450'|'biz'|'r15'|'xj6'|'harley'){
+export function createImportedBike(id:'yz450f'|'crf450r'|'caloi'|'urban'|'xt660r'|'tiger660'|'tiger800'|'gsx750'|'twister'|'r1200gs'|'africaTwin'|'ktm450'|'biz'|'r15'|'xj6'|'harley'){
  const cross=id==='yz450f'||id==='crf450r';
- const model=cross?{...mx[id],parts:mx.parts}:id==='caloi'?vespa:id==='urban'?ml:id==='xt660r'?xt:id==='tiger800'?tiger:id==='biz'?biz:id==='r15'?r15:id==='xj6'?xj6:id==='harley'?harley:id==='ktm450'?ktm:id==='africaTwin'?africa:id==='gsx750'?gsx:id==='twister'?twister:gs,root=new T.Group();
+ const model=cross?{...mx[id],parts:mx.parts}:id==='caloi'?vespa:id==='urban'?ml:id==='xt660r'?xt:id==='tiger660'?sport660:id==='tiger800'?tiger:id==='biz'?biz:id==='r15'?r15:id==='xj6'?xj6:id==='harley'?harley:id==='ktm450'?ktm:id==='africaTwin'?africa:id==='gsx750'?gsx:id==='twister'?twister:gs,root=new T.Group();
  root.name=id+'-Blender';
  const textures=importedTextures;
  const materials=new Map(Object.entries(model.materials).map(([name,p])=>{
   const material=new T.MeshStandardMaterial({color:new T.Color().fromArray(p.color),roughness:p.roughness,metalness:p.metalness,side:T.DoubleSide});
   material.name=name;
-  if(id==='tiger800'&&name==='Glass'){
+  if((id==='tiger660'||id==='tiger800')&&name==='Glass'){
    material.color.setHex(0xbad9e5);
    Object.assign(material,{transparent:true,opacity:.08,depthWrite:false,roughness:.15,metalness:0});
   }
@@ -147,7 +148,7 @@ export function createImportedBike(id:'yz450f'|'crf450r'|'caloi'|'urban'|'xt660r
    if(id==='africaTwin'&&m.material==='tailLens')mesh.name='Body_TailLens';
    if(id==='twister'&&m.material==='FarolCB')mesh.name='Steering_Headlamp';
    if(p.name==='Body'&&((id==='twister'&&m.material==='LanternaCB')))mesh.name='Body_TailLens';mesh.castShadow=mesh.receiveShadow=true;group.add(mesh);
-   if((id==='harley'&&m.material==='spdglass')||(id==='tiger800'&&m.material==='Glass'))mesh.castShadow=false;
+   if((id==='harley'&&m.material==='spdglass')||((id==='tiger660'||id==='tiger800')&&m.material==='Glass'))mesh.castShadow=false;
   }
  }
  const body=groups.get('Body')!,steering=groups.get('Steering')!;
@@ -188,6 +189,7 @@ export function createImportedBike(id:'yz450f'|'crf450r'|'caloi'|'urban'|'xt660r
  id==='caloi'?createRider(steering,1.43,.088,0x527f9a,.164,.021,-.093,.245,0,.014,{drop:0,sweep:.29},.137,.324):
  id==='urban'?createRider(steering,1.49,.149,0x526b72,.225,.027,-.12,.298,0,-.1,{drop:.08,sweep:.33}):
  id==='xt660r'?createRider(steering,1.6,.201,0x526b72,.25,.09,-.1865,.305,0,-.05,{drop:.048,sweep:.345}):
+ id==='tiger660'?createRider(steering,1.51,.081,0x526b72,.25,.036,-.08,.322,0,-.05,{drop:0,sweep:.31}):
  id==='tiger800'?createRider(steering,1.6,.244,0x526b72,.25,.12,-.20465,.398,0,-.05,{drop:-.065,sweep:.436,sideOffsetZ:-.00335}):
  id==='biz'?createRider(steering,1.46,.125,0x526b72,.205,-.012,-.105,.249,0,-.027,{drop:0,sweep:.12}):
  id==='r15'?createRider(steering,1.39,.038,0x526b72,.235,.012,-.053,.270,.31,-.13,{drop:.41,sweep:.66}):
@@ -201,7 +203,7 @@ export function createImportedBike(id:'yz450f'|'crf450r'|'caloi'|'urban'|'xt660r
  const rider=riderRig.root;body.add(rider);
  const lamp=body.getObjectByName('Steering_Headlamp');
  if(lamp&&lamp.parent!==steering){root.updateMatrixWorld(true);steering.attach(lamp)}
- const paint=materials.get(id==='caloi'||id==='urban'||id==='xt660r'||id==='tiger800'||id==='biz'||id==='r15'||id==='xj6'?'Paint':id==='harley'?'body_color':id==='ktm450'?'Orange_Metal':id==='africaTwin'?'vehicle_generic_smallspecmap_PRIMARY':id==='gsx750'?'Car_Paint_-_Red.001':id==='twister'?'cor_moto.002_Vermelha':'object_8');
+ const paint=materials.get(id==='caloi'||id==='urban'||id==='xt660r'||id==='tiger660'||id==='tiger800'||id==='biz'||id==='r15'||id==='xj6'?'Paint':id==='harley'?'body_color':id==='ktm450'?'Orange_Metal':id==='africaTwin'?'vehicle_generic_smallspecmap_PRIMARY':id==='gsx750'?'Car_Paint_-_Red.001':id==='twister'?'cor_moto.002_Vermelha':'object_8');
  return {root,body,steering,wheels,rider,riderRig,paintMaterials:cross?(id==='yz450f'?[materials.get('FENDERS')!,materials.get('SHROUDS')!,materials.get('FORKGUARD')!]:[materials.get('FORKGUARD')!,materials.get('Honda_Red')!]):paint?[paint]:[]};
 }
 

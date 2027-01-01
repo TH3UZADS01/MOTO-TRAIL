@@ -39,6 +39,7 @@ const validVehicle = (id) =>
     "harley",
     "ktm450","yz450f","crf450r",
     "xt660r",
+    "tiger660",
     "tiger800",
     "sahara",
     "twister",
@@ -58,6 +59,7 @@ const rpmLimit = {
   harley: 6200,
   ktm450: 9500, yz450f:9500, crf450r:9500,
   xt660r: 7500,
+  tiger660: 12000,
   tiger800: 10000,
   sahara: 8500,
   cg150: 9500,
@@ -129,7 +131,7 @@ export function validState(s) {
     (s.clothingDirt === undefined || finite(s.clothingDirt,0,1)) &&
     (s.finish === undefined || finishes.includes(s.finish)) &&
     [s.rimColor,s.boxColor].every(c=>c===undefined||typeof c==='string'&&/^#[0-9a-f]{6}$/i.test(c)) &&
-    (s.kit===undefined||validKit(s.kit)) &&
+    (s.kit===undefined||validKit(s.kit,s.vehicleId)) &&
     (s.mirrors===undefined||validMirror(s.mirrors)) &&
     (s.registration===undefined||validRegistration(s.registration)) &&
     (s.dirt === undefined || finite(s.dirt, 0, 1)) &&

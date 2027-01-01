@@ -13,11 +13,11 @@ export function trailRelief(surface:ContactSurface,x:number,z:number){
 }
 
 // Available compression from normal ride height, in metres.
-const travel:Record<VehicleId,number>={gsx750:.065,twister:.075,xt660r:.13,tiger800:.125,africaTwin:.135,r1200gs:.12,biz:.062,r15:.069,xj6:.073,harley:.06,yz450f:.155,crf450r:.155,ktm450:.15,sahara:.135,cg150:.083,pop:.063,cub:.06,urban:.052,caloi:.047};
+const travel:Record<VehicleId,number>={gsx750:.065,twister:.075,xt660r:.13,tiger660:.075,tiger800:.125,africaTwin:.135,r1200gs:.12,biz:.062,r15:.069,xj6:.073,harley:.06,yz450f:.155,crf450r:.155,ktm450:.15,sahara:.135,cg150:.083,pop:.063,cub:.06,urban:.052,caloi:.047};
 // Effective clearance in metres, including vulnerable exhaust and fairings.
 const clearance:Record<VehicleId,number>={
  harley:.10,gsx750:.13,r15:.15,twister:.16,xj6:.14,caloi:.17,pop:.17,biz:.16,cub:.16,urban:.16,
- cg150:.19,xt660r:.25,tiger800:.23,africaTwin:.25,r1200gs:.21,sahara:.26,yz450f:.334,crf450r:.334,ktm450:.34,
+ cg150:.19,xt660r:.25,tiger660:.15,tiger800:.23,africaTwin:.25,r1200gs:.21,sahara:.26,yz450f:.334,crf450r:.334,ktm450:.34,
 };
 export function underbodyStrike(id:VehicleId,surface:ContactSurface,travel:number,relief:number,speed:number){
  if(surface!=='terra'&&surface!=='cascalho')return 0;

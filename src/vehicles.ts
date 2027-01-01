@@ -1,7 +1,7 @@
 export type VehicleId =
   | "gsx750"
   | "twister"
-  | "xt660r" | "tiger800" | "africaTwin"
+  | "xt660r" | "tiger660" | "tiger800" | "africaTwin"
   | "r1200gs"
   | "pop"
   | "cub"
@@ -66,7 +66,7 @@ export interface VehicleSpec {
     | "gsx750"
     | "twister"
     | "r1200gs"
-    | "xt660r" | "tiger800" | "africaTwin";
+    | "xt660r" | "tiger660" | "tiger800" | "africaTwin";
   pitch: number;
   filter: number;
   mass?: number;
@@ -567,11 +567,24 @@ vehicles.push({
   finalDrive:8.42,centerOfMassRearDistance:.64,braking:.9,
   audio:"engine",pitch:1,filter:3000
 });
+// 2026 Brazilian model. Ratios include primary reduction in finalDrive.
+vehicles.push({
+  ...vehicles.find(v=>v.id==="tiger800")!,
+  id:"tiger660",name:"Triumph Tiger Sport 660",audio:"tiger660",
+  note:"660 cc · tricilíndrica · 95 cv · 6 marchas · 2026",
+  mass:211,wheelbase:1.42,wheelRadius:.315,maxSpeed:210/3.6,eyeHeight:1.51,
+  power:3.25,accelerationScale:.79,stability:1.21,aerodynamicDrag:.00155,
+  gearRatios:[2.89,2.09,1.6,1.328,1.142,1],finalDrive:6.75,
+  idleRpm:1300,peakPowerRpm:11250,redlineRpm:12000,
+  torqueCurve:[{rpm:1300,torqueNm:26},{rpm:3500,torqueNm:48},{rpm:6000,torqueNm:61},
+    {rpm:8250,torqueNm:68},{rpm:11250,torqueNm:59.3},{rpm:12000,torqueNm:53}],
+  centerOfMassHeight:.64,centerOfMassRearDistance:.71
+});
 export const getVehicle = (id: string) =>
   vehicles.find((v) => v.id === id) || vehicles.find((v) => v.id === "pop")!;
 
 // Twister and XJ6 use the available ABS versions in the game.
-export const frontAbsModels:ReadonlySet<VehicleId>=new Set(['tiger800','sahara','africaTwin','r1200gs','twister','r15','xj6']);
+export const frontAbsModels:ReadonlySet<VehicleId>=new Set(['tiger660','tiger800','sahara','africaTwin','r1200gs','twister','r15','xj6']);
 
 // Fuel and freight use the original reference speeds shared with the database.
 export function economySpeed(spec:VehicleSpec){

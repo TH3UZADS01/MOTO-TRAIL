@@ -169,7 +169,9 @@ export const AUDIO_ASSETS = [
 
   { name: "xt-on", bank: "xt660r", load: true },
   { name: "xt-off", bank: "xt660r", load: false },
+  { name: "tiger660-on", bank: "tiger660", load: true },
   { name: "tiger-on", bank: "tiger800", load: true },
+  { name: "tiger660-off", bank: "tiger660", load: false },
   { name: "tiger-off", bank: "tiger800", load: false },
   { name: "ktm450-on-high", bank: "ktm450", load: true },
   { name: "ktm450-off-high", bank: "ktm450", load: false },
@@ -195,6 +197,7 @@ type AudioBank =
   | "wind"
   | "cg150"
   | "xt660r"
+  | "tiger660"
   | "tiger800"
   | "ktm450"
   | "sahara"
@@ -210,6 +213,7 @@ type IdleSoundName =
   | "cg150-idle"
   | "caloi-idle"
   | "xt-idle"
+  | "tiger660-idle"
   | "tiger-idle"
   | "ktm450-idle"
   | "sahara-idle"
@@ -239,6 +243,7 @@ const IDLE_SOUND_BY_BANK: Partial<Record<AudioBank, IdleSoundName>> = {
   moped: "caloi-idle",
   cg150: "cg150-idle",
   xt660r: "xt-idle",
+  tiger660: "tiger660-idle",
   tiger800: "tiger-idle",
   ktm450: "ktm450-idle",
   sahara: "sahara-idle",
@@ -801,7 +806,7 @@ export class Sound {
       filter.frequency.value =
         asset.bank === "r15" ? R15_AUDIO_TUNING.filter :
         asset.bank === "xj6" ? XJ6_AUDIO_TUNING.filter :
-        asset.bank === "harley" || asset.bank === "tiger800" || asset.bank === "africaTwin"
+        asset.bank === "harley" || asset.bank === "tiger660" || asset.bank === "tiger800" || asset.bank === "africaTwin"
           ? AFRICA_AUDIO_TUNING.filter
           : asset.bank === "wind"
           ? 700
@@ -912,7 +917,7 @@ export class Sound {
       filter.frequency.value =
         bank === "r15" ? R15_AUDIO_TUNING.filter :
         bank === "xj6" ? XJ6_AUDIO_TUNING.filter :
-        bank === "harley" || bank === "tiger800" || bank === "africaTwin"
+        bank === "harley" || bank === "tiger660" || bank === "tiger800" || bank === "africaTwin"
           ? AFRICA_AUDIO_TUNING.filter
           : bank === "gsx750"
           ? GSX_AUDIO_TUNING.filter
@@ -1151,7 +1156,7 @@ export class Sound {
     const vehicleTuning =
       spec.audio === "r15" ? R15_AUDIO_TUNING :
       spec.audio === "xj6" ? XJ6_AUDIO_TUNING :
-      spec.audio === "harley" || spec.audio === "tiger800" || spec.audio === "africaTwin"
+      spec.audio === "harley" || spec.audio === "tiger660" || spec.audio === "tiger800" || spec.audio === "africaTwin"
         ? AFRICA_AUDIO_TUNING
         : spec.audio === "gsx750"
           ? GSX_AUDIO_TUNING

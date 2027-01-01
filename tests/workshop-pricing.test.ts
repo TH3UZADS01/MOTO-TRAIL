@@ -7,7 +7,7 @@ import catalog from '../src/workshop-prices.json';
 import {installVisual,workshopQuote} from '../src/workshop-pricing';
 
 test('every workshop option has a positive price matching the cloud catalog',()=>{
- const sql=readFileSync(new URL('../supabase/migrations/043_workshop_prices.sql',import.meta.url),'utf8');
+ const sql=readFileSync(new URL('../supabase/migrations/050_tiger_sport_660.sql',import.meta.url),'utf8');
  assert.deepEqual(JSON.parse(sql.split('$catalog$')[1]),catalog);
  assert.equal(catalog.color,Math.round(prices.paint*100));
  for(const key of colors)assert.ok(catalog[key]>0);
