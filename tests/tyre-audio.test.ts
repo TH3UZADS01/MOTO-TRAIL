@@ -40,7 +40,20 @@ test('a skid follows the sliding wheel and only ducks the corresponding gravel l
  assert.equal(tyreMix(ride).slide,1);
 });
 
-test('rear burnout, lost contact, pause, falls and non-road surfaces',()=>{
+test('grass keeps the dirt rolling and skid sounds across the transition',()=>{
+ const ride=state('terra'),rolling=tyreMix(ride);
+ ride.frontContact.surface='grama';
+ assert.deepEqual(tyreMix(ride),rolling);
+ ride.rearContact.surface='grama';
+ assert.deepEqual(tyreMix(ride),rolling);
+ ride.frontBrakeSlip=1;
+ assert.deepEqual(tyreMix(ride),tyreMix({...state('terra'),frontBrakeSlip:1}));
+ ride.frontBrakeSlip=0;
+ ride.rearContact.surface='asfalto';
+ assert.equal(tyreMix(ride).roll,rolling.roll/2);
+});
+
+test('rear burnout, lost contact, pause and falls',()=>{
  const ride=state('asfalto');
  ride.speed=0;ride.burnoutSpeed=12;
  assert.deepEqual(tyreMix(ride),{...silent,slide:1});
@@ -50,5 +63,5 @@ test('rear burnout, lost contact, pause, falls and non-road surfaces',()=>{
  assert.deepEqual(tyreMix(ride),silent);
  assert.deepEqual(tyreMix(),silent);
  assert.deepEqual(tyreMix({...state('terra'),fallen:true}),silent);
- assert.deepEqual(tyreMix(state('grama')),silent);
+ assert.deepEqual(tyreMix({...state('grama'),speed:0}),silent);
 });

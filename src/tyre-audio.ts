@@ -5,7 +5,7 @@ export type TyreState=Pick<Ride,'speed'|'frontContact'|'rearContact'|'frontBrake
 const files={roll:'gravel.mp3',dirt:'braking-on-gravel.mp3',slide:'slide.wav'};
 type Track=keyof typeof files;
 const clamp=(x:number)=>Math.max(0,Math.min(1,x));
-const loose=(w:WheelContact)=>w.surface==='terra'||w.surface==='cascalho'||w.surface==='areia'||w.surface==='lama';
+const loose=(w:WheelContact)=>w.surface==='terra'||w.surface==='grama'||w.surface==='cascalho'||w.surface==='areia'||w.surface==='lama';
 
 export function tyreMix(ride?:TyreState){
  const mix={roll:0,dirt:0,slide:0};
