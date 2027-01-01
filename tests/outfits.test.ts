@@ -4,7 +4,7 @@ import {Color,Group,Mesh,Object3D,Raycaster,Vector3} from 'three';
 import {stormHelmet} from '../src/storm-helmet';
 import {assignLocalBikeLayer,LOCAL_BIKE_LAYER} from '../src/rear-view-mirror';
 import {createRider} from '../src/rider';
-import {backpacks,type Backpack,skinTones,outfits,type Outfit,clothingSettings,choices} from '../src/outfits';
+import {backpacks,backpackCapacity,equipBackpack,type Backpack,skinTones,outfits,type Outfit,clothingSettings,choices} from '../src/outfits';
 import {validateProgress} from '../src/save-schema';
 import {activeColors,helmetId,selectHelmet} from '../src/outfits';
 
@@ -210,6 +210,16 @@ test('mixing garments preserves the selected cut, straps, dyes and helmet',()=>{
  rig.setOutfit({});
  assert.ok(slides.every(m=>m.geometry.name!=='Chinelo nuvem'));
 });
+test('Retirar ou trocar a mochila exige espaço para todos os itens pessoais',()=>{
+ for(const id of Object.keys(backpacks) as Backpack[]){
+  const parts={backpack:'motoboy' as Backpack};
+  assert.equal(equipBackpack(parts,id,backpackCapacity[id]+1),false);
+  assert.equal(parts.backpack,'motoboy');
+  assert.equal(equipBackpack(parts,id,backpackCapacity[id]),true);
+  assert.equal(parts.backpack,id);
+ }
+});
+
 test('backpacks migrate independently of jackets and resize on both riders',()=>{
  for(const top of ['viajeiro','motoboy']){
   const legacy=validateProgress({settings:{parts:{top}}}).settings!;

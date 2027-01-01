@@ -928,7 +928,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   const previewOutfit=mountOutfitMenu(renderer,settings,()=>{
     dressLocalRider();
     save(settings);
-  },()=>dressLocalRider());
+  },()=>dressLocalRider(),()=>career.state.needs);
   const riderMenu = el("rider-pause") as HTMLSelectElement;
   riderMenu.value = settings.femaleRider ? "female" : "male";
   riderMenu.onchange = () => {

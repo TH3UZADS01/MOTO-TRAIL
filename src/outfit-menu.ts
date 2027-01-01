@@ -1,14 +1,15 @@
 import * as T from 'three';
 import {createRider} from './rider';
-import {isSneaker,jordanColors,airForceColors,backpacks,backpackCapacity,backpackFor,type Backpack,skinTones,partKeys,sourceFor,type PieceId,choices,outfits,activeColors,helmetId,helmets,type RiderColors} from './outfits';
+import {isSneaker,jordanColors,airForceColors,backpacks,backpackCapacity,backpackFor,equipBackpack,type Backpack,skinTones,partKeys,sourceFor,type PieceId,choices,outfits,activeColors,helmetId,helmets,type RiderColors} from './outfits';
 import type {Settings} from './settings';
 import {hasExpeditionJacket,jacketUnlockHint} from './expedition-rewards';
 import {localProgress} from './save-store';
+import {countItems} from './needs';
 import {clearJacketPrint,localJacketTexture,readJacketPrint,saveJacketPrint} from './jacket-print';
 
 // Render a still only on opening the panel or changing the outfit. Reuse
 // the game's WebGL context, with a separate rig so the ride stays untouched.
-export function mountOutfitMenu(renderer:T.WebGLRenderer, settings:Settings, changed:()=>void, printChanged=()=>{}){
+export function mountOutfitMenu(renderer:T.WebGLRenderer, settings:Settings, changed:()=>void, printChanged=()=>{},inventory=()=>localProgress().read().data.career.needs){
  const canvas=document.querySelector<HTMLCanvasElement>('#outfit-view')!;
  const scene=new T.Scene();
  const camera=new T.OrthographicCamera(-.64,.64,.96,-.96,.1,10);
@@ -75,13 +76,33 @@ export function mountOutfitMenu(renderer:T.WebGLRenderer, settings:Settings, cha
  const packLabel=document.createElement('label'),pack=document.createElement('select');
  packLabel.className='bike-choice';
  pack.id='wear-backpack';
- for(const [id,title] of Object.entries(backpacks))pack.add(new Option(title+" · "+backpackCapacity[id as Backpack]+" itens",id));
+ for(const id of Object.keys(backpacks))pack.add(new Option('',id));
+ const packHint=document.createElement('small');
+ function itemCount(){
+  const n=inventory();
+  return n?countItems(n):0;
+ }
+ function refreshPack(){
+  const used=itemCount();
+  pack.value=backpackFor(settings.parts);
+  for(const option of Array.from(pack.options)){
+   const id=option.value as Backpack,limit=backpackCapacity[id],excess=used-limit;
+   option.disabled=excess>0;
+   option.textContent=backpacks[id]+' · '+limit+' itens'+(excess>0?' · excede em '+excess:'');
+  }
+  packHint.textContent=used+(used===1?' item pessoal':' itens pessoais')+(used>backpackCapacity.none?' · Use itens para liberar as opções menores.':'');
+ }
+ pack.onfocus=refreshPack;
+ pack.onpointerdown=refreshPack;
  pack.onchange=()=>{
-  settings.parts.backpack=pack.value as Backpack;
+  if(!equipBackpack(settings.parts,pack.value as Backpack,itemCount())){
+   refreshPack();
+   return;
+  }
   angle=settings.femaleRider&&settings.parts.hair==='loose'?previewAngle():Math.PI-.49;
   changed();draw();
  };
- packLabel.append('Mochila',pack);
+ packLabel.append('Mochila',pack,packHint);
  mix.append(packLabel);
  const printControls=document.createElement('div');
  const printLabel=document.createElement('label');
@@ -135,7 +156,7 @@ export function mountOutfitMenu(renderer:T.WebGLRenderer, settings:Settings, cha
  function controls(){
   hairLabel.style.display=settings.femaleRider?'':'none';
   hair.value=settings.parts.hair??'tied';
-  pack.value=backpackFor(settings.parts);
+  refreshPack();
   const [id,pants,shoes,gloves]=partKeys.map(k=>sourceFor(settings,k));
   const jacketUnlocked=hasExpeditionJacket(localProgress().read().data.career);
   printControls.hidden=id!=='couro'||!jacketUnlocked;

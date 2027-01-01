@@ -68,6 +68,11 @@ export const backpacks={
 export type Backpack=keyof typeof backpacks;
 export const backpackCapacity:Record<Backpack,number>={none:8,small:10,medium:12,viajeiro:14,large:16,motoboy:20};
 export type Parts=Partial<Record<typeof partKeys[number],PieceId>> & {backpack?:Backpack;hair?:'loose'};
+export function equipBackpack(parts:Parts,pack:Backpack,used:number){
+ if(!Object.hasOwn(backpacks,pack)||used>backpackCapacity[pack])return false;
+ parts.backpack=pack;
+ return true;
+}
 export function backpackFor(parts:Parts):Backpack{
  const id=parts.backpack;
  if(id===undefined&&(parts.top==='motoboy'||parts.top==='viajeiro'))return parts.top;
