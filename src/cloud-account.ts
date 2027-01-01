@@ -153,6 +153,12 @@ export class CloudAccount implements InitialProgressBackend {
    throw new Error('A cópia remota não pôde ser lida com segurança.');
   return {document,linkedAt:row.saved_at,cloudRevision:row.cloud_revision};
  }
+ async claimTiger660(expected:number){
+  const result=await this.client.rpc('moto_claim_tiger660',{p_device:this.device,p_expected:expected}).maybeSingle();
+  if(result.error?.code==='PGRST202')return null; // Older servers have no campaign.
+  const row=checked(result) as {document:unknown;saved_at:string;cloud_revision:number}|null;
+  return row?this.snapshot(row):null;
+ }
  async read(owner:string){
   const row=checked(await this.client.from('moto_progress').select('document,saved_at,cloud_revision').eq('owner_id',owner).maybeSingle());
   return row?this.snapshot(row):null;

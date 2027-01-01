@@ -67,7 +67,8 @@ export async function prepareCloudProfile(){
   window.addEventListener('offline',()=>service.offline());
   window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
   window.addEventListener('pagehide',()=>service.stop(),{once:true});
-  bootNotice(['clean','pending'].includes(service.state)?'':syncText[service.state]+'. Abra Moto Trail Cloud para conferir.');
+  if(service.receivedTiger660)bootNotice('Feliz Ano Novo! A Triumph Tiger Sport 660 é seu presente e já está na garagem.');
+  else bootNotice(['clean','pending'].includes(service.state)?'':syncText[service.state]+'. Abra Moto Trail Cloud para conferir.');
  }catch{bootNotice('O progresso da conta está indisponível. Você pode tentar novamente pelo Moto Trail Cloud.')}
  finally{
   if(!currentOwner())releaseProfile?.();

@@ -1844,3 +1844,42 @@ test('4341: retry a rejected ride after upgrading the server, keeping the origin
  const c=(await a.read(owner))!.document.data.career;
  assert.equal(c.money,23942.9+reward);assert.deepEqual(c.homes,[6]);assert.equal(c.sleepHours,6);
 });
+
+for(const eligible of [true,false])test('051: Tiger Sport New Year gift for '+(eligible?'existing':'new')+' accounts',async t=>{
+ const seed=profileStore(storage(),null).read();
+ seed.data.career.money=70000;
+ const {pg,owner,a,deviceA}=await cloudFixture(t,seed,true);
+ await pg.exec('reset role');
+ await migrate050(pg);
+ await pg.exec('alter table auth.users add column created_at timestamptz, add column is_anonymous boolean default false');
+ await pg.query('update auth.users set created_at=$1',[eligible?'2027-01-01T19:25:06Z':'2027-01-01T19:25:07Z']);
+ await pg.exec(await readFile(new URL('../supabase/migrations/051_tiger660_new_year.sql',import.meta.url),'utf8'));
+ await pg.exec('set role authenticated');
+ await assert.rejects(pg.query('select * from moto_private.tiger660_new_year'));
+ const disk=storage(),store=profileStore(disk,owner);
+ a.claimTiger660=async expected=>{
+  const grant=await pg.query('select * from public.moto_claim_tiger660($1,$2)',[deviceA,expected]);
+  return grant.rows.length?await a.read(owner):null;
+ };
+ const sync=new ProgressSync(owner,disk,a,()=>true);t.after(()=>sync.stop());
+ await sync.sync({boot:true});
+ assert.equal(sync.state,'clean',sync.message);
+ assert.equal(sync.receivedTiger660,eligible);
+ const first=store.read();
+ assert.equal(first.data.career.money,70000);
+ assert.equal(first.data.career.owned.includes('tiger660'),eligible);
+ if(eligible){
+  assert.deepEqual(first.data.career.garage.tiger660,{...factory(),km:0});
+  sync.record(first,store.update(d=>sellVehicle(d.career as Career,'tiger660','pop')));
+ }else{
+  sync.record(first,store.update(d=>buyVehicle(d.career as Career,'tiger660')));
+ }
+ await sync.sync({inspect:true});
+ assert.equal(sync.state,'clean',sync.message);
+ const next=new ProgressSync(owner,storage(),a,()=>true);t.after(()=>next.stop());
+ await next.sync({boot:true});
+ assert.equal(next.state,'clean',next.message);
+ assert.equal(next.receivedTiger660,false);
+ assert.equal(next.local?.data.career.owned.includes('tiger660'),!eligible);
+ if(!eligible)assert.equal(next.local?.data.career.money,7010);
+});

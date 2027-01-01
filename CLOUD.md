@@ -154,3 +154,9 @@ O teste entra com o SDK, insere um documento, grava uma atualização, repete a 
 - Chrome e Edge usaram perfis separados e as funções reais do banco local, com autenticação de teste. O segundo navegador assumiu a escrita e recuperou a mesma compra. A janela estreita com toque simulado não substitui um teste em Android físico.
 - O build de produção passou. Uma configuração de teste contendo um valor fictício de chave privada foi recusada antes da geração dos arquivos.
 - O deploy público, a entrega real de e-mails, o ganho de FPS em aparelhos móveis e a recuperação a partir de um backup hospedado não foram medidos nesta auditoria. A aprovação para produção continua pendente da homologação no projeto de destino.
+
+## Presente de Ano Novo de 2027
+
+Aplique as migrações 050 e 051 nessa ordem antes de publicar o cliente. A 050 cadastra a Tiger Sport 660 por R$ 62.990. A 051 registra as contas não anônimas criadas antes de 01/01/2027 às 16h25min07s de Brasília, horário do commit de lançamento da moto.
+
+No próximo início solo conectado, o jogo conclui a sincronização antes de solicitar a entrega. A função verifica a sessão de escrita e a revisão do progresso. A moto entra na garagem com zero quilômetro, sem descontar dinheiro ou trocar a moto em uso. Quem já tem a Tiger conserva a própria moto e seus acessórios. O registro de entrega fica separado do save para impedir novas entregas após venda, troca de dispositivo ou restauração de backup. Visitantes e contas criadas a partir do corte seguem o fluxo normal de compra.

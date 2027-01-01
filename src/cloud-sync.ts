@@ -15,6 +15,7 @@ export type PixRequest={mode:'open'}|{mode:'lookup'|'send';key:string;cents:numb
 export type PixResult={key:string;name:string|null;limit:number;delta:number;
  history:{id:string;sent:string;amount:number;handle:string;received:boolean}[]};
 export interface SyncBackend {
+ claimTiger660?(expected:number):Promise<Snapshot|null>;
  replace?(owner:string,expected:number,document:ProgressSave):Promise<Snapshot|null>;
  pix?(expected:number,id:string,request:PixRequest):Promise<{row:Snapshot;info:PixResult}>;
  read(owner:string):Promise<Snapshot|null>;
@@ -562,6 +563,20 @@ export class ProgressSync {
   });
   return this.flight;
  }
+ receivedTiger660=false;
+ private async newYearGift(){
+  // Only at solo boot, after the offline journal has been accepted.
+  const base=this.confirmed;
+  if(!this.db.claimTiger660||this.state!=='clean'||this.pending||!base?.cloudRevision||!same(this.local,base.document))return;
+  const gift=await this.db.claimTiger660(base.cloudRevision);
+  if(!gift)return;
+  if(gift.cloudRevision!==base.cloudRevision+1||gift.document.progressId!==base.document.progressId||
+     !gift.document.data.career.owned.includes('tiger660')||!same(this.local,base.document)){
+   this.remote=gift;this.status('conflict');return;
+  }
+  this.install(gift);
+  this.receivedTiger660=true;
+ }
  private async perform(options:{boot?:boolean;inspect?:boolean;resolvePreferences?:boolean}){
   if(this.journalUnavailable)return;
   if(!this.online()){this.offline();return}
@@ -575,7 +590,10 @@ export class ProgressSync {
    const choosing=!!options.resolvePreferences;
    if(this.state==='conflict'&&!choosing)return;
    if(choosing && !preferencesOnly(local,row.document)){this.status('conflict','Esta versão alteraria dados de jogo já confirmados.');return}
-   if(!this.pending && !choosing)return;
+   if(!this.pending && !choosing){
+    if(options.boot)await this.newYearGift();
+    return;
+   }
    if(this.disk.getItem(this.key('cloud-offline-economy'))==='overflow' && !preferencesOnly(local,row.document) && !this.operations().length){
     this.status('conflict','O progresso offline está neste dispositivo e aguarda validação econômica.');return;
    }
@@ -616,6 +634,7 @@ export class ProgressSync {
     this.acknowledge(saved);expected=saved.cloudRevision;previous=saved.document;
    }
    this.retry=0;this.retryAt=0;clearTimeout(this.retryTimer);
+   if(options.boot)await this.newYearGift();
   }catch(err){
    if(err instanceof WriterConflict){
     this.nextRenewal=0;this.ready=false;this.status(this.hadLease?'displaced':'occupied');return;

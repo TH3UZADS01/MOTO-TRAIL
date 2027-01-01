@@ -21,7 +21,7 @@ import {CARAMELO_PET_TUNING,createCarameloPet} from './caramelos-mission';
 const contactOffsets:Record<VehicleId,[number,number]>={
  sahara:[-.0022,-.0007],cg150:[-.0054,.0199],pop:[0,.0054],cub:[-.0036,-.0018],
  urban:[0,0],caloi:[-.00115,.00015],gsx750:[-.0098,-.0036],twister:[-.0056,-.0025],
- r1200gs:[-.0016,-.0039],xt660r:[-.0055,-.003],tiger660:[-.005,-.002],tiger800:[-.0052,.0001],africaTwin:[-.0041,-.0006],biz:[-.0017,-.0008],r15:[-.0028,-.0013],xj6:[-.0043,-.0023],harley:[-.0051,.0002],yz450f:[-.00358,-.00155],crf450r:[-.00358,-.00155],ktm450:[-.0051,-.0041]
+ r1200gs:[-.0016,-.0039],xt660r:[-.0055,-.003],tiger660:[-.0031,.0009],tiger800:[-.0052,.0001],africaTwin:[-.0041,-.0006],biz:[-.0017,-.0008],r15:[-.0028,-.0013],xj6:[-.0043,-.0023],harley:[-.0051,.0002],yz450f:[-.00358,-.00155],crf450r:[-.00358,-.00155],ktm450:[-.0051,-.0041]
 };
 function baseBike(id:VehicleId){
  if(id==='sahara')return createSahara();
