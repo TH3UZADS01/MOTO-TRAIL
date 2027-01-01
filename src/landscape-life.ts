@@ -61,7 +61,7 @@ export function makeLandscapeLife(scene:T.Scene,grove:Grove){
     if(distance>40**2)continue;
     for(let k=0;k<24&&n<192;k++){
      const seed=k*2.4+p.x,phase=(time*(.13+.018*Math.sin(seed))+k*.618+Math.abs(p.z))%1;
-     // Anchor each spiral in one of the six lobes of floweringTree.
+     // Distribute the falling petals around the crown.
      const branch=k%6*Math.PI/3+.32,r=(2.44+.9*Math.cos(seed))*p.scale;
      const drift=k%3===0?phase*(.64+.36*Math.cos(k)):0;
      const s=Math.min(1,phase*8,(1-phase)*14,(1600-distance)/450);

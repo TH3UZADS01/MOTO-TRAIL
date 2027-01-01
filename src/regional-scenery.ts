@@ -1,3 +1,4 @@
+import {shrubPose} from './shrubs';
 import * as T from 'three';
 import type {Batch} from './interior-scenery';
 import {tracks,stations,villages} from './map-layout';
@@ -93,7 +94,7 @@ export function ironCrossing(b:Batch){
  for(let i=0;i<36;i++){
   const p=offset(railSpan,i*tau/36,21+Math.sin(i)*2,0),y=height(p.x,p.z);
   if(y<11.9||nearRoute(p.x,p.z,6))continue;
-  b.part('crown',p.x,y+.36,p.z,1.5,.92,1.23,i%2?0x508639:0x637434,i);
+  b.shrubs.push(shrubPose(p.x,y,p.z,2.7,1.28,i));
  }
  for(let z=-30;z<=30;z+=6){
   const q=offset(railSpan,a,0,z),y=roadBed(q.x,q.z),part=frame(b,q,a,y);
@@ -198,20 +199,10 @@ function thornScrub(b:Batch,p:Point,k:number){
    part('pole',1.75*Math.cos(a),5.5,1.75*Math.sin(a),.42,5,.43,wood,-a,0,-1);
    part('flower',4*Math.cos(a),6.64+Math.sin(i*5),4*Math.sin(a),4.64,1.86,3.6,i%2?0x707c22:0x99a236,a);
   }
- }else if(k%3===0){
-  for(let i=-4;i<=4;i++){
-   const h=5.5-Math.abs(i)*.57;
-   part('pole',i*.52,h*.43,Math.sin(i*7),.47,h,.5,0x42805c,0,.24*Math.sin(i),-i*.2);
-  }
  }else{
-  const h=(k%2?10:14)*s;
-  part('pole',0,h*.46,0,1,h*1.11,1.02,0x226948);
-  for(const side of [-1,1]){
-   const y=h*(.4+side*.091);
-   part('pole',side,y,0,.69,2.85,.73,0x387954,0,0,side*1.22);
-   part('pole',side*2.12,y+1.96,0,.72,4.12,.72,0x398659);
-   part('flower',side*2.12,y+4,0,.44,.34,.42,0xff5772);
-  }
+  // These roadside plants are decorative. Retain their two height ranges.
+  const h=k%3===0?5.5:(k%2?10:14)*s;
+  b.cacti.push({x:p.x,y:height(p.x,p.z),z:p.z,scale:h/9,angle:k,color:0xffffff});
  }
 }
 
@@ -225,7 +216,7 @@ export function regionalScenery(add:Add,clear:(x:number,z:number)=>boolean){
   const list=blossoms.get(key)??[];
   list.push({...p,color,y:height(p.x,p.z),scale:s,dx:center.x-p.x,dz:center.z-p.z});blossoms.set(key,list);
   add(p,(b,near)=>{
-   floweringTree(b,p,color,tips[k%3],s);
+   b.ipes.push({...p,y:height(p.x,p.z),scale:s,color});
    for(let j=0;j<14;j++){
     const inward=((j+.5*Math.sin(i+j))/14)**2;
     const r=offset(center,p.angle,side*width*.5*(1-inward),7*Math.sin(j*8+i+side*1.7));

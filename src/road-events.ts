@@ -1,3 +1,4 @@
+import {addRocks,RockBatch,type RockPose} from './rocks';
 import {natureMaterial} from './nature-materials';
 import * as T from 'three';
 import {adventure} from './adventure-tuning';
@@ -79,7 +80,6 @@ export class RoadEvents{
    let material=this.materials.get(color);
    if((kind==='tree'||kind==='log')&&shape==='log')material=natureMaterial(h<.1?'rings':'bark',color);
    else if(kind==='tree'&&shape==='rock')material=natureMaterial('leaves',color);
-   else if((kind==='rocks'||kind==='slide')&&shape==='rock')material=natureMaterial('rock',color);
    if(!material){
     material=new T.MeshStandardMaterial({color,roughness:.95});
     this.materials.set(color,material);
@@ -107,8 +107,12 @@ export class RoadEvents{
    works(piece,width);
   }else if(kind==='sand')piece('rock',0xe1c78d,0,.13,0,span,.38,3.3);
   else if(kind==='slide'||kind==='rocks'){
-   if(kind==='slide')piece('rock',0xaa7953,0,.08,0,2.6,.58,3.6);
-   for(const [x,z,r] of [[-.55,-.6,.63],[.45,.45,.74],[.1,1.15,.46]])piece('rock',0x786f60,x,r*.25,z,r,r*.82,r);
+   const stones:RockPose[]=[];
+   if(kind==='slide')stones.push({matrix:new T.Matrix4().makeScale(2.6,.58,3.6).setPosition(0,.08,0),color:0xaa7953});
+   for(const [x,z,r] of [[-.55,-.6,.63],[.45,.45,.74],[.1,1.15,.46]]){
+    stones.push({matrix:new T.Matrix4().makeScale(r,r*.82,r).setPosition(x,r*.25,z),color:0x786f60});
+   }
+   addRocks(group,stones,false,'event');
   }
   return group;
  }
@@ -150,6 +154,9 @@ export class RoadEvents{
    const e=this.active[i];
    if(e.until<=this.elapsed||(e.until!==Infinity&&protectedPoints.some(q=>dist(q,e.group.position)<config.clearance))){this.remove(i);continue}
    const range=dist(p,e.notice);
+   if(e.kind==='rocks'||e.kind==='slide')for(const child of e.group.children){
+    if(child instanceof RockBatch)child.selectLevel(range);
+   }
    if(e.kind==='animals'&&e.until!==Infinity&&e.notice.crossingAt===undefined&&range<=config.crossingRange){
     e.notice.crossingAt=this.elapsed*1000;
     e.until=this.elapsed+config.crossingSeconds;
@@ -241,6 +248,9 @@ export class RoadEvents{
  }
  dispose(){
   while(this.active.length)this.remove(0);
+  for(const groups of this.pool.values())for(const group of groups){
+   for(const child of group.children)if(child instanceof RockBatch)child.dispose();
+  }
   this.pool.clear();for(const g of this.geometry.values())g.dispose();for(const m of this.materials.values())m.dispose();
   this.geometry.clear();this.materials.clear();this.recent.clear();
  }

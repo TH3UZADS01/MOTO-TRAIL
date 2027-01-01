@@ -1,6 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {InstancedMesh} from 'three';
+import {PalmBatch} from '../src/palm';
+import {BroadleafBatch} from '../src/broadleaf';
+import {InstancedMesh,Matrix4} from 'three';
 import {biomeAt,biomeColor,plantAt,keepWildDetail,wildDetailArea,wildVerge} from '../src/biomes';
 import {tracks,riverX,riverEnd,creekX,horizons} from '../src/map-layout';
 import {vegetationFactory} from '../src/vegetation';
@@ -12,7 +14,7 @@ test('vegetation instance bounds are finite and trunk colliders match placements
 });
 
 test('wild plants and rocks stop outside the verge even when route searches hit their radius limit',()=>{
- for(const kind of ['pine','broadleaf','palm','grass','shrub','cactus',undefined] as const){
+ for(const kind of ['broadleaf','palm','grass','shrub','cactus',undefined] as const){
   for(let x=-800;x<=800;x+=13){
    assert.ok(keepWildDetail(x,0,28,kind));
    for(const d of [wildVerge,56,Infinity])assert.equal(keepWildDetail(x,0,d,kind),false);
@@ -31,7 +33,7 @@ test('riverbanks and mountain views retain scenery beyond the road verge',()=>{
   assert.ok(wildDetailArea(p.x+250,p.z,Infinity));
  }
 });
-test('only retained trees have trunk instances and colliders, with no unused slots',()=>{
+test('retained broadleaves combine crown and trunk with one collider and no unused slots',()=>{
  const make=vegetationFactory();
  const sample={y:2,z:-3000,s:1,r:.55,rotation:1,tint:.3};
  const trees=Array.from({length:120},(_,i)=>({...sample,x:i*5})).filter(p=>keepWildDetail(p.x,p.z,p.x/5));
@@ -41,12 +43,51 @@ test('only retained trees have trunk instances and colliders, with no unused slo
  let instances=0;
  group.traverse(o=>{
   if(!(o instanceof InstancedMesh))return;
+  assert.ok(o instanceof BroadleafBatch);
   assert.equal(o.instanceMatrix.count,o.count);
   assert.ok(o.count>0);
   instances+=o.count;
  });
- assert.equal(instances,trees.length*2);
+ assert.equal(instances,trees.length);
  const empty=make([]);
  assert.equal(empty.hits.length,0);
  empty.group.traverse(o=>assert.ok(!(o instanceof InstancedMesh)));
+});
+
+test('green trees keep transforms and colliders across LOD changes alongside palms',()=>{
+ const make=vegetationFactory();
+ const trees=(['broadleaf','palm'] as const).map((kind,i)=>({kind,x:10+i,y:3,z:20,r:.5,s:2,tint:.5,rotation:1}));
+ const {group,hits}=make(trees);
+ const palm=group.children.find(o=>o instanceof PalmBatch);
+ assert.ok(palm instanceof PalmBatch);
+ assert.equal(palm.count,1);
+ const batch=group.children.find(o=>o instanceof BroadleafBatch);
+ assert.ok(batch instanceof BroadleafBatch);
+ assert.equal(batch.count,1);
+ const pose=new Matrix4();
+ for(const [distance,triangles,palmTriangles] of [[0,1298,376],[45,438,136],[145,4,4],[12,1298,376]]){
+  palm.selectLevel(distance);
+  assert.equal(palm.geometry.index!.count/3,palmTriangles);
+  assert.equal(palm.castShadow,distance<145);
+  palm.getMatrixAt(0,pose);
+  assert.deepEqual(pose.elements.slice(12,15),[11,3,20]);
+  batch.selectLevel(distance);
+  assert.equal(batch.geometry.index!.count/3,triangles);
+  assert.equal(batch.castShadow,distance<145);
+  batch.getMatrixAt(0,pose);
+  assert.deepEqual(pose.elements.slice(12,15),[10,3,20]);
+  assert.deepEqual(hits,trees.map(({x,z})=>({x,z,r:.9})));
+ }
+ assert.equal(group.children.filter(o=>o instanceof InstancedMesh).reduce((n,o)=>n+o.count,0),2);
+});
+
+test('former pine samples leave no mesh or obstacle without moving adjacent trees',()=>{
+ const make=vegetationFactory();
+ const p={x:100,y:2,z:-3000,s:1,r:.25,rotation:1,tint:.35};
+ assert.equal(plantAt(p.x,p.z,p.r),undefined);
+ const {group,hits}=make([p]);
+ assert.deepEqual(hits,[]);
+ group.traverse(o=>assert.ok(!(o instanceof InstancedMesh)));
+ const mixed=make([p,{...p,x:102,r:.75}]);
+ assert.deepEqual(mixed.hits,[{x:102,z:p.z,r:.45}]);
 });

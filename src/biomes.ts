@@ -32,10 +32,19 @@ export function biomeColor(x:number,z:number,c=new T.Color()){
  for(const k of toneKeys){const w=weights[k],t=tones[k];c.r+=t.r*w;c.g+=t.g*w;c.b+=t.b*w}
  return c.multiplyScalar(.96+.04*Math.sin(x/71)*Math.cos(z/83));
 }
-export type Plant='broadleaf'|'pine'|'palm'|'cactus'|'shrub'|'grass';
-export function plantAt(x:number,z:number,r:number):Plant{const b=biomeAt(x,z);if(r<b.coast)return x>shoreline(z)-65?'grass':r<b.coast*.55?'palm':'shrub';r-=b.coast;if(r<b.dry)return r<b.dry*.36?'cactus':r<b.dry*.72?'shrub':'grass';r-=b.dry;if(r<b.forest)return r<b.forest*.5?'pine':'broadleaf';return r-b.forest<(b.pasture+b.urban)*.22?'broadleaf':r-b.forest<(b.pasture+b.urban)*.55?'shrub':'grass'}
+export type Plant='broadleaf'|'palm'|'cactus'|'shrub'|'grass';
+export function plantAt(x:number,z:number,r:number):Plant|undefined{
+ const b=biomeAt(x,z);
+ if(r<b.coast)return x>shoreline(z)-65?'grass':r<b.coast*.55?'palm':'shrub';
+ r-=b.coast;
+ if(r<b.dry)return r<b.dry*.36?'cactus':r<b.dry*.72?'shrub':'grass';
+ r-=b.dry;
+ // Leave the removed conifer slots empty without shifting the remaining distribution.
+ if(r<b.forest)return r<b.forest*.5?undefined:'broadleaf';
+ return r-b.forest<(b.pasture+b.urban)*.22?'broadleaf':r-b.forest<(b.pasture+b.urban)*.55?'shrub':'grass';
+}
 
-export const isTree=(kind:Plant)=>kind==='broadleaf'||kind==='pine'||kind==='palm';
+export const isTree=(kind:Plant)=>kind==='broadleaf'||kind==='palm';
 export const detailVerge=56;
 export const cropRoads=new Set(['roca','baixio','farm','fields','vale-milho','atalho-pasto','via-da-estacao']);
 

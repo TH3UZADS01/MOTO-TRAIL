@@ -1,3 +1,4 @@
+import {RockBatch} from '../src/rocks';
 import {quoteTow,towArrival} from '../src/towing';
 import {onProperty} from '../src/parking.mjs';
 import {homePrices} from '../src/home-catalog';
@@ -13,11 +14,7 @@ import {underRoof} from '../src/rain';
 import {Ride} from '../src/riding';
 import {routes,road,lakes,nearest,nearestRoute,stations,ground} from '../src/terrain';
 // Canvas drawing is irrelevant to the geometry/collision test; no browser is emulated.
-const context={
- fillStyle:'',strokeStyle:'',lineWidth:0,font:'',textAlign:'',
- fillRect(){},strokeRect(){},fillText(){},beginPath(){},moveTo(){},lineTo(){},
- closePath(){},fill(){},stroke(){},quadraticCurveTo(){},translate(){},rotate(){},
-};
+import {context} from './canvas-stub';
 (globalThis as any).document={createElement:()=>({width:0,height:0,getContext:()=>context})};
 function settle(world:ReturnType<typeof makeWorld>,x:number,z:number){world.update(x,z,0);for(let i=1;i<3000&&world.queue.pending;i++)world.update(x,z,i*1000/60);assert.ok(world.ready)}
 test('fixed and streamed rocks block walkers and crossing motorcycle paths at their visible ends',()=>{
@@ -25,14 +22,12 @@ test('fixed and streamed rocks block walkers and crossing motorcycle paths at th
  const site={x:lakes[1].x+lakes[1].r,z:lakes[1].z};settle(world,site.x,site.z);
  let fixed=0,streamed=0;
  scene.traverse(mesh=>{
-  if(!(mesh instanceof T.Mesh)||!(mesh.geometry instanceof T.DodecahedronGeometry))return;
+  if(!(mesh instanceof RockBatch)||!['shore','wild'].includes(mesh.source))return;
   const bounds=mesh.geometry.boundingBox!;
-  const instanced=mesh instanceof T.InstancedMesh;
-  if(instanced&&!mesh.instanceColor)assert.equal(mesh.instanceMatrix.count,mesh.count);
-  for(let i=0;i<(instanced?mesh.count:1);i++){
+  assert.equal(mesh.instanceMatrix.count,mesh.count);
+  for(let i=0;i<mesh.count;i++){
    const matrix=new T.Matrix4();
-   if(instanced)mesh.getMatrixAt(i,matrix);else mesh.updateMatrix();
-   if(!instanced)matrix.copy(mesh.matrix);
+   mesh.getMatrixAt(i,matrix);
    const center=new T.Vector3().setFromMatrixPosition(matrix);
    if(Math.abs(Math.round(center.x/256)-Math.round(site.x/256))>1||Math.abs(Math.round(center.z/256)-Math.round(site.z/256))>1)continue;
    const hit=obstacles.find(o=>Math.hypot(o.x-center.x,o.z-center.z)<.001);
@@ -41,7 +36,7 @@ test('fixed and streamed rocks block walkers and crossing motorcycle paths at th
    assert.ok(blocked(hit,end.x,end.z,.23));
    const start=new T.Vector3(bounds.max.x+1,0,0).applyMatrix4(matrix);
    assert.ok(wallImpact(hit,start.x,start.z,center.x-start.x,center.z-start.z,.35)>0);
-   if(instanced)streamed++;else fixed++;
+   if(mesh.source==='wild')streamed++;else fixed++;
   }
  });
  assert.ok(fixed>0&&streamed>0);

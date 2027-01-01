@@ -1,3 +1,9 @@
+import {addShrubs,shrubPose} from './shrubs';
+import {addRocks} from './rocks';
+import {addCacti} from './cactus';
+import {IpeBatch} from './ipe';
+import {BroadleafBatch} from './broadleaf';
+import {addGroves,type TreePose} from './tree-lod';
 import {gantry,roadTitle} from './road-gantry';
 import {leafGeometry} from './landscape-life';
 import {keepWildDetail,detailVerge,cropRoads} from './biomes';
@@ -66,9 +72,9 @@ const primitives={
  crop:cropPatch(),sunflower:cropPatch(true),
  log:new T.CylinderGeometry(.5,.5,1,10).rotateZ(Math.PI/2),
  box:new T.BoxGeometry(),roof:pyramidRoof(.71,1).rotateY(Math.PI/4),
- stone:new T.DodecahedronGeometry(1,0),pole:new T.CylinderGeometry(.5,.55,1,8),crown:new T.IcosahedronGeometry(1,0)
+ pole:new T.CylinderGeometry(.5,.55,1,8),crown:new T.IcosahedronGeometry(1,0)
 };
-const shapes:Record<Shape,T.BufferGeometry>={...primitives,trunk:primitives.pole,cut:primitives.log,moss:primitives.stone,lamp:primitives.crown,
+const shapes:Record<Exclude<Shape,'stone'|'moss'>,T.BufferGeometry>={...primitives,trunk:primitives.pole,cut:primitives.log,lamp:primitives.crown,
  stucco:primitives.box,terracotta:primitives.box,timber:primitives.box,concrete:primitives.box,enamel:primitives.box};
 const standard=new T.MeshStandardMaterial({roughness:.95,flatShading:true});
 const signs=new Map<string,T.MeshBasicMaterial>(),board=new T.PlaneGeometry();
@@ -85,6 +91,10 @@ function lettering(text:string){
  return mat;
 }
 export class Batch{
+ shrubs:TreePose[]=[];
+ cacti:TreePose[]=[];
+ ipes:TreePose[]=[];
+ trees:TreePose[]=[];
  parts=new Map<Shape,{matrix:T.Matrix4;color:number}[]>();
  constructor(public group:T.Group,public hits:Obstacle[],public details=group){}
  part(type:Shape,x:number,y:number,z:number,w:number,h:number,d:number,color:number,yaw=0,solid=false,tilt=0,roll=0){
@@ -95,8 +105,11 @@ export class Batch{
   this.parts.set(type,list);
   if(solid){
    const scale=type==='stone'||type==='moss'?1:.5;
-   this.hits.push({x,z,r:Math.hypot(w,d)*scale,angle:yaw,halfX:w*scale,halfZ:d*scale,floor:y-h*scale-.3,roof:y+h*scale+.1});
+   this.collider(x,y,z,w*scale,h*scale,d*scale,yaw);
   }
+ }
+ collider(x:number,y:number,z:number,halfX:number,halfY:number,halfZ:number,angle:number){
+  this.hits.push({x,z,r:Math.hypot(halfX,halfZ),angle,halfX,halfZ,floor:y-halfY-.3,roof:y+halfY+.1});
  }
  board(text:string,x:number,y:number,z:number,w:number,yaw:number,h=w*.1875){
   const m=new T.Mesh(board,lettering(text));m.position.set(x,y,z);m.scale.set(w,h,1);m.rotation.y=yaw;
@@ -104,11 +117,20 @@ export class Batch{
   m.userData.sharedMaterial=m.userData.sharedGeometry=true;this.details.add(m);
  }
  *finish(){
+  addShrubs(this.group,this.shrubs);
+  addCacti(this.group,this.cacti);
+  addGroves(this.group,this.ipes,IpeBatch);
+  addGroves(this.group,this.trees,BroadleafBatch);
+  if(this.shrubs.length||this.cacti.length||this.ipes.length||this.trees.length)yield;
   for(const [shape,list] of this.parts){
+   if(shape==='stone'||shape==='moss'){
+    addRocks(this.group,list,shape==='moss');
+    yield;
+    continue;
+   }
    const field=shape==='crop'||shape==='sunflower';
    const material=field?leaves:shape==='trunk'||shape==='log'?natureMaterial('bark'):
     shape==='cut'?natureMaterial('rings'):shape==='crown'?natureMaterial('leaves'):
-    shape==='stone'?natureMaterial('rock'):shape==='moss'?natureMaterial('moss'):
     shape==='roof'?buildingMaterial('terracotta'):
     shape==='box'||shape==='lamp'||shape==='pole'||shape==='flower'||shape==='litter'||shape==='octagon'?standard:buildingMaterial(shape);
    const mesh=new T.InstancedMesh(shapes[shape],material,list.length);
@@ -152,10 +174,14 @@ function building(b:Batch,p:Geo,yaw:number,w:number,h:number,d:number,variant:nu
   b.board(title,pos.x,y+3.09+bh/2,pos.z,bw,yaw,bh);
  }
 }
+// Keep the original trunk hitboxes independent of the visual level.
+function greenTree(b:Batch,p:Geo,y:number,scale:number,angle:number,width=1){
+ b.trees.push({x:p.x,z:p.z,y,scale:scale*width,stretch:1/width,angle,color:0xffffff});
+}
 function tree(b:Batch,p:Geo,s=1){
- const y=height(p.x,p.z);b.part('trunk',p.x,y+1.8*s,p.z,.45*s,3.8*s,.45*s,wood,0,true);
- b.part('crown',p.x,y+4.9*s,p.z,3.2*s,2.2*s,3*s,0x438e49,.6);
- for(const side of [-1,1])b.part('crown',p.x+side*1.45*s,y+4.45*s,p.z+side*s,2.35*s,1.65*s,2.25*s,side>0?0x68a33f:0x327944,side);
+ const y=height(p.x,p.z);
+ greenTree(b,p,y,.79*s,p.x*.73+p.z*.41,1.2);
+ b.collider(p.x,y+1.8*s,p.z,.225*s,1.9*s,.225*s,0);
 }
 function shelter(b:Batch,p:Geo,yaw:number,s=1,roof=true){
  const y=height(p.x,p.z);
@@ -211,7 +237,7 @@ function townSquare(b:Batch,plaza:Geo){
    b.part('box',p.x,y+.58,p.z,6,.12,4.65,0x739043);
    for(let j=0;j<8;j++){
     const q=at(x-2.5+j*.72,side*10.35);
-    b.part('crown',q.x,y+.87,q.z,.62,.39,.57,0x547d32,j);
+    b.shrubs.push(shrubPose(q.x,y+.61,q.z,1.18,.6,j));
     b.part('crown',q.x,y+1.19,q.z,.23,.18,.24,j%2?0xf0ae35:0xdb6445,j);
    }
    const seat=at(x,side*8);
@@ -488,7 +514,7 @@ export function interiorScenery(){
    const s=.29+.34*(1+Math.sin(j*2.71+side));
    near.part('moss',x,height(x,z)+.09,z,s,s*.61,s*1.32,j%3?0x817862:0x53594c,j);
    const bank=x+side*(s+.23),y=height(bank,z);
-   if(s>.7)near.part('crown',bank,y+.29,z,.83,.67,1.14,0x47672c,j);
+   if(s>.7)near.shrubs.push(shrubPose(bank,y,z,1.9,.96,j));
    else for(let k=-2;k<=2;k++){
     const h=.42+.21*Math.sin(j+k);
     near.part('pole',bank+k*.07,y+h*.45,z+.1*Math.sin(k),.048,h,.048,k%2?0x829442:0x577433,j,false,k*.22);
@@ -519,8 +545,8 @@ export function interiorScenery(){
      if(rock){
       b.part('moss',x,y,z,3*s,4*s,3.6*s,k%2?0x71695c:0x898476,a,true);
      }else{
-      b.part('trunk',x,y+1.7*s,z,.6*s,7*s,.6*s,0x513922,a,true);
-      b.part('crown',x,y+5*s,z,3.3*s,3.9*s,3.3*s,k%2?0x315c30:0x487339,a);
+      greenTree(b,{x,z},y,s,a);
+      b.collider(x,y+1.7*s,z,.3*s,3.5*s,.3*s,a);
      }
     }
    });
@@ -652,7 +678,7 @@ export function interiorScenery(){
    const y0=roadBed(a.x,a.z),y1=roadBed(p.x,p.z),slope=-Math.atan2(y1-y0,length);
    for(const dx of [-.76,.76]){const r=local(mid,yaw,dx,0);b.part('box',r.x,(y0+y1)/2+.14,r.z,.105,.17,Math.hypot(length,y1-y0)+.04,0x835f47,yaw,false,slope)}
    for(let k=0;k<Math.ceil(length/1.5);k++){const r=a.clone().lerp(p,k/Math.ceil(length/1.5));b.part('box',r.x,roadBed(r.x,r.z)+.07,r.z,2.5,.13,.27,wood,yaw)}
-   if(i%5===0&&!nearRoute(mid.x,mid.z,10)){const r=local(mid,yaw,1.4,0);b.part('crown',r.x,height(r.x,r.z)+.26,r.z,.75,.47,1.3,0x848951,yaw)}
+   if(i%5===0&&!nearRoute(mid.x,mid.z,10)){const r=local(mid,yaw,1.4,0);b.shrubs.push(shrubPose(r.x,height(r.x,r.z),r.z,1.9,.73,yaw));}
   },8);
   if(i>0&&nearRoute(a.x,a.z,4)&&!nearRoute(rail[i-1].x,rail[i-1].z,4)){
    const r=local(a,yaw,8,7);
@@ -957,24 +983,22 @@ function forestVerge(b:Batch,i:number){
    const moss=local(q,a,-side*1.6,.6);
    b.part('moss',moss.x,y+3*s,moss.z,.85,1.6*s,2.4,0x526b33,a);
   }else if(clearing<.55||wave>.1){
-   b.part('trunk',q.x,y+2.9,q.z,.52*s,6.55,.52*s,0x503e2c,a,true);
    const arch=1-T.MathUtils.smoothstep(clearing,.12,.58);
-   const crown=local(q,a,-side*(.65+1.25*arch),side*1.2);
-   b.part('crown',crown.x,y+6.5*s+.6*arch,crown.z,3.5*s+2.1*arch,2.55*s,3.35+1.65*arch,wave>0?0x356630:0x214d31,a+i);
+   greenTree(b,q,y,s+.07*arch,a+i,1+.32*arch);
+   b.collider(q.x,y+2.9,q.z,.26*s,3.275,.26*s,a);
   }
   if(i%3===0&&!bank){
    const grove=besideTrack(t,i,side*(15+3*wave));
    const h=height(grove.x,grove.z);
-   b.part('trunk',grove.x,h+3,grove.z,.7,7,.7,wood,a);
-   b.part('crown',grove.x,h+7,grove.z,7,5,8,side>0?0x35733c:0x326744,a);
+   greenTree(b,grove,h,1.33,a,1.5);
   }
   const outer=local(q,a,side*3.8,-1.5);
-  if(i%2===0&&clearing<.46)b.part('crown',outer.x,height(outer.x,outer.z)+2*s,outer.z,3,3.3*s,3.8,side>0?0x396331:0x477539,i);
+  if(i%2===0&&clearing<.46)b.shrubs.push(shrubPose(outer.x,height(outer.x,outer.z),outer.z,3.65,2.2*s,i));
   const patch=Math.sin(i*1.38+side*5);
   if(patch>-.48){
    const fern=besideTrack(t,i,side*(2.95+.4*wave+clearing));
    const scale=.72+.28*patch;
-   b.part('crown',fern.x,height(fern.x,fern.z)+.25*scale,fern.z,.78*scale,.71*scale,1.4*scale,wave>0?0x658e3c:0x376a36,a);
+   b.shrubs.push(shrubPose(fern.x,height(fern.x,fern.z),fern.z,1.9*scale,.94*scale,a));
   }
   if(i%5===side+1){
    const root=besideTrack(t,i,side*1.16);
@@ -1151,13 +1175,14 @@ export function interiorWaters(scene:T.Scene,mat:T.Material,fordMaterial=mat){
  const white=new T.MeshStandardMaterial({color:0xfaf7ea,roughness:.68});
  const mast=new T.CylinderGeometry(1.35,2.35,65,10);
  const blade=new T.CylinderGeometry(.22,1.42,29,5).scale(1,1,.42).translate(0,15,0);
+ const hub=new T.DodecahedronGeometry(1,0);
  const rotors=windSites.map(({x,z},i)=>{
   const tower=new T.Mesh(mast,white);
   tower.position.set(x,height(x,z)+30,z);
   tower.rotation.y=1.22;
   const housing=new T.Mesh(primitives.box,white);
   housing.position.y=32.5;housing.scale.set(4,3.7,9);
-  const rotor=new T.Mesh(primitives.stone,white);
+  const rotor=new T.Mesh(hub,white);
   rotor.position.set(0,32.5,5);
   for(let j=0;j<3;j++){
    const arm=new T.Mesh(blade,white);arm.rotation.z=j*2*Math.PI/3;

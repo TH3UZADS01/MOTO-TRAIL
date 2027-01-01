@@ -1,3 +1,4 @@
+import {TreeBatch} from './tree-lod';
 import {ipeApron} from './road-junctions';
 import {junctionPaint} from './junction-paint';
 import {permanentSection} from './permanent-roads';
@@ -25,7 +26,7 @@ import {makeSea} from './coast';
 import {waterfall} from './waterfall';
 import {channelGeometry,inlandWater} from './inland-water';
 import {vegetationFactory} from './vegetation';
-import {natureMaterial} from './nature-materials';
+import {RockBatch,addRocks,rockExtent,stageRocks,type RockPose} from './rocks';
 import {basinNear,shoreDistance} from './interior-terrain';
 import {biomeAt,BIOME_TUNING,keepWildDetail,plantAt,detailVerge,wildDetailArea,cropRoads} from './biomes';
 import {enableShadows,surfaceMaterial,worldUV} from './graphics';
@@ -59,24 +60,8 @@ export function* makeWorldSteps(scene:T.Scene){
  const box=(x:number,y:number,z:number,w:number,h:number,d:number,color:number,finish?:Finish)=>{const key=w+','+h+','+d;let g=boxes.get(key);if(!g){g=new T.BoxGeometry(w,h,d);boxes.set(key,g)}const m=new T.Mesh(g,finish?buildingMaterial(finish,color):material(color));m.userData.finish=finish;m.userData.sharedGeometry=true;m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;scene.add(m);return m};
  const block=(x:number,z:number,r:number)=>fixed.push({x,z,r});
  const wall=(x:number,z:number,w:number,d:number,angle=0)=>fixed.push({x,z,r:Math.hypot(w,d)/2,halfX:w/2,halfZ:d/2,angle});
- const rock=new T.DodecahedronGeometry(1,0);
- // A standalone stone and a batch with instance colours both use different
- // shader programs from the uncoloured rock batches streamed on the trail.
- function stageRocks(stage:T.Group){
-  const batches=([false,true] as const).map(moss=>{
-   const batch=rockBatch(moss,1);
-   stage.add(batch);
-   return batch;
-  });
-  return ()=>{for(const batch of batches)batch.dispose()};
- }
- function rockBatch(moss:boolean,count:number){
-  return new T.InstancedMesh(rock,natureMaterial(moss?'moss':'rock',0x929788),count);
- }
- rock.computeBoundingBox();
- const rockBounds=rock.boundingBox!.max;
  function rockObstacle(model:T.Object3D):Obstacle{
-  const halfX=rockBounds.x*model.scale.x,halfZ=rockBounds.z*model.scale.z;
+  const halfX=rockExtent*model.scale.x,halfZ=rockExtent*model.scale.z;
   return {x:model.position.x,z:model.position.z,halfX,halfZ,angle:model.rotation.y,r:Math.hypot(halfX,halfZ)};
  }
  function sign(text:string,x:number,z:number,angle:number,fasciaY?:number){const c=document.createElement('canvas');c.width=512;c.height=128;const ctx=c.getContext('2d')!;ctx.fillStyle='#304d40';ctx.fillRect(0,0,512,128);ctx.strokeStyle='#e5d8b4';ctx.lineWidth=5;ctx.strokeRect(5,5,502,118);ctx.fillStyle='#fff1cc';ctx.font='bold 27px sans-serif';ctx.textAlign='center';ctx.fillText(text,256,75,490);const texture=new T.CanvasTexture(c);texture.colorSpace=T.SRGBColorSpace;const mat=new T.MeshBasicMaterial({map:texture});const y=height(x,z);for(const side of [-1,1]){const m=new T.Mesh(new T.PlaneGeometry(5,1.25),mat);m.rotation.y=angle+(side<0?Math.PI:0);m.position.set(x+Math.sin(angle)*.07*side,fasciaY??y+2.5,z+Math.cos(angle)*.07*side);m.userData.label=text;scene.add(m)}if(fasciaY!==undefined)return;box(x,y+.94,z,.18,1.88,.18,0x655744);block(x,z,.25)}
@@ -326,14 +311,16 @@ export function* makeWorldSteps(scene:T.Scene){
  const trail=Array.from({length:38},(_,i)=>{const t=i/37;return new T.Vector3(overlook.x+10*Math.sin(t*Math.PI*2),0,T.MathUtils.lerp(overlook.z+19,shore.z-lakeRadius(shore.r,-Math.PI/2)-10,t))});
  addPavement(ribbon(trail,3,0xb8aa7d,.075));
  const lakeWater=waters.lake;
+ const shoreRocks:RockPose[]=[];
  for(const p of lakes){yield;const g=new T.CircleGeometry(p.r+6,96);g.rotateX(-Math.PI/2);g.translate(p.x,12,p.z);worldUV(g,7);const water=new T.Mesh(g,lakeWater);scene.add(water);
   for(let i=0;i<28;i++){const a=i*2.39996,r=lakeRadius(p.r,a)+5+i%9,x=p.x+Math.cos(a)*r,z=p.z+Math.sin(a)*r;
    // The footpath from the lookout is built locally, outside the road index.
    const distance=Math.min(nearestRoute(x,z,detailVerge).distance,p===shore?nearest(x,z,trail).distance:Infinity);
    if(distance<15||!wildDetailArea(x,z,distance)||deepWater(x,z))continue;
-   if(i%3===0){const stone=new T.Mesh(rock,natureMaterial('moss',0x938c76));stone.position.set(x,height(x,z)+.18,z);stone.scale.set(1.1,.65,.8);scene.add(stone);fixed.push(rockObstacle(stone))}
+   if(i%3===0){const stone=new T.Object3D();stone.position.set(x,height(x,z)+.18,z);stone.scale.set(1.1,.65,.8);stone.updateMatrix();shoreRocks.push({matrix:stone.matrix,color:0x938c76});fixed.push(rockObstacle(stone))}
    else for(let j=0;j<3;j++)box(x+j*.18,height(x,z)+.5,z+.12*j,.08,1+j*.13,.08,0x818b58);
   }}
+ addRocks(scene,shoreRocks,true,'shore');
  // Small interior destinations make the branches worth exploring.
  const falls=specials.find(p=>p.kind==='waterfall')!;
  const lookout=waterfall(falls,height(falls.x,falls.z),fixed,serviceFixtures,waters.pool);
@@ -491,7 +478,7 @@ export function* makeWorldSteps(scene:T.Scene){
   const closeProps=new T.Group();group.add(closeProps);
   yield* interiorProps.build(gx,gz,group,hits,closeProps);yield;
   let seed=((gx*73856093)^(gz*19349663)^73129)>>>0;const rand=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296};const samples=[];
-  const rocks=new Map<boolean,T.Matrix4[]>();
+  const rocks=new Map<boolean,RockPose[]>();
   const nearbySites=pois.filter(p=>Math.abs(p.x-cx)<214&&Math.abs(p.z-cz)<214);
   // The half-diagonal covers scenery at the very corners of the cell.
   const roadReach=128*Math.SQRT2+detailVerge;
@@ -512,7 +499,7 @@ export function* makeWorldSteps(scene:T.Scene){
     // Finish the original random draw first so rocks, shrubs and all
     // subsequent candidates keep their exact positions.
     const r=rand(),rotation=rand()*Math.PI*2,tint=rand(),kind=plantAt(x,z,r);
-    if(planted||!keepWildDetail(x,z,distance,kind))continue;
+    if(!kind||planted||!keepWildDetail(x,z,distance,kind))continue;
     samples.push({x,y:height(x,z),z,s,r,rotation,tint,kind});
    }else{
     const yaw=rand()*6;
@@ -520,16 +507,14 @@ export function* makeWorldSteps(scene:T.Scene){
     dummy.position.set(x,height(x,z)+.5*s,z);dummy.scale.set(s*1.5,s,s);
     dummy.rotation.set(0,yaw,0);dummy.updateMatrix();
     const moss=mossyRock(x,z),list=rocks.get(moss)??[];
-    list.push(dummy.matrix.clone());rocks.set(moss,list);
+    list.push({matrix:dummy.matrix.clone(),color:0x929788});rocks.set(moss,list);
     hits.push(rockObstacle(dummy));
    }
   }
   yield;const plants=vegetation(samples);plants.details.add(closeProps);group.add(plants.group);hits.push(...plants.hits);
-  for(const [moss,matrices] of rocks){
+  for(const [moss,poses] of rocks){
    yield;
-   const batch=rockBatch(moss,matrices.length);
-   matrices.forEach((matrix,i)=>batch.setMatrixAt(i,matrix));
-   batch.castShadow=true;batch.computeBoundingSphere();group.add(batch);
+   addRocks(group,poses,moss,'wild');
   }
   yield;enableShadows(group);
   yield;group.freeze();
@@ -568,7 +553,7 @@ export function* makeWorldSteps(scene:T.Scene){
   const key=Math.round(obstacle.x/256)+','+Math.round(obstacle.z/256);
   if(!fixedCells.has(key))fixedCells.set(key,[]);fixedCells.get(key)!.push(obstacle);
  }
- const eye=new T.Vector3(),view=new RenderView(),hidden:T.Object3D[]=[];
+ const eye=new T.Vector3(),lodEye=new T.Vector3(),view=new RenderView(),hidden:T.Object3D[]=[];
  const clipped:StaticCell['roads']=[];
  function restoreView(){
   for(const group of hidden)group.visible=true;
@@ -581,6 +566,7 @@ export function* makeWorldSteps(scene:T.Scene){
  function cull(camera:T.Camera,shadow?:T.Frustum){
   restoreView();
   const {frustum}=view.set(camera);
+  const viewpoint=camera.getWorldPosition(lodEye);
   function test(group:StaticCell){
    if(!group.visible||!group.parent)return;
    if(!frustum.intersectsBox(group.bounds)&&!shadow?.intersectsBox(group.bounds)){
@@ -594,6 +580,7 @@ export function* makeWorldSteps(scene:T.Scene){
     else{hidden.push(road.mesh);road.mesh.visible=false}
    }
    for(const {object,bounds} of group.batches){
+    if(object instanceof TreeBatch||object instanceof RockBatch)object.selectLevel(bounds.distanceToPoint(viewpoint));
     if(object.visible&&!frustum.intersectsBox(bounds)&&!shadow?.intersectsBox(bounds)){
      hidden.push(object);
      object.visible=false;
