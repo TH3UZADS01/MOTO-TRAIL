@@ -8,7 +8,7 @@ import {license,tuition} from './license';
 import {bindNeedsPanel} from './needs-hud';
 import {foodTime,instruction,professionOffers,repairs,jobLocations,type Workplace} from './professions';
 import {backpackCapacity,backpacks,type Backpack} from './outfits';
-import {countItems,items,needs,status,supplies,supply} from './needs';
+import {countItems,discardItems,items,needs,status,supplies,supply,type Item,type Needs} from './needs';
 import {garageMenu,type Garage} from './garage-menu';
 import {bankPanel,plans} from './finance-ui';
 import {insured,repairCost,nextDue,today} from './finance';
@@ -141,11 +141,43 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
  function backpack(){
   mode='Mochila';site=position();dialog.showModal();render();
  }
+ function discardMenu(n:Needs){
+  const panel=document.createElement('details'),summary=document.createElement('summary');
+  panel.className='menu-rules';summary.textContent='Descartar itens';
+  const item=document.createElement('select'),amount=document.createElement('select');
+  item.setAttribute('aria-label','Item para descartar');
+  amount.setAttribute('aria-label','Quantidade para descartar');
+  for(const k of items)if(n.bag[k])item.add(new Option(supplies[k].name+' × '+n.bag[k],k));
+  const warning=document.createElement('p');
+  panel.append(summary,item,' × ',amount,warning);dialog.append(panel);
+  const discard=button('',()=>{
+   const k=item.value as Item,qty=Number(amount.value);
+   void transaction(s=>discardItems(needs(s),k,qty,camp?.hasCamp()),'Descarte concluído',false);
+  },panel);
+  function updateAmount(){
+   const k=item.value as Item,blocked=k==='kit'&&(!!n.camp||camp?.hasCamp());
+   amount.replaceChildren();
+   for(let i=1;i<=(n.bag[k]??0);i++)amount.add(new Option(String(i),String(i)));
+   discard.disabled=amount.disabled=!!blocked;
+   warning.textContent=blocked?'Desmonte o acampamento antes de descartar o kit.':'O descarte é permanente e não dá reembolso.';
+   updateButton();
+  }
+  function updateButton(){
+   discard.textContent='Confirmar descarte · '+amount.value+' × '+supplies[item.value as Item].name;
+  }
+  item.onchange=updateAmount;amount.onchange=updateButton;updateAmount();
+ }
  function suppliesMenu(shop:boolean){
   const n=needs(store.state);
   if(!shop)button(n.enabled?'Desativar necessidades':'Ativar necessidades',()=>void transaction(s=>{
    needs(s).enabled=!needs(s).enabled;
   },'Preferência salva',false));
+  const pack=player.backpack(),used=countItems(n),limit=backpackCapacity[pack];
+  if(!shop){
+   line('h3',backpacks[pack]+' · '+used+'/'+limit+' itens');
+   if(used>limit)line('p','Use ou descarte itens ou equipe uma mochila maior para guardar mais.');
+   if(used)discardMenu(n);
+  }
   if(!n.enabled){line('p','Necessidades desativadas. Você pode ativá-las pela mochila no menu de pausa.');return}
   const bars=document.createElement('div');bars.className='needs-bars';dialog.append(bars);
   for(const [label,value] of [['Saciedade',n.food],['Hidratação',n.water],['Energia',n.energy]] as const){
@@ -156,10 +188,7 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
   if(n.coffee)line('p','Café ativo por mais '+Math.ceil(n.coffee/60)+' min');
 
   const rules=document.createElement('details');rules.className='menu-rules';rules.innerHTML='<summary>Como funcionam as necessidades</summary><p>Fome ou sede acima de 85% ou energia abaixo de 15%: você anda mais devagar. Café afasta o sono por 5 minutos. Abaixo de 25% de energia, os olhos começam a fechar. Acima de 80% de fome ou sede, a visão escurece pelas bordas. Ao chegar a 100% de fome ou sede ou a 0% de energia, você desmaia, perde até R$ 1.000 e acorda na sua casa disponível mais próxima.</p>';dialog.append(rules);
-  const pack=player.backpack(),used=countItems(n),limit=backpackCapacity[pack];
-  if(shop)line('h3',mode);
-  line('h3',backpacks[pack]+' · '+used+'/'+limit+' itens');
-  if(used>limit)line('p','Seus itens estão guardados. Use alguns ou equipe uma mochila maior para guardar mais.');
+  if(shop)line('h3',mode+' · '+backpacks[pack]+' · '+used+'/'+limit+' itens');
   for(const k of items){
    if(k==='kit'){
     line('h3','Acampamento');

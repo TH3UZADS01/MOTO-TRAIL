@@ -37,6 +37,14 @@ export function advanceNeeds(n:Needs,seconds:number,pauseEnergy=false){
  }
 }
 export const countItems=(n:Needs)=>items.reduce((sum,k)=>sum+(n.bag[k]??0),0);
+export function discardItems(n:Needs,k:Item,quantity:number,onlineCamp=false){
+ const available=n.bag[k]??0;
+ if(!items.includes(k)||!Number.isInteger(quantity)||quantity<1||quantity>available)
+  throw Error('Quantidade indisponível');
+ if(k==='kit'&&(n.camp||onlineCamp))throw Error('Desmonte o acampamento antes de descartar o kit.');
+ if(quantity===available&&k!=='water'&&k!=='meal'&&k!=='coffee')delete n.bag[k];
+ else n.bag[k]=available-quantity;
+}
 export function supply(s:Career,k:Item,action:'buy'|'eat'|'use',pack:Backpack='none'){
  const n=needs(s);
  if(k==='kit'&&n.bag.kit)throw Error('Você já tem o kit');

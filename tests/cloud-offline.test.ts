@@ -16,7 +16,7 @@ import {trips} from '../src/adventures';
 import {needs as restNeeds} from '../src/needs';
 import {buyHome,sleepSixHours} from '../src/real-estate';
 import {chargeTransport,financePurchase,advanceCalendar,transfer,setAutopay,nextAutopay,payLoan,lease,evictTenant,depositRent,insure,today,quote} from '../src/finance';
-import {normalizeNeeds,supply} from '../src/needs';
+import {discardItems,normalizeNeeds,supply} from '../src/needs';
 import {Fuel} from '../src/fuel';
 import {passExam,recordPoints} from '../src/license';
 import {payFine} from '../src/fines';
@@ -1450,8 +1450,11 @@ test('053: valida compras pela mochila e mantém itens após desequipar',async t
  document.data.settings={...document.data.settings,parts:{backpack:'none'}};
  supply(document.data.career as Career,'water','use');
  steps.push({id:crypto.randomUUID(),origin:1,document,action:operationBetween(prev,document)});
+ const discarded=structuredClone(document);discarded.revision++;
+ discardItems(discarded.data.career.needs!,'water',11);
+ steps.push({id:crypto.randomUUID(),origin:1,document:discarded,action:operationBetween(document,discarded)});
  const saved=await a.resolve!(owner,1,steps);
- assert.equal(saved.document.data.career.needs?.bag.water,19);
+ assert.equal(saved.document.data.career.needs?.bag.water,8);
  assert.equal(saved.document.data.career.money,952);
 });
 

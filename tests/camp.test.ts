@@ -1,11 +1,38 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {campAction,doneness,grillLabel} from '../src/camp.mjs';
-import {applyGrill,chairRest,countItems,normalizeNeeds,supply} from '../src/needs';
+import {applyGrill,chairRest,countItems,discardItems,items,normalizeNeeds,supply} from '../src/needs';
 import {campSite} from '../src/camping';
 import {nearestRoute} from '../src/terrain';
 import type {Career} from '../src/career';
-import {backpackCapacity,backpackFor,type Backpack} from '../src/outfits';
+import {backpackCapacity,backpackFor,equipBackpack,type Backpack} from '../src/outfits';
+
+test('Descarte libera espaço sem consumir, inclusive com necessidades desativadas',()=>{
+ const n=normalizeNeeds({enabled:false,food:13,water:24,energy:55,coffee:42,bag:{water:10}});
+ const parts={backpack:'small' as Backpack};
+ assert.equal(equipBackpack(parts,'none',countItems(n)),false);
+ const before=structuredClone(n);
+ for(const qty of [-1,0,1.5,NaN,11])assert.throws(()=>discardItems(n,'water',qty));
+ assert.deepEqual(n,before);
+ discardItems(n,'water',2);
+ assert.equal(equipBackpack(parts,'none',countItems(n)),true);
+ before.bag.water=8;
+ assert.deepEqual(n,before);
+ for(const k of items){
+  const single=normalizeNeeds({bag:{[k]:1}});
+  discardItems(single,k,1);
+  assert.deepEqual(single,normalizeNeeds({}));
+  assert.throws(()=>discardItems(single,k,1));
+ }
+});
+
+test('Descarte do kit exige desmontar o acampamento solo ou online',()=>{
+ const n=normalizeNeeds({bag:{kit:1}});
+ assert.throws(()=>discardItems(n,'kit',1,true),/Desmonte/);
+ n.camp=campAction(undefined,{action:'pitch',x:5,y:6,z:3},'solo',100,'c').camp!;
+ assert.throws(()=>discardItems(n,'kit',1),/Desmonte/);
+ assert.equal(n.bag.kit,1);
+});
 
 test('Cada mochila limita compras e preserva o excesso ao trocar de roupa',()=>{
  assert.equal(new Set(Object.values(backpackCapacity)).size,6);

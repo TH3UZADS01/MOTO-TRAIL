@@ -39,10 +39,11 @@ export function camping(store:ReturnType<typeof openCareer>,net:RideNetwork,foot
  function near(){
   return list().find(c=>Math.hypot(foot.x-c.x,foot.z-c.z)<4.15&&Math.abs(foot.y-c.y)<.8);
  }
+ const hasCamp=()=>list().some(c=>c.owner===me());
  function prompt(){
   if(!canWalk()||net.connecting||net.active&&!net.campEnabled)return;
   if(near())return 'Churrasco';
-  if(store.state.needs?.bag.kit&&!list().some(c=>c.owner===me())){
+  if(store.state.needs?.bag.kit&&!hasCamp()){
    const road=nearestRoute(foot.x,foot.z,24);
    if(road.distance>road.track.width/2)return 'Montar acampamento';
   }
@@ -139,5 +140,5 @@ export function camping(store:ReturnType<typeof openCareer>,net:RideNetwork,foot
   if(at){Object.assign(foot,at);foot.stride=0}
   return !!at;
  }
- return {list,near,seat,prompt,pitch,menu,update};
+ return {list,near,seat,prompt,pitch,menu,update,hasCamp};
 }

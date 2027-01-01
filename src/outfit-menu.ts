@@ -90,7 +90,7 @@ export function mountOutfitMenu(renderer:T.WebGLRenderer, settings:Settings, cha
    option.disabled=excess>0;
    option.textContent=backpacks[id]+' · '+limit+' itens'+(excess>0?' · excede em '+excess:'');
   }
-  packHint.textContent=used+(used===1?' item pessoal':' itens pessoais')+(used>backpackCapacity.none?' · Use itens para liberar as opções menores.':'');
+  packHint.textContent=used+(used===1?' item pessoal':' itens pessoais')+(used>backpackCapacity.none?' · Use ou descarte itens para liberar as opções menores.':'');
  }
  pack.onfocus=refreshPack;
  pack.onpointerdown=refreshPack;
