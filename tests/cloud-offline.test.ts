@@ -1845,15 +1845,22 @@ test('4341: retry a rejected ride after upgrading the server, keeping the origin
  assert.equal(c.money,23942.9+reward);assert.deepEqual(c.homes,[6]);assert.equal(c.sleepHours,6);
 });
 
-for(const eligible of [true,false])test('051: Tiger Sport New Year gift for '+(eligible?'existing':'new')+' accounts',async t=>{
+for(const [scenario,created,anonymous,eligible] of [
+ ['original recipient','2027-01-01T19:25:06Z',false,true],
+ ['last instant before midnight in Brasília','2027-01-02T02:59:59.999999Z',false,true],
+ ['midnight in Brasília','2027-01-02T03:00:00Z',false,false],
+ ['anonymous visitor','2027-01-02T02:00:00Z',true,false],
+] as const)test('052: Tiger Sport New Year gift · '+scenario,async t=>{
  const seed=profileStore(storage(),null).read();
  seed.data.career.money=70000;
  const {pg,owner,a,deviceA}=await cloudFixture(t,seed,true);
  await pg.exec('reset role');
  await migrate050(pg);
  await pg.exec('alter table auth.users add column created_at timestamptz, add column is_anonymous boolean default false');
- await pg.query('update auth.users set created_at=$1',[eligible?'2027-01-01T19:25:06Z':'2027-01-01T19:25:07Z']);
+ await pg.query('update auth.users set created_at=$1, is_anonymous=$2',[created,anonymous]);
  await pg.exec(await readFile(new URL('../supabase/migrations/051_tiger660_new_year.sql',import.meta.url),'utf8'));
+ const extend=await readFile(new URL('../supabase/migrations/052_tiger660_extend_deadline.sql',import.meta.url),'utf8');
+ await pg.exec(extend);
  await pg.exec('set role authenticated');
  await assert.rejects(pg.query('select * from moto_private.tiger660_new_year'));
  const disk=storage(),store=profileStore(disk,owner);
@@ -1876,6 +1883,10 @@ for(const eligible of [true,false])test('051: Tiger Sport New Year gift for '+(e
  }
  await sync.sync({inspect:true});
  assert.equal(sync.state,'clean',sync.message);
+ // Reapplying the extension must never reset a consumed gift.
+ await pg.exec('reset role');
+ await pg.exec(extend);
+ await pg.exec('set role authenticated');
  const next=new ProgressSync(owner,storage(),a,()=>true);t.after(()=>next.stop());
  await next.sync({boot:true});
  assert.equal(next.state,'clean',next.message);

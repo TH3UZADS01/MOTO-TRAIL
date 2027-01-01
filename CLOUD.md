@@ -157,6 +157,6 @@ O teste entra com o SDK, insere um documento, grava uma atualização, repete a 
 
 ## Presente de Ano Novo de 2027
 
-Aplique as migrações 050 e 051 nessa ordem antes de publicar o cliente. A 050 cadastra a Tiger Sport 660 por R$ 62.990. A 051 registra as contas não anônimas criadas antes de 01/01/2027 às 16h25min07s de Brasília, horário do commit de lançamento da moto.
+Aplique as migrações 050, 051 e 052 nessa ordem. A 050 cadastra a Tiger Sport 660 por R$ 62.990. A 051 registra os beneficiários originais. A 052 estende o presente a todas as contas não anônimas criadas até o fim de 01/01/2027 no horário de Brasília. O prazo termina às 00h00 de 02/01/2027, sem incluir esse instante. Vale a data de cadastro no servidor, mesmo que o jogador sincronize pela primeira vez depois do prazo.
 
 No próximo início solo conectado, o jogo conclui a sincronização antes de solicitar a entrega. A função verifica a sessão de escrita e a revisão do progresso. A moto entra na garagem com zero quilômetro, sem descontar dinheiro ou trocar a moto em uso. Quem já tem a Tiger conserva a própria moto e seus acessórios. O registro de entrega fica separado do save para impedir novas entregas após venda, troca de dispositivo ou restauração de backup. Visitantes e contas criadas a partir do corte seguem o fluxo normal de compra.
