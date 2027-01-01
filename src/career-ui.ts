@@ -7,6 +7,7 @@ import {schoolDoor} from './driving-school';
 import {license,tuition} from './license';
 import {bindNeedsPanel} from './needs-hud';
 import {foodTime,instruction,professionOffers,repairs,jobLocations,type Workplace} from './professions';
+import {backpackCapacity,backpacks,type Backpack} from './outfits';
 import {countItems,items,needs,status,supplies,supply} from './needs';
 import {garageMenu,type Garage} from './garage-menu';
 import {bankPanel,plans} from './finance-ui';
@@ -28,7 +29,7 @@ import {freightDistance,villages,specials,stations} from './terrain';
 import {getVehicle,type VehicleId} from './vehicles';
 import type {Roadside} from './roadside';
 
-export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:Site[],depots:Site[],convenienceStores:Site[],dealers:Site[],id:()=>VehicleId,parked:()=>boolean,position:()=>Site,pause:()=>void,resume:()=>void,notify:(s:string)=>void,refresh:()=>void,renderer:import("three").WebGLRenderer,currentColor:()=>string,parking:Garage,deliveryCondition:(id:VehicleId)=>Partial<Record<Condition,number>>|undefined,freightAvailable:()=>boolean,cloudMarket?:()=>Promise<Market|undefined>,housing:()=>HomeAction|undefined=()=>undefined,solo:()=>boolean=()=>false,fatiguePaused:()=>boolean=()=>false,player={walking:()=>false,seatFree:()=>true,shower:()=>{}},workplaces:Workplace[]=[],homeName=(i:number)=>'Casa '+i,oilTarget:(place:string)=>VehicleId|undefined=()=>undefined,plugHot:(id:VehicleId)=>boolean=()=>false){
+export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:Site[],depots:Site[],convenienceStores:Site[],dealers:Site[],id:()=>VehicleId,parked:()=>boolean,position:()=>Site,pause:()=>void,resume:()=>void,notify:(s:string)=>void,refresh:()=>void,renderer:import("three").WebGLRenderer,currentColor:()=>string,parking:Garage,deliveryCondition:(id:VehicleId)=>Partial<Record<Condition,number>>|undefined,freightAvailable:()=>boolean,cloudMarket?:()=>Promise<Market|undefined>,housing:()=>HomeAction|undefined=()=>undefined,solo:()=>boolean=()=>false,fatiguePaused:()=>boolean=()=>false,player={backpack:():Backpack=>'none',walking:()=>false,seatFree:()=>true,shower:()=>{}},workplaces:Workplace[]=[],homeName=(i:number)=>'Casa '+i,oilTarget:(place:string)=>VehicleId|undefined=()=>undefined,plugHot:(id:VehicleId)=>boolean=()=>false){
  function bank(parent:HTMLElement,tab:number,select:(tab:number)=>void){
   bankPanel(parent,store.state,homeName,async(edit,msg)=>{
    if(busy)return;
@@ -121,7 +122,7 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
   const purchaseSite=site;
   try{
    if(!await campReady())throw Error('A nuvem ainda não aceita compras de acampamento.');
-   if(dialog.open&&site===purchaseSite)await transaction(s=>supply(s,k,'buy'),supplies[k].name+' na mochila',false);
+   if(dialog.open&&site===purchaseSite)await transaction(s=>supply(s,k,'buy',player.backpack()),supplies[k].name+' na mochila',false);
   }catch(e){const out=dialog.querySelector('output');if(out)out.textContent=(e as Error).message}
  }
  function canOpen(){
@@ -155,7 +156,10 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
   if(n.coffee)line('p','Café ativo por mais '+Math.ceil(n.coffee/60)+' min');
 
   const rules=document.createElement('details');rules.className='menu-rules';rules.innerHTML='<summary>Como funcionam as necessidades</summary><p>Fome ou sede acima de 85% ou energia abaixo de 15%: você anda mais devagar. Café afasta o sono por 5 minutos. Abaixo de 25% de energia, os olhos começam a fechar. Acima de 80% de fome ou sede, a visão escurece pelas bordas. Ao chegar a 100% de fome ou sede ou a 0% de energia, você desmaia, perde até R$ 1.000 e acorda na sua casa disponível mais próxima.</p>';dialog.append(rules);
-  line('h3',shop?mode:'Mochila · '+countItems(n)+'/8');
+  const pack=player.backpack(),used=countItems(n),limit=backpackCapacity[pack];
+  if(shop)line('h3',mode);
+  line('h3',backpacks[pack]+' · '+used+'/'+limit+' itens');
+  if(used>limit)line('p','Seus itens estão guardados. Use alguns ou equipe uma mochila maior para guardar mais.');
   for(const k of items){
    if(k==='kit'){
     line('h3','Acampamento');
@@ -165,7 +169,7 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
    const {name,price}=supplies[k];
    const units=n.bag[k]??0;
    if(k!=='meal'&&k!=='water'&&k!=='coffee'){
-    if(shop)button(name+' · '+cash(price)+' · guardar ('+units+')',()=>void buyCamp(k)).disabled=countItems(n)>=8||store.state.money<price;
+    if(shop)button(name+' · '+cash(price)+' · guardar ('+units+')',()=>void buyCamp(k)).disabled=used>=limit||store.state.money<price;
     else if(units){
      if(k==='soda')button('Beber refrigerante · '+units,()=>void transaction(s=>supply(s,k,'use'),'Refrigerante consumido',false));
      else line('p',name+' · '+units+' para assar');
@@ -175,7 +179,7 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
    line('p',name+' · '+units+' na mochila');
    if(shop){
     button('Consumir · '+cash(price),()=>void transaction(s=>supply(s,k,'eat'),'Item consumido',false)).disabled=store.state.money<price;
-    button('Guardar · '+cash(price),()=>void transaction(s=>supply(s,k,'buy'),name+' na mochila',false)).disabled=countItems(n)>=8||store.state.money<price;
+    button('Guardar · '+cash(price),()=>void transaction(s=>supply(s,k,'buy',player.backpack()),name+' na mochila',false)).disabled=used>=limit||store.state.money<price;
    }else button('Consumir '+name.toLowerCase(),()=>void transaction(s=>supply(s,k,'use'),'Item consumido',false)).disabled=!n.bag[k];
   }
   if(!shop)line('p','Abasteça a mochila nos postos e nos restaurantes das vilas. Em casa, coma, tome banho e descanse.');
@@ -420,7 +424,8 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
    line('h3','Acampamento');
    const n=needs(store.state);
    line('p','Barraca, churrasqueira, caixa térmica e quatro cadeiras · 1 espaço na mochila.');
-   button(n.bag.kit?'Kit na mochila':'Comprar kit · '+cash(supplies.kit.price),()=>void buyCamp('kit')).disabled=!!n.bag.kit||countItems(n)>=8||store.state.money<supplies.kit.price;
+   line('p',countItems(n)+'/'+backpackCapacity[player.backpack()]+' itens');
+   button(n.bag.kit?'Kit na mochila':'Comprar kit · '+cash(supplies.kit.price),()=>void buyCamp('kit')).disabled=!!n.bag.kit||countItems(n)>=backpackCapacity[player.backpack()]||store.state.money<supplies.kit.price;
    oils('Oficina');
    line('h3','Manutenção');line('p',getVehicle(id()).name);
    const vehicle=id();

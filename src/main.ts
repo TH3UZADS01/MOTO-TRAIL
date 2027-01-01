@@ -30,7 +30,7 @@ import {dayMs,startTime,worldTimeAt} from './world-clock';
 import {ownsHome} from "./real-estate";
 import {blocked} from './obstacle';
 import {WashJet,washStation} from './wash-jet';
-import {activeColors,helmetId,selectHelmet,outfits,helmets} from './outfits';
+import {activeColors,helmetId,selectHelmet,backpackFor,outfits,helmets} from './outfits';
 import {mountOutfitMenu} from './outfit-menu';
 import {localJacketTexture} from './jacket-print';
 import {TrafficView} from './traffic-view';
@@ -2270,6 +2270,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     () => !network.connecting && (!network.active || network.connected),
     cloudMenu.usedMarket,
     housing,canRestAlone,()=>fatiguePaused,{
+      backpack:()=>backpackFor(settings.parts),
       walking:()=>foot.mode==='WALKING'&&!network.passengerOf,
       seatFree:()=>!network.hasPassenger&&!network.passengerOf,
       shower:()=>{bike.riderRig.clothingDirt.value=0;saveDirt(dirtLevels,0)},

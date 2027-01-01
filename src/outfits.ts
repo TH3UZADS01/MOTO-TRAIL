@@ -66,6 +66,7 @@ export const backpacks={
  none:'Sem mochila',small:'Pequena',medium:'Média',large:'Grande',motoboy:'Entregador',viajeiro:'Viajeiro'
 } as const;
 export type Backpack=keyof typeof backpacks;
+export const backpackCapacity:Record<Backpack,number>={none:8,small:10,medium:12,viajeiro:14,large:16,motoboy:20};
 export type Parts=Partial<Record<typeof partKeys[number],PieceId>> & {backpack?:Backpack;hair?:'loose'};
 export function backpackFor(parts:Parts):Backpack{
  const id=parts.backpack;

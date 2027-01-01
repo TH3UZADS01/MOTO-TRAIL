@@ -1,3 +1,4 @@
+import {backpackCapacity,type Backpack} from './outfits';
 import type {Career} from './career';
 
 import {validCamp,grillItems,type Camp,type CampResult} from './camp.mjs';
@@ -15,7 +16,8 @@ export function normalizeNeeds(value:unknown):Needs{
  const n=value as Partial<Needs>|null;
  const valid=(x:unknown,fallback:number,max=100)=>typeof x==='number'&&Number.isFinite(x)?clamp(x,max):fallback;
  const bag:Needs['bag']={water:0,meal:0,coffee:0};
- let space=8;
+ // A smaller pack limits purchases without discarding saved items.
+ let space=Math.max(...Object.values(backpackCapacity));
  for(const item of items){
   const units=Math.floor(valid(n?.bag?.[item],0,item==='kit'?Math.min(1,space):space));
   if(units)bag[item]=units;
@@ -35,13 +37,13 @@ export function advanceNeeds(n:Needs,seconds:number,pauseEnergy=false){
  }
 }
 export const countItems=(n:Needs)=>items.reduce((sum,k)=>sum+(n.bag[k]??0),0);
-export function supply(s:Career,k:Item,action:'buy'|'eat'|'use'){
+export function supply(s:Career,k:Item,action:'buy'|'eat'|'use',pack:Backpack='none'){
  const n=needs(s);
  if(k==='kit'&&n.bag.kit)throw Error('Você já tem o kit');
  if(k==='soda'&&action==='eat')throw Error('Guarde o refrigerante na mochila');
  if(action!=='buy'&&k!=='soda'&&k!=='meal'&&k!=='coffee'&&k!=='water')throw Error('Use no acampamento');
  if(!n.enabled&&k!=='kit')throw Error('Ative as necessidades');
- if(action==='buy'&&countItems(n)>=8)throw Error('Mochila cheia');
+ if(action==='buy'&&countItems(n)>=backpackCapacity[pack])throw Error('Mochila cheia');
  if(action==='use'){
   if(!n.bag[k])throw Error('Item indisponível');
   n.bag[k]=n.bag[k]!-1;

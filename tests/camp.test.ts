@@ -5,6 +5,27 @@ import {applyGrill,chairRest,countItems,normalizeNeeds,supply} from '../src/need
 import {campSite} from '../src/camping';
 import {nearestRoute} from '../src/terrain';
 import type {Career} from '../src/career';
+import {backpackCapacity,backpackFor,type Backpack} from '../src/outfits';
+
+test('Cada mochila limita compras e preserva o excesso ao trocar de roupa',()=>{
+ assert.equal(new Set(Object.values(backpackCapacity)).size,6);
+ for(const pack of Object.keys(backpackCapacity) as Backpack[]){
+  const s={money:1000,needs:normalizeNeeds({})} as Career;
+  supply(s,'kit','buy',pack);
+  for(let i=1;i<backpackCapacity[pack];i++)supply(s,'water','buy',pack);
+  const balance=s.money;
+  assert.throws(()=>supply(s,'meal','buy',pack),/cheia/);
+  s.needs=normalizeNeeds(JSON.parse(JSON.stringify(s.needs)));
+  assert.equal(countItems(s.needs),backpackCapacity[pack]);
+  assert.equal(s.needs.bag.kit,1);
+  assert.throws(()=>supply(s,'coffee','buy','none'),/cheia/);
+  assert.equal(s.money,balance);
+  supply(s,'water','use');
+  supply(s,'coffee','buy',pack);
+ }
+ assert.equal(backpackFor({top:'motoboy'}),'motoboy');
+ assert.equal(backpackFor({top:'motoboy',backpack:'none'}),'none');
+});
 
 test('Kit permanente, capacidade compartilhada e preços exatos',()=>{
  const n=normalizeNeeds({energy:10,food:10,water:10});

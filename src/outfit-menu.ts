@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {createRider} from './rider';
-import {isSneaker,jordanColors,airForceColors,backpacks,backpackFor,type Backpack,skinTones,partKeys,sourceFor,type PieceId,choices,outfits,activeColors,helmetId,helmets,type RiderColors} from './outfits';
+import {isSneaker,jordanColors,airForceColors,backpacks,backpackCapacity,backpackFor,type Backpack,skinTones,partKeys,sourceFor,type PieceId,choices,outfits,activeColors,helmetId,helmets,type RiderColors} from './outfits';
 import type {Settings} from './settings';
 import {hasExpeditionJacket,jacketUnlockHint} from './expedition-rewards';
 import {localProgress} from './save-store';
@@ -75,7 +75,7 @@ export function mountOutfitMenu(renderer:T.WebGLRenderer, settings:Settings, cha
  const packLabel=document.createElement('label'),pack=document.createElement('select');
  packLabel.className='bike-choice';
  pack.id='wear-backpack';
- for(const [id,title] of Object.entries(backpacks))pack.add(new Option(title,id));
+ for(const [id,title] of Object.entries(backpacks))pack.add(new Option(title+" · "+backpackCapacity[id as Backpack]+" itens",id));
  pack.onchange=()=>{
   settings.parts.backpack=pack.value as Backpack;
   angle=settings.femaleRider&&settings.parts.hair==='loose'?previewAngle():Math.PI-.49;

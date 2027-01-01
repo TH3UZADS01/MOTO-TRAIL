@@ -1425,6 +1425,36 @@ test('048: legacy bag, camp receipts and exact food prices through the Cloud jou
  assert.equal(saved.document.data.career.needs?.camp?.pieces[0].item,'picanha');
 });
 
+test('053: valida compras pela mochila e mantém itens após desequipar',async t=>{
+ const seed=profileStore(storage(),null).read();
+ seed.data.career.money=1000;seed.data.career.needs=normalizeNeeds({bag:{water:8}});
+ const {pg,a,owner}=await cloudFixture(t,seed,true);
+ await pg.exec('reset role');await migrate050(pg);
+ const sql=await readFile(new URL('../supabase/migrations/053_backpack_capacity.sql',import.meta.url),'utf8');
+ await pg.exec(sql);await pg.exec(sql);await pg.exec('set role authenticated');
+ let prev=(await a.read(owner))!.document;
+ const steps=[];
+ for(let i=9;i<=20;i++){
+  const document=structuredClone(prev);document.revision++;
+  document.data.settings={...document.data.settings,parts:{backpack:'motoboy'}};
+  supply(document.data.career as Career,'water','buy','motoboy');
+  const step={id:crypto.randomUUID(),origin:1,document,action:operationBetween(prev,document)};
+  if(i===9||i===11){
+   const bad=structuredClone(step);
+   bad.document.data.settings.parts={top:'motoboy',backpack:i===9?'none':'small'};
+   await assert.rejects(a.resolve!(owner,1,[...steps,bad]),RejectedProgress);
+  }
+  steps.push(step);prev=document;
+ }
+ const document=structuredClone(prev);document.revision++;
+ document.data.settings={...document.data.settings,parts:{backpack:'none'}};
+ supply(document.data.career as Career,'water','use');
+ steps.push({id:crypto.randomUUID(),origin:1,document,action:operationBetween(prev,document)});
+ const saved=await a.resolve!(owner,1,steps);
+ assert.equal(saved.document.data.career.needs?.bag.water,19);
+ assert.equal(saved.document.data.career.money,952);
+});
+
 async function migrate050(pg:PGlite){
  await migrate041(pg);
  for(const file of ['042_workshop_mirror_choices','043_workshop_prices','044_dealership_color','045_ml125','046_carrier_realtime','047_motocross_450','048_camp','049_needs_blackout','050_tiger_sport_660'])
