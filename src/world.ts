@@ -28,7 +28,7 @@ import {channelGeometry,inlandWater} from './inland-water';
 import {vegetationFactory} from './vegetation';
 import {RockBatch,addRocks,rockExtent,stageRocks,type RockPose} from './rocks';
 import {basinNear,shoreDistance} from './interior-terrain';
-import {biomeAt,BIOME_TUNING,keepWildDetail,plantAt,detailVerge,wildDetailArea,cropRoads} from './biomes';
+import {biomeAt,BIOME_TUNING,keepWildDetail,isTree,keepTree,plantAt,detailVerge,wildDetailArea,cropRoads} from './biomes';
 import {enableShadows,surfaceMaterial,worldUV} from './graphics';
 import {prepareSurfaceTextures} from './surface-textures';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
@@ -500,6 +500,7 @@ export function* makeWorldSteps(scene:T.Scene){
     // subsequent candidates keep their exact positions.
     const r=rand(),rotation=rand()*Math.PI*2,tint=rand(),kind=plantAt(x,z,r);
     if(!kind||planted||!keepWildDetail(x,z,distance,kind))continue;
+    if(isTree(kind)&&!keepTree(x,z))continue;
     samples.push({x,y:height(x,z),z,s,r,rotation,tint,kind});
    }else{
     const yaw=rand()*6;

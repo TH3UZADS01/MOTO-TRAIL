@@ -6,7 +6,7 @@ import {BroadleafBatch} from './broadleaf';
 import {addGroves,type TreePose} from './tree-lod';
 import {gantry,roadTitle} from './road-gantry';
 import {leafGeometry} from './landscape-life';
-import {keepWildDetail,detailVerge,cropRoads} from './biomes';
+import {keepTree,keepWildDetail,detailVerge,cropRoads} from './biomes';
 import {regionalScenery,bandstand,marketHall,ironCrossing} from './regional-scenery';
 import {natureMaterial} from './nature-materials';
 import {buildingMaterial,pyramidRoof,type Finish} from './building-materials';
@@ -176,11 +176,13 @@ function building(b:Batch,p:Geo,yaw:number,w:number,h:number,d:number,variant:nu
 }
 // Keep the original trunk hitboxes independent of the visual level.
 function greenTree(b:Batch,p:Geo,y:number,scale:number,angle:number,width=1){
+ if(!keepTree(p.x,p.z))return false;
  b.trees.push({x:p.x,z:p.z,y,scale:scale*width,stretch:1/width,angle,color:0xffffff});
+ return true;
 }
 function tree(b:Batch,p:Geo,s=1){
  const y=height(p.x,p.z);
- greenTree(b,p,y,.79*s,p.x*.73+p.z*.41,1.2);
+ if(!greenTree(b,p,y,.79*s,p.x*.73+p.z*.41,1.2))return;
  b.collider(p.x,y+1.8*s,p.z,.225*s,1.9*s,.225*s,0);
 }
 function shelter(b:Batch,p:Geo,yaw:number,s=1,roof=true){
@@ -545,8 +547,8 @@ export function interiorScenery(){
      if(rock){
       b.part('moss',x,y,z,3*s,4*s,3.6*s,k%2?0x71695c:0x898476,a,true);
      }else{
-      greenTree(b,{x,z},y,s,a);
-      b.collider(x,y+1.7*s,z,.3*s,3.5*s,.3*s,a);
+      if(greenTree(b,{x,z},y,s,a))
+       b.collider(x,y+1.7*s,z,.3*s,3.5*s,.3*s,a);
      }
     }
    });
@@ -984,8 +986,8 @@ function forestVerge(b:Batch,i:number){
    b.part('moss',moss.x,y+3*s,moss.z,.85,1.6*s,2.4,0x526b33,a);
   }else if(clearing<.55||wave>.1){
    const arch=1-T.MathUtils.smoothstep(clearing,.12,.58);
-   greenTree(b,q,y,s+.07*arch,a+i,1+.32*arch);
-   b.collider(q.x,y+2.9,q.z,.26*s,3.275,.26*s,a);
+   if(greenTree(b,q,y,s+.07*arch,a+i,1+.32*arch))
+    b.collider(q.x,y+2.9,q.z,.26*s,3.275,.26*s,a);
   }
   if(i%3===0&&!bank){
    const grove=besideTrack(t,i,side*(15+3*wave));

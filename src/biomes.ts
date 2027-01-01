@@ -3,7 +3,7 @@ import {coastalBlend,shoreline} from './coast';
 import * as T from 'three';
 import {town} from './alem-da-rodovia';
 import {villages,tracks,riverStart,riverEnd,riverX,riverWidth,horizons,creekX,creekWidth,creekHalfLength} from './map-layout';
-export const BIOME_TUNING={dryCenterX:3800,dryCenterZ:-2200,dryRadius:1700,forestNorth:-1700,transition:900,detailDistance:420};
+export const BIOME_TUNING={dryCenterX:3800,dryCenterZ:-2200,dryRadius:1700,forestNorth:-1700,transition:900,detailDistance:420,treeRetention:.82};
 export type BiomeWeights={forest:number;pasture:number;dry:number;urban:number;coast:number};
 // Continuous weights also drive vegetation probabilities: no hard biome borders.
 export function biomeAt(x:number,z:number):BiomeWeights{
@@ -45,6 +45,12 @@ export function plantAt(x:number,z:number,r:number):Plant|undefined{
 }
 
 export const isTree=(kind:Plant)=>kind==='broadleaf'||kind==='palm';
+// Sample a separate integer grid so thinning is independent of grove density
+// and never advances the random sequence used for nearby scenery.
+export function keepTree(x:number,z:number){
+ const roll=(terrainNoise(Math.round(x*10),Math.round(z*10))+1)*.5;
+ return roll<BIOME_TUNING.treeRetention;
+}
 export const detailVerge=56;
 export const cropRoads=new Set(['roca','baixio','farm','fields','vale-milho','atalho-pasto','via-da-estacao']);
 

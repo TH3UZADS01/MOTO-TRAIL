@@ -5,7 +5,7 @@ import {tracks,stations,villages} from './map-layout';
 import {besideTrack,inSaoBento} from './alem-da-rodovia';
 import {height,roadBed,groundOnRoute,deepWater,nearRoute} from './terrain';
 import {basinNear,railSpan} from './interior-terrain';
-import {cropRoads} from './biomes';
+import {cropRoads,keepTree} from './biomes';
 
 type Point={x:number;z:number};
 type Add=(p:Point,draw:(b:Batch,detail:Batch)=>void)=>void;
@@ -211,6 +211,8 @@ export function regionalScenery(add:Add,clear:(x:number,z:number)=>boolean){
  const valid=(p:Point,d:number)=>!inSaoBento(p)&&!nearRoute(p.x,p.z,d)&&!deepWater(p.x,p.z)&&clear(p.x,p.z)
   &&!stations.some(s=>Math.abs(p.x-s.x)<55&&Math.abs(p.z-s.z)<55);
  function plantIpe(p:Point&{angle:number},center:Point,side:number,width:number,i:number,k:number,roadId?:string,s=1.1+.16*Math.cos(k*9)){
+  // Preserve the hand-placed village blossoms.
+  if(roadId&&!keepTree(p.x,p.z))return;
   const color=flowers[k%3];
   const key=Math.floor(p.x/48)+','+Math.floor(p.z/48);
   const list=blossoms.get(key)??[];

@@ -1,3 +1,4 @@
+import {keepTree} from './biomes';
 import {PalmBatch} from './palm';
 import {addGroves,type TreePose} from './tree-lod';
 import * as T from 'three';
@@ -36,6 +37,7 @@ export function coastalCity(scene:T.Scene,hits:Obstacle[],workplaces:Workplace[]
  const cream=0xfff0d5,teal=0x126865,glass=0x265665,wood=0x98583a;
  const paint=[0xe39868,0xf6daa3,0x82c3bb,0xe6afa6,0xfff3dd,0x80a8c4];
  function palm(x:number,z:number,h:number){
+  if(!keepTree(x,z))return;
   // The leaf stems meet the trunk at about 7.1 m on the packed model.
   palms.push({x,y:height(x,z),z,scale:h/7.1,angle:x*.73+z*.41,color:0xffffff});
   solid(x,z,.42,.42);

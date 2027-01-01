@@ -3,9 +3,18 @@ import assert from 'node:assert/strict';
 import {PalmBatch} from '../src/palm';
 import {BroadleafBatch} from '../src/broadleaf';
 import {InstancedMesh,Matrix4} from 'three';
-import {biomeAt,biomeColor,plantAt,keepWildDetail,wildDetailArea,wildVerge} from '../src/biomes';
+import {biomeAt,biomeColor,plantAt,keepTree,keepWildDetail,wildDetailArea,wildVerge} from '../src/biomes';
 import {tracks,riverX,riverEnd,creekX,horizons} from '../src/map-layout';
 import {vegetationFactory} from '../src/vegetation';
+test('tree thinning is stable and removes 15 to 20 percent of candidates',()=>{
+ let removed=0;
+ for(let x=-50;x<50;x++)for(let z=-50;z<50;z++){
+  const keep=keepTree(x,z);
+  assert.equal(keepTree(x,z),keep);
+  if(!keep)removed++;
+ }
+ assert.ok(removed>=1500&&removed<=2000);
+});
 test('biomes form a continuous normalized blend with deterministic vegetation',()=>{
  for(let x=-500;x<7000;x+=120)for(let z=-4000;z<1500;z+=120){const a=biomeAt(x,z),b=biomeAt(x+.1,z);assert.ok(Math.abs(Object.values(a).reduce((s,n)=>s+n,0)-1)<1e-8);for(const k of Object.keys(a) as (keyof typeof a)[]){assert.ok(a[k]>=0&&a[k]<=1);assert.ok(Math.abs(a[k]-b[k])<.01)}assert.ok(biomeColor(x,z).toArray().every(Number.isFinite));assert.equal(plantAt(x,z,.25),plantAt(x,z,.25))}
 });

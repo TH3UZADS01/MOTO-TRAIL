@@ -1,3 +1,4 @@
+import {keepTree} from './biomes';
 import {addShrubs,shrubPose} from './shrubs';
 import {addRocks} from './rocks';
 import {BroadleafBatch} from './broadleaf';
@@ -49,7 +50,8 @@ export function waterfall(site:Point,level:number,hits:Obstacle[],fixtures:T.Vec
  }
  function tree(x:number,y:number,z:number,h:number,bloom=0){
   if(!bloom){
-   trees.push({x,y,z,scale:h/8,angle:x*.73+z*.41,color:0xffffff});
+   const p=world(x,y,z);
+   if(keepTree(p.x,p.z))trees.push({x,y,z,scale:h/8,angle:x*.73+z*.41,color:0xffffff});
    // Keep subsequent cliff and pool placement deterministic. The old trunk
    // and centre used two random draws, then four for each of five branches.
    for(let i=0;i<22;i++)rand();
