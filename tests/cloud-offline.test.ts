@@ -16,7 +16,7 @@ import {trips} from '../src/adventures';
 import {needs as restNeeds} from '../src/needs';
 import {buyHome,sleepSixHours} from '../src/real-estate';
 import {chargeTransport,financePurchase,advanceCalendar,transfer,setAutopay,nextAutopay,payLoan,lease,evictTenant,depositRent,insure,today,quote} from '../src/finance';
-import {discardItems,normalizeNeeds,supply} from '../src/needs';
+import {discardItems,normalizeNeeds,supply,transferItems} from '../src/needs';
 import {Fuel} from '../src/fuel';
 import {passExam,recordPoints} from '../src/license';
 import {payFine} from '../src/fines';
@@ -1456,6 +1456,49 @@ test('053: valida compras pela mochila e mantém itens após desequipar',async t
  const saved=await a.resolve!(owner,1,steps);
  assert.equal(saved.document.data.career.needs?.bag.water,8);
  assert.equal(saved.document.data.career.money,952);
+});
+
+test('054: armário aceita transferências exatas, sem duplicar itens ou exceder a mochila',async t=>{
+ const seed=profileStore(storage(),null).read();
+ seed.data.career.money=100;
+ seed.data.career.needs=normalizeNeeds({bag:{water:8}});
+ const {pg,a,owner}=await cloudFixture(t,seed,true);
+ await pg.exec('reset role');await migrate050(pg);
+ for(const name of ['053_backpack_capacity','054_home_lockers','054_home_lockers'])
+  await pg.exec(await readFile(new URL('../supabase/migrations/'+name+'.sql',import.meta.url),'utf8'));
+ await pg.exec('set role authenticated');
+ const prev=(await a.read(owner))!.document;
+ function step(from:typeof prev,edit:(s:Career)=>void){
+  const document=structuredClone(from);document.revision++;
+  edit(document.data.career as Career);
+  return {id:crypto.randomUUID(),origin:1,document,action:operationBetween(from,document)};
+ }
+ for(const lockers of [{0:{water:4}},{1:{water:3}},{0:{water:-1}},{0:{kit:2}}]){
+  const fake=step(prev,s=>{s.needs!.bag.water-=3;s.needs!.lockers=lockers});
+  await assert.rejects(a.resolve!(owner,1,[fake]),RejectedProgress);
+ }
+ const deposit=step(prev,s=>transferItems(s,0,'store','water',5,'none'));
+ const buy=step(deposit.document,s=>supply(s,'water','buy'));
+ const excess=step(buy.document,s=>transferItems(s,0,'take','water',5,'small'));
+ await assert.rejects(a.resolve!(owner,1,[deposit,buy,excess]),RejectedProgress);
+ const take=step(buy.document,s=>transferItems(s,0,'take','water',4,'none'));
+ const saved=await a.resolve!(owner,1,[deposit,buy,take]);
+ assert.equal(saved.document.data.career.needs!.bag.water,8);
+ assert.deepEqual(saved.document.data.career.needs!.lockers,{0:{water:1}});
+ assert.equal(saved.document.data.career.money,prev.data.career.money-4);
+ const disk=storage(),store=profileStore(disk,owner);
+ const sync=new ProgressSync(owner,disk,a,()=>true);t.after(()=>sync.stop());
+ await sync.sync({boot:true});
+ for(const direction of ['store','take'] as const){
+  const old=store.read();
+  sync.record(old,store.update(d=>transferItems(d.career as Career,0,direction,'water',direction==='store'?3:2,'none')));
+ }
+ const old=store.read();
+ sync.record(old,store.update(d=>discardItems(d.career.needs!,'water',1)));
+ await sync.sync({inspect:true});assert.equal(sync.state,'clean',sync.message);
+ const remote=(await a.read(owner))!.document.data.career.needs!;
+ assert.equal(remote.bag.water,6);
+ assert.equal(remote.lockers![0].water,2);
 });
 
 async function migrate050(pg:PGlite){

@@ -2153,6 +2153,9 @@ body {
 .condition-row meter.bad::-webkit-meter-optimum-value{background:#ff7a5c}
 .menu-rules{margin:8px 0;color:#cfcbe8;font-size:.9rem}
 .menu-rules summary{cursor:pointer;color:var(--gold);font-weight:700}
+.locker-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;margin-top:10px}
+.locker-row select{min-width:0;width:100%}
+.career-dialog .locker-row button{grid-column:1/-1;margin:0;text-align:center}
 .career-dialog button{text-align:left}
 .menu-tabs button{text-align:center}
 /* HUD na identidade dos menus: azul-marinho, dourado e creme */

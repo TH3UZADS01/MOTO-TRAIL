@@ -1,11 +1,35 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {campAction,doneness,grillLabel} from '../src/camp.mjs';
-import {applyGrill,chairRest,countItems,discardItems,items,normalizeNeeds,supply} from '../src/needs';
+import {applyGrill,chairRest,countItems,discardItems,items,normalizeNeeds,supply,transferItems} from '../src/needs';
+import {validateProgress} from '../src/save-schema';
 import {campSite} from '../src/camping';
 import {nearestRoute} from '../src/terrain';
 import type {Career} from '../src/career';
 import {backpackCapacity,backpackFor,equipBackpack,type Backpack} from '../src/outfits';
+
+test('Armários separados preservam o estoque ao trocar de mochila e recarregar',()=>{
+ const s={money:1000,homes:[2],needs:normalizeNeeds({enabled:false,bag:{water:10,kit:1}})} as Career;
+ const parts={backpack:'medium' as Backpack};
+ assert.throws(()=>transferItems(s,1,'store','water',1,'medium'));
+ assert.throws(()=>transferItems(s,0,'store','kit',1,'medium',true));
+ transferItems(s,2,'store','kit',1,'medium');
+ transferItems(s,0,'store','water',4,'medium');
+ assert.equal(equipBackpack(parts,'none',countItems(s.needs!)),true);
+ s.needs=validateProgress({career:JSON.parse(JSON.stringify(s))}).career.needs!;
+ assert.deepEqual(s.needs.lockers,{0:{water:4},2:{kit:1}});
+ assert.throws(()=>supply(s,'kit','buy'),/já tem/);
+ assert.throws(()=>transferItems(s,0,'take','kit',1,'none'));
+ assert.throws(()=>transferItems(s,0,'take','water',3,'none'));
+ assert.equal(s.needs.lockers![0].water,4);
+ transferItems(s,2,'take','kit',1,'none');
+ transferItems(s,0,'take','water',1,'none');
+ assert.equal(countItems(s.needs),8);
+ transferItems(s,0,'take','water',3,'medium');
+ assert.equal(s.needs.lockers,undefined);
+ assert.equal(s.needs.bag.water,10);
+ assert.equal(s.money,1000);
+});
 
 test('Descarte libera espaço sem consumir, inclusive com necessidades desativadas',()=>{
  const n=normalizeNeeds({enabled:false,food:13,water:24,energy:55,coffee:42,bag:{water:10}});

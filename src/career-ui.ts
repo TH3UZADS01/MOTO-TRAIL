@@ -8,7 +8,8 @@ import {license,tuition} from './license';
 import {bindNeedsPanel} from './needs-hud';
 import {foodTime,instruction,professionOffers,repairs,jobLocations,type Workplace} from './professions';
 import {backpackCapacity,backpacks,type Backpack} from './outfits';
-import {countItems,discardItems,items,needs,status,supplies,supply,type Item,type Needs} from './needs';
+import {countItems,discardItems,items,kitHome,needs,shelfLimit,status,supplies,supply,transferItems,type Item,type Needs} from './needs';
+import {ownsHome} from './home-catalog';
 import {garageMenu,type Garage} from './garage-menu';
 import {bankPanel,plans} from './finance-ui';
 import {insured,repairCost,nextDue,today} from './finance';
@@ -167,6 +168,39 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
   }
   item.onchange=updateAmount;amount.onchange=updateButton;updateAmount();
  }
+ function lockerMenu(n:Needs,index:number,inRoom:()=>boolean){
+  const stock=n.lockers?.[index],used=countItems(n),limit=backpackCapacity[player.backpack()];
+  line('h3','Armário · '+homeName(index));
+  line('p','Mochila · '+used+'/'+limit+' itens. O armário guarda até '+shelfLimit+' de cada item nesta casa.');
+  for(const direction of ['store','take'] as const){
+   const saving=direction==='store',source=saving?n.bag:stock;
+   const available=items.filter(k=>source?.[k]);
+   if(!available.length){line('p',saving?'Mochila vazia.':'Armário vazio.');continue}
+   const row=document.createElement('div'),item=document.createElement('select'),amount=document.createElement('select');
+   const verb=saving?'Guardar':'Retirar';
+   row.className='locker-row';dialog.append(row);
+   item.setAttribute('aria-label',verb+' item');
+   amount.setAttribute('aria-label','Quantidade para '+verb.toLowerCase());
+   for(const k of available)item.add(new Option(supplies[k].name+' × '+source![k],k));
+   row.append(item,amount);
+   const move=button(verb,()=>{
+    const k=item.value as Item,qty=Number(amount.value);
+    void transaction(s=>{
+     if(!inRoom()||housing()?.home.visiting)throw Error('Volte à sua casa.');
+     transferItems(s,index,direction,k,qty,player.backpack(),camp?.hasCamp());
+    },saving?'Item guardado':'Item retirado',false);
+   },row);
+   function update(){
+    const k=item.value as Item,blocked=saving&&k==='kit'&&(n.camp||camp?.hasCamp());
+    const max=blocked?0:Math.min(source![k]!,saving?shelfLimit-(stock?.[k]??0):limit-used);
+    amount.replaceChildren();
+    for(let i=1;i<=max;i++)amount.add(new Option(String(i),String(i)));
+    amount.disabled=move.disabled=max<=0;
+    move.textContent=blocked?'Desmonte o acampamento':max>0?verb:saving?'Limite atingido':'Mochila cheia';
+   }
+   item.onchange=update;update();
+  }
+ }
  function suppliesMenu(shop:boolean){
   const n=needs(store.state);
   if(!shop)button(n.enabled?'Desativar necessidades':'Ativar necessidades',()=>void transaction(s=>{
@@ -192,7 +226,7 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
   for(const k of items){
    if(k==='kit'){
     line('h3','Acampamento');
-    if(!shop)line('p',n.bag.kit?'Kit na mochila · a pé, use a ação em terreno plano fora da pista.':'Kit disponível na oficina.');
+    if(!shop)line('p',n.bag.kit?'Kit na mochila · a pé, use a ação em terreno plano fora da pista.':kitHome(n)>=0?'Kit guardado em '+homeName(kitHome(n)):'Kit disponível na oficina.');
     continue;
    }
    const {name,price}=supplies[k];
@@ -211,7 +245,7 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
     button('Guardar · '+cash(price),()=>void transaction(s=>supply(s,k,'buy',player.backpack()),name+' na mochila',false)).disabled=used>=limit||store.state.money<price;
    }else button('Consumir '+name.toLowerCase(),()=>void transaction(s=>supply(s,k,'use'),'Item consumido',false)).disabled=!n.bag[k];
   }
-  if(!shop)line('p','Abasteça a mochila nos postos e nos restaurantes das vilas. Em casa, coma, tome banho e descanse.');
+  if(!shop)line('p','Abasteça a mochila nos postos e restaurantes. Para liberar espaço sem descartar itens, use o armário na sala da sua casa.');
  }
  function manage(){
   mode='Viagens e carga';site=position();dialog.showModal();render('trips');
@@ -311,6 +345,10 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
    };
    const n=needs(store.state);
    if(action.home.visiting)line('p','Visita · Seu acesso termina quando o dono sair.');
+   else if(ownsHome(store.state,index)){
+    lockerMenu(n,index,inRoom);
+    line('h3','Cuidados pessoais');
+   }
    if(n.enabled){
     line('p',status(n));
     button('Comer e beber água',()=>void transaction(s=>{if(!inRoom())throw Error('Acesso à casa encerrado.');needs(s).food=needs(s).water=100},'Refeição feita em casa'));
@@ -454,7 +492,8 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
    const n=needs(store.state);
    line('p','Barraca, churrasqueira, caixa térmica e quatro cadeiras · 1 espaço na mochila.');
    line('p',countItems(n)+'/'+backpackCapacity[player.backpack()]+' itens');
-   button(n.bag.kit?'Kit na mochila':'Comprar kit · '+cash(supplies.kit.price),()=>void buyCamp('kit')).disabled=!!n.bag.kit||countItems(n)>=backpackCapacity[player.backpack()]||store.state.money<supplies.kit.price;
+   const stored=kitHome(n);
+   button(n.bag.kit?'Kit na mochila':stored>=0?'Kit guardado em '+homeName(stored):'Comprar kit · '+cash(supplies.kit.price),()=>void buyCamp('kit')).disabled=!!n.bag.kit||stored>=0||countItems(n)>=backpackCapacity[player.backpack()]||store.state.money<supplies.kit.price;
    oils('Oficina');
    line('h3','Manutenção');line('p',getVehicle(id()).name);
    const vehicle=id();

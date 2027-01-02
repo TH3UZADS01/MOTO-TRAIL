@@ -398,7 +398,9 @@ export class ProgressSync {
    action.delivery={id,vehicle,referenceKm,load,...(job.profession?{profession:job.profession}:{})};
    if(job.queued?.length)action.delivery.remaining=job.queued.map(({id,load,referenceKm})=>({id,load,referenceKm}));
   }
-  const important=!!action.assist||action.kind!=='checkpoint'||!sameBalance(old.data.career.money,next.data.career.money);
+  // Each locker transfer needs its own receipt, even if no money changed hands.
+  const important=!!action.assist||action.kind!=='checkpoint'||!sameBalance(old.data.career.money,next.data.career.money)
+   ||!same(old.data.career.needs?.lockers,next.data.career.needs?.lockers);
   if(important){
    try{
     const ops=this.operations(),base=this.confirmed;
