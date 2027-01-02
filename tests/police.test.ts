@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {checkpointSites,deployed,TrafficStop,witness,patrolYaw} from '../src/police';
 import {nearestTravelRoute} from '../src/terrain';
+import {tracks} from '../src/map-layout';
 import {activeRadar,enforcementSites} from '../src/radars';
 import {penalty,price,readTickets,type Ticket} from '../src/fines';
 import {school} from '../src/driving-school';
@@ -67,6 +68,30 @@ test('diagonal patrol cars stay clear of the pavement at every checkpoint',()=>{
   }
  }
 });
+test('patrols fine competition bikes only while ridden on public roads',()=>{
+ const r=sites[0].r,ride=driver(r,1),car={...ride,id:1};
+ for(const bike of ['ktm450','yz450f','crf450r'] as const){
+  const order=witness(ride,bike,[car],[],0)!;
+  assert.equal(order.reason,'competition');
+  assert.equal(order.bike,bike);
+  assert.equal(witness(ride,bike,[],[],0),undefined);
+  assert.equal(witness(ride,bike,[{...car,y:car.y+10}],[],0),undefined);
+  assert.equal(witness({...ride,speed:0},bike,[car],[],0),undefined);
+  assert.equal(witness({...ride,pushing:true},bike,[car],[],0),undefined);
+  for(const id of ['motocross-ida','enduro-acesso','fields','vale-milho']){
+   const track=tracks.find(t=>t.id===id)!;
+   const {x,y,z}=track.points[Math.floor(track.points.length/2)];
+   const seen=witness({...ride,x,y,z},bike,[{id:1,x,y,z}],[],0);
+   assert.equal(seen?.reason,id==='vale-milho'?'competition':undefined,id);
+  }
+  const ticket={...order,time:1,mobile:true,violation:order.reason};
+  assert.deepEqual(penalty(ticket),{amount:35000,points:7});
+  assert.equal(readTickets([ticket])?.[0].violation,'competition');
+  assert.equal(readTickets([{...ticket,bike:'saveiro'}]),undefined);
+ }
+ assert.equal(witness(ride,'saveiro',[car],[],0),undefined);
+});
+
 test('patrols only stop wheelies on the same paved road, even at high speed',()=>{
  const r=sites[0].r,ride=driver(r,1),car={...ride,id:1};
  assert.equal(witness(ride,'pop',[car],[],0),undefined);
@@ -83,6 +108,8 @@ test('patrols only stop wheelies on the same paved road, even at high speed',()=
 test('checkpoints ignore patrol cooldown and speed, but clear only once per passage',()=>{
  const site=sites.find(s=>[0,1,2,3,4,5,6].some(d=>deployed(s,d)))!,day=[0,1,2,3,4,5,6].find(d=>deployed(site,d))!;
  const stop=new TrafficStop(),r=site.r,ride=driver(r,1); 
+ assert.equal(witness(ride,'crf450r',[],sites,day)?.reason,'competition');
+ assert.equal(witness(ride,'saveiro',[],sites,day)?.reason,undefined);
  const patrol=witness({...ride,wheelie:.5},'pop',[{...ride,id:1}],[],day)!;
  assert.ok(stop.start(patrol));
  stop.tick(3,true);

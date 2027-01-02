@@ -106,7 +106,7 @@ export class RemoteRiders {
   const start=this.trace?performance.now():0;
   const {vehicleId,schoolBike}=p.state;
   const bike=this.spare(vehicleId,schoolBike).pop()??this.build(vehicleId,schoolBike),label=this.label(p.name,this.labels.pop());
-  bike.licensePlate.setPlate(p.state.registration??plate('Moto Trail',vehicleId));
+  bike.licensePlate?.setPlate(p.state.registration??plate('Moto Trail',vehicleId));
   this.scene.add(bike.root,label);
   const peer:Peer={cabin:new CabinPassenger(),schoolBike:p.state.schoolBike,pose:{stand:0,rise:0,sideLean:0,brace:0,absorption:0},
    blipTime:0,blipSequence:p.state.revMatchSequence??0,smoke:new TireParticles(this.scene),bike,label,
@@ -122,7 +122,7 @@ export class RemoteRiders {
    if(peer.name!==p.name||peer.connected!==p.connected){this.label(p.name+(p.connected?'':' · reconectando'),peer.label);peer.name=p.name;peer.connected=p.connected;}
    peer.assistVersion=p.assistVersion;
    const sequence=p.state.revMatchSequence??0;if(sequence>peer.blipSequence&&p.connected)peer.blipTime=ENGINE_TUNING.revMatchDuration;peer.blipSequence=sequence;
-   if(p.state.registration)peer.bike.licensePlate.setPlate(p.state.registration);
+   if(p.state.registration)peer.bike.licensePlate?.setPlate(p.state.registration);
    showBed(peer.bike,p.state.bed);
    peer.bike.cargo.visible=p.state.cargo===true;
    peer.bike.applyStyle(p.state);

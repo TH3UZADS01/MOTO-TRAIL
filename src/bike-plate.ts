@@ -1,11 +1,11 @@
 import * as T from 'three';
 import {r15Tail} from './r15-details';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
-import type {VehicleId} from './vehicles';
+import {competitionBike,type CompetitionBike,type VehicleId} from './vehicles';
 
 // Centre and tilt on the factory fender. Only bare tails need a bracket anchor.
 type Mount=[y:number,z:number,tilt:number,bracket?:[number,number]];
-const mounts:Record<VehicleId,Mount>={
+const mounts:Record<Exclude<VehicleId,CompetitionBike>,Mount>={
  pop:[.538,-.827,.31],
  cub:[.488,-.961,.33],
  cg150:[.647,-.891,.24],
@@ -15,8 +15,7 @@ const mounts:Record<VehicleId,Mount>={
  gsx750:[.804,-.974,.49,[.925,-.81]],
  twister:[.637,-1.012,.566],
  r1200gs:[.84,-1.048,.34],
- xt660r:[.82,-1.078,.32],saveiro:[.42,-2.302,0],tiger660:[.67,-1.046,.48],tiger800:[.7427,-1.1569,.44],africaTwin:[.746,-1.136,.39],
- yz450f:[.929,-1.04,.35,[.98,-.94]],crf450r:[.929,-1.04,.35,[.98,-.94]],ktm450:[.882,-1.059,.35],
+ xt660r:[.82,-1.078,.32],saveiro:[.42,-2.280,0],tiger660:[.67,-1.046,.48],tiger800:[.7427,-1.1569,.44],africaTwin:[.746,-1.136,.39],
  biz:[.574,-.798,.50],
  r15:[.656,-1.025,.42],
   xj6:[.625,-1.103,.35],
@@ -67,6 +66,7 @@ function artwork(code:string){
 }
 
 export function mountPlate(body:T.Group,id:VehicleId,code:string){
+ if(competitionBike(id))return;
  const [y,z,tilt,bracket]=mounts[id];
  const frame=new T.Group();
  frame.name='Placa Mercosul';frame.position.set(0,y,z);

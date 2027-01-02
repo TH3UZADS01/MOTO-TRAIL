@@ -1,9 +1,10 @@
 import type {VehicleId} from './vehicles';
-import {vehicles} from './vehicles';
+import {competitionBike,vehicles} from './vehicles';
 import type {Career} from './career';
 import {dayMs} from './world-clock';
 
 export const policeReasons={
+ competition:'Pilotar moto de competição sem placa em via pública',
  outside:'Transitar fora da pista',
  patrol:'Excesso de velocidade',wheelie:'Grau em via pública',escape:'Desobediência à ordem de parada',suspended:'Pilotar com CNH suspensa'
 };
@@ -12,7 +13,7 @@ export type Ticket={time:number;road:string;bike:VehicleId;limit:number;speed:nu
 export const dueDay=(t:Ticket)=>Math.floor(t.time/dayMs)+14;
 export function penalty(t:Pick<Ticket,'speed'|'limit'|'violation'>){
  if(t.violation==='outside')return {amount:12000,points:4};
- if(t.violation==='wheelie')return {amount:35000,points:7};
+ if(t.violation==='wheelie'||t.violation==='competition')return {amount:35000,points:7};
  if(t.violation==='escape')return {amount:150000,points:10};
  if(t.violation==='suspended')return {amount:200000,points:0};
  const excess=(t.speed-5)*10;
@@ -30,6 +31,7 @@ export function readTickets(value:unknown):Ticket[]|undefined{
    typeof t.road!=='string'||!t.road.length||t.road.length>100||typeof t.mobile!=='boolean'||
    !vehicles.some(v=>v.id===t.bike)||t.bike==='caloi'||![40,60,80,100,120].includes(t.limit)||
    (t.violation!==undefined&&!Object.hasOwn(policeReasons,t.violation))||
+   (t.violation==='competition'&&(!competitionBike(t.bike)||!t.mobile))||
    !Number.isInteger(t.speed)||t.speed<0||t.speed>999||!penalty(t))continue;
   const {time,road,bike,limit,speed,mobile}=t;
   const item:Ticket={time,road,bike,limit,speed,mobile};

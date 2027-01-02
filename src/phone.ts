@@ -11,7 +11,7 @@ import {cash,type Career,type Site} from './career';
 import {dateLabel,today} from './finance';
 import {dueDay,price,penalty,policeReasons} from './fines';
 import {radarPhoto} from './radar-photos';
-import {getVehicle} from './vehicles';
+import {competitionBike,getVehicle} from './vehicles';
 import {dayMs} from './world-clock';
 import {showPix} from './phone-pix';
 import {PhotoCamera,photoKeys,type PhotoKey} from './photo-camera';
@@ -128,9 +128,10 @@ export function mountPhone(api:{
   add('summary','Documentos das motos · '+bikes.length,docs);
   for(const id of bikes){
    const doc=add('article','',docs);doc.className='detran-ticket';
-   add('small','CRLV DIGITAL · '+owner.name,doc);
+   add('small',(competitionBike(id)?'COMPETIÇÃO':'CRLV DIGITAL')+' · '+owner.name,doc);
    add('b',getVehicle(id).name,doc);
-   add('strong',plate(owner.id,id),doc).className='document-plate';
+   if(competitionBike(id))add('strong','Sem placa · Transporte na caçamba da Saveiro em vias públicas.',doc);
+   else add('strong',plate(owner.id,id),doc).className='document-plate';
    const loan=s.finance?.loans[id],insurance=s.finance?.insurance[id],km=s.garage[id]?.km;
    add('small',(loan?'Financiada · '+loan.left+' parcelas':'Quitada')+(km===undefined?'':' · '+km.toFixed(1)+' km'),doc);
    add('small',insurance&&insurance>day?'Seguro até '+dateLabel(insurance):'Sem seguro ativo',doc);

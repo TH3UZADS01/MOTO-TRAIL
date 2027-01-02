@@ -80,7 +80,7 @@ import {updateSignLight} from './reflective-sign';
 import * as T from "three";
 import { makeWorldProgressively, obstacles } from "./world";
 import { createBike, disposeBike } from "./vehicle-models";
-import { vehicles, motocross450, getVehicle, type VehicleId } from "./vehicles";
+import { vehicles, motocross450, competitionBike, getVehicle, type VehicleId } from "./vehicles";
 import {hasPedal} from './battery';
 import {Ignition} from "./ignition";
 import { bumpSpeed,safeToStart } from "./starter";
@@ -316,7 +316,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   setBeam(false);
   progress(54);
   const profileId=localProgress().read().progressId;
-  const registration=(id:VehicleId)=>plate(profileId,id);
+  const registration=(id:VehicleId)=>competitionBike(id)?undefined:plate(profileId,id);
   let ignition=new Ignition();
   let bike = createBike(settings.vehicle,registration(settings.vehicle));
   bike.dirt.value = dirtLevels[settings.vehicle];
@@ -1737,7 +1737,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         boxColor: ride.equipment.boxColor,
         mirrors: ride.equipment.mirrors,
         kit: ride.equipment.kit,
-        registration: bike.licensePlate.code,
+        registration: bike.licensePlate?.code,
         femaleRider: settings.femaleRider,
         skinTone: settings.skinTone,
         parts: settings.parts,
@@ -2923,7 +2923,9 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   }
   function recentSpeed(road:string,now:number){return lastSpeedRoad===road&&now-lastSpeedAt<8000}
   function cite(order:Order,violation:NonNullable<Ticket['violation']>,now:number){
-    const {road,bike,speed,limit}=order;
+    const {road,speed,limit}=order;
+    // Only the competition ticket can name a borrowed vehicle in the ledger.
+    const bike=violation==='competition'||career.state.owned.includes(order.bike)?order.bike:settings.vehicle;
     const details={road,bike,speed,limit,mobile:true,violation};
     if(!issue(details,now))return false;
     notify('DETRAN · '+policeReasons[violation]+' · '+cash(penalty(details)!.amount/100));
@@ -2945,9 +2947,9 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     }
     if(!stop.order){
       if(now>=policeResultUntil)police.show('','','');
-      if(training.active||!driving())return;
+      if(training.active||!isDriver(foot.riding,!!network.passengerOf,ride.fallen,ride.spec.id))return;
       stop.updatePosition(ride);
-      const order=witness(ride,settings.vehicle,stop.cooldown>0?[]:traffic.patrols,sites,radarDay());
+      const order=witness(ride,ride.spec.id,stop.cooldown>0?[]:traffic.patrols,sites,radarDay());
       if(!order||!stop.start(order))return;
       wasSuspended=license(career.state).status==='Suspensa';
       traffic.responding=order.id;
@@ -4344,7 +4346,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         boxColor: ride.equipment.boxColor,
         mirrors: ride.equipment.mirrors,
         kit: ride.equipment.kit,
-        registration: bike.licensePlate.code,
+        registration: bike.licensePlate?.code,
         femaleRider: settings.femaleRider,
         skinTone: settings.skinTone,
         parts: settings.parts,

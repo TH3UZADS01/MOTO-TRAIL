@@ -491,6 +491,10 @@ vehicles.push({
 // Competition gearing includes the primary reduction. Torque points are
 // game calibration in N·m, independent of the shared single-cylinder audio.
 export function motocross450(id:VehicleId){return id==='yz450f'||id==='crf450r'}
+export type CompetitionBike='yz450f'|'crf450r'|'ktm450';
+export function competitionBike(id:VehicleId):id is CompetitionBike{
+  return motocross450(id)||id==='ktm450';
+}
 const mxBase={
   ...vehicles.find(v=>v.id==="ktm450")!,
   gears:5,gearMinSpeedKmh:[0,18,32,47,62],wheelbase:1.48,wheelRadius:.335,

@@ -1,12 +1,12 @@
 import {activeRadar,speedLimit,type Radar} from './radars';
 import {nearestTravelRoute,ground} from './terrain';
 import {inSchool} from './driving-school';
-import type {VehicleId} from './vehicles';
+import {competitionBike,type VehicleId} from './vehicles';
 
 type Point={x:number;y:number;z:number};
 export type Patrol=Point&{id:number};
-type Driver=Point&{speed:number;wheelie:number;heading:number};
-export type Order={id:number;road:string;limit:number;speed:number;bike:VehicleId;reason?:'wheelie';checkpoint?:Radar};
+type Driver=Point&{speed:number;wheelie:number;heading:number;pushing?:boolean};
+export type Order={id:number;road:string;limit:number;speed:number;bike:VehicleId;reason?:'wheelie'|'competition';checkpoint?:Radar};
 export const patrolYaw=Math.PI/4;
 export const parkingOffset=3;
 // Just inside the signs placed 13 m from the checkpoint on either approach.
@@ -35,12 +35,14 @@ export function witness(ride:Driver,bike:VehicleId,patrols:Patrol[],sites:Checkp
  const distance=(p:Point)=>Math.hypot(p.x-ride.x,p.z-ride.z);
  const site=sites.find(s=>deployed(s,day)&&distance(s.r)<checkpointRange&&
    (s.r.x-ride.x)*Math.sin(ride.heading)+(s.r.z-ride.z)*Math.cos(ride.heading)>0);
- const reason=ride.wheelie>.32?'wheelie':undefined;
+ const competition=competitionBike(bike)&&!ride.pushing&&Math.abs(ride.speed)>=.45;
+ const reason=competition?'competition':ride.wheelie>.32?'wheelie':undefined;
  if(!site&&!reason)return;
  const near=reason?patrols.filter(p=>distance(p)<55&&Math.abs(p.y-ride.y)<4):[];
  if(!site&&!near.length)return;
  const route=nearestTravelRoute(ride.x,ride.z,ride.y),track=route.track,limit=speedLimit(track);
- if(!limit||track.surface!=='asfalto')return;
+ if(!limit||(!competition&&track.surface!=='asfalto'))return;
+ if(competition&&route.distance>track.width/2)return;
  const speed=Math.round(Math.abs(ride.speed)*3.6);
  const road=track.name;
  if(site&&site.r.track.id===track.id&&route.distance<=track.width/2+parkingOffset)

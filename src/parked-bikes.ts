@@ -60,7 +60,7 @@ export class ParkedBikes{
    if(old?.stamp===stamp)continue;
    const bike=old?.bike??createBike(v.id,style.registration);
    if(!old)disableBikeLights(bike);
-   if(style.registration)bike.licensePlate.setPlate(style.registration);
+   if(style.registration)bike.licensePlate?.setPlate(style.registration);
    bike.rider.visible=false;bike.cargo.visible=!!style.cargo;
    bike.applyStyle(style);bike.dirt.value=style.dirt??0;
    applyBikeColor(bike,style.color??DEFAULT_COLORS[v.id]);

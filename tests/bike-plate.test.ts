@@ -4,14 +4,34 @@ import * as T from 'three';
 import {plate} from '../src/license';
 import {vehicles} from '../src/vehicles';
 import {createBike,disposeBike} from '../src/vehicle-models';
+import {showBed} from '../src/pickup-bed';
 
-for(const {id} of vehicles)test(id+' displays one readable rear plate attached to the chassis',()=>{
+test('the Saveiro keeps its own plate when loading unregistered race bikes',()=>{
+ const truck=createBike('saveiro');
+ try{
+  for(const id of ['crf450r','yz450f'] as const){
+   showBed(truck,[{id:'ktm450'},{id,registration:'ABC1D23',passenger:true}]);
+   const plates=truck.root.getObjectsByProperty('name','Placa Mercosul');
+   assert.equal(plates.length,1);
+   assert.equal(plates[0],truck.licensePlate!.frame);
+  }
+ }finally{showBed(truck);disposeBike(truck)}
+});
+
+for(const {id} of vehicles)test(id+' uses the correct rear plate setup',()=>{
  const code=plate('test-owner',id),bike=createBike(id,code);
  try{
+  if(['ktm450','yz450f','crf450r'].includes(id)){
+   assert.equal(bike.licensePlate,undefined);
+   assert.equal(bike.root.getObjectByName('Placa Mercosul'),undefined);
+   assert.equal(bike.root.getObjectByName('Suporte da placa'),undefined);
+   return;
+  }
+  assert.ok(bike.licensePlate);
   const {frame,panel}=bike.licensePlate;
   assert.equal(bike.licensePlate.code,code);
   assert.equal(frame.parent,bike.body);
-  const added=['sahara','gsx750','caloi','yz450f','crf450r'].includes(id);
+  const added=['sahara','gsx750','caloi'].includes(id);
   assert.equal(frame.children.length,added?3:2);
   assert.equal(!!frame.getObjectByName('Suporte da placa'),added);
   assert.equal(bike.root.getObjectsByProperty('name','Placa Mercosul').length,1);
@@ -20,7 +40,7 @@ for(const {id} of vehicles)test(id+' displays one readable rear plate attached t
   const meshes:T.Mesh[]=[];
   bike.body.traverseVisible(m=>{if(m instanceof T.Mesh)meshes.push(m)});
   const normal=panel.getWorldDirection(new T.Vector3());
-  assert.ok(normal.z<-.8&&normal.y>0);
+  assert.ok(normal.z<-.8&&(id==='saveiro'?Math.abs(normal.y)<1e-6:normal.y>0));
   const ray=new T.Raycaster();
   if(!added){
    // The frame is 14 mm thick. Its back must meet the stock tail.

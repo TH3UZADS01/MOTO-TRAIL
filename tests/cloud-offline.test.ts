@@ -579,6 +579,38 @@ test('022: existing riders must qualify once and keep fines and money on migrati
  assert.equal(saved?.document.data.career.finance?.driver?.points,4);
 });
 
+test('058: competition fines follow the rider, including loans, with exact points and payments',async t=>{
+ const seed=profileStore(storage(),null).read();
+ seed.data.career.finance!.driver={issued:0,points:0,until:0,passed:true};
+ seed.data.career.finance!.bank=100000;
+ const {pg,a,owner}=await cloudFixture(t,seed,true);
+ await pg.exec('reset role');
+ await migrate050(pg);
+ for(const file of ['053_backpack_capacity','054_home_lockers','055_saveiro','056_idle_battery','057_carrier_commission','058_competition_bikes'])
+  await pg.exec(await readFile(new URL('../supabase/migrations/'+file+'.sql',import.meta.url),'utf8'));
+ await pg.exec('set role authenticated');
+ let head=seed,rev=1;
+ async function change(edit:(s:Career)=>void){
+  const next=structuredClone(head);next.revision++;edit(next.data.career as Career);
+  const result=await a.commit(owner,rev,next,false,crypto.randomUUID(),operationBetween(head,next));
+  assert.deepEqual(result?.document.data.career,next.data.career);
+  head=next;rev++;
+ }
+ const fine=(bike:VehicleId,mobile=true,violation:'competition'|'wheelie'='competition')=>(s:Career)=>{
+  const f=s.finance!,ticket={time:f.time+rev,road:'São Bento',limit:60,speed:18,bike,mobile,violation};
+  (f.tickets??=[]).unshift(ticket);recordPoints(s,ticket);
+ };
+ await assert.rejects(change(fine('pop')),RejectedProgress);
+ await assert.rejects(change(fine('saveiro')),RejectedProgress);
+ await assert.rejects(change(fine('ktm450',false)),RejectedProgress);
+ await assert.rejects(change(fine('ktm450',true,'wheelie')),RejectedProgress);
+ for(const id of ['crf450r','ktm450','yz450f'] as const)await change(fine(id));
+ assert.equal(head.data.career.finance!.driver!.points,21);
+ const time=head.data.career.finance!.tickets![0].time;
+ await change(s=>payFine(s,time,28000));
+ assert.equal(head.data.career.finance!.bank,72000);
+});
+
 test('022: patrol fines, points, suspension checks and exact Monetra payments',async t=>{
  const seed=profileStore(storage(),null).read();
  seed.data.career.finance!.driver={issued:0,points:32,until:0,passed:true};
