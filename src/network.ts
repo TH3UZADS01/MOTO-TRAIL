@@ -1,5 +1,5 @@
 import type {Camp,CampOp,CampResult} from './camp.mjs';
-import type {Fleet,Request} from './parking.mjs';
+import {normalizeBed,type Fleet,type Request} from './parking.mjs';
 import {roomSpeedLimit,speedVersion} from './ride-limits.mjs';
 import type {BikeStyle} from './bike-style';
 import type {HandLevers} from './rider-hand';
@@ -245,6 +245,7 @@ export class RideNetwork {
    if(this.connecting&&m.type!=='welcome')return;
    if(Array.isArray(m.parking)){
     this.parking=m.parking;
+    for(const p of this.parking)p.bed=normalizeBed(p.bed);
    }
    if(m.haul){
     const approved=JSON.parse(sessionStorage.getItem('garage-quote')||'null');
@@ -319,6 +320,7 @@ export class RideNetwork {
     if(this.motocrossVersion===1)this.motocross=m.motocross;
     if(Number.isFinite(m.at))this.clockOffset=m.at-Date.now();
     const players:RemotePlayer[]=m.players;
+    for(const p of players)p.state.bed=normalizeBed(p.state.bed);
     const local=players.find(p=>p.id===this.session?.id);
     const ack=local?.state.sequence;
     if(ack!==undefined&&Number.isSafeInteger(ack)&&ack>this.acknowledged&&ack<this.sequence)this.acknowledged=ack;

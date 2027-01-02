@@ -444,7 +444,7 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
     line('p','Oferta da concessionária · '+cash(quote.value));
     const sell=button('Vender motocicleta',()=>{pendingSale=quote;render('sell-confirm')});
     const parked=parking.players().find(p=>p.owner===parking.owner())?.list.some(v=>v.id===vehicleId);
-    const loaded=parking.players().find(p=>p.owner===parking.owner())?.bed?.id===vehicleId;
+    const loaded=parking.players().find(p=>p.owner===parking.owner())?.bed?.some(b=>!b.passenger&&b.id===vehicleId);
     if(loaded)line('p','Descarregue a moto da Saveiro antes de vender.');
     sell.disabled=loaded||last||current||working||!!parked||!!state.finance?.loans[vehicleId];
     if(parked)line('p','Guarde esta moto na garagem antes da venda.');

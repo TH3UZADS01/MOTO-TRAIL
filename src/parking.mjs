@@ -31,6 +31,12 @@ export function occupants(home,players){
  return lots[home].map(b=>players.find(p=>p.list.some(v=>inBay(v,b))||p.active&&inBay(p.active,b)));
 }
 function fail(message){throw Error(message)}
+export const bedCapacity=2;
+// Older room snapshots stored a single object.
+export function normalizeBed(bed){
+ if(!Array.isArray(bed))return bed?[bed]:undefined;
+ return bed.length?bed:undefined;
+}
 export function move(players,owner,walker,request){
  const {action,id,home}=request;
  const p=players.find(p=>p.owner===owner);
@@ -41,17 +47,22 @@ export function move(players,owner,walker,request){
  if(action==='load'||action==='unload'){
   if(active?.id!=='saveiro'||id==='saveiro'||distance(walker,active)>3.5)fail('Desça e aproxime-se da Saveiro.');
   if(action==='load'){
-   if(p.bed)fail('Caçamba ocupada.');
+   if(p.bed?.length>=bedCapacity)fail('Caçamba cheia.');
+   if(p.bed?.some(b=>!b.passenger&&b.id===id))fail('Essa moto já está na caçamba.');
    if(source?distance(source,active)>7:!nearGarage(active,home))fail('Aproxime a moto ou pare perto da garagem.');
    const style=source?.style??request.style;
-   return {list,active,charge,bed:{id,color:style?.color,registration:style?.registration}};
+   return {list,active,charge,bed:[...(p.bed??[]),{id,color:style?.color,registration:style?.registration}]};
   }
-  if(source||p.bed?.id!==id)fail('Confira a moto na caçamba.');
+  const bike=p.bed?.find(b=>!b.passenger&&b.id===id);
+  if(source||!bike)fail('Confira a moto na caçamba.');
   const {x,z,heading}=active;
-  const dest={x:x-3.7*Math.sin(heading),z:z-3.7*Math.cos(heading),heading};
-  if(players.some(f=>[...f.list,f.active].some(v=>v&&distance(v,dest)<1.9)))fail('Libere o espaço atrás da Saveiro.');
+  const sin=Math.sin(heading),cos=Math.cos(heading);
+  const offsets=p.bed.length===2?[1.1,-1.1]:[0,-1.1,1.1,-2.2,2.2];
+  const dest=offsets.map(side=>({x:x-3.7*sin+side*cos,z:z-3.7*cos-side*sin,heading}))
+   .find(point=>!players.some(f=>[...f.list,f.active].some(v=>v&&distance(v,point)<1.9)));
+  if(!dest)fail('Libere o espaço atrás da Saveiro.');
   list.push({...dest,id,style:request.style});
-  return {list,active,charge};
+  return {list,active,charge,bed:normalizeBed(p.bed.filter(b=>b!==bike))};
  }
  if(p.bed)fail('Descarregue a moto da Saveiro primeiro.');
  if(action==='take'){

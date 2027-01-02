@@ -1,6 +1,7 @@
 import {camps,campCommand} from './camp.mjs';
 import {courierTraffic,validDelivery,shareDeliveries} from '../src/couriers.mjs';
 import {finishes,validKit,validMirror} from '../src/custom-kit.mjs';
+import {bedCapacity,normalizeBed} from '../src/parking.mjs';
 import {blockedBay,fleets,parkingCommand,restoreParking,releaseGuestBikes,validRegistration} from './parking.mjs';
 import {RoomTraffic} from './traffic.mjs';
 import {roomSpeedLimit,speedVersion} from '../src/ride-limits.mjs';
@@ -250,7 +251,7 @@ export function createGameServer({
           room.members.map(p => ({...p, offlineAt:p.offlineAt || p.lastSeen || room.updated}))
           .filter(p => Date.now() < p.offlineAt + reservationMs).map((p) => [
             p.id,
-            { ...p, socket: null, state:parkedState(p) },
+            { ...p, bed:normalizeBed(p.bed), inBed:undefined, socket: null, state:parkedState(p) },
           ]),
         );
         if (members.size) rooms.set(room.code, { ...room, instance:room.instance ?? randomBytes(16).toString('hex'), trafficEnabled:room.trafficEnabled ?? (trafficEnabled===true),
@@ -268,7 +269,9 @@ export function createGameServer({
         updated: r.updated,
         trafficEnabled: r.trafficEnabled,
         trafficDensity: r.trafficDensity,
-        members: [...r.members.values()].map(({ socket, passengerOf, ...p }) => p),
+        members: [...r.members.values()].map(({ socket, passengerOf, inBed, ...p }) => ({
+          ...p,bed:normalizeBed(p.bed?.filter(b=>!b.passenger))
+        })),
       })),
     };
     const temp = file + ".tmp";
@@ -407,7 +410,8 @@ export function createGameServer({
     passenger.state.walker={x:x+side*1.15*Math.cos(heading),y,z:z-side*1.15*Math.sin(heading),
       heading,blend:1,side,phase:0,stride:0,hold:0};
     if(passenger.inBed){
-      delete passenger.inBed;delete driver.bed;
+      delete passenger.inBed;
+      driver.bed=normalizeBed(driver.bed?.filter(b=>!b.passenger));
       Object.assign(passenger.state,{x:x-3.7*Math.sin(heading),y,z:z-3.7*Math.cos(heading),heading,speed:0,rpm:0});
       passenger.returnState=passenger.state;
       return;
@@ -787,10 +791,10 @@ export function createGameServer({
           if([...room.members.values()].some(p=>p.passengerOf===driver.id))return answer('A garupa já está ocupada.');
           if(message.carry===true){
             const s=member.state;
-            if(driver.state.vehicleId!=='saveiro'||driver.bed||member.stored||s.vehicleId==='saveiro'||
+            if(driver.state.vehicleId!=='saveiro'||driver.bed?.length>=bedCapacity||member.stored||s.vehicleId==='saveiro'||
                Math.abs(s.speed)>.2||Math.hypot(s.x-driver.state.x,s.z-driver.state.z)>7||Math.abs(s.y-driver.state.y)>1.5)
               return answer('Aproxime a moto da Saveiro com a caçamba livre.');
-            driver.bed={id:s.vehicleId,color:s.color,registration:s.registration};
+            driver.bed=[...(driver.bed??[]),{id:s.vehicleId,color:s.color,registration:s.registration,passenger:true}];
             member.inBed=true;
           }
           member.passengerOf=driver.id;

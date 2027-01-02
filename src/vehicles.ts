@@ -584,7 +584,7 @@ vehicles.push({
 // Gameplay tune for the single-cab pickup. Reuse the Pop bank at a lower pitch.
 vehicles.push({
   ...vehicles.find(v=>v.id==="pop")!,
-  id:"saveiro",name:"Volkswagen Saveiro Robust 1.6",note:"2022 · Cabine simples · 1 passageiro · 1 moto na caçamba",
+  id:"saveiro",name:"Volkswagen Saveiro Robust 1.6",note:"2022 · Cabine simples · 1 passageiro · 2 motos na caçamba",
   mass:1050,wheelbase:2.752,wheelRadius:.298,maxSpeed:176/3.6,eyeHeight:1.21,
   gears:5,gearRatios:[3.455,1.944,1.286,.969,.805],finalDrive:4.95,
   gearMinSpeedKmh:[0,14,28,44,58],idleRpm:850,stallRpm:550,clutchEngagementRpm:1550,

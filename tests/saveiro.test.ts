@@ -40,7 +40,15 @@ test('Saveiro: rodas, volante, pegada externa, marcha e reflexos',()=>{
   truck.headlight!.update(1,true,true);assert.ok(truck.headlight!.light.intensity>0);
   applyBikePose(truck,0,0,0,1,0,0,2.752,false,0,1);
   assert.equal(truck.stand.visible,false);
-  showBed(truck,{id:'pop'});assert.equal(pickup.gate.rotation.x,-Math.PI/2);
+  const before=new Set(truck.body.children);
+  showBed(truck,[{id:'pop'},{id:'cub'}]);
+  const pair=truck.body.children.filter(c=>!before.has(c));
+  assert.equal(pair.length,2);
+  assert.ok(pair[0].position.x>0&&pair[1].position.x<0);
+  showBed(truck,[{id:'cub'}]);
+  assert.equal(pair[0].parent,null);
+  assert.equal(pair[1].position.x,0);
+  assert.equal(pickup.gate.rotation.x,-Math.PI/2);
   showBed(truck);assert.equal(pickup.gate.rotation.x,0);
  }finally{disposeBike(truck)}
 });
@@ -60,4 +68,28 @@ test('Caçamba transporta uma moto da garagem ou estacionada, sem duplicar',()=>
  p.bed=undefined;p.list=unloaded.list;
  assert.equal(run('load').list.length,0);
  active.z+=100;assert.throws(()=>run('load'));
+});
+
+test('Duas motos saem em qualquer ordem sem mover a Saveiro',()=>{
+ for(const first of ['pop','cub'] as const){
+  const active={...lots[0][0],id:'saveiro' as const};
+  const p:Fleet={owner:'solo',name:'Eu',active,list:[]};
+  const run=(action:'load'|'unload',id:'pop'|'cub'|'xj6')=>
+   Object.assign(p,move([p],p.owner,active,{action,home:0,id}));
+  run('load','pop');
+  assert.throws(()=>run('load','pop'),/já está/);
+  run('load','cub');
+  assert.throws(()=>run('load','xj6'),/cheia/);
+  active.z+=500;
+  const second=first==='cub'?'pop':'cub';
+  run('unload',first);
+  assert.equal(p.bed?.[0].id,second);
+  run('unload',second);
+  assert.equal(p.bed,undefined);
+  assert.deepEqual(p.list.map(v=>v.id),[first,second]);
+  assert.ok(Math.abs(p.list[0].z-p.list[1].z)>2);
+  run('load',second);
+  run('load',first);
+  assert.equal(p.list.length,0);
+ }
 });

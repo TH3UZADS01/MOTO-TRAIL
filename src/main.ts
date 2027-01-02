@@ -23,7 +23,7 @@ import {createRider} from './rider';
 import type {HandLevers} from './rider-hand';
 import {showBed} from './pickup-bed';
 import {hideVehicle,ParkedBikes} from './parked-bikes';
-import {move,inBay,lots,onProperty,type Fleet,type Request as ParkingRequest} from './parking.mjs';
+import {bedCapacity,move,inBay,lots,onProperty,type Fleet,type Request as ParkingRequest} from './parking.mjs';
 import {openTow,towOffer,towArrival,towBlock} from './towing';
 import {payTravel,requireTravelDestination,travelArrival,travelBlock,travelFare} from './fast-travel';
 import {chargeTransport,insured,graceDays,ledger,overdueBikes,advanceCalendar,dateLabel,initial,nextDue,today} from './finance';
@@ -2484,7 +2484,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     if(bike.pickup&&Math.hypot(foot.x-ride.x,foot.z-ride.z)<3.4)return 'own';
     const driver=nearbyDriver();
     const state=driver&&remoteRiders.peers.get(driver)?.frames.at(-1)?.state;
-    if(driver&&state&&state.vehicleId==='saveiro'&&!state.bed&&settings.vehicle!=='saveiro'&&
+    if(driver&&state&&state.vehicleId==='saveiro'&&(state.bed?.length??0)<bedCapacity&&settings.vehicle!=='saveiro'&&
        Math.hypot(state.x-ride.x,state.z-ride.z)<7)return driver;
   }
   bedButton.onclick=()=>{
@@ -2502,15 +2502,17 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     function option(text:string,run:()=>void){
       const btn=document.createElement('button');btn.textContent=text;btn.onclick=run;dialog.append(btn);
     }
-    const bed=mine.bed;
-    hint.textContent=bed?'Deixe espaço atrás do carro. A moto ficará estacionada para você montar.':
+    const bed=mine.bed??[];
+    title.textContent+=' · '+bed.length+'/'+bedCapacity;
+    hint.textContent=bed.length===bedCapacity?'Caçamba cheia. Deixe espaço atrás do carro para descarregar.':
       'Carregue uma moto próxima ou pare junto à sua garagem. Para levar a moto de um amigo, entre no carro e peça para ele escolher a carona com moto.';
-    for(const id of bed?[bed.id]:career.state.owned){
+    for(const id of career.state.owned){
       if(id==='saveiro'||lent(career.state,id))continue;
       const parked=mine.list.find(v=>v.id===id);
-      if(!bed&&(parked?Math.hypot(ride.x-parked.x,ride.z-parked.z)>7:home<0))continue;
-      option((bed?'Descarregar ':'Carregar ')+getVehicle(id).name,()=>{
-        void garageAction({id,action:bed?'unload':'load',home:Math.max(0,home)})
+      const loaded=bed.some(b=>!b.passenger&&b.id===id);
+      if(!loaded&&(bed.length>=bedCapacity|| (parked?Math.hypot(ride.x-parked.x,ride.z-parked.z)>7:home<0)))continue;
+      option((loaded?'Descarregar ':'Carregar ')+getVehicle(id).name,()=>{
+        void garageAction({id,action:loaded?'unload':'load',home:Math.max(0,home)})
          .then(()=>dialog.close()).catch(e=>hint.textContent=e.message);
       });
     }
@@ -3746,7 +3748,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         Math.max(throttle, Math.max(0, pad.body)) -
         Math.max(brakeRequest, Math.max(0, -pad.body));
       const bed=bike.pickup&&(network.active?network.parking.find(p=>p.owner===garageOwner())?.bed:soloBed);
-      ride.cargoLoad = personal?0:carriedKg(career.state.job, settings.vehicle)+(bed?(getVehicle(bed.id).mass??130):0);
+      ride.cargoLoad = personal?0:carriedKg(career.state.job, settings.vehicle)+(bed?.reduce((kg,b)=>kg+(getVehicle(b.id).mass??130),0)??0);
       const goal = destination(career.state);
       const protectedSites = goal ? [goal] : [];
       if (npc.site) protectedSites.push(npc.site);
