@@ -46,6 +46,7 @@ export const R15_AUDIO_TUNING = {
 
 function sampleUrl(name: string) {
   // Both impacts are already retimed and pitched down in the sample.
+  if (name === "saveiro-start" || name === "saveiro-horn") return `/audio/${name}.mp3`;
   if (name === "gearbox") return "/audio/gearbox-fast.wav";
   return `/audio/${name}.${name.startsWith("r15-") ? "m4a" : name.startsWith("xj6-") ? "mp3" : "wav"}`;
 }
@@ -451,7 +452,7 @@ export class Sound {
       if (player.connected && this.ready) {
         const v = this.voice(player.id);
         if (player.state.hornHeld && !v.stopHorn)
-          v.stopHorn = this.startHorn(v.gain, 1);
+          v.stopHorn = this.startHorn(v.gain, 1, player.state.vehicleId);
         else if (!player.state.hornHeld && v.stopHorn) {
           v.stopHorn();
           v.stopHorn = undefined;
@@ -499,11 +500,17 @@ export class Sound {
     v.starter.stop();v.starter.disconnect();v.starter=undefined;
   }
 
-  private remoteStarter(v:RemoteVoice,rate:number){
+  private remoteStarter(v:RemoteVoice,rate:number,vehicle:VehicleId,running:boolean){
+    if(!rate&&running&&v.starter&&v.starter.buffer===this.saveiroStarter?.buffer){
+      v.starter.loop=false;
+      v.starter=undefined;
+      return;
+    }
     if(!rate||!this.ctx||!this.starterBuffer||!this.starterLoop){this.stopRemoteStarter(v);return}
     if(!v.starter){
       const source=this.ctx.createBufferSource();
-      source.buffer=this.starterBuffer;source.loop=true;source.loopStart=this.starterLoop.start;source.loopEnd=this.starterLoop.end;
+      this.configureStarter(source,vehicle);
+      source.onended=()=>source.disconnect();
       source.connect(v.gain);source.start();v.starter=source;
     }
     v.starter.playbackRate.setTargetAtTime(rate,this.ctx.currentTime,.03);
@@ -588,7 +595,7 @@ export class Sound {
         (dx * matrix[0] + dy * matrix[1] + dz * matrix[2]) / Math.max(d, 1)));
       v.pan.pan.setTargetAtTime(pan, t, 0.12);
       const near=audible&&!s.stored&&d<90;
-      this.remoteStarter(v,near?s.mechanical?.crank??0:0);
+      this.remoteStarter(v,near?s.mechanical?.crank??0:0,s.vehicleId,near&&!!s.rpm&&s.vehicleId==="saveiro");
       if(near&&s.rpm&&s.mechanical?.misfire)this.remoteMisfire(v,s.mechanical.misfire);
       if (!audible || !s.rpm || s.stored || d >= 90 || !this.output) {
         this.stopRemoteMotor(v);
@@ -616,7 +623,8 @@ export class Sound {
     const v = this.voices.get(id);
     if (!v || v.horns.size >= 2) return;
     const source = this.ctx.createBufferSource();
-    source.buffer = this.hornBuffer;
+    const vehicle=this.players.find(p=>p.id===id)?.state.vehicleId;
+    source.buffer = this.hornFor(vehicle)?.buffer??this.hornBuffer;
     source.connect(v.gain);
     v.horns.add(source);
     source.onended = () => {
@@ -670,6 +678,19 @@ export class Sound {
   layers: Layer[] = [];
   ready = false;
   private loading?: Promise<void>;
+  private saveiroStarter?: {buffer:AudioBuffer;start:number;end:number};
+  private saveiroHorn?: {buffer:AudioBuffer;start:number;end:number};
+  private hornFor(vehicle?:VehicleId){
+    return vehicle==='saveiro'?this.saveiroHorn:undefined;
+  }
+  private configureStarter(source:AudioBufferSourceNode,vehicle:VehicleId){
+    const custom=vehicle==='saveiro'?this.saveiroStarter:undefined;
+    const loop=custom??this.starterLoop!;
+    source.buffer=custom?.buffer??this.starterBuffer!;
+    source.loop=true;
+    source.loopStart=loop.start;
+    source.loopEnd=loop.end;
+  }
   private starterBuffer?: AudioBuffer;
   private starterLoop?: { start: number; end: number };
   private starterVoice?: {
@@ -708,7 +729,7 @@ export class Sound {
       osc.connect(env);env.connect(output);osc.start(t);osc.stop(t+duration+.005);
     }
   }
-  setStarting(active: boolean,rate=1) {
+  setStarting(active: boolean,rate=1,running=false) {
     const c = this.ctx;
     if (!c || !this.starterBuffer || !this.starterLoop || !this.output) return;
     const t = c.currentTime,
@@ -717,11 +738,8 @@ export class Sound {
       const source = c.createBufferSource(),
         gain = c.createGain(),
         began = Math.max(t, this.starterTail);
-      source.buffer = this.starterBuffer;
+      this.configureStarter(source,this.vehicle);
       if(rate!==1)source.playbackRate.value=rate;
-      source.loop = true;
-      source.loopStart = this.starterLoop.start;
-      source.loopEnd = this.starterLoop.end;
       source.connect(gain);
       gain.connect(this.output);
       gain.gain.setValueAtTime(0, began);
@@ -737,6 +755,12 @@ export class Sound {
       this.starterVoice = { source, gain, began };
     } else if (!active && this.starterVoice) {
       const { source, gain, began } = this.starterVoice;
+      // Only a successful start should play the recording of the engine catching.
+      if(running&&source.buffer===this.saveiroStarter?.buffer){
+        source.loop=false;
+        this.starterVoice=undefined;
+        return;
+      }
       const level =
         this.volume *
         STARTER.gain *
@@ -775,12 +799,12 @@ export class Sound {
   private async load() {
     this.trace?.('audio-load');
     const c = this.ctx!,
-      names = [...AUDIO_ASSETS.map((a) => a.name), "horn", "starter", "gearbox"];
+      names = [...AUDIO_ASSETS.map((a) => a.name), "horn", "starter", "gearbox", "saveiro-start", "saveiro-horn"];
 
     const buffers = await Promise.all(
       names.map(async (name, index) => {
         const asset=AUDIO_ASSETS[index];
-        const optional=name==="gearbox" || (asset && "optional" in asset && asset.optional);
+        const optional=name==="gearbox" || name==="saveiro-start" || name==="saveiro-horn" || (asset && "optional" in asset && asset.optional);
         try {
         const response = await fetch(
           name === "starter" ? STARTER.audio : sampleUrl(name),
@@ -886,6 +910,9 @@ export class Sound {
     this.starterBuffer = buffers[AUDIO_ASSETS.length + 1];
     this.gearboxBuffer = buffers[AUDIO_ASSETS.length + 2];
     this.starterLoop = prepareStarter(this.starterBuffer!);
+    const start=buffers[AUDIO_ASSETS.length+3],horn=buffers[AUDIO_ASSETS.length+4];
+    if(start)this.saveiroStarter={buffer:start,...prepareStarter(start,{loopStart:.12,loopEnd:.42918,overlap:.03})};
+    if(horn)this.saveiroHorn={buffer:horn,...prepareStarter(horn,{loopStart:.08,loopEnd:.5142,overlap:.03})};
     this.stepBuffer=stepSample(c);
     this.weatherAudio=new WeatherAudio(c,limiter);
     this.tyres=new TyreAudio(c,this.effectsOutput);
@@ -1360,15 +1387,17 @@ export class Sound {
       this.stopLocalHorn?.();
       this.stopLocalHorn = undefined;
     } else if (this.ready && !this.stopLocalHorn)
-      this.stopLocalHorn = this.startHorn(this.effectsOutput!, 0.7);
+      this.stopLocalHorn = this.startHorn(this.effectsOutput!, 0.7,this.vehicle);
   }
 
-  private startHorn(output: AudioNode, volume: number) {
+  private startHorn(output: AudioNode, volume: number, vehicle?:VehicleId) {
     const c = this.ctx!,
       source = c.createBufferSource(),
       gain = c.createGain();
 
-    source.buffer = this.hornBuffer!;
+    const horn=this.hornFor(vehicle);
+    source.buffer = horn?.buffer??this.hornBuffer!;
+    if(horn){source.loopStart=horn.start;source.loopEnd=horn.end}
     source.loop = true;
 
     gain.gain.setValueAtTime(0, c.currentTime);

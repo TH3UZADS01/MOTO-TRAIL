@@ -21,9 +21,9 @@ export function crankSeconds(health:number){
 }
 export const failureChance=(health:number)=>STARTER.maxFailure*Math.max(0,1-health/STARTER.failureBelow);
 // Prepare a continuous sustain loop once. The source file and its attack stay intact.
-export function prepareStarter(buffer:AudioBuffer){
- const end=Math.round(STARTER.loopEnd*buffer.sampleRate),start=Math.round(STARTER.loopStart*buffer.sampleRate);
- const overlap=Math.round(STARTER.overlap*buffer.sampleRate);
+export function prepareStarter(buffer:AudioBuffer, loop:Pick<typeof STARTER,"loopStart"|"loopEnd"|"overlap">=STARTER){
+ const end=Math.round(loop.loopEnd*buffer.sampleRate),start=Math.round(loop.loopStart*buffer.sampleRate);
+ const overlap=Math.round(loop.overlap*buffer.sampleRate);
  for(let c=0;c<buffer.numberOfChannels;c++){
   const v=buffer.getChannelData(c);
   for(let i=0;i<overlap;i++){

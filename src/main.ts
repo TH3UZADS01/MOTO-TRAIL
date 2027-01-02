@@ -4255,7 +4255,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       playing &&
         foot.riding &&
         !ride.fallen &&
-        ride.engine.ignition === "starting"&&!ride.engine.pedal,ride.engine.starterRate,
+        ride.engine.ignition === "starting"&&!ride.engine.pedal,ride.engine.starterRate,playing&&foot.riding&&!ride.fallen&&ride.engine.running,
     );
     camera.camera.updateMatrixWorld();
     const right = camera.camera.matrixWorld.elements;

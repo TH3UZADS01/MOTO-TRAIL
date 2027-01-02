@@ -59,3 +59,42 @@ test('remote motors share recordings but have independent pitch, position and li
  update();
  assert.ok(sources[3].stopped);
 });
+
+test('Saveiro uses its own horn and starter locally and for nearby players',()=>{
+ const sound=new Sound();
+ const param=()=>({value:0,setTargetAtTime(){},setValueAtTime(){},linearRampToValueAtTime(){},cancelScheduledValues(){}});
+ const node=()=>({connect(){},disconnect(){},gain:param(),pan:param(),playbackRate:param(),
+  buffer:null as AudioBuffer|null,loop:false,loopEnd:0,start(){},stopped:false,stop(){this.stopped=true}});
+ const sources:ReturnType<typeof node>[]=[];
+ const ctx={currentTime:0,createGain:node,createStereoPanner:node,
+  createBufferSource(){const s=node();sources.push(s);return s}};
+ const hornBuffer={},starterBuffer={},starterLoop={start:.05,end:.3};
+ const saveiroHorn={buffer:{},start:.11,end:.5142},saveiroStarter={buffer:{},start:.15,end:.42918};
+ Object.assign(sound,{ready:true,ctx,output:node(),effectsOutput:node(),hornBuffer,starterBuffer,
+  starterLoop,saveiroHorn,saveiroStarter});
+ sound.vehicle='saveiro';
+ sound.setStarting(true);
+ const starter=sources.at(-1)!;
+ assert.equal(starter.buffer,saveiroStarter.buffer);
+ assert.equal(starter.loopEnd,saveiroStarter.end);
+ sound.setStarting(false,1,true);
+ assert.ok(!starter.loop&&!starter.stopped);
+ sound.setHorn(true);
+ assert.equal(sources.at(-1)!.buffer,saveiroHorn.buffer);
+ assert.equal(sources.at(-1)!.loopEnd,saveiroHorn.end);
+ sound.setHorn(false);
+ assert.ok(sources.at(-1)!.stopped);
+ sound.vehicle='pop';
+ sound.setHorn(true);
+ assert.equal(sources.at(-1)!.buffer,hornBuffer);
+ sound.setStarting(true);
+ assert.equal(sources.at(-1)!.buffer,starterBuffer);
+ sound.setRemotePlayers([{id:'peer',name:'Piloto',connected:true,state:{vehicleId:'saveiro',
+  x:0,y:0,z:1,speed:0,heading:0,lean:0,pitch:0,steer:0,sequence:1,hornHeld:true,
+  mechanical:{crank:1,roughness:0,misfire:0,lightStrength:1}}}]);
+ assert.equal(sources.at(-1)!.buffer,saveiroHorn.buffer);
+ sound.remoteHorn('peer');
+ assert.equal(sources.at(-1)!.buffer,saveiroHorn.buffer);
+ sound.updateRemotes({x:0,y:0,z:0},[1,0,0],true,new Map());
+ assert.equal(sources.at(-1)!.buffer,saveiroStarter.buffer);
+});
