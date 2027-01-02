@@ -25,7 +25,7 @@ O calendário começa em 1º de janeiro de 2026. O dia vai das 06h às 18h em 40
 
 Cada parcela de financiamento vencida recebe uma multa única de 2% a partir do dia seguinte ao vencimento. O banco mostra o total com multa. O próximo vencimento mantém a data original, então confira se ainda há parcelas atrasadas.
 
-Se a parcela mais antiga de uma moto ficar em aberto por mais de 14 dias, o banco recolhe a moto no 15º dia de atraso, inclusive ao dormir. A entrada e os pagamentos anteriores não são devolvidos. O contrato e o seguro são encerrados, e um trabalho em andamento com essa moto é cancelado. Sem outra moto, você recebe a Pop inicial. Casas não são recolhidas.
+A partir do primeiro dia de atraso, parar em uma blitz com a moto financiada leva à apreensão. No sétimo dia de atraso do calendário do jogo, o recolhimento é automático, inclusive ao dormir ou abrir um save atrasado. O trabalho com a moto é cancelado, mas o contrato, o seguro e as melhorias são preservados. Pague as parcelas vencidas e as respectivas multas no Monetra para liberar a moto na garagem. Casas, bicicleta e Saveiro ficam fora dessa regra.
 
 ### Publicação de mudanças no Moto Trail Cloud
 

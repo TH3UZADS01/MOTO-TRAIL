@@ -2,6 +2,10 @@
 
 O menu principal e o menu de pausa abrem **Moto Trail Cloud**. O visitante pode começar o passeio diretamente. No controle, Y ou triângulo abre o painel a partir desses menus, o direcional percorre os campos, A ou X seleciona e Start fecha. A entrada de texto usa o teclado do dispositivo.
 
+## Apreensão de motos
+
+Aplique `supabase/migrations/059_motorcycle_impound.sql` após a 058 antes de publicar o cliente atualizado. A migração mantém os contratos e permite pagar parcelas com mais de 14 dias de atraso. Atualize também o servidor das salas para sincronizar o recolhimento dos veículos online.
+
 ## Compra de moto com cor da concessionária
 
 Depois da 043, aplique `supabase/migrations/044_dealership_color.sql` no SQL Editor do Supabase. A migração permite que a compra de uma moto nova inclua a cor escolhida na prévia. Ela mantém a cobrança da oficina e não altera os saves existentes.

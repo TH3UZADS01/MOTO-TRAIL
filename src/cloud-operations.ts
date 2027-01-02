@@ -1,4 +1,4 @@
-import {overdueBikes} from './finance';
+import {impounded} from './finance';
 import {items,supplies} from './needs';
 import type {ProgressSave} from './save-schema';
 import type {VehicleId} from './vehicles';
@@ -32,6 +32,7 @@ export function operationBetween(before:ProgressSave,after:ProgressSave):CloudAc
  const assist=after.data.batteryAssists?.at(-1);
  if(assist&&!before.data.batteryAssists?.includes(assist))return {kind:'checkpoint',assist};
  const a=before.data.career,b=after.data.career;
+ if(a.owned.some(id=>!impounded(a,id)&&impounded(b,id)))return {kind:'repossession'};
  if(stable(a.carrier)!==stable(b.carrier)&&a.owned.length===b.owned.length)return {kind:'carrier'};
  if(stable(a.motocross)!==stable(b.motocross)){
   if(!a.motocross?.entry&&b.motocross?.entry)return {kind:'motocross_enter'};
@@ -68,7 +69,6 @@ export function operationBetween(before:ProgressSave,after:ProgressSave):CloudAc
  if(b.completedTrips?.length!==a.completedTrips?.length)return {kind:'expedition'};
  if(b.cubUnlocked!==a.cubUnlocked||before.data.caramelos.found.length!==after.data.caramelos.found.length)return {kind:'discovery'};
  if(b.homes?.some(index=>!a.homes?.includes(index)))return {kind:'home'};
- if(overdueBikes(a).some(id=>!b.owned.includes(id)))return {kind:'repossession'};
  const f=b.finance,oldFinance=a.finance;
  if(f&&a.owned.length===b.owned.length){
   if(stable(oldFinance?.tickets)!==stable(f.tickets)){

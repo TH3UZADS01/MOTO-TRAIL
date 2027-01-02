@@ -1,3 +1,4 @@
+import {impounded} from './finance';
 import {fee,inBay,lots,nearGarage,occupants,type Park,type Fleet,type Request} from './parking.mjs';
 import {lent} from './carrier';
 import {cash,type Career} from './career';
@@ -24,7 +25,7 @@ export function garageMenu(garage:Garage,home:number,name:(i:number)=>string,sta
   catch(error){refresh();line('p',(error as Error).message)}
  };
  const outside=[...mine.list,...(mine.active?[mine.active]:[])];
- const stored=state.owned.filter(id=>!lent(state,id)&&id!==state.job?.vehicle&&!outside.some(v=>v.id===id));
+ const stored=state.owned.filter(id=>!impounded(state,id)&&!lent(state,id)&&id!==state.job?.vehicle&&!outside.some(v=>v.id===id));
  function controls(v:Park,inSlot:boolean){
   if(state.job?.vehicle===v.id){line('small','Em serviço');return}
   button('Guardar moto',()=>void execute({action:'store',id:v.id,home}));
@@ -55,6 +56,7 @@ export function garageMenu(garage:Garage,home:number,name:(i:number)=>string,sta
  if(slot<0)line('small','Garagem cheia. Guarde ou troque uma moto na vaga.');
  line('h3','Minha coleção');
  for(const id of state.owned){
+  if(impounded(state,id)){line('p',getVehicle(id).name+' · Apreendida · Pague as parcelas vencidas no Monetra');continue}
   if(lent(state,id)){line('p',getVehicle(id).name+' · Emprestada à transportadora');continue}
   const current=mine.active?.id===id;
   const v=mine.list.find(p=>p.id===id)??(current?mine.active:null);

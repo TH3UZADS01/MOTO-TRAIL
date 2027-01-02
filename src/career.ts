@@ -257,24 +257,17 @@ export function purchase(state:Career,price:number,install:()=>void){
  if(state.money<price)throw Error('Saldo insuficiente');
  state.money-=price;install();
 }
-export function repossess(s:Career){
- const ids=overdueBikes(s);
+export function repossess(s:Career,checkpoint?:VehicleId,active?:VehicleId){
+ const ids=overdueBikes(s,checkpoint);
  if(!ids.length)return ids;
+ const f=s.finance!;
  for(const id of ids){
-  delete s.garage[id];
-  delete s.finance!.loans[id];
-  delete s.finance!.insurance[id];
+  f.loans[id].impounded=true;
   if(s.job?.vehicle===id)s.job=null;
  }
- s.owned=s.owned.filter(id=>!ids.includes(id));
- if(s.carrier){
-  s.carrier.crew=s.carrier.crew.filter(w=>!ids.includes(w.bike));
-  if(s.owned.length&&s.owned.every(id=>lent(s,id)))s.carrier.crew.pop();
- }
- if(!s.owned.length){
-  s.owned.push('pop');
-  s.garage.pop={...factory(),km:0};
- }
+ if(f.parking)f.parking.list=f.parking.list.filter(v=>!ids.includes(v.id));
+ if(active&&ids.includes(active))(f.parking??={list:[],stored:true}).stored=true;
+ if(s.carrier)s.carrier.crew=s.carrier.crew.filter(w=>!ids.includes(w.bike));
  return ids;
 }
 export function loadCareer():Career{

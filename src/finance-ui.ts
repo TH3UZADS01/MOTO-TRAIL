@@ -1,7 +1,7 @@
 import {dueDay,price,payFine,policeReasons} from './fines';
 import {cash,type Career} from './career';
 import {getVehicle,type VehicleId} from './vehicles';
-import {graceDays,lateFee,dateLabel,dateOf,financePurchase,initial,insured,insure,lease,evictTenant,freeHomeCount,leaseDue,nextDue,setAutopay,payLoan,premium,quote,rentIncome,terms,today,transfer,week,weeklyInterest} from './finance';
+import {isMotorcycle,lateFee,dateLabel,dateOf,financePurchase,initial,insured,insure,lease,evictTenant,freeHomeCount,leaseDue,nextDue,setAutopay,payLoan,premium,quote,rentIncome,terms,today,transfer,week,weeklyInterest} from './finance';
 
 type Edit=(s:Career)=>void;
 type Run=(edit:Edit,message:string)=>void;
@@ -17,7 +17,7 @@ export function plans(parent:HTMLElement,s:Career,key:string,price:number,name:s
  const panel=node(parent,'details','','credit');
  node(panel,'summary','Financiar '+name+' · entrada de '+money(quote(price,4).down));
  node(panel,'p','Juros simples de '+weeklyInterest+'% por semana sobre o valor financiado. Primeira parcela em '+dateLabel(today(s)+week)+'.');
- node(panel,'p','Multa única de 2% por parcela atrasada.'+(key.startsWith('home')?'':' Após 14 dias de atraso, a moto será recolhida sem devolução da entrada ou das parcelas.'));
+ node(panel,'p','Multa única de 2% por parcela atrasada.'+(!isMotorcycle(key)?'':' Apreensão em blitz a partir do 1º dia de atraso e automática no 7º. Pague as parcelas vencidas para recuperar a moto.'));
  if(nextDue(s)<today(s)){node(panel,'p','Regularize as parcelas vencidas para financiar.');return}
  for(const count of terms){
   const q=quote(price,count);
@@ -53,9 +53,10 @@ export function bankPanel(dialog:HTMLElement,s:Career,home:(i:number)=>string,ru
  const events:{loan?:string;due:number;label:string;cost:number;pay?:Edit;button?:string}[]=[];
  for(const [key,l] of Object.entries(f.loans)){
   const name=key.startsWith('home')?home(Number(key.slice(4))):getVehicle(key as VehicleId).name;
-  const fee=lateFee(l,day),deadline=l.due+graceDays;
+  const fee=lateFee(l,day),deadline=l.due+week;
   const penalty=fee?' · Multa de 2% incluída ('+money(fee)+')':'';
-  const warning=fee&&!key.startsWith('home')?' · Pague até '+dateLabel(deadline)+' para evitar o recolhimento sem reembolso.':'';
+  const warning=l.impounded?' · Moto apreendida · Pague todas as parcelas vencidas para liberá-la na garagem.':
+    fee&&isMotorcycle(key)?' · Sujeita a apreensão em blitz. Recolhimento automático em '+dateLabel(deadline)+'.':'';
   events.push({loan:key,due:l.due,label:name+' · '+l.left+' restantes'+penalty+warning,cost:l.amount+fee,pay:x=>payLoan(x,key),button:'Pagar parcela'});
  }
  for(const i of homes){
@@ -96,7 +97,7 @@ export function bankPanel(dialog:HTMLElement,s:Career,home:(i:number)=>string,ru
      for(const t of fines)if(dueDay(t)===d)labels.push('Multa · '+t.road+' · '+money(price(t,d)));
     for(const [key,l] of Object.entries(f.loans)){
      const diff=d-l.due;
-     if(!key.startsWith('home')&&diff===graceDays+1)labels.push('Recolhimento se houver atraso · '+getVehicle(key as VehicleId).name);
+     if(isMotorcycle(key)&&diff===week)labels.push('Recolhimento se houver atraso · '+getVehicle(key as VehicleId).name);
      if(diff>=0&&diff%week===0&&diff<week*l.left)
       labels.push((key.startsWith('home')?home(Number(key.slice(4))):getVehicle(key as VehicleId).name)+' · '+money(l.amount+lateFee({...l,due:d},day))+(l.auto?' · Débito automático':''));
     }
@@ -113,7 +114,7 @@ export function bankPanel(dialog:HTMLElement,s:Career,home:(i:number)=>string,ru
    }
   }
   month(day);
-  node(panel,'p','O ciclo tem 40 min de dia e 20 min de noite. Parcelas a cada 7 dias. Parcela atrasada tem multa única de 2%. No 15º dia de atraso, a moto é recolhida sem reembolso. Atrasos bloqueiam novos financiamentos.');
+  node(panel,'p','O ciclo tem 40 min de dia e 20 min de noite. Parcelas a cada 7 dias. Parcela atrasada tem multa única de 2%. A moto pode ser apreendida em blitz desde o 1º dia de atraso. No 7º, a apreensão é automática até regularizar as parcelas. Atrasos bloqueiam novos financiamentos.');
   node(panel,'h3','Agenda de pagamentos');
  }else{
   node(panel,'h3','Seguro de motos');

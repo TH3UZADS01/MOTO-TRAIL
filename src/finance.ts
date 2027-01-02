@@ -14,7 +14,7 @@ export const weeklyInterest=5;
 const weeklyRentPercent=1;
 // Older contracts stored just the due day and paid 1.5% of the house price.
 type Lease=number|{due:number;amount:number};
-export type Loan={auto?:true;amount:number;left:number;due:number};
+export type Loan={impounded?:true;auto?:true;amount:number;left:number;due:number};
 export type Parking={list:Park[];stored:boolean;receipt?:{key:string;amount:number;fastTravelUntil?:number}};
 export type Finance={
  driver?:Driver;
@@ -82,7 +82,7 @@ export function readFinance(value:unknown,s:Account & Pick<Career,'owned'>){
  for(const [key,v] of Object.entries(f.loans??{})){
   const owned=bikes.has(key)||(key.startsWith('home')&&houses.has(key.slice(4)));
   if(owned&&v&&valid(v.amount)&&v.amount>0&&valid(v.left)&&v.left>0&&v.left<=12&&valid(v.due)&&v.due<=1e8)
-   out.loans[key]={amount:v.amount,left:v.left,due:v.due,...(v.auto===true?{auto:true as const}:{})};
+   out.loans[key]={amount:v.amount,left:v.left,due:v.due,...(v.impounded===true&&bikes.has(key)&&isMotorcycle(key)&&today({finance:out})>v.due?{impounded:true as const}:{}),...(v.auto===true?{auto:true as const}:{})};
  }
  if(Array.isArray(f.parking?.list)){
   const list:Park[]=[],parking:Parking={list,stored:f.parking.stored===true};
@@ -139,37 +139,40 @@ export function debit(f:Finance,cents:number){
  if(f.bank<cents)throw Error('Saldo bancário insuficiente. Faça um depósito.');
  f.bank-=cents;
 }
-export const graceDays=14;
+export const isMotorcycle=(id:string)=>id!=='caloi'&&id!=='saveiro'&&!id.startsWith('home');
+export function impounded(s:Account,id:string){return !!s.finance?.loans[id]?.impounded}
 export function lateFee(loan:Loan,day:number){
  return day>loan.due?Math.round(loan.amount*2/100):0;
 }
-export function overdueBikes(s:Account & Pick<Career,'owned'>){
+export function overdueBikes(s:Account & Pick<Career,'owned'>,checkpoint?:VehicleId){
  const day=today(s);
  return s.owned.filter(id=>{
   const loan=s.finance?.loans[id];
-  return loan&&day>loan.due+graceDays;
+  return isMotorcycle(id)&&loan&&!loan.impounded&&day-loan.due>=(id===checkpoint?1:week);
  });
 }
 export function payLoan(s:Career,id:string){
  const f=ledger(s),l=f.loans[id];
  if(!l)throw Error('Contrato encerrado');
  const day=today(s);
- if(!id.startsWith('home')&&day>l.due+graceDays)throw Error('Prazo encerrado · moto recolhida');
  debit(f,l.amount+lateFee(l,day));
- if(--l.left===0)delete f.loans[id];else l.due+=week;
+ if(--l.left===0)delete f.loans[id];else {
+  l.due+=week;
+  if(l.due>=day)delete l.impounded;
+ }
 }
 export function setAutopay(s:Account,id:string,enabled:boolean){
  const loan=s.finance?.loans[id];
  if(!loan)throw Error('Contrato encerrado');
  if(enabled)loan.auto=true;else delete loan.auto;
 }
-// Oldest affordable installment first. Never debit a bike past its recovery deadline.
+// Oldest affordable installment first.
 export function nextAutopay(s:Account){
  const f=s.finance;
  if(!f)return;
  const day=today(s);
  return Object.entries(f.loans)
-  .filter(([id,l])=>l.auto&&l.due<=day&&(id.startsWith('home')||day<=l.due+graceDays)
+  .filter(([,l])=>l.auto&&l.due<=day
    &&l.amount+lateFee(l,day)<=f.bank)
   .sort(([a,x],[b,y])=>x.due-y.due||a.localeCompare(b))[0]?.[0];
 }

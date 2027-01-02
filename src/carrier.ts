@@ -1,5 +1,5 @@
 import {equipment,editMaintenance,repairComponent,type Career,type Job} from './career';
-import {dateOf,debit,ledger,today} from './finance';
+import {impounded,dateOf,debit,ledger,today} from './finance';
 import {capacities,CONSUMPTION_MULTIPLIER,fuelCents,kmPerLiter} from './fuel';
 import {applyBattery} from './battery';
 import {consumeOil,oilInterval} from './oil';
@@ -61,7 +61,7 @@ export function openCarrier(s:Career,name:string,color:string){
  s.carrier={name:name.trim(),color,crew:[],xp:zero(),day:today(s),used:zero(),auto:false,book:book(s),paid:true};
 }
 export function available(s:Career,active:VehicleId){
- return s.owned.filter(id=>id!==active&&id!==s.job?.vehicle&&!lent(s,id)&&!s.finance?.parking?.list.some(p=>p.id===id));
+ return s.owned.filter(id=>!impounded(s,id)&&id!==active&&id!==s.job?.vehicle&&!lent(s,id)&&!s.finance?.parking?.list.some(p=>p.id===id));
 }
 export function assign(s:Career,who:number,bike:VehicleId,active:VehicleId,previous?:VehicleId){
  const c=s.carrier!,w=c.crew.find(v=>v.who===who);

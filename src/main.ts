@@ -27,7 +27,7 @@ import {hideVehicle,ParkedBikes} from './parked-bikes';
 import {bedCapacity,move,inBay,lots,onProperty,type Fleet,type Request as ParkingRequest} from './parking.mjs';
 import {openTow,towOffer,towArrival,towBlock} from './towing';
 import {payTravel,requireTravelDestination,travelArrival,travelBlock,travelFare} from './fast-travel';
-import {chargeTransport,insured,graceDays,ledger,overdueBikes,advanceCalendar,dateLabel,initial,nextDue,today} from './finance';
+import {chargeTransport,insured,impounded,week,isMotorcycle,ledger,overdueBikes,advanceCalendar,dateLabel,initial,nextDue,today} from './finance';
 import {dayMs,startTime,worldTimeAt} from './world-clock';
 import {ownsHome} from "./real-estate";
 import {blocked} from './obstacle';
@@ -600,7 +600,8 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     welcome: (state, code, _member, checkpoint, resumed) => {
       if(personal)training.cancel();
       onlinePosition=true;
-      foot.stored=network.parking.find(p=>p.owner===_member)?.active===null;
+      network.impound(career.state.owned.filter(id=>impounded(career.state,id)));
+      foot.stored=impounded(career.state,state.vehicleId)||network.parking.find(p=>p.owner===_member)?.active===null;
       if(resumed)clearCanceledFreight(career.verifyResumedFreight(checkpoint?.job,state.vehicleId));
       foot.reset();
       roadEvents.clear();
@@ -678,7 +679,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       if(personal)training.cancel();
       if(onlinePosition){
         const solo=career.state.finance?.parking;
-        foot.stored=!!solo?.stored||!!solo?.list.some(v=>v.id===settings.vehicle);
+        foot.stored=impounded(career.state,settings.vehicle)||!!solo?.stored||!!solo?.list.some(v=>v.id===settings.vehicle);
         if(foot.stored&&foot.riding)foot.disembark(ride.x,ride.z-1.1,ride.heading,obstacles,ride.y);
         lastOnlinePosition=foot.snapshot(ride);
         onlinePosition=false;
@@ -1166,7 +1167,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   }
   function chooseVehicle(id: VehicleId): boolean {
     if(friendBike||lentHere)return false;
-    if(lent(career.state,id))return false;
+    if(impounded(career.state,id)||lent(career.state,id))return false;
     if(personal)training.cancel();
     deactivateCruise();
     if (career.state.job && career.state.job.vehicle !== id) {
@@ -2165,6 +2166,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     if(friendBike||lentHere)throw Error('Aguarde a devolução da moto.');
     if(garageBusy)throw Error('Aguarde a operação anterior.');
     const {id,action,home}=request;
+    if(impounded(career.state,id)||request.replace&&impounded(career.state,request.replace))throw Error('Moto apreendida. Regularize as parcelas no Monetra.');
     if(lent(career.state,id)||request.replace&&lent(career.state,request.replace))throw Error('Moto emprestada à transportadora.');
     if(!career.state.owned.includes(id)||foot.mode!=='WALKING'||ride.fallen||network.passengerOf||network.hasPassenger)
       throw Error('Pare e desça da moto antes de usar a garagem.');
@@ -2412,7 +2414,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       return;
     }
     if(lentHere){
-      lentHere=false;foot.stored=false;
+      lentHere=false;foot.stored=impounded(career.state,settings.vehicle);
       if(event.state){
         const {x,y,z,heading}=event.state;
         Object.assign(ride,{x,y,z,heading,speed:0});ride.contact();
@@ -2516,7 +2518,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     hint.textContent=bed.length===bedCapacity?'Caçamba cheia. Deixe espaço atrás do carro para descarregar.':
       'Carregue uma moto próxima ou pare junto à sua garagem. Para levar a moto de um amigo, entre no carro e peça para ele escolher a carona com moto.';
     for(const id of career.state.owned){
-      if(id==='saveiro'||lent(career.state,id))continue;
+      if(id==='saveiro'||impounded(career.state,id)||lent(career.state,id))continue;
       const parked=mine.list.find(v=>v.id===id);
       const loaded=bed.some(b=>!b.passenger&&b.id===id);
       if(!loaded&&(bed.length>=bedCapacity|| (parked?Math.hypot(ride.x-parked.x,ride.z-parked.z)>7:home<0)))continue;
@@ -2937,7 +2939,14 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     if(result){
       traffic.responding=undefined;
       if(result.escaped){cite(result.order,'escape',now);showPoliceResult('Você não parou · multa de '+cash(1500)+' no DETRAN',now);return}
-      if(wasSuspended&&license(career.state).status==='Suspensa'){cite(result.order,'suspended',now);showPoliceResult('CNH suspensa · multa registrada no DETRAN',now);return}
+      const suspended=wasSuspended&&license(career.state).status==='Suspensa';
+      if(suspended)cite(result.order,'suspended',now);
+      if(result.order.checkpoint&&!friendBike&&!personal&&overdueBikes(career.state,result.order.bike).includes(result.order.bike)){
+        checkInstallments(result.order.bike);
+        showPoliceResult('Moto apreendida por atraso · Pague as parcelas vencidas no Monetra',now);
+        return;
+      }
+      if(suspended){showPoliceResult('CNH suspensa · multa registrada no DETRAN',now);return}
       const s=career.state,licenseState=license(s);
       const pending=s.finance?.tickets?.filter(t=>!t.paid&&t.bike===result.order.bike).length??0;
       const status=licenseState.status==='Não habilitado'?'Procure a autoescola de São Bento':
@@ -4632,7 +4641,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       }
     } catch {}
   const parkedSave=career.state.finance?.parking;
-  foot.stored=!!parkedSave?.stored||!!parkedSave?.list.some(v=>v.id===settings.vehicle);
+  foot.stored=impounded(career.state,settings.vehicle)||!!parkedSave?.stored||!!parkedSave?.list.some(v=>v.id===settings.vehicle);
   if(schoolResult){
     returnToSchool(foot,ride,obstacles);
   }else if(foot.stored){
@@ -4748,28 +4757,37 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       pause,
     };
   (el("start") as HTMLButtonElement).disabled = false;
-  function checkInstallments(){
-    const ids=overdueBikes(career.state);
+  function checkInstallments(checkpoint?:VehicleId){
+    const ids=overdueBikes(career.state,checkpoint);
     if(!ids.length){
       const day=today(career.state);
-      const lastDay=career.state.owned.find(id=>career.state.finance?.loans[id]?.due===day-graceDays);
+      const lastDay=career.state.owned.find(id=>isMotorcycle(id)&&!impounded(career.state,id)&&career.state.finance?.loans[id]?.due===day-week+1);
       if(lastDay)notify('Último dia para pagar · '+getVehicle(lastDay).name+' será recolhida amanhã');
-          else if(nextDue(career.state)<=day)notify('Parcelas a pagar · Celular → Monetra → Conta');
+      else if(nextDue(career.state)<=day)notify('Parcelas a pagar · Celular → Monetra → Conta');
       return;
     }
     const job=career.state.job;
     let removed:VehicleId[]=[];
-    career.changeNow(s=>{removed=repossess(s)},()=>{
+    career.changeNow(s=>{removed=repossess(s,checkpoint,settings.vehicle)},()=>{
       if(!removed.length)return;
-      for(const id of removed)pendingWear.delete(id);
+      network.impound(removed);
+      if(soloBed){
+        soloBed=soloBed.filter(v=>v.passenger||!removed.includes(v.id));
+        if(!soloBed.length)soloBed=undefined;
+      }
       if(job&&removed.includes(job.vehicle))clearCanceledFreight(job);
       if(removed.includes(settings.vehicle)){
-        chooseVehicle(career.state.owned.find(id=>!lent(career.state,id))!);
+        if(personal)personal.stored=true;
+        else{
+          foot.stored=true;
+          ride.speed=0;ride.engine.stop();headlightOn=false;setBeam(false);deactivateCruise();
+          if(foot.mode!=='WALKING')foot.disembark(ride.x,ride.z,ride.heading,nearbyObstacles(),ride.y);
+        }
         saveTravel();
         network.syncCheckpoint();
       }
       // Sleep and exhaustion also post messages during the same transition.
-      setTimeout(()=>notify('Recolhimento por atraso · '+removed.map(id=>getVehicle(id).name).join(', ')+' · Sem reembolso'),0);
+      setTimeout(()=>notify('Recolhimento por atraso · '+removed.map(id=>getVehicle(id).name).join(', ')+' · Pague as parcelas vencidas no Monetra'),0);
     });
   }
   career.onNewDay(checkInstallments);

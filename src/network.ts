@@ -84,6 +84,9 @@ export class RideNetwork {
  socket?:WebSocket;session?:Session;connecting=false;recovery?:Recovery;private wanted=false;private timer?:ReturnType<typeof setTimeout>;private expiry?:ReturnType<typeof setTimeout>;private sequence=0;private lastSent=0;private lastBraking?:boolean;private generation=0;private name='';private vehicleId:VehicleId='pop';
  parking:Fleet[]=[];
  private pendingParking?:{id:string;finish:(error?:string)=>void};
+ impound(ids:VehicleId[]){
+  if(ids.length&&this.connected)this.socket!.send(JSON.stringify({type:'impound',ids}));
+ }
  async garage(request:Request){
   if(!this.connected||this.pendingParking)throw Error('Aguarde a sincronização da garagem.');
   return new Promise<void>((resolve,reject)=>{

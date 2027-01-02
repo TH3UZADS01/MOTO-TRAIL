@@ -747,6 +747,22 @@ export function createGameServer({
         return;
       }
       if(message.type==='assist'){assistance.command(room,member,message,now);return}
+      if(message.type==='impound'){
+        if(!Array.isArray(message.ids)||!message.ids.every(validVehicle))return;
+        const ids=new Set(message.ids);
+        member.parked=member.parked?.filter(v=>!ids.has(v.id));
+        member.bed=normalizeBed(member.bed?.filter(v=>v.passenger||!ids.has(v.id)));
+        if(ids.has(member.state.vehicleId)&&!member.stored){
+          releaseCarpool(room,member);
+          member.stored=true;
+          const s=member.state;
+          s.speed=s.rpm=0;
+          s.walker??={x:s.x,y:s.y,z:s.z,heading:s.heading,blend:1,side:1,phase:0,stride:0,hold:0};
+          member.returnState=s;
+        }
+        persistDeparture();broadcast(room);
+        return;
+      }
       if(message.type==='parkingAck'){
         if(member.haul?.key===message.key){delete member.haul;dirty=true}
         return;

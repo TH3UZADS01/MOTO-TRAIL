@@ -143,6 +143,7 @@ test('calendar and finance survive cloud retries, loans, rent, insurance and old
  await pg.exec('reset role');
  await pg.exec(await readFile(new URL('../supabase/migrations/004_progress_rewards.sql',import.meta.url),'utf8'));
  await upgradeEconomy(pg);
+ await pg.exec(await readFile(new URL('../supabase/migrations/059_motorcycle_impound.sql',import.meta.url),'utf8'));
  await pg.exec('set role authenticated');
  const disk=storage(),store=profileStore(disk,owner);
  const sync=new ProgressSync(owner,disk,a,()=>true);t.after(()=>sync.stop());
@@ -226,10 +227,18 @@ test('calendar and finance survive cloud retries, loans, rent, insurance and old
  loseNextReply();await sync.sync({inspect:true});
  await send();
  const after=store.read().data.career;
- assert.deepEqual(after.owned,['pop']);
+ assert.deepEqual(after.owned,before.document.data.career.owned);
  assert.equal(after.money,paid.money);assert.equal(after.finance!.bank,paid.finance!.bank+3*24000);
- assert.ok(!after.finance!.loans.twister);
- assert.ok(!after.garage.twister);
+ assert.ok(after.finance!.loans.twister.impounded);
+ assert.deepEqual(after.garage.twister,paid.garage.twister);
+ edit(s=>transfer(s,amount*2));
+ edit(s=>payLoan(s,'twister'));
+ await send();
+ assert.ok(store.read().data.career.finance!.loans.twister.impounded);
+ edit(s=>payLoan(s,'twister'));
+ edit(s=>payLoan(s,'twister'));
+ await send();
+ assert.ok(!store.read().data.career.finance!.loans.twister.impounded);
  const saved=(await a.read(owner))!,forged=structuredClone(saved.document);
  forged.revision++;forged.data.career.finance!.bank++;
  await assert.rejects(a.commit(owner,saved.cloudRevision!,forged,false,crypto.randomUUID(),{kind:'checkpoint'}),RejectedProgress);
@@ -579,14 +588,15 @@ test('022: existing riders must qualify once and keep fines and money on migrati
  assert.equal(saved?.document.data.career.finance?.driver?.points,4);
 });
 
-test('058: competition fines follow the rider, including loans, with exact points and payments',async t=>{
+test('058: competition fines and 059: checkpoint impound and release with the full cloud schema',async t=>{
  const seed=profileStore(storage(),null).read();
  seed.data.career.finance!.driver={issued:0,points:0,until:0,passed:true};
  seed.data.career.finance!.bank=100000;
+ seed.data.career.finance!.loans.pop={amount:10000,left:3,due:7};
  const {pg,a,owner}=await cloudFixture(t,seed,true);
  await pg.exec('reset role');
  await migrate050(pg);
- for(const file of ['053_backpack_capacity','054_home_lockers','055_saveiro','056_idle_battery','057_carrier_commission','058_competition_bikes'])
+ for(const file of ['053_backpack_capacity','054_home_lockers','055_saveiro','056_idle_battery','057_carrier_commission','058_competition_bikes','059_motorcycle_impound'])
   await pg.exec(await readFile(new URL('../supabase/migrations/'+file+'.sql',import.meta.url),'utf8'));
  await pg.exec('set role authenticated');
  let head=seed,rev=1;
@@ -609,6 +619,13 @@ test('058: competition fines follow the rider, including loans, with exact point
  const time=head.data.career.finance!.tickets![0].time;
  await change(s=>payFine(s,time,28000));
  assert.equal(head.data.career.finance!.bank,72000);
+ await change(s=>advanceCalendar(s,8*3600));
+ await change(s=>repossess(s,'pop','pop'));
+ assert.equal(head.data.career.finance!.loans.pop.impounded,true);
+ await assert.rejects(change(s=>{delete s.finance!.loans.pop.impounded}),RejectedProgress);
+ await change(s=>payLoan(s,'pop'));
+ assert.equal(head.data.career.finance!.bank,61800);
+ assert.ok(!head.data.career.finance!.loans.pop.impounded);
 });
 
 test('022: patrol fines, points, suspension checks and exact Monetra payments',async t=>{

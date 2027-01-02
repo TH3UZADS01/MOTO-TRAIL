@@ -901,6 +901,18 @@ test('a connected owner can host guests only while inside with doors open',async
  assert.match((await draw()).error,/fechada/);
 });
 
+test('impound removes the active motorcycle from the room and leaves the rider walking',async t=>{
+ const dir=mkdtempSync(join(tmpdir(),'mototrail-impound-'));
+ const game=createGameServer({dataDir:dir,origins:[origin]});
+ const {port}=await game.listen(0),c=await client(port);
+ t.after(async()=>{c.ws.terminate();await game.close();rmSync(dir,{recursive:true,force:true})});
+ c.send(hello('create','Ana',{trafficEnabled:false}));
+ const w=await c.wait(m=>m.type==='welcome');
+ c.send({type:'impound',ids:['pop']});
+ const snapshot=await c.wait(m=>m.type==='snapshot'&&m.parking.some(p=>p.owner===w.id&&p.active===null));
+ assert.ok(snapshot.players.find(p=>p.id===w.id).state.walker);
+});
+
 test('shared parking serializes requests and releases disconnected riders without overwriting a new owner',async t=>{
  const dir=mkdtempSync(join(tmpdir(),'mototrail-garage-'));
  const game=createGameServer({dataDir:dir,origins:[origin]});
