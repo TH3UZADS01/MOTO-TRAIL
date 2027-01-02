@@ -2,6 +2,10 @@
 
 O menu principal e o menu de pausa abrem **Moto Trail Cloud**. O visitante pode começar o passeio diretamente. No controle, Y ou triângulo abre o painel a partir desses menus, o direcional percorre os campos, A ou X seleciona e Start fecha. A entrada de texto usa o teclado do dispositivo.
 
+## Mercado de usadas
+
+Aplique `supabase/migrations/060_used_motorcycle_market.sql` após a 059. A função gera até cinco ofertas por conta a cada 30 minutos. Os anúncios ativos mantêm os preços originais até vencerem. O servidor confere o preço, o estado do veículo e o consumo do anúncio na compra.
+
 ## Apreensão de motos
 
 Aplique `supabase/migrations/059_motorcycle_impound.sql` após a 058 antes de publicar o cliente atualizado. A migração mantém os contratos e permite pagar parcelas com mais de 14 dias de atraso. Atualize também o servidor das salas para sincronizar o recolhimento dos veículos online.

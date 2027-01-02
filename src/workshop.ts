@@ -212,7 +212,7 @@ export function workshop(dialog:HTMLElement,renderer:T.WebGLRenderer,id:VehicleI
  }
  sync();
  watchTextures();
- return ()=>{clearInterval(timer);target.dispose();disposeBike(preview)};
+ return ()=>{clearInterval(timer);panel.remove();target.dispose();disposeBike(preview)};
 }
 
 // Read-only preview for the dealership: same clean bike, rotate buttons and

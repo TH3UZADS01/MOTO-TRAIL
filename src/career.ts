@@ -83,7 +83,10 @@ export function bookBonus(m?:ReturnType<typeof maintenanceFor>,id:VehicleId='pop
  return (current?2:0)+categories.size;
 }
 export function resaleAssessment(state:Career,id:VehicleId):ResaleAssessment{
- const gear=state.garage[id]??factory(),knownKm=typeof gear.km==='number'&&Number.isFinite(gear.km);
+ return appraise(id,state.garage[id]??factory());
+}
+export function appraise(id:VehicleId,gear:Equipment):ResaleAssessment{
+ const knownKm=typeof gear.km==='number'&&Number.isFinite(gear.km);
  const km=knownKm?Math.max(0,gear.km!):undefined;
  let weightTotal=0,conditionTotal=0;
  for(const part of resaleComponents){

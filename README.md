@@ -8,7 +8,11 @@ Em **Câmera**, use **W/S** para avançar e recuar, **A/D** para ir aos lados e 
 
 Em **Monetra → Pix**, o Monetra permite enviar dinheiro do jogo entre contas Cloud. Abra o app para receber, copiar a chave ou consultar o extrato. O recurso exige a [migração 019](supabase/migrations/019_monetra_pix.sql) após a 018. Consulte os limites em [CLOUD.md](CLOUD.md).
 
-Em **Trabalhos**, escolha uma profissão para traçar a rota até o ponto mais próximo. Aceite o serviço no local. Também dá para gerenciar entregas e expedições pelo celular. **Classificados** permite comprar as mesmas motos usadas da concessionária. **Tempo** mostra as próximas seis horas do jogo na sua localização.
+Em **Trabalhos**, escolha uma profissão para traçar a rota até o ponto mais próximo. Aceite o serviço no local. Também dá para gerenciar entregas e expedições pelo celular. **Classificados** mostra as mesmas ofertas da aba **Usadas** da concessionária. A cada 30 minutos, chegam até cinco veículos com quilometragens e defeitos diferentes.
+
+Abra **Ver laudo e orçamento** para avaliar o investimento. O lucro estimado é a oferta de revenda com motor, freios e pneus restaurados a 100% menos o preço de compra e os três reparos sem seguro. Rodar com a moto, fazer outros serviços ou usar o seguro pode alterar o resultado. Compre à vista, retire a moto na garagem e faça os reparos na oficina. Depois, guarde a moto, troque de veículo e abra **Concessionária → Vender**.
+
+**Tempo** mostra as próximas seis horas do jogo na sua localização.
 
 ## Banco e calendário
 

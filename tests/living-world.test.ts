@@ -9,7 +9,7 @@ import {createBike,disposeBike} from '../src/vehicle-models';
 import * as T from 'three';
 import {vehicles} from '../src/vehicles';
 import {eligibleFreight,bikePrices,freightPay,offer,arrive,type Career} from '../src/career';
-import {usedPrice,trips,renewMarket} from '../src/adventures';
+import {askingPrice,trips,renewMarket} from '../src/adventures';
 import {ground,lakes,deepWater,lakeRadius,stations} from '../src/terrain';
 import {scars,pavementRelief,onCobbles} from '../src/pavement';
 import {villages} from '../src/map-layout';
@@ -23,7 +23,7 @@ test('new jobs and bikes get one multiplier, accepted jobs retain their agreed p
  const state:Career={job:{...job,pay:11,session:'solo'},money:40,owned:['pop'],garage:{},cooldowns:[],pet:false};
  arrive(state,job.id,to,'solo');assert.equal(state.money,51);
  const t=trips[0];assert.equal(t.pay,Math.round(t.km*5+t.stops.length*3)*1365/100);
- renewMarket(state,100);const l=state.market!.list[0];assert.equal(l.price,usedPrice(l.vehicle,l.km,(l.motor+l.freios+l.pneus)/3));
+ renewMarket(state,100);const l=state.market!.list[0];assert.equal(l.price,askingPrice(l.vehicle,l));
  delete state.market!.pricing;l.price=1;renewMarket(state,101);const updated=l.price;renewMarket(state,102);assert.ok(updated>100);assert.equal(l.price,updated);
  state.market!.pricing=2;l.price=4271;renewMarket(state,103);renewMarket(state,104);
  assert.equal(l.price,5039.78);assert.equal(state.money,51);

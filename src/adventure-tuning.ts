@@ -10,7 +10,7 @@ export const adventure={
  },
  camTorqueGain:1.20,
  brakeGain:1.16,
- market:{interval:30*60_000,count:3,minKm:1400,maxKm:52000,minCondition:45,maxCondition:94,baseFraction:.43,conditionPremium:.38,mileageDiscount:.10},
+ market:{interval:30*60_000,count:5,maxKm:52000,baseFraction:.43,conditionPremium:.38,mileageDiscount:.10},
  trips:{radius:18,perKm:5,perStop:3},
  events
 } as const;

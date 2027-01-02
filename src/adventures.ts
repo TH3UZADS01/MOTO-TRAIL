@@ -2,7 +2,7 @@ import {usedBattery} from './battery';
 import {usedPlug} from './plug';
 import {usedOil} from './oil';
 import {adventure,retailPrice,originalPrep,partPrice,parts,type Part,type Slot} from './adventure-tuning';
-import {payment,baseBikePrices,bikePrices,cash,distance,equipment,factory,purchase,target,type Career,type Site} from './career';
+import {appraise,repairPrice,payment,baseBikePrices,bikePrices,cash,distance,equipment,factory,purchase,target,type Career,type Site} from './career';
 import {villages,specials,stations,viewpoints} from './map-layout';
 import {PALETTE} from './paint';
 import {canBuyExpeditionBike,harleyUnlockHint} from './expedition-rewards';
@@ -19,8 +19,30 @@ type SaleId=Exclude<VehicleId,'cub'>;
 export type Listing={id:string;vehicle:SaleId;km:number;motor:number;freios:number;pneus:number;color:string;price:number};
 export type Market={pricing?:number;until:number;list:Listing[]};
 const market=adventure.market;
+// Prices for saves created before the dealership update.
 export function usedPrice(id:SaleId,km:number,condition:number){
  return retailPrice(Math.round(baseBikePrices[id]*(market.baseFraction+market.conditionPremium*condition/100-market.mileageDiscount*Math.min(1,km/market.maxKm))));
+}
+type UsedCondition=Pick<Listing,'km'|'motor'|'freios'|'pneus'>;
+export const usedParts=['motor','freios','pneus'] as const;
+// Above the as-is offer, including its possible 2% maintenance bonus.
+// Repair margins vary with the model's parts costs and remaining mileage value.
+export function askingPrice(vehicle:SaleId,gear:UsedCondition){
+ const {km,motor,freios,pneus}=gear;
+ return Math.ceil(appraise(vehicle,{...factory(),km,motor,freios,pneus}).value*1025/1000);
+}
+function listingGear({vehicle,id,km,motor,freios,pneus,color}:Listing){
+ const maintenance={...usedOil(vehicle,id),...usedBattery(id),plugWear:usedPlug(vehicle,id)};
+ return {...factory(),km,motor,freios,pneus,color,maintenance};
+}
+export function restorationQuote(l:Listing){
+ const gear=listingGear(l);
+ const repairs=usedParts.map(part=>({part,condition:l[part],cost:repairPrice(l[part],l.vehicle,part)}));
+ const cost=repairs.reduce((sum,r)=>sum+Math.round(r.cost*100),0)/100;
+ const asIs=appraise(l.vehicle,gear).value;
+ const resale=appraise(l.vehicle,{...gear,motor:100,freios:100,pneus:100}).value;
+ const total=Math.round((l.price+cost)*100)/100;
+ return {repairs,maintenance:gear.maintenance,cost,asIs,resale,total,profit:Math.round((resale-total)*100)/100};
 }
 export function renewMarket(s:Career,now=Date.now(),random=Math.random){
  if(s.market&&s.market.until>now){
@@ -36,13 +58,22 @@ export function renewMarket(s:Career,now=Date.now(),random=Math.random){
  const list:Listing[]=[];
  const between=(a:number,b:number)=>Math.floor(a+random()*(b-a+1));
  while(list.length<market.count&&available.length){
-  const vehicle=available.splice(between(0,available.length-1),1)[0];
-  const km=between(market.minKm,market.maxKm);
-  const wear=()=>between(market.minCondition,market.maxCondition);
-  const motor=wear(),freios=wear(),pneus=wear(),price=usedPrice(vehicle,km,(motor+freios+pneus)/3);
-  list.push({id:crypto.randomUUID(),vehicle,km,motor,freios,pneus,price,color:PALETTE[between(0,PALETTE.length-1)]});
+  const slot=list.length;
+  // Keep an affordable project in the first slot when one is available.
+  const entry=slot===0?available.filter(v=>v==='biz'||v==='cg150'):[];
+  const projects=slot===0?available.filter(v=>['sahara','tiger660','africaTwin','r1200gs','r15','twister'].includes(v)):[];
+  const pool=entry.length?entry:projects.length?projects:available;
+  const vehicle=pool[between(0,pool.length-1)];
+  available.splice(available.indexOf(vehicle),1);
+  const km=slot===0?between(350,1300):slot===1?between(1301,2800):
+    slot===2?between(2801,6500):slot===3?between(6501,16000):between(16001,market.maxKm);
+  const gear={km,motor:between(65,97),freios:between(65,97),pneus:between(65,97)};
+  const fault=between(0,2);
+  gear[usedParts[fault]]=between(15,42);
+  if(slot<2||slot===4)gear[usedParts[(fault+1)%3]]=between(30,55);
+  list.push({id:crypto.randomUUID(),vehicle,...gear,price:askingPrice(vehicle,gear),color:PALETTE[between(0,PALETTE.length-1)]});
  }
- s.market={pricing:3,until:now+market.interval,list};
+ s.market={pricing:4,until:now+market.interval,list};
 }
 export function buyUsed(s:Career,id:string,now=Date.now()){
  if(s.market&&s.market.until>now)renewMarket(s,now);
@@ -60,7 +91,7 @@ export function buyUsed(s:Career,id:string,now=Date.now()){
 export function buyLocalUsed(s:Career,id:string,now=Date.now()){
  const listing=s.market?.list.find(l=>l.id===id);
  buyUsed(s,id,now);
- if(listing)s.garage[listing.vehicle]!.maintenance={...usedOil(listing.vehicle,id),...usedBattery(id),plugWear:usedPlug(listing.vehicle,id)};
+ if(listing)s.garage[listing.vehicle]=listingGear(listing);
 }
 
 function trip(id:string,name:string,description:string,difficulty:string,factor:number,stops:Site[]){

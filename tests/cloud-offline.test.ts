@@ -588,6 +588,37 @@ test('022: existing riders must qualify once and keep fines and money on migrati
  assert.equal(saved?.document.data.career.finance?.driver?.points,4);
 });
 
+test('060: used batch, payment, workshop repairs and profitable resale agree with the server',async t=>{
+ const seed=profileStore(storage(),null).read();
+ seed.data.career.money=90000;
+ const {pg,a,owner,deviceA}=await cloudFixture(t,seed,true);
+ await pg.exec('reset role');
+ await migrate060(pg);
+ await pg.exec('set role authenticated');
+ const market=async()=>(await pg.query<{m:Market}>('select public.moto_used_market($1) m',[deviceA])).rows[0].m;
+ const offers=await market();
+ assert.equal(offers.list.length,5);
+ assert.deepEqual(await market(),offers);
+ for(const l of offers.list)assert.equal(l.price,askingPrice(l.vehicle,l));
+ const item=offers.list[0],q=restorationQuote(item);
+ assert.ok(q.profit>0);
+ let head=seed,rev=1;
+ async function change(edit:(s:Career)=>void){
+  const next=structuredClone(head);next.revision++;edit(next.data.career as Career);
+  const result=await a.commit(owner,rev,next,false,crypto.randomUUID(),operationBetween(head,next));
+  assert.ok(result);head=next;rev++;
+ }
+ await change(s=>{s.market=offers});
+ await assert.rejects(change(s=>{buyLocalUsed(s,item.id);s.money+=100}),RejectedProgress);
+ await change(s=>buyLocalUsed(s,item.id));
+ assert.ok(!(await market()).list.some(l=>l.id===item.id));
+ for(const part of usedParts)await change(s=>repairComponent(s,item.vehicle,part));
+ await change(s=>sellVehicle(s,item.vehicle,'pop',q.resale));
+ const saved=(await a.read(owner))!.document.data.career;
+ assert.equal(Math.round((saved.money-seed.data.career.money)*100),Math.round(q.profit*100));
+ assert.ok(!saved.garage[item.vehicle]);
+});
+
 test('058: competition fines and 059: checkpoint impound and release with the full cloud schema',async t=>{
  const seed=profileStore(storage(),null).read();
  seed.data.career.finance!.driver={issued:0,points:0,until:0,passed:true};
@@ -910,7 +941,7 @@ import {batteryPrice,batteryQuote} from '../src/battery-services';
 import {usedOil,consumeOil} from '../src/oil';
 import {usedBattery} from '../src/battery';
 import {usedPlug,wearPlug} from '../src/plug';
-import {buyLocalUsed} from '../src/adventures';
+import {askingPrice,buyLocalUsed,restorationQuote,usedParts} from '../src/adventures';
 import {validateCareer} from '../src/save-schema';
 import {reconcileRide} from '../src/cloud-sync';
 
@@ -1615,10 +1646,16 @@ async function migrate050(pg:PGlite){
   await pg.exec(await readFile(new URL('../supabase/migrations/'+file+'.sql',import.meta.url),'utf8'));
 }
 
-test('050: matching server listings, resale, legacy and offline journal',async t=>{
+async function migrate060(pg:PGlite){
+ await migrate050(pg);
+ for(const file of ['053_backpack_capacity','054_home_lockers','055_saveiro','056_idle_battery','057_carrier_commission','058_competition_bikes','059_motorcycle_impound','060_used_motorcycle_market'])
+  await pg.exec(await readFile(new URL('../supabase/migrations/'+file+'.sql',import.meta.url),'utf8'));
+}
+
+test('060: matching server listings, resale, legacy and offline journal',async t=>{
  const seed=profileStore(storage(),null).read();seed.data.career.money=200000;
  const {pg,a,owner,deviceA,loseNextReply}=await cloudFixture(t,seed,true);
- await migrate050(pg);
+ await migrate060(pg);
  for(const id of Object.keys(bikePrices) as VehicleId[]){
   const prices:Record<string,(number|null)[]>={plug:[plugPrice(id,false),plugPrice(id,true)],battery:[batteryPrice(id,false),batteryPrice(id,true)]};
   if(id==='caloi')prices['2t']=[15,15];
@@ -1770,10 +1807,10 @@ test('044: replay a painted XT purchase, box, gearing and cam without allowing f
  assert.equal(saved?.document.data.career.money,15191.6);
 });
 
-test('050: all bike prices, maintenance, resale and freight match the current client',async t=>{
+test('060: all bike prices, maintenance, resale and freight match the current client',async t=>{
  const {pg}=await cloudFixture(t,profileStore(storage(),null).read(),true);
  await pg.exec('reset role');
- await migrate050(pg);
+ await migrate060(pg);
  // Compare the server catalog with actual in-game invoices, including model-specific workshop pricing.
  for(const bike of Object.keys(bikePrices) as VehicleId[]){
   const g={...factory(),km:825,motor:64.5,pneus:85,forkCondition:76};

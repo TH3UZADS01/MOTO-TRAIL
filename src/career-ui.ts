@@ -20,6 +20,7 @@ import {adventure} from './adventure-tuning';
 import {freightEconomy} from './economy-tuning';
 import {destination,renewMarket,tripById,visitStop,type Market} from './adventures';
 import {canBuyExpeditionBike,harleyUnlockHint} from './expedition-rewards';
+import {usedMarketMenu} from './used-market-menu';
 import {adventureMenu} from './adventure-menu';
 import {delegate,lent} from './carrier';
 import {jobs,canLoad,depotJob,eligibleFreight,acceptJob,weightLimit,jobKg,carriedKg,buyVehicle,bikePrices,arrive,cash,DELIVERY_RADIUS,distance,equipment,factory,offer,prices,repairPrice,repairComponent,purchase,resaleAssessment,sellVehicle,target,type Job,type Site,type Condition,type Career,type ResaleAssessment,type openCareer} from './career';
@@ -315,7 +316,7 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
    line('p','Quilometragem · '+(km===undefined?'não registrada':km.toFixed(1)+' km'));
   }
   if(mode==='Concessionária'){
-   tabs([['Comprar',()=>{pendingSale=null;render('buy')},tab!=='sell'&&tab!=='sell-confirm'],['Vender',()=>{pendingSale=null;render('sell')},tab==='sell'||tab==='sell-confirm']]);
+   tabs([['Novas',()=>{pendingSale=null;render('buy')},tab!=='used'&&tab!=='sell'&&tab!=='sell-confirm'],['Usadas',showUsed,tab==='used'],['Vender',()=>{pendingSale=null;render('sell')},tab==='sell'||tab==='sell-confirm']]);
   }
   if(mode==='Fretes'){
    tabs([['Fretes',()=>render(),tab===''],['Expedições',()=>render('trips'),tab==='trips']]);
@@ -416,7 +417,10 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
    if(action)oils('Garagem');
    if(action)garageMenu(parking,action.home.index,homeName,store.state,line,button,()=>{if(dialog.open)render()});
   }
-  else if(tab==='trips'||tab==='prep'||tab==='used')adventureMenu(tab,store,id(),line,button,(fn,msg)=>void transaction(fn,msg),(vehicle,color)=>{releasePreview?.();releasePreview=bikePreview(dialog,renderer,vehicle,color)});
+  else if(tab==='used')usedMarketMenu(dialog,store.state,(fn,msg)=>void transaction(fn,msg),(card,vehicle,color)=>{
+   releasePreview?.();releasePreview=bikePreview(card,renderer,vehicle,color);
+  });
+  else if(tab==='trips'||tab==='prep')adventureMenu(tab,store,id(),line,button,(fn,msg)=>void transaction(fn,msg));
   else if(mode==='Concessionária'&&tab==='sell-confirm'&&pendingSale){
    const quote=pendingSale,gear=store.state.garage[quote.vehicle]??factory();
    const mileage=quote.km===undefined?'Quilometragem não registrada':quote.km.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+' km';
@@ -463,7 +467,6 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
    plans(dialog,store.state,v.id,price,v.name,s=>buyVehicle(s,v.id,pendingColor),transaction);
    button('Voltar',()=>{pendingPreview=null;render('buy')});
   }else if(mode==='Concessionária'){
-   button('Novas',()=>render('buy'));button('Usadas',showUsed);
    line('h3','Veículos novos');line('p','O veículo comprado vai para a garagem da sua casa.');
    for(const vehicleId of (Object.keys(bikePrices) as VehicleId[]).filter(vehicleId=>vehicleId!=='cub'||store.state.cubUnlocked).sort((a,b)=>bikePrices[a]-bikePrices[b])){
     const v=getVehicle(vehicleId),owned=store.state.owned.includes(vehicleId),price=bikePrices[vehicleId];

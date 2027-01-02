@@ -1,11 +1,11 @@
 import {test} from 'node:test';
-import {bikePrices,changeBox,prices} from '../src/career';
+import {repairComponent,resaleAssessment,sellVehicle,bikePrices,changeBox,prices} from '../src/career';
 import {canBuyExpeditionBike,hasExpeditionJacket,harleyTrip,jacketTrip} from '../src/expedition-rewards';
 import {validateProgress} from '../src/save-schema';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import {prioritizeJob,recordJobFall,acceptJob,cancelJob,arrive,buyVehicle,carriedKg,equipment,factory,offer,weightLimit,type Career} from '../src/career';
-import {installPart,buyUsed,renewMarket,usedPrice,startTrip,pauseTrip,visitStop,trips,destination} from '../src/adventures';
+import {buyLocalUsed,restorationQuote,usedParts,installPart,buyUsed,renewMarket,usedPrice,startTrip,pauseTrip,visitStop,trips,destination} from '../src/adventures';
 import {Ride} from '../src/riding';
 import {getVehicle,vehicles} from '../src/vehicles';
 import {RoadEvents} from '../src/road-events';
@@ -144,6 +144,34 @@ test('workshop changes final ratio, keeps motor curve, changes suspension respon
  assert.equal(equipment(saved(s),'pop').prep!.gearing,'short');assert.equal(equipment(s,'sahara').prep,undefined);
  assert.throws(()=>installPart(s,'pop','gearing','trail'));assert.equal(s.money,balance);
 });
+test('used projects preserve damage, pay only after restoration and match the estimated margin',()=>{
+ for(const draw of [0,.21,.45,.68,.999]){
+  const s=fresh();s.money=100000;
+  renewMarket(s,100,()=>draw);
+  const lot=s.market!;
+  assert.equal(lot.list.length,5);
+  assert.equal(new Set(lot.list.map(l=>l.vehicle)).size,5);
+  assert.equal(new Set(lot.list.map(l=>l.km)).size,5);
+  for(const l of lot.list){
+   const q=restorationQuote(l);
+   assert.ok(q.asIs<l.price);
+   assert.ok(Math.min(l.motor,l.freios,l.pneus)<=42);
+   const copy=saved(s);
+   buyLocalUsed(copy,l.id,101);
+   const restored=saved(copy);
+   assert.deepEqual(restored.garage[l.vehicle]?.maintenance,q.maintenance);
+   assert.equal(resaleAssessment(restored,l.vehicle).value,q.asIs);
+   for(const part of usedParts)repairComponent(restored,l.vehicle,part);
+   assert.equal(Math.round((s.money-restored.money)*100),Math.round(q.total*100));
+   assert.equal(sellVehicle(restored,l.vehicle,'pop').value,q.resale);
+   assert.equal(Math.round((restored.money-s.money)*100),Math.round(q.profit*100));
+   assert.throws(()=>buyLocalUsed(restored,l.id,102),/indisponível/);
+   assert.throws(()=>buyLocalUsed(s,l.id,lot.until),/indisponível/);
+  }
+  assert.ok(restorationQuote(lot.list[0]).profit>0);
+ }
+});
+
 test('used listings expire on schedule, survive reload and transfer exact condition for one payment',()=>{
  const s=fresh();renewMarket(s,100);const m=s.market!,l=m.list[0];renewMarket(s,120);
  assert.equal(s.market,m);assert.ok(!m.list.some(l=>l.vehicle==='pop'));

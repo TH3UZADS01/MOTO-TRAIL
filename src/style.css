@@ -2143,6 +2143,17 @@ body {
 .menu-tabs button{flex:1 1 auto;width:auto;margin:0;padding:10px 8px;font-size:.92rem}
 .menu-tabs button.active{background:linear-gradient(#ffe86a,#ffbd26);color:var(--ink);border-color:#fff1a4}
 .menu-card{background:#ffffff0d;border:1px solid #ffffff1f;border-left:3px solid var(--gold);border-radius:12px;padding:12px 14px;margin:0 0 10px}
+.used-market select{width:100%;border-radius:8px;background:#28213a;color:white;padding:9px;border:1px solid #ffffff45;font:inherit}
+.used-market details{padding:8px 0;border-top:1px solid #ffffff24}
+.used-market summary{cursor:pointer;color:var(--gold);font-weight:700}
+.used-color{display:inline-block;vertical-align:middle;width:.9em;height:.9em;border:1px solid #ffffff8c;border-radius:50%;margin-left:.6em}
+.used-value{display:flex;align-items:center;gap:.6em;justify-content:space-between;font-size:.92em;margin:6px 0;font-variant-numeric:tabular-nums}
+.used-value b{white-space:nowrap}
+.used-value meter{flex:1;min-width:1em;width:30%}
+.used-profit,.used-loss{font-size:1em;font-weight:700;color:#86e6b0;margin:10px 0}
+.used-loss{color:#ffa58a}
+.used-actions{display:flex;gap:.5em;flex-wrap:wrap}
+.used-actions button{flex:1 1 auto;width:auto;margin:0}
 .menu-card h3{margin:0 0 6px}
 .menu-card p{margin:4px 0;color:#d8d4ee;font-size:.92rem}
 .menu-card button:last-child{margin-bottom:0}

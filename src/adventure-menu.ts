@@ -1,14 +1,10 @@
-import {batteryText,usedBattery} from './battery';
-import {usedPlug,diagnosePlug,plugStatus} from './plug';
-import {usedOil,oilNames} from './oil';
-
 import {parts,partPrice,originalPrep,type Part} from './adventure-tuning';
-import {buyLocalUsed,installPart,startTrip,pauseTrip,tripById,trips} from './adventures';
+import {installPart,startTrip,pauseTrip,tripById,trips} from './adventures';
 import {jobs,jobKg,prioritizeJob,cancelJob,carriedKg,cash,equipment,weightLimit,target,type Career,type openCareer} from './career';
-import {getVehicle,type VehicleId} from './vehicles';
-import {canBuyExpeditionBike,harleyTrip,jacketTrip} from './expedition-rewards';
+import type {VehicleId} from './vehicles';
+import {harleyTrip,jacketTrip} from './expedition-rewards';
 
-export function adventureMenu(tab:string,store:ReturnType<typeof openCareer>,id:VehicleId,line:(tag:string,text:string)=>void,button:(label:string,click:()=>void)=>HTMLButtonElement,act:(fn:(s:Career)=>void,msg:string)=>void,onPreview?:(id:VehicleId,color:string)=>void){
+export function adventureMenu(tab:string,store:ReturnType<typeof openCareer>,id:VehicleId,line:(tag:string,text:string)=>void,button:(label:string,click:()=>void)=>HTMLButtonElement,act:(fn:(s:Career)=>void,msg:string)=>void){
  const s=store.state,g=equipment(s,id);
  if(tab==='trips'){
   line('p','Carga atual · '+carriedKg(s.job,id)+' / '+weightLimit(g,id)+' kg');
@@ -41,27 +37,6 @@ export function adventureMenu(tab:string,store:ReturnType<typeof openCareer>,id:
     const installed=(prep[slot]??'original')===part;
     button(label+' · '+(installed?'Instalado':price?cash(price):'Instalar grátis'),()=>act(state=>installPart(state,id,slot,part),label+' instalado')).disabled=installed||s.money<price;
    }
-  }
- }else if(tab==='used'){
-  const listings=s.market?.list.filter(l=>!s.owned.includes(l.vehicle)&&canBuyExpeditionBike(s,l.vehicle))??[];
-  if(!listings.length)line('p','Nenhum anúncio disponível neste lote.');
-  if(s.market)line('p','Renovação às '+new Date(s.market.until).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}));
-  for(const l of listings){
-   line('h3',getVehicle(l.vehicle).name);
-   const mean=(l.motor+l.pneus+l.freios)/3;
-   line('p',l.km.toLocaleString('pt-BR')+' km · '+(mean>=75?'Bom estado':'Estado regular')+' · Cor '+l.color);
-   line('p','Motor '+l.motor+'% · Freios '+l.freios+'% · Pneus '+l.pneus+'%');
-   {
-    const m=usedOil(l.vehicle,l.id);
-    const wear=usedPlug(l.vehicle,l.id);
-    const inspect=button('Inspecionar manutenção',()=>{
-     inspect.textContent=oilNames[m.oilType]+' · nível '+m.oilLevel.toFixed(1)+'%'+
-      (l.vehicle==='caloi'?'':' · '+m.oilKm.toFixed(1)+' km · '+(m.leak?'com vazamento':'sem vazamento'))+
-      ' · Vela '+diagnosePlug(wear).color.toLowerCase()+' · '+plugStatus(wear)+' · Bateria · '+batteryText(usedBattery(l.id));
-    });
-   }
-   if(onPreview)button('Ver prévia',()=>onPreview(l.vehicle,l.color));
-   button('Comprar · '+cash(l.price),()=>act(state=>buyLocalUsed(state,l.id),'Usada adicionada à garagem')).disabled=s.money<l.price;
   }
  }
 }
