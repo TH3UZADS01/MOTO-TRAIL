@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {activeRadar,approaching,speedLimit,type Radar} from './radars';
 import {ground,nearestTravelRoute} from './terrain';
+import type {VehicleId} from './vehicles';
 
 function board(limit:number){
  const canvas=document.createElement('canvas');
@@ -44,12 +45,12 @@ export function radarView(scene:T.Scene,radars:Radar[]){
  const badge=document.createElement('div');badge.className='radar-hud';badge.hidden=true;
  const sign=document.createElement('b'),warning=document.createElement('div');
  badge.append(sign,warning);document.querySelector('.speed')!.prepend(badge);
- return (route:ReturnType<typeof nearestTravelRoute>,ride:{x:number;z:number;speed:number;heading:number},driver:boolean,day:number)=>{
+ return (route:ReturnType<typeof nearestTravelRoute>,ride:{x:number;z:number;speed:number;heading:number;spec:{id:VehicleId}},driver:boolean,day:number)=>{
   let ahead:Radar|undefined;
   for(const [i,r] of radars.entries()){
    const near=Math.abs(r.x-ride.x)<420&&Math.abs(r.z-ride.z)<420&&activeRadar(r,day);
    models[i].visible=near;
-   if(near&&r.track.id===route.track.id&&approaching(r,ride,ride.heading))ahead=r;
+   if(near&&r.track.id===route.track.id&&approaching(r,ride,ride.heading,ride.spec.id))ahead=r;
   }
   const limit=speedLimit(route.track);
   badge.hidden=!driver||!limit||route.distance>route.track.width/2;

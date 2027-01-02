@@ -62,10 +62,12 @@ test('radars cover both directions, only on the road, without counting teleports
   const at=(d:number,w=0)=>({x:r.x+r.dx*d+r.dz*w,y:r.y,z:r.z+r.dz*d-r.dx*w});
   for(const direction of [-1,1]){
    const a=at(-direction,1),b=at(direction,1);
+   const heading=Math.atan2(direction*r.dx,direction*r.dz);
    assert.ok(crosses(r,a,b),r.name);
    assert.equal(radarCapture(r,a,b,'pop'),'road');
    for(const bike of ['crf450r','yz450f','ktm450'] as const){
     assert.ok(isDriver(true,false,false,bike));
+    assert.equal(approaching(r,a,heading,bike),false);
     assert.equal(radarCapture(r,a,b,bike),undefined);
     const offset=direction*(r.track.width/2+2);
     assert.equal(radarCapture(r,at(-direction,offset),at(direction,offset),bike),undefined);
@@ -78,8 +80,7 @@ test('radars cover both directions, only on the road, without counting teleports
     assert.equal(crossing(r,at(-direction,side*30),at(direction,side*30)),undefined);
    }
    assert.ok(!crosses(r,at(-direction*15),b));
-   const heading=Math.atan2(direction*r.dx,direction*r.dz);
-   assert.ok(approaching(r,a,heading)&&!approaching(r,b,heading));
+   assert.ok(approaching(r,a,heading,'pop')&&!approaching(r,b,heading,'pop'));
   }
  }
  for(const t of routes)if(t.privateAccess||t.roadClass==='trilha')assert.equal(speedLimit(t),undefined);

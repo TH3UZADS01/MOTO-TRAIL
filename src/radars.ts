@@ -62,7 +62,8 @@ export function crossing(r:Radar,from:Point,to:Point&{y:number}){
  return offset>r.track.width/2?'outside':'road';
 }
 export const crosses=(r:Radar,from:Point,to:Point&{y:number})=>crossing(r,from,to)==='road';
-export function approaching(r:Radar,p:Point,heading:number){
+export function approaching(r:Radar,p:Point,heading:number,bike:VehicleId){
+ if(competitionBike(bike))return false;
  const along=(r.x-p.x)*r.dx+(r.z-p.z)*r.dz;
  return along*(Math.sin(heading)*r.dx+Math.cos(heading)*r.dz)>0&&distance(p,r)<=200;
 }
