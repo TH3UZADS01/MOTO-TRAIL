@@ -18,7 +18,7 @@ export class OnFoot {
   return Math.max(Math.abs(x),Math.abs(z))<SIZE/2-30&&!cliffAt(x,z)&&!obs.some(o=>overlapsHeight(o,y,y+1.7)&&blocked(o,x,z,r));
  }
  private beside(b:Ride,side=this.side,heading=b.heading,x=b.x,z=b.z,pushing=false){
-  const lateral=b.spec.id==="saveiro"?1.26:pushing?PUSH_STANCE.lateral:.72,forward=pushing?PUSH_STANCE.forward:b.spec.wheelbase*.09;
+  const lateral=b.spec.id==="saveiro"?1.26:pushing?PUSH_STANCE.lateral:.72,forward=b.spec.id==="saveiro"?-.38:pushing?PUSH_STANCE.forward:b.spec.wheelbase*.09;
   return {x:x+side*lateral*Math.cos(heading)+forward*Math.sin(heading),z:z-side*lateral*Math.sin(heading)+forward*Math.cos(heading)};
  }
  stored=false;
@@ -51,6 +51,7 @@ export class OnFoot {
    const clearPath=Math.hypot(start.x-this.x,start.z-this.z)<.001||
     this.passage(b,start,obs)&&Math.abs(ground(start.x,start.z,b.y)-b.y)<.5&&
     [1,2,3,4,5].every(i=>this.clear(approach(this.x,start.x,i/6),approach(this.z,start.z,i/6),.23,obs));
+   if(b.spec.id==='saveiro'&&!clearPath)return false;
    this.anchor=clearPath?start:{x:this.x,z:this.z};
    this.mode='MOUNTING';this.clock=1;this.stride=this.hold=0;return true;
   }
@@ -77,7 +78,10 @@ export class OnFoot {
      this.phase+=ds*6;this.stride=smooth(Math.min(1,(distance-ds)/.35));return;
     }
    }
-   this.clock=clamp(this.clock+dt/1.35*(this.mode==='DISMOUNTING'?1:-1),0,1);this.blend=smooth(this.clock);this.heading=face(this.heading,b.heading,dt);
+   const car=b.spec.id==='saveiro';
+   this.clock=clamp(this.clock+dt/(car?2.15:1.35)*(this.mode==='DISMOUNTING'?1:-1),0,1);
+   this.blend=car?this.clock:smooth(this.clock);
+   this.heading=face(this.heading,b.heading,dt);
    this.x=approach(b.x,this.anchor.x,this.blend);this.z=approach(b.z,this.anchor.z,this.blend);this.y=ground(this.x,this.z,b.y);
    if(this.clock===1)this.mode='WALKING';if(this.clock===0){this.mode='RIDING';this.hold=0}return;
   }

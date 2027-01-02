@@ -87,6 +87,7 @@ test('mounting from near the rear wheel steps up to the seat before raising a le
 
 test('mounts mirror across both sides, plant a boot and swing the other behind the seat',()=>{
  for(const spec of vehicles){
+  if(spec.id==='saveiro')continue; // Cabin entry is tested separately below.
   const bike=createBike(spec.id),rig=bike.riderRig;
   try{
    for(let i=0;i<150;i++)rig.update(0,0,1/60);
@@ -115,6 +116,44 @@ test('mounts mirror across both sides, plant a boot and swing the other behind t
    }
   }finally{disposeBike(bike)}
  }
+});
+
+test('Saveiro opens the approached door, keeps the driver above the seat and closes on entry',()=>{
+ const truck=createBike('saveiro'),rig=truck.riderRig;
+ try{
+  const r=new Ride();r.spec=getVehicle('saveiro');r.heading=.75;r.contact();
+  truck.root.position.set(r.x,r.y,r.z);truck.root.rotation.y=r.heading;
+  for(const side of [1,-1]){
+   const f=new OnFoot();
+   const wall={x:r.x+.72*Math.cos(r.heading),z:r.z-.72*Math.sin(r.heading),r:.25};
+   assert.ok(f.mount(r,side===1?[]:[wall]));
+   assert.equal(f.side,side);
+   const {hinge,glass}=truck.pickup!.doors[side===1?0:1];
+   assert.equal(glass.parent,hinge);
+   let previous:Vector3|undefined;
+   for(const entering of [false,true]){
+    if(entering)assert.ok(f.mount(r,[]));
+    let opened=false;
+    for(let i=0;i<150;i++){
+     f.step(1/60,r,0,0,[]);
+     rig.update(0,0,1/60);
+     if(!f.riding)rig.onFoot(f.x,f.y,f.z,f.heading,f.blend,f.side,0,0,0);
+     const pelvis=rig.anatomy.pelvis.getWorldPosition(new Vector3());
+     assert.ok(pelvis.y>r.y+.49);
+     if(previous)assert.ok(previous.distanceTo(pelvis)<.07);
+     previous=pelvis;
+     if(f.blend>.35&&f.blend<.65){
+      assert.ok(hinge.rotation.y*side<-.95);
+      opened=true;
+     }
+    }
+    assert.ok(opened);
+    assert.equal(f.riding,entering);
+    assert.ok(Math.abs(hinge.rotation.y)<.001);
+   }
+   assert.ok(truck.rider.position.distanceTo(new Vector3(.331,.51,.062))<.001);
+  }
+ }finally{disposeBike(truck)}
 });
 
 test('parking always settles left by 15 degrees and hands over to pushing or mounting',()=>{

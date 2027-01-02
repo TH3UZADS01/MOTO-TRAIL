@@ -96,14 +96,37 @@ export function createSaveiro(){
  }
  function reflect(texture:T.Texture|null){
   panes.visible=!!texture;
-  for(const p of panes.children){
+  for(const {glass} of doors)glass.visible=!!texture;
+  for(const p of [...panes.children,...doors.map(d=>d.glass)]){
    const m=(p as T.Mesh<T.BufferGeometry,T.MeshBasicMaterial>).material;
    if(m.map!==texture){m.map=texture;m.needsUpdate=true}
   }
   return panes.visible;
  }
+ // Door skins, interior panels, windows and reflected glass share each hinge.
+ const doors=[1,-1].map(side=>{
+  const hinge=new T.Group();
+  hinge.position.set(side*.78,0,.925);body.add(hinge);
+  const parts=side>0?[36,37,38,76,77,78,79,80,81]:[39,40,41,82,83,84,85,86,87];
+  for(const i of parts)hinge.attach(meshes[i]);
+  const glass=panes.getObjectByName(side>0?'Retrovisor esquerdo':'Retrovisor direito')!;
+  hinge.attach(glass);glass.visible=false;
+  return {hinge,glass};
+ });
  const riderRig=createRider(steering),rider=riderRig.root;body.add(rider);
- riderRig.update=(...args)=>riderRig.driveCar(rim,!!args[3],args[2],args[16]);
+ const walk=riderRig.onFoot;
+ riderRig.update=(...args)=>{
+  for(const {hinge} of doors)hinge.rotation.y=0;
+  riderRig.driveCar(rim,!!args[3],args[2],args[16]);
+ };
+ riderRig.onFoot=(...args)=>{
+  const [x,y,z,heading,mix,side]=args;
+  if(mix>=1)return walk(...args);
+  const door=doors[side>0?0:1].hinge;
+  const open=T.MathUtils.smoothstep(mix,.04,.29)*(1-T.MathUtils.smoothstep(mix,.71,.96));
+  door.rotation.y=-side*1.06*open;
+  riderRig.carEntry(mix,side,door,x,y,z,heading);
+ };
  riderRig.update(0,0,0);
- return {root,body,steering,wheels,rider,riderRig,paintMaterials:[materials[4]],pickup:{setSteering,roll,reflect,gate,rim}};
+ return {root,body,steering,wheels,rider,riderRig,paintMaterials:[materials[4]],pickup:{setSteering,roll,reflect,gate,rim,doors}};
 }

@@ -819,6 +819,51 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   inCabin(firstPerson,wheel);
   neckPivot.set(.331,1.205,.065);
  }
+ // Reversible timeline from seated (0) to standing outside the open door (1).
+ // driveCar has already placed the hands on the rim in the current frame.
+ function carEntry(t:number,side:number,door:T.Group,x:number,y:number,z:number,heading:number){
+  if(!root.parent||t<=0)return;
+  const step=(from:number,to:number)=>T.MathUtils.smoothstep(t,from,to);
+  const lerp=T.MathUtils.lerp,slide=step(.26,.68),rise=step(.5,.77),outside=step(.58,.81);
+  worldOffset.set(x,y,z);root.parent.worldToLocal(worldOffset);
+  const duck=step(.15,.41)*(1-step(.59,.79));
+  root.position.set(lerp(.331,side*1.26,slide),lerp(.51,worldOffset.y,rise),
+   lerp(.062,-.38,outside));
+  root.parent.getWorldQuaternion(bodyQ).invert();
+  standingQ.setFromAxisAngle(up,heading).premultiply(bodyQ);
+  root.quaternion.identity().slerp(standingQ,rise);
+  hips.position.set(0,lerp(.055,standingHeight,rise),-leg.socket.position.z*rise);
+  hips.rotation.y=side*.56*duck;
+  torso.rotation.set(-.09*(1-rise)+.49*duck,-side*.34*outside*(1-step(.82,1)),side*.24*duck);
+  head.rotation.x=.27*duck;
+  placeChest();placeHead();
+  for(const l of limbs){
+   const outer=l.side===side;
+   const swing=outer?step(.20,.52):step(.4,.73);
+   const lift=Math.sin(Math.PI*swing);
+   l.leg.socket.position.x=l.side*lerp(.106,.105*size,rise);
+   l.knee.set(l.side*.14+side*.22*lift,lerp(.035,.46,rise),lerp(.39,.075,rise));
+   ankle.set(lerp(.331+l.side*.128,side*1.26+l.side*.12,swing),
+    lerp(.32,ankleHeight+worldOffset.y,swing)+.2*lift,lerp(.702,-.08,swing)-.30*outside);
+   ankle.sub(root.position);
+   bootTurn.setFromAxisAngle(up,side*.8*lift);
+   placeLeg(l,bootTurn);
+   const release=step(outer?0:.14,outer ? .14 : .37);
+   l.hand.position.add(a.set(.331,.51,.062)).sub(root.position);
+   relaxHand(l,0,release);
+   // Brace over the sill until the outside foot can take the driver's weight.
+   const brace=step(.12,.33)*(1-step(.65,.82));
+   a.set(l.side*.19,.35-.12*rise,.33);
+   l.hand.position.lerp(a,brace);
+   const reach=outer?step(.01,.15)*(1-step(.32,.53)):step(.57,.73)*(1-step(.91,1));
+   if(reach>0){
+    grip.set(side*lerp(-.11,.025,outside),lerp(.76,.86,outside),lerp(-.59,-1.02,outside));
+    door.localToWorld(grip);root.worldToLocal(grip);
+    l.hand.position.lerp(grip,reach);
+   }
+   placeArm(l,0,0,false,release);
+  }
+ }
  // The crash body owns the root transform; only local joints animate here.
  function onPassenger(seat:T.Object3D,firstPerson=false,driverPitch=0){
   if(!root.parent)return;
@@ -879,7 +924,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   }
  }
  update(0,0,0);
- return {clothingDirt,anatomy:{pelvis:hips,spine,chest,neck:neckJoint,head:skull},accident,onFoot,driveCar,onPassenger,followCamera,gaze,applyGaze,
+ return {clothingDirt,anatomy:{pelvis:hips,spine,chest,neck:neckJoint,head:skull},accident,onFoot,driveCar,carEntry,onPassenger,followCamera,gaze,applyGaze,
   root,head,headRollPivot,setFullFace,setFemale,setOutfit,neck,neckPivot,hips,torso,limbs,eye,update,alignSupportFoot,clearInsideLeg,
   setExtraTuckPitch(radians:number){extraTuckPitch=radians},
   get lean(){return lean},get foreAft(){return foreAft},get stopPose(){return stopPose},
