@@ -15,7 +15,7 @@ const mounts:Record<VehicleId,Mount>={
  gsx750:[.804,-.974,.49,[.925,-.81]],
  twister:[.637,-1.012,.566],
  r1200gs:[.84,-1.048,.34],
- xt660r:[.82,-1.078,.32],tiger660:[.67,-1.046,.48],tiger800:[.7427,-1.1569,.44],africaTwin:[.746,-1.136,.39],
+ xt660r:[.82,-1.078,.32],saveiro:[.42,-2.302,0],tiger660:[.67,-1.046,.48],tiger800:[.7427,-1.1569,.44],africaTwin:[.746,-1.136,.39],
  yz450f:[.929,-1.04,.35,[.98,-.94]],crf450r:[.929,-1.04,.35,[.98,-.94]],ktm450:[.882,-1.059,.35],
  biz:[.574,-.798,.50],
  r15:[.656,-1.025,.42],
@@ -91,6 +91,7 @@ export function mountPlate(body:T.Group,id:VehicleId,code:string){
  body.add(frame);
  // The Africa Twin comes with a wide rectangular registration panel.
  if(id==='africaTwin')frame.scale.x=1.4;
+ if(id==='saveiro')frame.scale.set(1.96,.73,1);
  function setPlate(next:string){
   if(next===frame.userData.code)return;
   frame.userData.code=next;

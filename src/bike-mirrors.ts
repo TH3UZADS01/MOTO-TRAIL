@@ -10,6 +10,7 @@ import type {VehicleId} from './vehicles';
 // GSX and R15 mirrors bolt to the fairing instead of turning with the handlebars.
 type Mount=[number,number,number];
 const mounts:Record<VehicleId,[Mount,Mount]>={
+ saveiro:[[-865,1005,651],[865,1005,690]],
  r1200gs:[[-234,1196,306],[234,1196,306]],
  pop:[[-209,1022,242],[209,1022,243]],
  cg150:[[-202,1043,216],[202,1043,216]],

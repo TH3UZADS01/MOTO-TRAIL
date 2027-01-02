@@ -32,7 +32,7 @@ export function releaseGuestBikes(room){
 }
 export function fleet(p){
  const s=p.state;
- return {owner:p.id,name:p.name,openHome:openHome(p),list:p.parked??[],active:p.stored?null:
+ return {owner:p.id,name:p.name,bed:p.bed,openHome:openHome(p),list:p.parked??[],active:p.stored?null:
   {id:s.vehicleId,x:s.x,z:s.z,heading:s.heading,style:style(s)}};
 }
 export const fleets=room=>[...room.members.values()].filter(p=>p.socket&&!p.offlineAt).map(fleet);
@@ -67,7 +67,8 @@ export function parkingCommand(room,p,msg,validVehicle,save){
  if(msg.action==='transport'&&(typeof msg.request!=='string'||msg.request.length!==36))throw Error('Confirmação inválida.');
  if(p.haul)throw Error('Aguardando confirmação do transporte.');
  const result=move(fleets(room),p.id,p.state.walker,{...msg,style:style(msg.style,msg.id)});
- const before={parked:p.parked,stored:p.stored,state:p.state,returnState:p.returnState,haul:p.haul};
+ const before={bed:p.bed,parked:p.parked,stored:p.stored,state:p.state,returnState:p.returnState,haul:p.haul};
+ p.bed=result.bed;
  p.parked=result.list;
  p.stored=!result.active;
  if(msg.action==='take'){

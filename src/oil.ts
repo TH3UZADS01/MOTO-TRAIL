@@ -3,7 +3,7 @@ import type {VehicleId} from './vehicles';
 
 export const intervals:Record<Exclude<VehicleId,'caloi'>,number>={
  pop:250,biz:250,cub:250,urban:200,cg150:300,r15:350,twister:400,sahara:400,
- yz450f:200,crf450r:200,ktm450:200,xj6:500,harley:500,gsx750:450,xt660r:400,tiger660:500,tiger800:500,africaTwin:600,r1200gs:600,
+ yz450f:200,crf450r:200,ktm450:200,xj6:500,harley:500,gsx750:450,xt660r:400,saveiro:500,tiger660:500,tiger800:500,africaTwin:600,r1200gs:600,
 };
 export const oilNames={mineral:'Mineral',semissintetico:'Semissintético',sintetico:'Sintético','2t':'Óleo 2T'};
 export const serviceNames:Record<Service['kind'],string>={

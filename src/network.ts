@@ -14,6 +14,7 @@ export const multiplayerUrl=import.meta.env?.VITE_MULTIPLAYER_URL||(import.meta.
 export type WalkerPose={x:number;y:number;z:number;heading:number;blend:number;side:number;phase:number;stride:number;hold:number};
 export type CrashPose={bike:{p:number[];q:number[]};rider:{p:number[];q:number[]}};
 export interface RiderState extends BikeStyle,HandLevers {
+ bed?:import("./parking.mjs").Bed;inBed?:boolean;
  canBorrow?:boolean;borrowed?:boolean;
  mechanical?:MechanicalSymptoms;
  stormHelmet?: boolean;
@@ -40,7 +41,7 @@ function legacyAppearance(state:Omit<RiderState,'sequence'>){
  return {...frame,parts:parts&&clothes,riderColors:riderColors&&colors};
 }
 interface Session {trafficEnabled:boolean;trafficDensity:TrafficDensity;code:string;instance:string;id:string;token:string;name:string;vehicleId:VehicleId;url:string;deadline?:number;serverDeadline?:number;reservationMs:number}
-interface Events {bayBlocked?:(x:number,z:number)=>void;haul?:(r:{key:string;amount:number})=>boolean;recovery?:(value:Recovery|null)=>void;checkpoint?:()=>RideCheckpoint;sessionChanged?:(scope:string)=>void;roomPlayers?:(connectedCount:number|undefined)=>void;carpool?:(driverId:string|undefined,walker?:WalkerPose)=>void;carpoolNotice?:(message:string)=>void;impact?:(event:TrafficImpact)=>void;traffic?:(packet:{at?:unknown;cars?:unknown})=>void;clearTraffic?:()=>void;roads?:(notices:RoadNotice[])=>void;horn:(id:string)=>void;status:(text:string)=>void;welcome:(state:RiderState,code:string,id:string,checkpoint?:RideCheckpoint,resumed?:boolean)=>void;players:(players:RemotePlayer[])=>void;ended:()=>void}
+interface Events {bayBlocked?:(x:number,z:number)=>void;haul?:(r:{key:string;amount:number})=>boolean;recovery?:(value:Recovery|null)=>void;checkpoint?:()=>RideCheckpoint;sessionChanged?:(scope:string)=>void;roomPlayers?:(connectedCount:number|undefined)=>void;carpool?:(driverId:string|undefined,walker?:WalkerPose,delivered?:RiderState)=>void;carpoolNotice?:(message:string)=>void;impact?:(event:TrafficImpact)=>void;traffic?:(packet:{at?:unknown;cars?:unknown})=>void;clearTraffic?:()=>void;roads?:(notices:RoadNotice[])=>void;horn:(id:string)=>void;status:(text:string)=>void;welcome:(state:RiderState,code:string,id:string,checkpoint?:RideCheckpoint,resumed?:boolean)=>void;players:(players:RemotePlayer[])=>void;ended:()=>void}
 export type BikeLoan =
  | {action:'start';key:string;owner:string;name:string;state:RiderState;fuel?:number}
  | {action:'lent';name:string}
@@ -121,10 +122,13 @@ export class RideNetwork {
   sessionStorage.removeItem(this.campKey());
  }
  private clockOffset=0;
- private setCarpool(driverId?:string,walker?:WalkerPose){
+ inBed=false;
+ private setCarpool(driverId?:string,walker?:WalkerPose,state?:RiderState){
   if(this.passengerOf===driverId)return;
   this.passengerOf=driverId;
-  this.events.carpool?.(driverId,walker);
+  const delivered=this.inBed&&!driverId?state:undefined;
+  this.inBed=!!state?.inBed;
+  this.events.carpool?.(driverId,walker,delivered);
  }
  get clock(){return Date.now()+this.clockOffset}
  constructor(private events:Events,readonly url=multiplayerUrl){
@@ -322,7 +326,7 @@ export class RideNetwork {
     this.hasPassenger=players.some(p=>p.state.passengerOf===local?.id&&!!local);
     this.events.roads?.(m.roadEvents??[]);
     this.events.players(players.filter(p=>p!==local));
-    this.setCarpool(local?.state.passengerOf,local?.state.walker);
+    this.setCarpool(local?.state.passengerOf,local?.state.walker,local?.state);
    }
   };
   ws.onerror=()=>{};
@@ -336,8 +340,8 @@ export class RideNetwork {
   if(this.session){this.interrupt('interrupted');this.events.status(message);return}
   this.leave();this.events.status(message);
  }
- carpool(driverId?:string){
-  if(this.connected)this.socket!.send(JSON.stringify({type:'carpool',action:driverId?'board':'leave',driverId}));
+ carpool(driverId?:string,carry=false){
+  if(this.connected)this.socket!.send(JSON.stringify({type:'carpool',action:driverId?'board':'leave',driverId,carry}));
  }
  private assistSend(fields:Record<string,unknown>){
   if(this.connected&&this.supportsAssistance)this.socket!.send(JSON.stringify({type:'assist',...fields}));

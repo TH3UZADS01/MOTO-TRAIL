@@ -11,7 +11,7 @@ const tyres:Record<VehicleId,[number,number,number,number]>={
  urban:[.304,.045,.304,.039],caloi:[.221,.043,.221,.043],
  gsx750:[.311,.088,.291,.051],twister:[.314,.082,.290,.050],
  r1200gs:[.327,.068,.319,.068],africaTwin:[.330,.056,.340,.046],
- xt660r:[.318,.080,.347,.060],tiger660:[.315,.09,.300,.06],tiger800:[.320,.067,.350,.049],
+ xt660r:[.318,.080,.347,.060],saveiro:[.298,.099,.298,.099],tiger660:[.315,.09,.300,.06],tiger800:[.320,.067,.350,.049],
  yz450f:[.335,.069,.35,.051],crf450r:[.335,.069,.35,.051],ktm450:[.341,.061,.344,.059],harley:[.296,.046,.312,.046],
  xj6:[.307,.071,.292,.053],r15:[.296,.066,.285,.047],biz:[.252,.041,.270,.035]
 };
@@ -83,7 +83,7 @@ export class BikeContact {
  }
  check(o:Obstacle,x:number,y:number,z:number,dx:number,dz:number,speed:number,spec:VehicleSpec,pitch:number,lift:number){
   const half=spec.wheelbase/2;
-  const reach=o.r+half+Math.max(this.fit[0],this.fit[2]);
+  const reach=o.r+half+(spec.id==='saveiro'?.94:Math.max(this.fit[0],this.fit[2]));
   if(Math.abs(o.x-x)>reach+Math.abs(dx)||Math.abs(o.z-z)>reach+Math.abs(dz))return;
   const trail=o.trail,fast=speed>=BIG_ROCK_SPEED;
   if(trail){
@@ -100,6 +100,10 @@ export class BikeContact {
     this.time=hit.time;this.nx=hit.nx;this.nz=hit.nz;this.closing=closing;
    }
   };
+  if(spec.id==='saveiro'&&overlapsHeight(o,y+.13,y+1.53)){
+   for(const zOffset of [-1.43,-.72,0,.72,1.36])test(x+zOffset*this.sx,z+zOffset*this.sz,.84);
+   return;
+  }
   // Handlebars can contact tall objects, but their width must not be
   // projected down to tyre height against a rock or low kerb.
   if(!trail&&overlapsHeight(o,y+.23,y+1.6))test(x,z,(o.roof??Infinity)>y+.85?.35:.14);

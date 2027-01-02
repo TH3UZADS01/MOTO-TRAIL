@@ -4,7 +4,7 @@ export const speedVersion=2;
 export function roomSpeedLimit(id,version=speedVersion){
  switch(id){
   case 'gsx750':return 90;
-  case 'tiger660':case 'tiger800':case 'xj6':case 'r1200gs':case 'africaTwin':return 75;
+  case 'saveiro':case 'tiger660':case 'tiger800':case 'xj6':case 'r1200gs':case 'africaTwin':return 75;
   case 'twister':case 'harley':return 57;
   case 'xt660r':case 'yz450f':case 'crf450r':case 'ktm450':return version>=2?56:51;
   case 'r15':case 'sahara':return 51;

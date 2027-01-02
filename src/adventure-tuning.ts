@@ -41,7 +41,7 @@ const reductions:Record<VehicleId,Record<Prep['gearing'],number>>={
  gsx750:     {short:1.0800,original:1,long:.9638,xlong:.9469},
  twister:    {short:1.0552,original:1,long:.9236,xlong:.8738},
  r1200gs:    {short:1.0771,original:1,long:.9397,xlong:.9105},
- xt660r:{short:1.08,original:1,long:.94,xlong:.91},tiger660:{short:1.08,original:1,long:.94,xlong:.91},tiger800:{short:1.08,original:1,long:.94,xlong:.91},africaTwin: {short:1.0809,original:1,long:.9532,xlong:.9197},
+ xt660r:{short:1.08,original:1,long:.94,xlong:.91},saveiro:{short:1.08,original:1,long:.94,xlong:.91},tiger660:{short:1.08,original:1,long:.94,xlong:.91},tiger800:{short:1.08,original:1,long:.94,xlong:.91},africaTwin: {short:1.0809,original:1,long:.9532,xlong:.9197},
  yz450f:{short:1.0763,original:1,long:.9310,xlong:.8820},crf450r:{short:1.0763,original:1,long:.9310,xlong:.8820},ktm450:     {short:1.0763,original:1,long:.9310,xlong:.8820},
  harley:     {short:1.0800,original:1,long:.9470,xlong:.9133},
  xj6:        {short:1.0799,original:1,long:.9588,xlong:.9254},
@@ -49,7 +49,7 @@ const reductions:Record<VehicleId,Record<Prep['gearing'],number>>={
  biz:        {short:1.0466,original:1,long:.8755,xlong:.7744}
 };
 export const gearingScale=(id:VehicleId,gearing:Prep['gearing'])=>reductions[id][gearing];
-const priceFactor:Record<VehicleId,number>={gsx750:2.4,twister:1.6,xt660r:2,tiger660:2.5,tiger800:2.5,africaTwin:2.9,r1200gs:3,pop:1,cub:1,urban:.85,caloi:.65,cg150:1.25,biz:1,r15:1.5,xj6:2.5,harley:2.5,yz450f:2,crf450r:2,ktm450:2,sahara:1.6};
+const priceFactor:Record<VehicleId,number>={gsx750:2.4,twister:1.6,xt660r:2,saveiro:2.5,tiger660:2.5,tiger800:2.5,africaTwin:2.9,r1200gs:3,pop:1,cub:1,urban:.85,caloi:.65,cg150:1.25,biz:1,r15:1.5,xj6:2.5,harley:2.5,yz450f:2,crf450r:2,ktm450:2,sahara:1.6};
 export const retailPrice=(base:number)=>Math.round(base*118)/100;
 export const workshopMultiplier=3.5;
 export const prices={box:retailPrice(180*workshopMultiplier),paint:retailPrice(45),tyre:retailPrice(90*workshopMultiplier)};

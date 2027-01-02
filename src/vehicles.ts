@@ -1,4 +1,5 @@
 export type VehicleId =
+  | "saveiro"
   | "gsx750"
   | "twister"
   | "xt660r" | "tiger660" | "tiger800" | "africaTwin"
@@ -580,11 +581,25 @@ vehicles.push({
     {rpm:8250,torqueNm:68},{rpm:11250,torqueNm:59.3},{rpm:12000,torqueNm:53}],
   centerOfMassHeight:.64,centerOfMassRearDistance:.71
 });
+// Gameplay tune for the single-cab pickup. Reuse the Pop bank at a lower pitch.
+vehicles.push({
+  ...vehicles.find(v=>v.id==="pop")!,
+  id:"saveiro",name:"Volkswagen Saveiro Robust 1.6",note:"2022 · Cabine simples · 1 passageiro · 1 moto na caçamba",
+  mass:1050,wheelbase:2.752,wheelRadius:.298,maxSpeed:176/3.6,eyeHeight:1.21,
+  gears:5,gearRatios:[3.455,1.944,1.286,.969,.805],finalDrive:4.95,
+  gearMinSpeedKmh:[0,14,28,44,58],idleRpm:850,stallRpm:550,clutchEngagementRpm:1550,
+  peakPowerRpm:5600,redlineRpm:6500,engineBrake:{peakNm:26,exponent:1.15,response:5},
+  torqueCurve:[{rpm:850,torqueNm:98},{rpm:2000,torqueNm:135},{rpm:4000,torqueNm:155},
+    {rpm:5600,torqueNm:130},{rpm:6500,torqueNm:101}],
+  centerOfMassHeight:.54,centerOfMassRearDistance:1.53,power:3.2,braking:1.1,
+  accelerationScale:.76,stability:1.65,aerodynamicDrag:.00065,tuckDragReduction:0,
+  pitch:.76,filter:2000,wheelieAssist:0
+});
 export const getVehicle = (id: string) =>
   vehicles.find((v) => v.id === id) || vehicles.find((v) => v.id === "pop")!;
 
 // Twister and XJ6 use the available ABS versions in the game.
-export const frontAbsModels:ReadonlySet<VehicleId>=new Set(['tiger660','tiger800','sahara','africaTwin','r1200gs','twister','r15','xj6']);
+export const frontAbsModels:ReadonlySet<VehicleId>=new Set(['saveiro','tiger660','tiger800','sahara','africaTwin','r1200gs','twister','r15','xj6']);
 
 // Fuel and freight use the original reference speeds shared with the database.
 export function economySpeed(spec:VehicleSpec){

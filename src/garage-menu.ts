@@ -12,6 +12,10 @@ export function garageMenu(garage:Garage,home:number,name:(i:number)=>string,sta
  line:(tag:string,text:string)=>void,button:(text:string,action:()=>void)=>HTMLButtonElement,refresh:()=>void){
  const players=garage.players(),mine=players.find(p=>p.owner===garage.owner());
  if(!mine){line('p','Sincronizando vagas…');return}
+ if(mine.bed){
+  line('p',getVehicle(mine.bed.id).name+' na caçamba. Descarregue com J junto à Saveiro antes de trocar de veículo.');
+  return;
+ }
  const occupied=occupants(home,players),slot=occupied.findIndex(o=>!o);
  const count=occupied.filter(Boolean).length;
  line('h3',count+'/'+occupied.length+' vagas ocupadas · '+(occupied.length-count)+' livres');

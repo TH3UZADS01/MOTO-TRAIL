@@ -38,6 +38,22 @@ export function move(players,owner,walker,request){
  const source=p.list.find(v=>v.id===id)??(p.active?.id===id?p.active:null);
  const list=p.list.filter(v=>v.id!==id);
  let active=p.active,charge=0;
+ if(action==='load'||action==='unload'){
+  if(active?.id!=='saveiro'||id==='saveiro'||distance(walker,active)>3.5)fail('Desça e aproxime-se da Saveiro.');
+  if(action==='load'){
+   if(p.bed)fail('Caçamba ocupada.');
+   if(source?distance(source,active)>7:!nearGarage(active,home))fail('Aproxime a moto ou pare perto da garagem.');
+   const style=source?.style??request.style;
+   return {list,active,charge,bed:{id,color:style?.color,registration:style?.registration}};
+  }
+  if(source||p.bed?.id!==id)fail('Confira a moto na caçamba.');
+  const {x,z,heading}=active;
+  const dest={x:x-3.7*Math.sin(heading),z:z-3.7*Math.cos(heading),heading};
+  if(players.some(f=>[...f.list,f.active].some(v=>v&&distance(v,dest)<1.9)))fail('Libere o espaço atrás da Saveiro.');
+  list.push({...dest,id,style:request.style});
+  return {list,active,charge};
+ }
+ if(p.bed)fail('Descarregue a moto da Saveiro primeiro.');
  if(action==='take'){
   if(!source||source===active||distance(walker,source)>1.6)fail('Aproxime-se da sua moto.');
   if(active)list.push(active);

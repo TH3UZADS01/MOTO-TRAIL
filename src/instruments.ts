@@ -1,3 +1,4 @@
+import {saveiroInstruments} from './saveiro-instruments';
 import {tigerSportInstruments} from './tiger-sport-instruments';
 import * as T from 'three';
 import {getVehicle,type VehicleId} from './vehicles';
@@ -410,6 +411,7 @@ function mlInstruments(steering:T.Group):Update{
 }
 
 export function bindInstruments(id:VehicleId,body:T.Group,steering:T.Group):Update{
+ if(id==='saveiro')return saveiroInstruments(body);
  if(id==='tiger660')return tigerSportInstruments(body);
  if(id==='urban')return mlInstruments(steering);
  if(id==='cub')return cubInstruments(steering);

@@ -141,7 +141,7 @@ test('day cycle wraps continuously, sunrise/sunset fade, night lights preserve v
    disposeBike(bike);continue;
   }
   const {light,lens,update}=bike.headlight!;
-  const fixed=['tiger660','tiger800','sahara','pop','r1200gs','gsx750','africaTwin','r15'].includes(v.id),mount=fixed?bike.body:bike.steering;
+  const fixed=['saveiro','tiger660','tiger800','sahara','pop','r1200gs','gsx750','africaTwin','r15'].includes(v.id),mount=fixed?bike.body:bike.steering;
   const expectedLens=mount.getObjectByName(fixed?'Body_Headlamp':v.id==='cg150'?'Steering_HeadlampGlass':'Steering_Headlamp');
   // Avoid dumping the entire Three.js scene on a failed identity check.
   assert.ok(lens===expectedLens,v.id+' headlamp lens');

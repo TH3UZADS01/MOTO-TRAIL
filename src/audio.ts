@@ -1215,7 +1215,7 @@ export class Sound {
         // O WAV compartilhado so toca quando a moto atual o utiliza.
         if (layer.idleSound === idleSound && !paused) {
           gain = this.volume * tuning.idleGain * idleFactor;
-          rate = tuning.idlePlaybackRate;
+          rate = tuning.idlePlaybackRate * (spec.id==='saveiro'?spec.pitch:1);
           const cutoff = vehicleTuning?.filter ?? spec.filter;
           layer.filter.frequency.setTargetAtTime(cutoff, t, 0.25);
         }

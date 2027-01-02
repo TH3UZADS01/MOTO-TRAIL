@@ -1,3 +1,4 @@
+import {showBed} from './pickup-bed';
 import {markSchoolBike} from './school-bike';
 import {getVehicle,vehicles,type VehicleId} from './vehicles';
 import {plate} from './license';
@@ -120,6 +121,7 @@ export class RemoteRiders {
    peer.assistVersion=p.assistVersion;
    const sequence=p.state.revMatchSequence??0;if(sequence>peer.blipSequence&&p.connected)peer.blipTime=ENGINE_TUNING.revMatchDuration;peer.blipSequence=sequence;
    if(p.state.registration)peer.bike.licensePlate.setPlate(p.state.registration);
+   showBed(peer.bike,p.state.bed);
    peer.bike.cargo.visible=p.state.cargo===true;
    peer.bike.applyStyle(p.state);
    peer.bike.riderRig.clothingDirt.value=p.state.clothingDirt??0;
@@ -134,7 +136,7 @@ export class RemoteRiders {
   const bike=p.bike;
   bike.body.add(bike.rider);
   this.scene.remove(bike.root,p.label);
-  hideVehicle(bike,false);
+  hideVehicle(bike,false);showBed(bike);
   bike.brakeLight.update(0,10);
   bike.touring.occupy(false);bike.pet.setUnlocked(false);
   this.spare(p.vehicleId,p.schoolBike).push(bike);
@@ -202,7 +204,7 @@ export class RemoteRiders {
    p.bike.pet.setUnlocked(petActive);
    if(petActive)p.bike.pet.update(T.MathUtils.lerp(s.bodyLean??0,e.bodyLean??0,u), Number(e.braking??false), dt);
    if(!e.fallen)p.bike.roll((p.connected?(e.frontWheelSpeed??e.speed):0)*dt,false,(p.connected?(burnout||(e.rearWheelSpeed??e.speed)):0)*dt);
-   hideVehicle(p.bike,!!e.stored);
+   hideVehicle(p.bike,!!e.stored||!!e.inBed);
    const distance=listener?listener.distanceTo(e.crash?p.bike.body.position:p.bike.root.position):0;
    const head=p.bike.headlight?.light,tail=p.bike.brakeLight.glow;
    if(!e.stored&&head&&head.intensity>0&&distance<beamDistance){

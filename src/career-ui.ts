@@ -444,7 +444,9 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
     line('p','Oferta da concessionária · '+cash(quote.value));
     const sell=button('Vender motocicleta',()=>{pendingSale=quote;render('sell-confirm')});
     const parked=parking.players().find(p=>p.owner===parking.owner())?.list.some(v=>v.id===vehicleId);
-    sell.disabled=last||current||working||!!parked||!!state.finance?.loans[vehicleId];
+    const loaded=parking.players().find(p=>p.owner===parking.owner())?.bed?.id===vehicleId;
+    if(loaded)line('p','Descarregue a moto da Saveiro antes de vender.');
+    sell.disabled=loaded||last||current||working||!!parked||!!state.finance?.loans[vehicleId];
     if(parked)line('p','Guarde esta moto na garagem antes da venda.');
     if(state.finance?.loans[vehicleId])line('p','Quite o financiamento antes de vender.');
     if(last)line('p','Você precisa manter pelo menos uma motocicleta na garagem.');
@@ -454,14 +456,15 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
   }else if(mode==='Concessionária'&&tab==='preview'&&pendingPreview){
    const v=getVehicle(pendingPreview),price=bikePrices[pendingPreview];
    line('h3',v.name+' · '+cash(price));
-   line('p','Escolha a cor de fábrica sem taxa. A moto vai para a garagem da sua casa.');
+   line('p','Escolha a cor de fábrica sem taxa. O veículo vai para a garagem da sua casa.');
+   if(v.id==='saveiro')line('p',v.note+'. Desça perto da garagem e use J ou Caçamba. Um amigo pode embarcar com a própria moto.');
    releasePreview=bikePreview(dialog,renderer,pendingPreview,pendingColor,color=>{pendingColor=color});
    button('Comprar · '+cash(price),()=>void transaction(s=>buyVehicle(s,v.id,pendingColor),v.name+' na garagem')).disabled=store.state.money<price;
    plans(dialog,store.state,v.id,price,v.name,s=>buyVehicle(s,v.id,pendingColor),transaction);
    button('Voltar',()=>{pendingPreview=null;render('buy')});
   }else if(mode==='Concessionária'){
    button('Novas',()=>render('buy'));button('Usadas',showUsed);
-   line('h3','Motos novas');line('p','A moto comprada vai para a garagem da sua casa.'); 
+   line('h3','Veículos novos');line('p','O veículo comprado vai para a garagem da sua casa.');
    for(const vehicleId of (Object.keys(bikePrices) as VehicleId[]).filter(vehicleId=>vehicleId!=='cub'||store.state.cubUnlocked).sort((a,b)=>bikePrices[a]-bikePrices[b])){
     const v=getVehicle(vehicleId),owned=store.state.owned.includes(vehicleId),price=bikePrices[vehicleId];
    if(!canBuyExpeditionBike(store.state,vehicleId)){
@@ -509,12 +512,14 @@ export function careerUI(store:ReturnType<typeof openCareer>,npc:Roadside,shops:
       s=>repairComponent(s,vehicle,part,target,cost),'Serviço concluído')).disabled=value>=100||store.state.money<cost;
     }
    }
+   if(vehicle!=='saveiro'){
    line('h3','Acessórios');
    const action=gear().box?'remove':gear().storedBox?'restore':'buy';
    const label={remove:'Remover baú · Grátis',restore:'Reinstalar baú de 12 kg · Grátis',buy:'Instalar baú de 12 kg · '+cash(prices.box)};
    if(action==='remove')line('p','O baú fica guardado para esta moto. Reinstalação grátis.');
    button(label[action],()=>void transaction(s=>changeBox(s,vehicle,action),
     action==='remove'?'Baú guardado':action==='restore'?'Baú reinstalado':'Baú instalado'));
+   }
    line('h3','Pneus');for(const tyre of ['pista','trilha'] as const)install('Instalar pneu de '+tyre,prices.tyre,g=>{if(g.tyre===tyre)throw Error('Pneu já instalado');g.tyre=tyre;g.pneus=100}).disabled=gear().tyre===tyre;
   }else if(mode==='Fretes'){
    const current=store.state.job,used=carriedKg(current,id()),limit=weightLimit(gear(),id());

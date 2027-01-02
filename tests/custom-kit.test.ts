@@ -17,7 +17,7 @@ test('kit validates color, selection and unknown fields on local and remote equi
  assert.equal(data.career.garage.pop?.finish,'perolizado');
 });
 test('rear luggage stays on the pillion and clears both top cases',()=>{
- for(const {id} of vehicles){
+ for(const {id} of vehicles.filter(v=>v.id!=='saveiro')){
   const b=createBike(id);
   try{
    const seat=b.body.getObjectByName('passenger-seat')!;
@@ -34,7 +34,7 @@ test('rear luggage stays on the pillion and clears both top cases',()=>{
  }
 });
 test('all bikes accept, switch and remove touring equipment without duplicate meshes',()=>{
- for(const {id} of vehicles){
+ for(const {id} of vehicles.filter(v=>v.id!=='saveiro')){
   const b=createBike(id);
   try{
    const original=b.headlight?.light.color.getHex();
@@ -140,7 +140,7 @@ test('factory guards restore independently of the Africa Twin mirror selection',
 });
 
 test('both wheel options follow each axle and its rim tape without changing tyre motion',()=>{
- for(const {id} of vehicles){
+ for(const {id} of vehicles.filter(v=>v.id!=='saveiro')){
   const bike=createBike(id);
   try{
    const angles=()=>{

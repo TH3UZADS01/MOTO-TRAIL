@@ -15,7 +15,7 @@ import {scars,pavementRelief,onCobbles} from '../src/pavement';
 import {villages} from '../src/map-layout';
 
 test('new jobs and bikes get one multiplier, accepted jobs retain their agreed payment',()=>{
- assert.deepEqual(bikePrices,{xt660r:32000,tiger660:62990,tiger800:49000,pop:0,caloi:2478,urban:8673,cg150:16107,biz:10500,r15:19500,xj6:38000,harley:42000,yz450f:30000,crf450r:30000,ktm450:30000,sahara:30975,twister:21240,gsx750:49560,r1200gs:76700,africaTwin:74340,cub:12000});
+ assert.deepEqual(bikePrices,{xt660r:32000,saveiro:30000,tiger660:62990,tiger800:49000,pop:0,caloi:2478,urban:8673,cg150:16107,biz:10500,r15:19500,xj6:38000,harley:42000,yz450f:30000,crf450r:30000,ktm450:30000,sahara:30975,twister:21240,gsx750:49560,r1200gs:76700,africaTwin:74340,cub:12000});
  const from=villages[0],to=villages[1],job=offer('Carta',from,to,1,'pop');
  assert.equal(eligibleFreight(from,{...from,x:from.x+600}),false);assert.equal(eligibleFreight(from,{...from,x:from.x+600.01}),true);
  const km=job.referenceKm!;assert.ok(km>3);
@@ -29,14 +29,20 @@ test('new jobs and bikes get one multiplier, accepted jobs retain their agreed p
  assert.equal(l.price,5039.78);assert.equal(state.money,51);
 });
 
-test('all six bikes dismount over time, push with or without fuel, save and mount again',()=>{
+test('Dismount and remount vehicles, and push motorcycles with or without fuel',()=>{
  for(const spec of vehicles){
   const b=new Ride();b.spec=spec;b.fuel.get=()=>0;const f=new OnFoot();b.heading=0;
   const start=b.z;b.speed=5;assert.equal(f.mount(b,[]),false);b.speed=0;
   assert.ok(f.mount(b,[]));assert.equal(f.mount(b,[]),false);
   f.step(.1,b,1,0,[]);assert.ok(f.blend>0&&f.blend<1);assert.equal(b.z,start);
   for(let i=0;i<100;i++)f.step(1/60,b,0,0,[]);
-  assert.equal(f.mode,'WALKING');assert.ok(f.near(b));assert.ok(f.push(b,[]));
+  assert.equal(f.mode,'WALKING');assert.ok(f.near(b));
+  if(spec.id==='saveiro'){
+   assert.ok(Math.abs(f.x-b.x)>1);assert.equal(f.push(b,[]),false);
+   assert.ok(f.mount(b,[]));for(let i=0;i<100;i++)f.step(1/60,b,0,0,[]);assert.ok(f.riding);
+   continue;
+  }
+  assert.ok(f.push(b,[]));
   for(let i=0;i<180;i++)f.step(1/60,b,1,.4,[]);
   assert.equal(f.mode,'PUSHING');assert.ok(b.z>start+1);assert.ok(b.heading>.1);assert.ok(b.speed<2);
   const old=b.z;for(let i=0;i<180;i++)f.step(1/60,b,-1,0,[]);assert.ok(b.z<old);
@@ -62,12 +68,13 @@ test('walking in first person faces the view at rest, sideways and in reverse',(
 test('a thin wall blocks dismounting, walking, riding and pushing at its facade',()=>{
  for(const spec of vehicles){
  const b=new Ride();b.spec=spec;b.heading=0;const f=new OnFoot();b.fuel.get=()=>0;
- const wall={x:b.x,z:b.z+2,r:6,halfX:5,halfZ:.2};
+ const wall={x:b.x,z:b.z+(spec.id==="saveiro"?3:2),r:6,halfX:5,halfZ:.2};
  assert.equal(blocked(wall,b.x,b.z,.3),false);
  assert.equal(f.mount(b,[{...wall,z:b.z,halfZ:1}]),false);assert.ok(f.mount(b,[wall]));
  for(let i=0;i<240;i++)f.step(1/60,b,1,0,[wall]);assert.ok(f.z<wall.z-.4);
  for(let i=0;i<25;i++)f.step(1/60,b,-1,0,[wall]);
- assert.ok(f.push(b,[wall]));for(let i=0;i<300;i++)f.step(1/60,b,1,0,[wall]);
+ if(spec.id==='saveiro')assert.equal(f.push(b,[wall]),false);
+ else{assert.ok(f.push(b,[wall]));for(let i=0;i<300;i++)f.step(1/60,b,1,0,[wall])}
  assert.ok(b.z<wall.z-.7);assert.equal(b.speed,0);
  b.speed=8;for(let i=0;i<30;i++)b.step(1/60,0,0,0,[wall]);assert.ok(b.z<wall.z-.4);assert.equal(b.speed,0);
  }
@@ -95,8 +102,8 @@ test('free arms stay extended at rest and throughout the walking stride',()=>{
   disposeBike(bike);
  }
 });
-test('both pushing hands follow their own turning grip from either side on every model',()=>{
- for(const spec of vehicles){
+test('both pushing hands follow their own turning grip from either side on every motorcycle',()=>{
+ for(const spec of vehicles.filter(v=>v.id!=='saveiro')){
   const bike=createBike(spec.id),rig=bike.riderRig;
   for(const side of [-1,1])for(let i=0;i<90;i++){
    bike.setSteering(.5*Math.sin(i/12));

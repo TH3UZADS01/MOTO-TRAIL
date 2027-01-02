@@ -27,7 +27,7 @@ const CRASH_SPEED=35/3.6; // Closing speed perpendicular to the obstacle, in m/s
 export const intakeHeights:Record<VehicleSpec['id'],number>={
   caloi:.43,urban:.49,biz:.54,cub:.56,pop:.58,cg150:.64,harley:.60,
   twister:.68,xj6:.70,r15:.71,gsx750:.73,xt660r:.76,sahara:.79,
-  yz450f:.82,crf450r:.82,ktm450:.82,tiger660:.84,tiger800:.84,r1200gs:.86,africaTwin:.88
+  yz450f:.82,crf450r:.82,ktm450:.82,saveiro:.84,tiger660:.84,tiger800:.84,r1200gs:.86,africaTwin:.88
 };
 export const BRAKING_TUNING={deceleration:7.5,inputResponse:20,gripReserve:.96};
 const TUCKED_REAR_BRAKE_GAIN=.30;
@@ -100,6 +100,7 @@ export class Ride {
     return steeringAngle(this.speed,this.steer,this.wheelie,extraLock);
   }
   get handlebarAngle(){
+   if(this.spec.id==='saveiro')return clamp(this.steeringDemand,-.57,.57);
     // Drift already rotates the chassis relative to the path. Aim the front wheel
     // back along that path without feeding the correction into yaw a second time.
     const slip=this.drift.slip;
@@ -155,7 +156,7 @@ export class Ride {
   applyTrafficImpact(hit:import('./network').TrafficImpact){
     if(this.fallen)return;
     this.x=hit.x;this.z=hit.z;
-    if(hit.fallen){
+    if(hit.fallen&&this.spec.id!=='saveiro'){
       // Seed the existing crash with the incoming rider momentum, then resolve the bike.
       const vx=Math.sin(this.heading)*this.speed+hit.nx*hit.intensity*.35;
       const vz=Math.cos(this.heading)*this.speed+hit.nz*hit.intensity*.35;
@@ -237,6 +238,9 @@ export class Ride {
   contact(){const dx=Math.sin(this.heading),dz=Math.cos(this.heading),front=this.groundAt(this.x+dx*this.spec.wheelbase/2,this.z+dz*this.spec.wheelbase/2),rear=this.groundAt(this.x-dx*this.spec.wheelbase/2,this.z-dz*this.spec.wheelbase/2);this.vertical.align(front,rear,this.spec.wheelbase);this.updateBank(Infinity);this.frontWheelSpeed=this.rearWheelSpeed=this.speed;}
   recover(){const n=nearestTravelRoute(this.x,this.z,this.y),p=n.track.points[n.index],q=n.track.points[n.index+1];this.x=p.x;this.z=p.z;this.y=groundOnRoute(p.x,p.z,n.track.id);this.heading=Math.atan2(q.x-p.x,q.z-p.z);this.speed=0;this.lean=0;this.steer=0;this.fallen=false;this.crash=undefined;this.resetBody();this.engine.reset(this.spec.idleRpm);this.contact()}
   beginCrash(kind:CrashKind,travelHeading=this.heading){
+    if(this.spec.id==='saveiro'){
+     this.speed=0;this.lean=0;this.wheelie=0;this.drift.reset();this.fallen=false;return;
+    }
     if(this.crash&&this.fallen)return;
     const terrain=new T.Quaternion().setFromEuler(new T.Euler(-this.pitch,0,this.lean));
     const lift=new T.Quaternion().setFromAxisAngle(new T.Vector3(1,0,0),-this.wheelie);
@@ -299,6 +303,7 @@ export class Ride {
     const motor=conditionFactor('motor',this.equipment.motor)*(oil?.power??1)*(wear>=85?plugSymptoms(wear).power:1);
     brake=this.brakePressure*conditionFactor('freios',this.equipment.freios);
 
+    if(this.spec.id==='saveiro')this.fallen=false;
     if(this.fallen){
       if(!this.crash)this.beginCrash(this.wheelie>=BODY_TUNING.loopOutAngle?'loop-out':'slide');
       this.crash!.step(dt,obstacles.concat(this.eventObstacles));
@@ -588,7 +593,7 @@ export class Ride {
     if(hit){
       if(burnout)this.heading=previousHeading;
       this.impact=Math.max(this.impact,Math.abs(this.speed));
-      if(contacts.closing>=CRASH_SPEED){
+      if(contacts.closing>=CRASH_SPEED&&this.spec.id!=='saveiro'){
         const impactNormal=new T.Vector3(contacts.nx,0,contacts.nz);
         this.beginCrash('collision',travelHeading);
         // The obstacle resolves the motorcycle impulse; the rider inherits pre-impact speed.
@@ -707,6 +712,7 @@ export class Ride {
      this.handling.reset(this.lean);
     }
 
+    if(this.spec.id==='saveiro'){this.lean=0;this.wheelie=0;this.wheelieAngularVelocity=0}
     const lost=!push&&!burnout&&this.speed>6&&this.brakeInput<.1&&Math.abs(this.lean)>.22&&Math.abs(this.frontContact.lateralSlip)>.65;
     this.slipTime=lost?this.slipTime+dt:Math.max(0,this.slipTime-dt*2);
     if(this.slipTime>.55)this.beginCrash('slide',travelHeading);

@@ -21,6 +21,7 @@ import {campView} from './camp-view';
 import {advanceNeeds,chairRest,needs,tired} from './needs';
 import {createRider} from './rider';
 import type {HandLevers} from './rider-hand';
+import {showBed} from './pickup-bed';
 import {hideVehicle,ParkedBikes} from './parked-bikes';
 import {move,inBay,lots,onProperty,type Fleet,type Request as ParkingRequest} from './parking.mjs';
 import {openTow,towOffer,towArrival,towBlock} from './towing';
@@ -572,13 +573,17 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     impact:event=>{if(foot.riding && !ride.fallen)ride.applyTrafficImpact(event);},
     clearTraffic,
     carpoolNotice: notify,
-    carpool: (driverId, walker) => {
+    carpool: (driverId, walker, delivered) => {
       keys.clear();
       clearTouchInputs();
       camera.initialized = false;
       if (driverId) {
         foot.stride = 0;
       } else {
+        if(delivered){
+          ride.x=delivered.x;ride.z=delivered.z;ride.heading=delivered.heading;
+          ride.y=ground(ride.x,ride.z);ride.speed=0;ride.engine.stop();ride.contact();
+        }
         foot.disembark(walker?.x ?? foot.x, walker?.z ?? foot.z, walker?.heading ?? foot.heading, nearbyObstacles(),walker?.y ?? foot.y);
       }
     },
@@ -953,7 +958,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     const current = getVehicle(settings.vehicle);
     el("vehicle-current").textContent = "Moto atual · " + current.name;
     const g = equipment(career.state, settings.vehicle);
-    bike.cargo.visible = g.box;
+    bike.cargo.visible = !bike.pickup&&g.box;
     bike.applyStyle(g);
     ride.equipment = g;
     if (g.color) bikeColors[settings.vehicle] = g.color;
@@ -1210,7 +1215,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     sound.vehicle = id;
     camera.initialized = false;
     el("vehicle-current").textContent =
-      "Moto atual · " + ride.spec.name;
+      "Veículo atual · " + ride.spec.name;
     refreshCareer();
     save(settings);
     return true;
@@ -1932,6 +1937,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       e.target instanceof HTMLSelectElement
     )
       return;
+    if(e.code==='KeyJ'&&playing&&!e.repeat){bedButton.click();return}
     if(e.code==="KeyL"){if(!e.repeat)startBeamPress("key");return}
     if(playing&&training.active&&(e.code==='KeyZ'||e.code==='KeyY'))training.signal(e.code==='KeyZ'?1:-1);
     if(e.code==="KeyB"&&!e.repeat&&playing)ignition.begin();
@@ -2123,10 +2129,11 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     deliveries.update(career.state.carrier,(career.state.finance?.time??0)+needsSeconds*1000);
     traffic.couriers.prepare(deliveries.poses);
   }
+  let soloBed:import('./parking.mjs').Bed|undefined;
   function fleetPlayers():Fleet[]{
     if(network.active)return network.parking;
     const id=settings.vehicle;
-    return [{owner:'solo',name:'Você',list:career.state.finance?.parking?.list??[],
+    return [{owner:'solo',name:'Você',bed:soloBed,list:career.state.finance?.parking?.list??[],
       active:foot.stored?null:{id,x:ride.x,z:ride.z,heading:ride.heading,style:appearance(id)}}];
   }
   function parkedNear(){
@@ -2152,7 +2159,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     if(lent(career.state,id)||request.replace&&lent(career.state,request.replace))throw Error('Moto emprestada à transportadora.');
     if(!career.state.owned.includes(id)||foot.mode!=='WALKING'||ride.fallen||network.passengerOf||network.hasPassenger)
       throw Error('Pare e desça da moto antes de usar a garagem.');
-    if(action!=='take'&&currentGarage()?.index!==home)throw Error('Entre na garagem.');
+    if(action!=='take'&&action!=='load'&&action!=='unload'&&currentGarage()?.index!==home)throw Error('Entre na garagem.');
     if(career.state.job&&(action==='take'?career.state.job.vehicle!==id:career.state.job.vehicle===id||career.state.job.vehicle===request.replace))
       throw Error('Conclua o trabalho antes de mover a moto.');
     if(request.fee&&request.fee>career.state.money)throw Error('Saldo insuficiente.');
@@ -2160,6 +2167,13 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     if(!mine)throw Error('Aguarde a sincronização.');
     request.style=appearance(id);
     const result=move(players,mine.owner,foot,request);
+    if(action==='unload'){
+      const drop=result.list.find(v=>v.id===id)!;
+      const surface=ground(drop.x,drop.z);
+      if(Math.abs(surface-ride.y)>.7||waterSurfaceAt(drop.x,drop.z)!==undefined||
+         nearbyObstacles().some(o=>storyHeight(o,surface,surface+1.4)&&blocked(o,drop.x,drop.z,1.1)))
+       throw Error('Procure um espaço livre atrás da Saveiro.');
+    }
     garageBusy=true;
     try{
       if(network.active){
@@ -2179,6 +2193,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
           f.parking={list:result.list,stored:!result.active,receipt:f.parking?.receipt};
           if(result.charge)chargeTransport(s,{key:crypto.randomUUID(),amount:result.charge});
         },undefined,validateSoloPosition(travel));
+        soloBed=result.bed;
       }
       foot.stored=!result.active;
       if(foot.stored){ride.engine.stop();headlightOn=false;setBeam(false);ride.speed=0}
@@ -2215,7 +2230,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   function checkParking(now:number){
     const home=playing&&!foot.stored&&!career.state.job&&currentGarage();
     const slot=home?home.bays.findIndex(b=>inBay(ride,b)):-1;
-    if(!home||slot<0)autoParkAttempt='';
+    if(settings.vehicle==='saveiro'||!home||slot<0)autoParkAttempt='';
     else if(!garageBusy&&autoParkAttempt!==home.index+':'+slot){
       autoParkAttempt=home.index+':'+slot;
       void garageAction({id:settings.vehicle,home:home.index,action:'park'}).catch(e=>{
@@ -2453,14 +2468,54 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     "[data-touch=refuel]",
   )!;
   const footButton = document.createElement("button"),
+    bedButton = document.createElement("button"),
     pushButton = document.createElement("button"),
     carpoolButton = document.createElement("button");
-  for (const btn of [footButton, pushButton, carpoolButton]) {
+  for (const btn of [footButton, pushButton, carpoolButton, bedButton]) {
     btn.hidden = true;
     btn.type = "button";
     el("hud").append(btn);
     btn.className = "travel-action";
   }
+  bedButton.style.marginTop='9rem';
+  function bedAction(){
+    if(!playing||foot.mode!=='WALKING'||ride.fallen||foot.stored||garageBusy||network.passengerOf||
+       network.hasPassenger||personal||friendBike||lentHere||career.state.job||network.assistance)return;
+    if(bike.pickup&&Math.hypot(foot.x-ride.x,foot.z-ride.z)<3.4)return 'own';
+    const driver=nearbyDriver();
+    const state=driver&&remoteRiders.peers.get(driver)?.frames.at(-1)?.state;
+    if(driver&&state&&state.vehicleId==='saveiro'&&!state.bed&&settings.vehicle!=='saveiro'&&
+       Math.hypot(state.x-ride.x,state.z-ride.z)<7)return driver;
+  }
+  bedButton.onclick=()=>{
+    const target=bedAction();
+    if(!target)return;
+    if(target!=='own'){network.carpool(target,true);return}
+    const mine=fleetPlayers().find(p=>p.owner===garageOwner());
+    if(!mine)return;
+    const dialog=document.createElement('dialog');dialog.className='career-dialog';
+    document.body.append(dialog);pause();el('panel').classList.add('hidden');
+    dialog.onclose=()=>{dialog.remove();resume()};
+    const title=document.createElement('h2');title.textContent='Caçamba da Saveiro';dialog.append(title);
+    const hint=document.createElement('p');dialog.append(hint);
+    const home=lots.findIndex((row,i)=>ownsHome(career.state,i)&&!career.state.finance?.leases[i]&&row.some(b=>Math.hypot(ride.x-b.x,ride.z-b.z)<=8));
+    function option(text:string,run:()=>void){
+      const btn=document.createElement('button');btn.textContent=text;btn.onclick=run;dialog.append(btn);
+    }
+    const bed=mine.bed;
+    hint.textContent=bed?'Deixe espaço atrás do carro. A moto ficará estacionada para você montar.':
+      'Carregue uma moto próxima ou pare junto à sua garagem. Para levar a moto de um amigo, entre no carro e peça para ele escolher a carona com moto.';
+    for(const id of bed?[bed.id]:career.state.owned){
+      if(id==='saveiro'||lent(career.state,id))continue;
+      const parked=mine.list.find(v=>v.id===id);
+      if(!bed&&(parked?Math.hypot(ride.x-parked.x,ride.z-parked.z)>7:home<0))continue;
+      option((bed?'Descarregar ':'Carregar ')+getVehicle(id).name,()=>{
+        void garageAction({id,action:bed?'unload':'load',home:Math.max(0,home)})
+         .then(()=>dialog.close()).catch(e=>hint.textContent=e.message);
+      });
+    }
+    option('Fechar',()=>dialog.close());dialog.showModal();
+  };
   footButton.onclick = changeMount;
   pushButton.onclick = changePush;
   carpoolButton.classList.add("carpool-action");
@@ -2527,7 +2582,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     if(personal&&!friendBike){training.cancel();return}
     if(friendBike&&!foot.riding)return;
     if (!playing || crashView.active) return;
-    if(garageBusy||(!friendBike&&selectParked(false)))return;
+    if(garageBusy||(!network.passengerOf&&!friendBike&&selectParked(false)))return;
     if (network.passengerOf) {
       changeCarpool();
       return;
@@ -3690,7 +3745,8 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       const walkingForward =
         Math.max(throttle, Math.max(0, pad.body)) -
         Math.max(brakeRequest, Math.max(0, -pad.body));
-      ride.cargoLoad = personal?0:carriedKg(career.state.job, settings.vehicle);
+      const bed=bike.pickup&&(network.active?network.parking.find(p=>p.owner===garageOwner())?.bed:soloBed);
+      ride.cargoLoad = personal?0:carriedKg(career.state.job, settings.vehicle)+(bed?(getVehicle(bed.id).mass??130):0);
       const goal = destination(career.state);
       const protectedSites = goal ? [goal] : [];
       if (npc.site) protectedSites.push(npc.site);
@@ -4052,7 +4108,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       );
     bike.instruments(ignition.inserted&&!foot.stored&&activeBattery().batteryCharge>0?brightness:0,
       ride.speed,ride.engine.indicatedRpm,ride.gear,beamIndicator(ride.spec.id,headlightOn,highBeam),
-      ride.spec.id==='urban'?(career.state.garage.urban?.km??0)+(pendingWear.get('urban')?.km??0):0,
+      (career.state.garage[ride.spec.id]?.km??0)+(pendingWear.get(ride.spec.id)?.km??0),
       ride.fuel.ratio(ride.spec.id)<RESERVE_RATIO,ride.fuel.ratio(ride.spec.id),day.hour,today(career.state));
     bike.brakeLight.update(playing && !refueling ? ride.brakeInput : 0, dt);
     if (!ride.fallen)
@@ -4076,7 +4132,8 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         (ride.burnoutSpeed || ride.rearWheelSpeed) * dt,
       );
     // Pose updates deploy the stand, so apply storage visibility last.
-    hideVehicle(bike,foot.stored);
+    if(bike.pickup)showBed(bike,network.active?network.parking.find(p=>p.owner===garageOwner())?.bed:soloBed);
+    hideVehicle(bike,foot.stored||network.inBed);
     crashView.update(bike, ride, scene, foot, playing ? dt : 0);
     if(lifting){
       if(!ride.fallen||ride.crash!==lifting.crash||!foot.near(ride))lifting=undefined;
@@ -4418,8 +4475,11 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         ? lifting?"Levantando…":"Levantar moto · V"
         : foot.riding
           ? "Descer · V"
-          : "Montar · V";
-      pushButton.hidden =
+          : bike.pickup?"Entrar · V":"Montar · V";
+      const truckTarget=bedAction();
+      bedButton.hidden=!truckTarget;
+      bedButton.textContent=truckTarget==='own'?'Caçamba · J':'Carona com minha moto · J';
+      pushButton.hidden = !!bike.pickup ||
         !playing || seated ||
         !!network.passengerOf ||
         !(
@@ -4430,7 +4490,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         foot.mode === "PUSHING" ? "Soltar moto · P" : "Empurrar moto · P";
       const loanOwner=nearbyLoan();
       carpoolButton.hidden=!playing||(!loanOwner&&!network.passengerOf&&!nearbyDriver());
-      carpoolButton.textContent=network.passengerOf?"Descer da garupa · F / A / ✕":
+      carpoolButton.textContent=network.passengerOf?(network.inBed?'Descer com moto · F / A / ✕':'Descer da carona · F / A / ✕'):
         loanOwner?"Pilotar moto ligada · F / A / ✕":"Pegar carona · F / A / ✕";
       if(atWash){
         el("fuel-hint").textContent=bike.dirt.value===0?"Moto limpa":

@@ -51,8 +51,8 @@ export class ParkedBikes{
    if(distance>160)continue;
    const key=p.owner+':'+v.id,style=(p.owner===local?appearance(v):v.style)??{};
    const spec=getVehicle(v.id);
-   if(distance<50)this.hits.push({x:v.x,z:v.z,halfX:.24,halfZ:spec.wheelbase*.5+spec.wheelRadius,
-    r:spec.wheelbase*.5+spec.wheelRadius+.1,angle:v.heading});
+   if(distance<50)this.hits.push({x:v.x,z:v.z,halfX:v.id==='saveiro'?.86:.24,halfZ:v.id==='saveiro'?2.25:spec.wheelbase*.5+spec.wheelRadius,
+    r:v.id==='saveiro'?2.43:spec.wheelbase*.5+spec.wheelRadius+.1,angle:v.heading});
    const old=this.models.get(key);
    if(distance>(old?160:120))continue;
    keep.add(key);

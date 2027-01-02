@@ -45,6 +45,10 @@ export function workshop(dialog:HTMLElement,renderer:T.WebGLRenderer,id:VehicleI
  priceOptions(finish,'finish',gear.finish);
  const preview=createBike(id,plate(localProgress().read().progressId,id));
  const mirrors=panel.querySelector<HTMLSelectElement>('.mirrors')!;
+ if(id==='saveiro'){
+  for(const field of [mirrors,toggle,box])field.closest('label')!.style.display='none';
+  for(const field of Array.from(panel.querySelectorAll<HTMLElement>('.kits,.detail,.hint')))field.style.display='none';
+ }
  const stockMirrors=mirrorDonors.some(model=>model===id);
  mirrors.add(new Option(stockMirrors?'Originais':'Sem retrovisores (original)',''));
  if(stockMirrors)mirrors.add(new Option('Sem retrovisores','none'));
@@ -68,10 +72,10 @@ export function workshop(dialog:HTMLElement,renderer:T.WebGLRenderer,id:VehicleI
  const pixels=new Uint8Array(width*height*4),frame=ctx.createImageData(width,height);
  function draw(){
   applyBikeColor(preview,draft.color);preview.applyStyle(draft);preview.headlight?.update(draft.kit?.lamp?1:0);
-  camera.zoom=closeUp?2.05:.85;
+  camera.zoom=id==='saveiro'?.56:closeUp?2.05:.85;
   camera.updateProjectionMatrix();
   if(closeUp){
-   const y=({sahara:1.32,yz450f:1.29,crf450r:1.29,ktm450:1.29,africaTwin:1.26,r1200gs:1.28,xt660r:1.3,tiger660:1.16,tiger800:1.32,gsx750:1.06,biz:1.11,r15:1.04,xj6:1.08,twister:1.07} as Partial<Record<VehicleId,number>>)[id]??1.16;
+   const y=({sahara:1.32,yz450f:1.29,crf450r:1.29,ktm450:1.29,africaTwin:1.26,r1200gs:1.28,xt660r:1.3,saveiro:1.16,tiger660:1.16,tiger800:1.32,gsx750:1.06,biz:1.11,r15:1.04,xj6:1.08,twister:1.07} as Partial<Record<VehicleId,number>>)[id]??1.16;
    camera.position.set(0,y+.78,-3);camera.lookAt(0,y,.27);
   }else{
    camera.position.set(4*Math.sin(angle),1.42,4*Math.cos(angle));camera.lookAt(0,.78,0);
@@ -229,7 +233,7 @@ export function bikePreview(dialog:HTMLElement,renderer:T.WebGLRenderer,id:Vehic
  const pixels=new Uint8Array(width*height*4),frame=ctx.createImageData(width,height);
  function draw(){
   applyBikeColor(preview,current);
-  camera.zoom=.85;camera.updateProjectionMatrix();
+  camera.zoom=id==="saveiro"?.56:.85;camera.updateProjectionMatrix();
   camera.position.set(4*Math.sin(angle),1.42,4*Math.cos(angle));camera.lookAt(0,.78,0);
   const old=renderer.getRenderTarget(),background=renderer.getClearColor(new T.Color()),alpha=renderer.getClearAlpha();
   try{renderer.setRenderTarget(target);renderer.setClearColor(0x000000,0);renderer.render(scene,camera);renderer.readRenderTargetPixels(target,0,0,width,height,pixels)}

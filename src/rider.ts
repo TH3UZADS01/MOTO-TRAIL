@@ -780,6 +780,45 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
    placeArm(l,0,0,false,spraying?0:release);
   }
  }
+ // Cabin seats use the same articulated limbs as bikes. The wheel turns in a
+ // tilted plane, so the grip points follow the actual rim, including depth.
+ const wheelPlane=new T.Quaternion(),wheelTurn=new T.Quaternion(),shifter=new T.Vector3();
+ let carGear:number|undefined,carShiftTime=1,shiftReach=0;
+ function inCabin(firstPerson:boolean,wheel?:T.Group){
+  hips.position.set(0,.055,0);hips.quaternion.identity();
+  torso.rotation.set(-.09,0,0);head.rotation.set(0,0,0);headRollPivot.rotation.z=0;
+  head.visible=neck.visible=!firstPerson;
+  placeChest();placeHead();
+  if(wheel)wheelPlane.copy(wheel.quaternion);
+  for(const l of limbs){
+   l.leg.socket.position.x=l.side*.106;
+   l.knee.set(l.side*.14,.035,.39);ankle.set(l.side*.128,-.19,.64);placeLeg(l);
+   if(wheel){
+    l.hand.position.set(.17*l.side,.028,-.009).applyQuaternion(wheelPlane).add(wheel.position).sub(root.position);
+    l.hand.quaternion.copy(wheelPlane).multiply(wheelTurn.setFromAxisAngle(gripAxis,-.32))
+     .multiply(wheelTurn.setFromAxisAngle(rimAxis,-l.side*Math.PI/2));
+    if(l.side<0&&shiftReach>0){
+     shifter.set(-.012,.625,.463+.018*Math.sin(carShiftTime*10)).sub(root.position);
+     l.hand.position.lerp(shifter,shiftReach);
+     l.hand.position.z-=.105*Math.sin(Math.PI*shiftReach);
+     l.hand.quaternion.slerp(wheelTurn.setFromAxisAngle(gripAxis,.42),shiftReach);
+    }
+   }else{
+    l.hand.position.set(l.side*.15,.13,.295);l.hand.quaternion.identity();
+   }
+   placeArm(l,0);
+  }
+ }
+ const rimAxis=new T.Vector3(0,0,1);
+ function driveCar(wheel:T.Group,firstPerson:boolean,dt:number,gear?:number){
+  if(gear!==undefined&&carGear!==undefined&&gear!==carGear&&carShiftTime>.38)carShiftTime=0;
+  carGear=gear;
+  carShiftTime+=dt;
+  shiftReach=T.MathUtils.smoothstep(carShiftTime,0,.22)*(1-T.MathUtils.smoothstep(carShiftTime,.32,.58));
+  root.position.set(.331,.51,.062);root.quaternion.identity();
+  inCabin(firstPerson,wheel);
+  neckPivot.set(.331,1.205,.065);
+ }
  // The crash body owns the root transform; only local joints animate here.
  function onPassenger(seat:T.Object3D,firstPerson=false,driverPitch=0){
   if(!root.parent)return;
@@ -789,6 +828,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   root.parent.getWorldQuaternion(bodyQ).invert();
   seat.getWorldQuaternion(standingQ);
   root.quaternion.copy(bodyQ.multiply(standingQ));
+  if(seat.userData.cabin)return inCabin(firstPerson);
   hips.position.set(0,.065,0);hips.quaternion.identity();
   // Lean in to reach the driver's waist, and follow when the driver tucks down.
   const tuck=Math.min(.85,Math.max(0,driverPitch-.15)*.85);
@@ -839,7 +879,7 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   }
  }
  update(0,0,0);
- return {clothingDirt,anatomy:{pelvis:hips,spine,chest,neck:neckJoint,head:skull},accident,onFoot,onPassenger,followCamera,gaze,applyGaze,
+ return {clothingDirt,anatomy:{pelvis:hips,spine,chest,neck:neckJoint,head:skull},accident,onFoot,driveCar,onPassenger,followCamera,gaze,applyGaze,
   root,head,headRollPivot,setFullFace,setFemale,setOutfit,neck,neckPivot,hips,torso,limbs,eye,update,alignSupportFoot,clearInsideLeg,
   setExtraTuckPitch(radians:number){extraTuckPitch=radians},
   get lean(){return lean},get foreAft(){return foreAft},get stopPose(){return stopPose},

@@ -4,7 +4,7 @@ import {oilInterval} from './oil';
 
 export const plugLife:Record<VehicleId,number>={
  pop:500,biz:500,cub:500,urban:500,cg150:550,r15:650,twister:650,sahara:650,
- yz450f:400,crf450r:400,ktm450:400,xj6:700,harley:700,gsx750:700,xt660r:600,tiger660:700,tiger800:700,africaTwin:800,r1200gs:800,caloi:250,
+ yz450f:400,crf450r:400,ktm450:400,xj6:700,harley:700,gsx750:700,xt660r:600,saveiro:700,tiger660:700,tiger800:700,africaTwin:800,r1200gs:800,caloi:250,
 };
 
 // Read the oil before the same distance is applied to it. Only the part of

@@ -39,6 +39,7 @@ const validVehicle = (id) =>
     "harley",
     "ktm450","yz450f","crf450r",
     "xt660r",
+    "saveiro",
     "tiger660",
     "tiger800",
     "sahara",
@@ -59,6 +60,7 @@ const rpmLimit = {
   harley: 6200,
   ktm450: 9500, yz450f:9500, crf450r:9500,
   xt660r: 7500,
+  saveiro: 6500,
   tiger660: 12000,
   tiger800: 10000,
   sahara: 8500,
@@ -209,6 +211,8 @@ const publicMember = (p) => ({
     borrowed:loans.get(p)?.driver===p||undefined,
     stored:loans.get(p)?.owner===p||!!p.stored&&!schoolBikes.has(p)&&!loans.has(p),
     passengerOf:p.passengerOf,
+    bed:p.state.vehicleId==='saveiro'?p.bed:undefined,
+    inBed:!!p.inBed,
     braking: !!(loans.get(p)?.state.braking ?? schoolBikes.get(p)?.braking ?? p.state.braking ?? (p.state.brake ?? 0) > 0.05),
   },
 });
@@ -402,6 +406,12 @@ export function createGameServer({
     const {x,y,z,heading}=driver.state,side=passenger.state.walker?.side===-1?-1:1;
     passenger.state.walker={x:x+side*1.15*Math.cos(heading),y,z:z-side*1.15*Math.sin(heading),
       heading,blend:1,side,phase:0,stride:0,hold:0};
+    if(passenger.inBed){
+      delete passenger.inBed;delete driver.bed;
+      Object.assign(passenger.state,{x:x-3.7*Math.sin(heading),y,z:z-3.7*Math.cos(heading),heading,speed:0,rpm:0});
+      passenger.returnState=passenger.state;
+      return;
+    }
     const anchor=driver.returnState ?? driver.state;
     passenger.returnState={...(passenger.returnState ?? passenger.state),walker:{...passenger.state.walker,
       x:anchor.x+side*1.15*Math.cos(anchor.heading),y:anchor.y,z:anchor.z-side*1.15*Math.sin(anchor.heading)}};
@@ -775,6 +785,14 @@ export function createGameServer({
             Math.hypot(driver.state.x-walker.x,driver.state.z-walker.z)>2.8||Math.abs(driver.state.y-walker.y)>1.5)
             return answer('Chegue perto da moto parada do seu amigo.');
           if([...room.members.values()].some(p=>p.passengerOf===driver.id))return answer('A garupa já está ocupada.');
+          if(message.carry===true){
+            const s=member.state;
+            if(driver.state.vehicleId!=='saveiro'||driver.bed||member.stored||s.vehicleId==='saveiro'||
+               Math.abs(s.speed)>.2||Math.hypot(s.x-driver.state.x,s.z-driver.state.z)>7||Math.abs(s.y-driver.state.y)>1.5)
+              return answer('Aproxime a moto da Saveiro com a caçamba livre.');
+            driver.bed={id:s.vehicleId,color:s.color,registration:s.registration};
+            member.inBed=true;
+          }
           member.passengerOf=driver.id;
         }else return;
         broadcast(room);
@@ -888,6 +906,7 @@ export function createGameServer({
       if(lesson&&(state.vehicleId!=='cg150'||state.walker||member.passengerOf||
         Math.abs(state.x+17660)>25||state.z< -8018||state.z> -7872))return;
       if(member.passengerOf&&!state.walker)return;
+      if(member.bed&&state.vehicleId!=='saveiro'||member.inBed&&state.vehicleId!==member.state.vehicleId)return;
       if(blockedBay(room,member,state)){
         send(ws,{type:'bayBlocked',x:member.state.x,z:member.state.z});
         return;
@@ -902,7 +921,7 @@ export function createGameServer({
       lastRideAt=rideAt;
       if(hit){
         const fresh=hit.carId!==lastCarId || now-lastContactAt>450;
-        const fall=fresh && hit.fallen;
+        const fall=fresh && hit.fallen && state.vehicleId!=='saveiro';
         const speed=Math.max(-1.3,Math.min(Math.max(0,state.speed),hit.vx*Math.sin(state.heading)+hit.vz*Math.cos(state.heading)));
         const event={type:'trafficImpact',id:++room.contacts.sequence,playerId:member.id,
           carId:hit.carId,kind:hit.kind,intensity:hit.intensity,fallen:fall,

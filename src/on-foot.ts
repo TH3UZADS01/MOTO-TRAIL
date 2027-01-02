@@ -18,7 +18,7 @@ export class OnFoot {
   return Math.max(Math.abs(x),Math.abs(z))<SIZE/2-30&&!cliffAt(x,z)&&!obs.some(o=>overlapsHeight(o,y,y+1.7)&&blocked(o,x,z,r));
  }
  private beside(b:Ride,side=this.side,heading=b.heading,x=b.x,z=b.z,pushing=false){
-  const lateral=pushing?PUSH_STANCE.lateral:.72,forward=pushing?PUSH_STANCE.forward:b.spec.wheelbase*.09;
+  const lateral=b.spec.id==="saveiro"?1.26:pushing?PUSH_STANCE.lateral:.72,forward=pushing?PUSH_STANCE.forward:b.spec.wheelbase*.09;
   return {x:x+side*lateral*Math.cos(heading)+forward*Math.sin(heading),z:z-side*lateral*Math.sin(heading)+forward*Math.cos(heading)};
  }
  stored=false;
@@ -57,6 +57,7 @@ export class OnFoot {
   return false;
  }
  push(b:Ride,obs:readonly Obstacle[]){
+  if(b.spec.id==="saveiro")return false;
   if(this.mode==='PUSHING'){this.mode='WALKING';this.velocity=0;b.speed=0;return true}
   if(this.mode!=='WALKING'||!this.near(b))return false;
   this.side=(this.x-b.x)*Math.cos(b.heading)-(this.z-b.z)*Math.sin(b.heading)>=0?1:-1;
@@ -103,7 +104,7 @@ export class OnFoot {
    const dx=(Math.sin(h)*forward+Math.cos(h)*turn)*2.25*dt/norm,dz=(Math.cos(h)*forward-Math.sin(h)*turn)*2.25*dt/norm;
    const can=(x:number,z:number)=>{const rx=x-b.x,rz=z-b.z;
     const side=rx*Math.cos(b.heading)-rz*Math.sin(b.heading),along=rx*Math.sin(b.heading)+rz*Math.cos(b.heading);
-    return (this.stored||Math.abs(side)>.40||Math.abs(along)>b.spec.wheelbase*.72)&&this.clear(x,z,.23,obs)&&ground(x,z,this.y)<this.y+.28};
+    return (this.stored||Math.abs(side)>(b.spec.id==='saveiro'?1.04:.40)||Math.abs(along)>(b.spec.id==='saveiro'?2.48:b.spec.wheelbase*.72))&&this.clear(x,z,.23,obs)&&ground(x,z,this.y)<this.y+.28};
    const prevX=this.x,prevZ=this.z;if(can(this.x+dx,this.z))this.x+=dx;if(can(this.x,this.z+dz))this.z+=dz;
    travel=Math.hypot(this.x-prevX,this.z-prevZ);
    if(firstPerson)this.heading=h;
