@@ -76,6 +76,7 @@ void main(){
  private readonly leaves=new Float32Array(CAPACITY);
  private readonly rotations=new Float32Array(CAPACITY);
  private next=0;
+ private nextWheel=0;
  private emissionRemainder=0;
  private currentSurface='';
  private activeCount=0;
@@ -106,7 +107,7 @@ void main(){
  get count(){return this.activeCount}
  get surface(){return this.currentSurface}
 
- update(surface:string,speed:number,rearWheel:T.Object3D,heading:number,dt:number,smoking=false,slip=0,acceleration=0,distance=0,grounded=true,wet=0){
+ update(surface:string,speed:number,source:T.Object3D|T.Object3D[],heading:number,dt:number,smoking=false,slip=0,acceleration=0,distance=0,grounded=true,wet=0){
   dt=T.MathUtils.clamp(dt,0,.1);
   if(distance>=90){this.clearParticles();return}
   // A spinning wheel in the air cannot disturb the surface. Leave the old
@@ -134,12 +135,15 @@ void main(){
   const rate=densityMultiplier*proximity*Math.min(TIRE_PARTICLE_CONFIG.maximumParticlesPerSecond,tireParticleEmissionRate(surface,equivalentSpeed)*(dry?1+.45*agitation+.25*T.MathUtils.clamp(acceleration/4,0,1):1));
   const intensity=Math.min(1,equivalentSpeed/26+agitation*.35);
   if(rate>0&&dt>0){
-   rearWheel.getWorldPosition(this.wheelPosition);
+   const hubs=Array.isArray(source);
+   if(!hubs)source.getWorldPosition(this.wheelPosition);
    const direction=Math.sign(speed)||1;
    this.movement.set(Math.sin(heading)*direction,0,Math.cos(heading)*direction);
    this.emissionRemainder+=rate*dt;
    while(this.emissionRemainder>=1){
-    this.spawn(surface,direction,heading,intensity);
+    // Share the existing particle budget across the actual tyre contact patches.
+    if(hubs)source[this.nextWheel++%source.length].getWorldPosition(this.wheelPosition);
+    this.spawn(surface,direction,heading,intensity,hubs);
     this.emissionRemainder-=1;
    }
   }else if(Math.abs(speed)<TIRE_PARTICLE_CONFIG.minimumSpeed){
@@ -154,17 +158,17 @@ void main(){
   this.material.dispose();
  }
 
- private spawn(surface:string,direction:number,heading:number,intensity:number){
+ private spawn(surface:string,direction:number,heading:number,intensity:number,hubs:boolean){
   const index=this.next;
   this.next=(this.next+1)%CAPACITY;
   this.pendingUpdate=true;
   const p=this.particles[index],isLeaf=surface==='grama',isSmoke=surface==='smoke';
   const dry=surface==='terra'||surface==='cascalho';
-  const spread=(this.random()-.5)*(dry?.4+intensity*.6:.24);
-  const trailing=.16+this.random()*.2;
+  const spread=(this.random()-.5)*(hubs ? .14 : dry ? .4+intensity*.6 : .24);
+  const trailing=hubs ? .02+this.random()*.06 : .16+this.random()*.2;
   const lateralX=Math.cos(heading),lateralZ=-Math.sin(heading);
   this.positions[index*3]=this.wheelPosition.x-this.movement.x*trailing+lateralX*spread;
-  this.positions[index*3+1]=this.wheelPosition.y-.18+this.random()*.16;
+  this.positions[index*3+1]=this.wheelPosition.y+(hubs?-.27+this.random()*.05:-.18+this.random()*.16);
   this.positions[index*3+2]=this.wheelPosition.z-this.movement.z*trailing+lateralZ*spread;
   p.duration=dry?1.2+.65*intensity+this.random()*.6:surface==='lama'?.3+this.random()*.18:isSmoke?1.1+this.random()*.5:isLeaf?.65+this.random()*.45:.75+this.random()*.6;
   p.life=p.duration;

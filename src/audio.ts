@@ -88,6 +88,7 @@ export const SAHARA_AUDIO_TUNING = {
 };
 
 const SAVEIRO_AUDIO_TUNING = {
+  outputGain: 3.5,
   ...GENERIC_IDLE_AUDIO_TUNING,
   accelerationGain: .9,
   coastGain: .47,
@@ -1347,6 +1348,7 @@ export class Sound {
       ) {
         rate *= spec.pitch;
       }
+      if (layer.bank === "saveiro") gain *= SAVEIRO_AUDIO_TUNING.outputGain;
       if (layer.bank === "gsx750") gain *= GSX_AUDIO_TUNING.outputGain;
       if (layer.bank === "gsx750" && !layer.idle) {
         const band=layer.band??"mid",bandTuning=GSX_RPM_BANDS[band];

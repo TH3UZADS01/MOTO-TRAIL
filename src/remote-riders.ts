@@ -4,6 +4,7 @@ import {markSchoolBike} from './school-bike';
 import {getVehicle,vehicles,type VehicleId} from './vehicles';
 import {plate} from './license';
 import {ENGINE_TUNING} from './powertrain';
+import {wheelSpin} from './tyre-audio';
 import {TireParticles} from './tire-particles';
 import {disableBikeLights,hideVehicle} from './parked-bikes';
 import {applyBikePose} from './bike-pose';
@@ -226,7 +227,11 @@ export class RemoteRiders {
    }
    const riding=p.connected&&!e.fallen&&!e.walker;
    const soil=riding&&distance<85?contactSurface(e.x,e.z):'asfalto';
-   p.smoke.update(soil,riding?(burnout||e.speed):0,p.bike.wheels[p.bike.pickup&&!e.drifting?1:0],e.heading,dt,riding&&(!!e.drifting||burnout>0),0,0,distance,true,wet);
+   const hubs=p.bike.pickup?.tyres;
+   const spin=wheelSpin(e.speed,hubs?e.frontWheelSpeed:e.rearWheelSpeed);
+   const source=hubs?(e.drifting?hubs.rear:spin>1?hubs.front:hubs.all):p.bike.wheels[0];
+   const pace=burnout||(spin>1?Math.max(spin,e.speed):e.speed);
+   p.smoke.update(soil,riding?pace:0,source,e.heading,dt,riding&&(!!e.drifting||burnout>0||spin>1),0,0,distance,!e.airborne,wet);
    if(e.walker)p.label.position.set(e.walker.x,e.walker.y,e.walker.z);else p.label.position.copy(p.bike.root.position);p.label.position.y+=2.1;
   }
   for(const p of this.peers.values()){

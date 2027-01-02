@@ -171,11 +171,13 @@ for(const spec of vehicles){
 // Reference run with progressive take-up and clutch disengagement on shifts, seconds to 40/60/100.
 // Zero denotes a milestone outside the reach of the stock transmission.
 const baseline:Record<VehicleId,number[]>={
- sahara:[1.93,3.20,7.12],cg150:[2.78,4.68,10.92],pop:[4.15,7.70,0],
- cub:[3.65,6.23,16.55],urban:[3.53,5.82,13.95],caloi:[7.95,11.93,0],
- gsx750:[1.42,2.02,3.25],twister:[2.15,3.43,7.23],r1200gs:[1.38,1.97,3.37],
- xt660r:[1.30,2.10,4.23],saveiro:[2.63,4.65,10.78],tiger660:[1.47,2,3.53],tiger800:[1.70,2.38,3.80],africaTwin:[1.32,1.85,3.25],yz450f:[1.37,1.92,3.57],crf450r:[1.33,1.87,3.43],ktm450:[1.35,2.07,4.02],harley:[1.58,2.23,4.53],
- xj6:[2.55,3.43,5.73],r15:[1.92,3.12,6.72],biz:[3.30,5.50,14.87]
+ sahara:[1.68,2.95,6.87],cg150:[2.42,4.33,10.57],pop:[3.70,7.25,0],
+ cub:[3.15,5.75,16.07],urban:[3.08,5.37,13.52],caloi:[6.88,10.87,0],
+ gsx750:[1.37,1.98,3.22],twister:[1.87,3.15,6.95],r1200gs:[1.33,1.92,3.30],
+ xt660r:[1.22,2.02,4.15],saveiro:[2.42,4.43,10.58],tiger660:[1.35,1.88,3.42],
+ tiger800:[1.48,2.18,3.58],africaTwin:[1.25,1.78,3.18],yz450f:[1.28,1.83,3.48],
+ crf450r:[1.27,1.80,3.37],ktm450:[1.25,1.98,3.93],harley:[1.38,2.03,4.33],
+ xj6:[2.23,3.12,5.42],r15:[1.67,2.87,6.45],biz:[2.90,5.10,14.47]
 };
 
 test('Super Cub C125 | corte nas três primeiras e quarta limitada pelo arrasto no plano',()=>{

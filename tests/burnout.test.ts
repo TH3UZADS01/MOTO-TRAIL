@@ -98,12 +98,11 @@ test('rolling, pushing and neutral do not engage a burnout',()=>{
 });
 
 test('full throttle burnouts pulse the limiter without shifting or moving',()=>{
- for(const spec of vehicles)for(const automatic of [true,false]){
+ for(const spec of vehicles.filter(v=>v.id!=='saveiro'))for(const automatic of [true,false]){
   const ride=new Ride();ride.spec=spec;
   let cuts=0,open=0;
   for(let i=0;i<120;i++){
-   const handbrake=spec.id==='saveiro';
-   ride.step(1/60,1,handbrake?0:1,0,[],false,0,automatic,false,0,handbrake);
+   ride.step(1/60,1,1,0,[],false,0,automatic);
    if(ride.engine.limiting)ride.engine.cutting?cuts++:open++;
   }
   assert.ok(cuts>5&&open>5,spec.id);

@@ -199,13 +199,22 @@ test('Câmbio manual da Saveiro permite N → R → N somente parada',()=>{
  assert.ok(shift(1));assert.equal(r.gear,0);
 });
 
-test('Saveiro traciona na frente e trava atrás com o freio de mão',()=>{
+test('Saveiro bloqueia o acelerador com freio de serviço ou de mão',()=>{
+ for(const hand of [true,false]){
+  const r=flatSaveiro();
+  for(let i=0;i<90;i++)r.step(1/60,1,hand?0:1,1,[],false,0,true,false,0,hand);
+  assert.equal(r.engineThrottle,0);assert.equal(r.burnoutSpeed,0);
+  assert.equal(r.frontWheelSpeed,0);assert.equal(r.rearWheelSpeed,0);
+  assert.equal(r.heading,0);assert.equal(r.speed,0);
+ }
+});
+
+test('Saveiro patina na frente ao soltar a embreagem em alta rotação',()=>{
  const r=flatSaveiro();
- for(let i=0;i<90;i++)r.step(1/60,1,0,1,[],false,0,true,false,0,true);
- assert.ok(r.frontWheelSpeed>1&&r.frontContact.slipRatio>.1);
- assert.equal(r.rearWheelSpeed,0);assert.equal(r.rearContact.slipRatio,0);
- assert.equal(r.heading,0);assert.equal(r.speed,0);
- for(let i=0;i<60;i++)r.step(1/60,1,0,0,[]);
+ for(let i=0;i<90;i++)r.step(1/60,1,0,0,[],false,0,true,false,1);
+ for(let i=0;i<18;i++)r.step(1/60,1,0,0,[]);
+ assert.ok(r.frontWheelSpeed>r.speed+3&&r.frontContact.slipRatio>.1);
+ assert.equal(r.rearContact.slipRatio,0);
  assert.ok(r.speed>0&&r.frontWheelSpeed>r.speed);
  assert.equal(r.rearWheelSpeed,r.speed);
 });
@@ -223,4 +232,31 @@ test('A Saveiro só ganha velocidade com as rodas dianteiras no chão',()=>{
   for(let i=0;i<60;i++)r.step(1/60,1,0,0,[],reverse);
   assert.ok(reverse?r.speed<0:r.speed>0);
  }
+});
+
+test('Partículas da Saveiro nascem nos pneus em vez do centro do eixo',async()=>{
+ const {TireParticles}=await import('../src/tire-particles');
+ const truck=createBike('saveiro');
+ const tyres=truck.pickup!.tyres;
+ try{
+  truck.root.rotation.y=.63;
+  truck.root.position.set(13,1,-20);
+  for(const hubs of [tyres.all,tyres.front,tyres.rear]){
+   const fx=new TireParticles(new T.Scene(),()=>.5);
+   const smoke=hubs!==tyres.all;
+   fx.update(smoke?'asfalto':'terra',28,hubs,.63,.1,smoke);
+   const points=fx.points.geometry.getAttribute('position');
+   const visited=new Set<number>();
+   for(let i=0;i<fx.count;i++){
+    const p=truck.root.worldToLocal(new T.Vector3().fromBufferAttribute(points,i));
+    assert.ok(Math.abs(p.x)>.68&&Math.abs(p.x)<.78);
+    assert.ok(Math.abs(p.z)>1&&Math.abs(p.z)<1.7);
+    assert.ok(p.y>0&&p.y<.2);
+    if(smoke)assert.equal(p.z>0,hubs===tyres.front);
+    visited.add(Math.sign(p.x)+2*Math.sign(p.z));
+   }
+   assert.equal(visited.size,hubs.length);
+   fx.dispose();
+  }
+ }finally{disposeBike(truck)}
 });

@@ -59,6 +59,7 @@ export function createSaveiro(){
    }
   }
  }
+ const tyres={all:hubs,front:hubs.slice(2),rear:hubs.slice(0,2)};
  // Rear drums are a single mesh spanning the axle.
  meshes[6].position.copy(wheels[0].position).negate();wheels[0].add(meshes[6]);
  const rim=new T.Group();rim.name='Volante';rim.position.set(.331,.927,.522);
@@ -126,5 +127,5 @@ export function createSaveiro(){
   riderRig.carEntry(mix,side,door,x,y,z,heading);
  };
  riderRig.update(0,0,0);
- return {root,body,steering,wheels,rider,riderRig,paintMaterials:[materials[4]],pickup:{setSteering,roll,reflect,gate,rim,doors}};
+ return {root,body,steering,wheels,rider,riderRig,paintMaterials:[materials[4]],pickup:{setSteering,roll,reflect,gate,rim,doors,tyres}};
 }

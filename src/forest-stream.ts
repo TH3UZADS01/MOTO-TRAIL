@@ -31,30 +31,33 @@ export function forestStream(scene:T.Scene,waters=inlandWater()){
  drops.count=0;
  drops.renderOrder=2;
  scene.add(drops);
- const dummy=new T.Object3D(),travel=[0,0];
+ const dummy=new T.Object3D(),travel=[0,0,0,0];
  let nextRing=0,nextDrop=0;
  function update(ride:Ride,dt:number,riding:boolean){
   dt=Math.min(.1,dt);
   for(const w of rings)w.z+=dt;
   const speed=Math.abs(ride.speed),sx=Math.sin(ride.heading),sz=Math.cos(ride.heading);
   let rearWet=false;
-  for(let i=0;i<2;i++){
+  const car=ride.spec.id==='saveiro';
+  for(let wheel=0;wheel<(car?4:2);wheel++){
+   const i=wheel%2;
    const offset=(i-.5)*ride.spec.wheelbase*Math.cos(ride.pitch);
-   const x=ride.x+offset*sx,z=ride.z+offset*sz;
+   const side=car?(wheel<2?1:-1)*(i ? .71 : .743):0;
+   const x=ride.x+offset*sx+side*sz,z=ride.z+offset*sz-side*sx;
    const y=riding&&!ride.airborne&&(i?ride.frontWheelGrounded:ride.rearWheelGrounded)?waterSurfaceAt(x,z):undefined;
-   if(!i)rearWet=y!==undefined;
+   if(!i&&y!==undefined)rearWet=true;
    // During a burnout the bike stands still, but the rear tyre moves water.
    const spinning=i===0&&ride.burnoutSpeed>0;
-   const wheelSpeed=spinning?ride.burnoutSpeed:speed;
-   if(y===undefined||wheelSpeed<.35){travel[i]=0;continue}
+   const wheelSpeed=spinning?ride.burnoutSpeed:car&&i?Math.abs(ride.frontWheelSpeed):speed;
+   if(y===undefined||wheelSpeed<.35){travel[wheel]=0;continue}
    // Limit sustained spray to 15 bursts/s in the existing 96-drop pool.
-   travel[i]+=Math.min(wheelSpeed,spinning?5.4:16)*dt;
-   if(travel[i]<.36)continue;
-   travel[i]%=.36;
+   travel[wheel]+=Math.min(wheelSpeed,spinning?5.4:16)*dt;
+   if(travel[wheel]<.36)continue;
+   travel[wheel]%=.36;
    rings[nextRing++%rings.length].set(x,z,0);
    wakeOrigin.set(x,z);
    const force=Math.min(1,wheelSpeed/12);
-   for(let k=0;k<6;k++){
+   for(let k=0;k<(car?3:6);k++){
     const drop=pool[nextDrop++%pool.length];
     const lateral=(k%2?1:-1)*(.5+Math.random()*2.6)*(spinning?.25+.25*force:.4+force);
     const back=spinning?-(2+force*(1+Math.random()*3)):-Math.sign(ride.speed)*force*(1+Math.random()*3);

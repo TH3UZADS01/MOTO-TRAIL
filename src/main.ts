@@ -95,6 +95,7 @@ import {
   assignLocalBikeLayer,
   enableLocalBikeLayer,
 } from "./rear-view-mirror";
+import {wheelSpin} from './tyre-audio';
 import { TireParticles } from "./tire-particles";
 import { forestStream } from "./forest-stream";
 import { Sound } from "./audio";
@@ -4159,7 +4160,10 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         if(progress>=1){lifting=undefined;crashView.reset();ride.liftHere()}
       }
     }
+    const spin=wheelSpin(ride.speed,bike.pickup?ride.frontWheelSpeed:ride.rearWheelSpeed);
     const frontSpin=bike.pickup&&!ride.drift.active;
+    const hubs=bike.pickup?.tyres;
+    const source=hubs?(ride.drift.active?hubs.rear:spin>1?hubs.front:hubs.all):bike.wheels[0];
     const tyre=frontSpin?ride.frontContact:ride.rearContact;
     const contact = tyre.surface;
     const effects=ride.equipment.maintenance&&oilEffects(ride.spec.id,ride.equipment.maintenance);
@@ -4172,11 +4176,11 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     const rearWet=stream.update(ride,playing?dt:0,foot.riding&&!ride.fallen);
     tireParticles.update(
       tyre.puddle>.22?'spray':contact,
-      ride.burnoutSpeed || ride.speed,
-      bike.wheels[frontSpin?1:0],
+      ride.burnoutSpeed || (spin>1?Math.max(spin,ride.speed):ride.speed),
+      source,
       ride.heading,
       dt,
-      ride.drift.active || ride.burnoutSpeed > 0,
+      ride.drift.active || ride.burnoutSpeed > 0 || spin>1,
       tyre.slipRatio,
       ride.suspension.acceleration,
       Math.hypot(

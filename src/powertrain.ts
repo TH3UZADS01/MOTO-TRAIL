@@ -15,7 +15,7 @@ export const ENGINE_TUNING = {
   rpmResponse: 20, // Free or slipping engine reaches 90% of a throttle step in 115 ms.
   rpmFallResponse: 2.5, // Motor livre perde 90% do excesso de giro em cerca de 0,92 s.
   clutchSlipRpm: 700,
-  clutchTakeUpSeconds: 0.25,
+  clutchTakeUpSeconds: 0.20,
   clutchReleaseSpeed: 3, // m/s
   clutchPullSpeed: 4, // m/s, start squeezing before the bike stops
   clutchPullSeconds: 0.25,
@@ -239,7 +239,7 @@ export class Powertrain {
     }
     // Move to the bite point under throttle, then let road speed finish engagement.
     this.launchLever = this.manualLaunch ? 0 :
-      (1 - smoothstep(pace / clutchReleaseSpeed)) * (1 - 0.5 * this.takeUp);
+      (1 - smoothstep(pace / clutchReleaseSpeed)) * (1 - 0.72 * this.takeUp);
   }
   oilRoughness=0;
   private get shiftDelay(){return ENGINE_TUNING.shiftDelay+this.oilRoughness*ENGINE_TUNING.shiftBlend}
@@ -415,6 +415,9 @@ export class Powertrain {
     gear = this.gear,
   ) {
     const overrun=Math.max(0,this.wheelRpmFromSpeed(speed,spec,gear)-this.gearLimitRpm(spec,gear));
+    // Fade the low-speed torque boost before cruising or reaching the limiter.
+    const lowSpeed=1-smoothstep(Math.abs(speed)/9);
+    const lowRpm=1-smoothstep(this.wheelRpmFromSpeed(Math.abs(speed),spec,gear)/spec.peakPowerRpm);
     const delivered =
       clamp(throttle, 0, 1) *
       this.clutch *
@@ -422,7 +425,7 @@ export class Powertrain {
       this.driveFactor*clamp(1-overrun/80,0,1);
     return (
       this.torqueAtRpm(this.torqueRpm, spec) *
-      this.torqueScale *
+      this.torqueScale * (1+.24*lowSpeed*lowRpm) *
       this.getTotalRatio(spec, gear) *
       delivered
     );
@@ -547,6 +550,25 @@ export class Powertrain {
       nextRpm = this.wheelRpmFromSpeed(speed, spec, next),
       target = clamp(nextRpm, spec.idleRpm, spec.redlineRpm);
     if (direction === -1 && nextRpm > spec.redlineRpm) return false;
+    // A revved neutral-to-first shift engages a spinning clutch. Preserve the
+    // stored RPM instead of dropping to idle and starting a second take-up.
+    if(oldGear===0&&next===1&&Math.abs(speed)<.5){
+      const gap=(previousRpm-spec.idleRpm)/(spec.redlineRpm-spec.idleRpm);
+      if(gap>.45){
+        this.clearShiftPulse();
+        this.resetLeverRelease();
+        this.releaseGear=this.gear=1;
+        this.releaseCharge=smoothstep((gap-.45)/.45);
+        this.leverHeld=.15;
+        this.manualLaunch=true;
+        this.clutch=0;
+        this.shiftCooldown=this.shiftDelay*.32;
+        this.cancelBlip();
+        this.limiting=this.cutting=false;
+        this.onGearShift?.();
+        return true;
+      }
+    }
     this.shiftFromGear ||= oldGear;
     this.gear = next;
     this.clutch = 0;
