@@ -27,8 +27,8 @@ export type Checkpoint=ReturnType<typeof checkpointSites>[number];
 // weekends. Day 0 is a Monday; each site rotates deterministically.
 export const deployed=(site:Checkpoint,day:number)=>{
  if(activeRadar(site.r,day))return false;
- const slot=Math.abs(site.id)+day;
- return day%7>=5?slot%5<3:slot%4===0;
+ const slot=Math.abs(site.id)+day+2;
+ return day%7>=5?slot%13<4:slot%8===0;
 }; 
 export function witness(ride:Driver,bike:VehicleId,patrols:Patrol[],sites:Checkpoint[],day:number):Order|undefined{
  if(inSchool(ride.x,ride.z)||bike==='caloi')return;

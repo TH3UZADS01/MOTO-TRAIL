@@ -10,6 +10,7 @@ import {onCreekDeck,height,roadBed,nearRoute,creekX,pavementLift,STEP} from './t
 import {crossings,reservoirBridge} from './reservoir-bridge';
 import {channelGeometry,inlandWater} from './inland-water';
 import type {Obstacle} from './obstacle';
+import {guardrailSide,hasGuardrail} from './road-shoulder';
 
 // On steep abutments split every band, including paint, on the very same
 // X, Z and diagonal edges as height(). Adjacent strips then share a profile
@@ -95,7 +96,7 @@ export function horizonRoads(water=inlandWater().river){
    if(solid){const horizontal=Math.hypot(a.x-b.x,a.z-b.z);hits.push({x:mid.x,z:mid.z,r:Math.hypot(w,horizontal)/2,angle:Math.atan2(b.x-a.x,b.z-a.z),halfX:w/2,halfZ:Math.max(w,horizontal)/2})}
   }
   for(const {track,start,end} of sections){
-   const {points,width}=track,dirt=track.surface==='terra',mountain=track.id==='serra-cobre'||track.id==='aguias-serra';
+   const {points,width}=track,dirt=track.surface==='terra',mountain=hasGuardrail(track);
    const joins=junctions.get(track)!;
    function side(i:number,offset:number,lift:number){
     const p=points[i],a=points[Math.max(0,i-1)],b=points[Math.min(points.length-1,i+1)];
@@ -203,7 +204,7 @@ export function horizonRoads(water=inlandWater().river){
     if(track.roadClass&&!mountain)continue;
     const rail=mountain,spacing=rail?2:3;
     if(i%spacing!==0||i+spacing>=points.length||(!rail&&Math.floor(i/85)%3===0))continue;
-    const sign=rail?(side(i,half+22,0).y<side(i,-half-22,0).y?1:-1):(Math.floor(i/160)%2?1:-1);
+    const sign=rail?guardrailSide(track,i):(Math.floor(i/160)%2?1:-1);
     const offset=(half+(rail?.95:9))*sign;
     const a=side(i,offset,rail?.74:1.05),b=side(i+spacing,offset,rail?.74:1.05);
     if(places.some(p=>Math.hypot(p.x-a.x,p.z-a.z)<80))continue;

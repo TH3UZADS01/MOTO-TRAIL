@@ -9,6 +9,8 @@ import {installPart,buyUsed,renewMarket,usedPrice,startTrip,pauseTrip,visitStop,
 import {Ride} from '../src/riding';
 import {getVehicle,vehicles} from '../src/vehicles';
 import {RoadEvents} from '../src/road-events';
+import {guardrailSide,hasGuardrail} from '../src/road-shoulder';
+import {corridor} from '../src/work-zone.mjs';
 import {adventure} from '../src/adventure-tuning';
 import {deepWater,nearestRoute,road} from '../src/terrain';
 import {horizons,tracks} from '../src/map-layout';
@@ -267,6 +269,18 @@ test('closures cover the old and expanded routes, use each road width and avoid 
     const [notice]=events.closures;
     assert.equal(notice.width,track.width);
     assert.equal(nearestRoute(notice.x,notice.z).track.id,track.id);
+    // No streamed colliders were supplied: the survey must still keep the
+    // bypass on the free shoulder across the entire coned section.
+    if(hasGuardrail(track)){
+     const index=track.points.findIndex(p=>p.x===notice.x&&p.z===notice.z);
+     assert.ok(index>=0);
+     const a=track.points[index],b=track.points[index+1];
+     const side=Math.sign(Math.cos(notice.angle-Math.atan2(b.x-a.x,b.z-a.z)));
+     for(let j=index-index%2-4;j<=index+4;j+=2){
+      if(Math.hypot(track.points[j].x-a.x,track.points[j].z-a.z)<=25)
+       assert.notEqual(side,guardrailSide(track,j));
+     }
+    }
     traffic.setClosure(notice);
     assert.equal(traffic.closureStops.length,2,track.id+' directions');
     assert.ok(!deepWater(notice.x,notice.z));
@@ -279,6 +293,35 @@ test('closures cover the old and expanded routes, use each road width and avoid 
   const p=horizons.roads[0].points[200];
   events.clear();events.update(1801,p,0,[],[]);
   assert.equal(events.active.length,0);
+ }finally{events.dispose();Math.random=random}
+});
+
+test('roadworks switch shoulders for an obstacle and skip a site blocked on both sides',()=>{
+ const random=Math.random;
+ Math.random=()=>.24;
+ const events=new RoadEvents(new T.Scene());
+ const track=horizons.roads[0];
+ try{
+  for(let i=50;i<track.points.length-90;i+=30){
+   const p=track.points[i],q=track.points[i+1],heading=Math.atan2(q.x-p.x,q.z-p.z);
+   const place=(hits:{x:number;z:number;r:number}[])=>{
+    events.clear();events.update(1801,p,heading,hits,[]);
+    return events.closures[0];
+   };
+   const first=place([]);
+   if(!first)continue;
+   const obstacle=(side:number)=>{
+    const c=Math.cos(first.angle),s=Math.sin(first.angle),x=side*corridor(track.width,11);
+    return {x:first.x+c*x+s*11,z:first.z-s*x+c*11,r:.5};
+   };
+   const other=place([obstacle(1)]);
+   if(!other||other.x!==first.x||other.z!==first.z)continue;
+   assert.ok(Math.cos(first.angle-other.angle)<-.999);
+   const next=place([obstacle(1),obstacle(-1)]);
+   assert.ok(!next||next.x!==first.x||next.z!==first.z);
+   return;
+  }
+  assert.fail('No two-sided work site found');
  }finally{events.dispose();Math.random=random}
 });
 
@@ -296,7 +339,9 @@ test('Comando adds 20% wheel torque on every bike and survives refitting and rel
   installPart(s,id,'engine','cam');const paid=s.money;
   const tuned=run(saved(s));
   assert.ok(stock.wheelieDebug.wheelTorque>0);
-  assert.ok(Math.abs(tuned.wheelieDebug.wheelTorque/stock.wheelieDebug.wheelTorque-1.20)<1e-9);
+  // After one tick the two speeds differ, and launch torque varies with speed.
+  const torque=(r:Ride)=>r.engine.wheelTorque(r.spec,3,.3);
+  assert.ok(Math.abs(torque(tuned)/torque(stock)-1.20)<1e-9);
   assert.ok(tuned.speed>stock.speed);
   assert.equal(tuned.topSpeed,stock.topSpeed);
   installPart(s,id,'engine','original');installPart(s,id,'engine','cam');

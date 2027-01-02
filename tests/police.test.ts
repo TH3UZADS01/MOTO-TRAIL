@@ -12,6 +12,17 @@ import {prepareTrafficCar} from '../src/traffic-car';
 import {TrafficView} from '../src/traffic-view';
 
 const sites=checkpointSites(enforcementSites());
+test('checkpoint rotation roughly halves deployments without changing mobile radar shifts',()=>{
+ let before=0,after=0;
+ for(let day=0;day<112;day++)for(const site of sites){
+  const active=deployed(site,day);
+  if(activeRadar(site.r,day)){assert.equal(active,false);continue}
+  const slot=Math.abs(site.id)+day;
+  if(day%7>=5?slot%5<3:slot%4===0)before++;
+  if(active)after++;
+ }
+ assert.ok(after>before*.45&&after<before*.55);
+});
 test('shared traffic identifies patrols by vehicle id and clears reused slots',async()=>{
  const data=readFileSync(new URL('../public/models/classic_muscle_car.glb',import.meta.url));
  const {scene}=await new GLTFLoader().parseAsync(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength),'');

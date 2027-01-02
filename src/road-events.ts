@@ -3,7 +3,9 @@ import {natureMaterial} from './nature-materials';
 import * as T from 'three';
 import {adventure} from './adventure-tuning';
 import {bridgeAt,deepWater,ground,nearestRoute,onCreekDeck,pois} from './terrain';
-import {horizons,tracks} from './map-layout';
+import {horizons,tracks,type Track} from './map-layout';
+import {guardrailSide,hasGuardrail} from './road-shoulder';
+import {blocked} from './obstacle';
 import type {Obstacle} from './world';
 import type {Site} from './career';
 import {accident,capybaras,fallenTree,works} from './road-scenes';
@@ -19,14 +21,28 @@ function local(p:RoadNotice,x:number,z:number){
  const c=Math.cos(p.angle),s=Math.sin(p.angle);
  return {x:p.x+x*c+z*s,z:p.z+z*c-x*s};
 }
-function clearShoulder(p:RoadNotice,fixed:Obstacle[]){
+function clearShoulder(p:RoadNotice,fixed:Obstacle[],track:Track,index:number,direction:number){
  const side=p.kind==='tree'?-1:1,edge=(p.width??circuit.width)/2;
  const end=p.kind==='closure'?coneEnd:18;
+ if(hasGuardrail(track)){
+  const first=pointAhead(track.points,index,-end,false),last=pointAhead(track.points,index,end,false);
+  if(first<0||last<0)return false;
+  for(let i=first-first%2;i<last&&i+2<track.points.length;i+=2)
+   if(guardrailSide(track,i)===side*direction)return false;
+ }
+ const base=ground(p.x,p.z),radius=p.kind==='closure'?coneSpacing+.25:2.3;
  for(let z=-end;z<=end;z+=2){
   const x=p.kind==='closure'?corridor(edge*2,z):edge+3-Math.max(0,Math.abs(z)-6)*1.25/3;
   const q=local(p,side*x,z);
-  if(deepWater(q.x,q.z)||bridgeAt(q.x,q.z)||onCreekDeck(q.x,q.z)||
-    Math.abs(ground(q.x,q.z)-ground(p.x,p.z))>1.2||fixed.some(o=>dist(o,q)<o.r+(p.kind==='closure'?coneSpacing+.25:2.3)))return false;
+  if(fixed.some(o=>blocked(o,q.x,q.z,radius)))return false;
+  if(p.kind==='closure'&&Math.abs(z)===end&&nearestRoute(q.x,q.z,edge).distance>edge-coneSpacing)return false;
+  const center=ground(q.x,q.z);
+  for(const offset of [-coneSpacing,0,coneSpacing]){
+   const point=offset?local(p,side*x+offset,z):q;
+   const y=offset?ground(point.x,point.z):center;
+   if(deepWater(point.x,point.z)||bridgeAt(point.x,point.z)||onCreekDeck(point.x,point.z)||
+      Math.abs(y-base)>1.2||Math.abs(y-center)>.55)return false;
+  }
  }
  return true;
 }
@@ -199,7 +215,11 @@ export class RoadEvents{
    }
    const kind=special??otherKinds[(this.sequence++ + Math.floor(Math.abs(q.x+q.z)/config.regionSize))%otherKinds.length];
    const notice:RoadNotice={kind,x,z,angle,region,...(special?{width:n.track.width}:{})};
-   if((kind==='closure'||kind==='tree')&&!clearShoulder(notice,fixed))continue;
+   if((kind==='closure'||kind==='tree')&&!clearShoulder(notice,fixed,n.track,i,1)){
+    // Rotate the entire layout so signs, cones and traffic share one bypass.
+    notice.angle=angle<0?angle+Math.PI:angle-Math.PI;
+    if(!clearShoulder(notice,fixed,n.track,i,-1))continue;
+   }
    this.next=this.elapsed+nextInterval();
    if(kind==='tree')this.treeUntil=0;
    this.recent.set(region,this.elapsed+config.regionCooldown);

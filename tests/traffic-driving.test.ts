@@ -487,10 +487,10 @@ test('braking effort grows with proximity and closing speed, up to finite emerge
 test('cars and trucks take turns through the actual work cones and return to their lanes',async()=>{
  const {buildTrafficRoute,TrafficSimulation}=await import('../server/traffic-core.mjs');
  const seed=spawn(0).cars[0];
- for(const width of [5,9.6,12]){
+ for(const width of [5,9.6,12])for(const side of [1,-1]){
   const cones:{x:number,z:number}[]=[];
   works((shape,color,x,y,z)=>{
-   if(shape==='cone')cones.push({x,z:z+150});
+   if(shape==='cone')cones.push({x:x*side,z:z*side+150});
    return new Mesh();
   },width);
   assert.ok(cones.length>0);
@@ -498,7 +498,7 @@ test('cars and trucks take turns through the actual work cones and return to the
   const room=new TrafficSimulation(buildTrafficRoute({lane,sections:[]}),2);
   room.cars=[0,1].map(i=>({...seed,id:i+1,type:i?TRUCK_TYPE:0,segment:2*i,offset:365,
     x:i?2:-2,y:0,z:i?235:65,heading:i*Math.PI,speed:16}));
-  const zone={kind:'closure',x:0,z:150,angle:0,width};
+  const zone={kind:'closure',x:0,z:150,angle:side===1?0:Math.PI,width};
   const passed=new Set();
   room.last=1000;
   for(let tick=1;tick<=650;tick++){
@@ -512,7 +512,7 @@ test('cars and trucks take turns through the actual work cones and return to the
      assert.ok(Math.abs(x*c-z*s)>w+.29||Math.abs(x*s+z*c)>l+.29,
       JSON.stringify({width,cone,x:car.x,z:car.z}));
     }
-    if(Math.abs(car.z-150)<1&&car.x>width/2+2)passed.add(car.id);
+    if(Math.abs(car.z-150)<1&&car.x*side>width/2+2)passed.add(car.id);
    }
    if(a.z>195&&b.z<105){
     assert.equal(a.x,-2);assert.equal(b.x,2);break;
