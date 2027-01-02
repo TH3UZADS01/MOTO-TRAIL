@@ -9,3 +9,12 @@ export function corridor(width,z,laneX=0){
   return (width/2+3)*smooth((coneEnd-d)/(coneEnd-5))
     +laneX*smooth((d-coneEnd)/(mergeEnd-coneEnd));
 }
+
+// All offsets are relative to the event, not the driver's heading. The
+// fallen tree has branches on +X and the ambulance occupies the +X lane.
+export function bypassOffset(kind,width,z,laneX=0){
+  if(kind==='closure')return corridor(width,z,laneX);
+  const target=kind==='accident'?-Math.max(1.55,width/4)
+    :(kind==='tree'?-1:1)*(width/2+3);
+  return laneX+(target-laneX)*smooth((mergeEnd-Math.abs(z))/(mergeEnd-10));
+}

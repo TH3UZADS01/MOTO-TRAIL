@@ -9,7 +9,7 @@ import {blocked} from './obstacle';
 import type {Obstacle} from './world';
 import type {Site} from './career';
 import {accident,capybaras,fallenTree,works} from './road-scenes';
-import {coneEnd,corridor,coneSpacing} from './work-zone.mjs';
+import {coneEnd,bypassOffset,coneSpacing,mergeEnd} from './work-zone.mjs';
 
 const config=adventure.events;
 type Point=Pick<Site,'x'|'z'>;
@@ -23,22 +23,27 @@ function local(p:RoadNotice,x:number,z:number){
 }
 function clearShoulder(p:RoadNotice,fixed:Obstacle[],track:Track,index:number,direction:number){
  const side=p.kind==='tree'?-1:1,edge=(p.width??circuit.width)/2;
- const end=p.kind==='closure'?coneEnd:18;
+ const end=p.kind==='closure'?coneEnd:mergeEnd;
  if(hasGuardrail(track)){
   const first=pointAhead(track.points,index,-end,false),last=pointAhead(track.points,index,end,false);
   if(first<0||last<0)return false;
   for(let i=first-first%2;i<last&&i+2<track.points.length;i+=2)
    if(guardrailSide(track,i)===side*direction)return false;
  }
- const base=ground(p.x,p.z),radius=p.kind==='closure'?coneSpacing+.25:2.3;
+ const base=ground(p.x,p.z);
  for(let z=-end;z<=end;z+=2){
-  const x=p.kind==='closure'?corridor(edge*2,z):edge+3-Math.max(0,Math.abs(z)-6)*1.25/3;
-  const q=local(p,side*x,z);
+  // Unmarked bypasses fan out to both lanes. Check the entire swept width
+  // using the same trajectory the traffic simulation will follow.
+  const x=bypassOffset(p.kind,edge*2,z);
+  const spread=bypassOffset(p.kind,edge*2,z,edge/2)-x;
+  const radius=p.kind==='closure'?coneSpacing+.25:spread+1.7;
+  const q=local(p,x,z);
   if(fixed.some(o=>blocked(o,q.x,q.z,radius)))return false;
-  if(p.kind==='closure'&&Math.abs(z)===end&&nearestRoute(q.x,q.z,edge).distance>edge-coneSpacing)return false;
+  if(Math.abs(z)===end&&nearestRoute(q.x,q.z,edge).distance>edge-(p.kind==='closure'?coneSpacing:edge/2))return false;
   const center=ground(q.x,q.z);
-  for(const offset of [-coneSpacing,0,coneSpacing]){
-   const point=offset?local(p,side*x+offset,z):q;
+  const margin=p.kind==='closure'?coneSpacing:radius;
+  for(const offset of [-margin,0,margin]){
+   const point=offset?local(p,x+offset,z):q;
    const y=offset?ground(point.x,point.z):center;
    if(deepWater(point.x,point.z)||bridgeAt(point.x,point.z)||onCreekDeck(point.x,point.z)||
       Math.abs(y-base)>1.2||Math.abs(y-center)>.55)return false;
@@ -206,16 +211,16 @@ export class RoadEvents{
    // The outer circuit remains reachable in the opposite direction. Keep its junctions open.
    const otherRoads=n.track===circuit?sideRoads:tracks;
    if(otherRoads.some(track=>track!==n.track&&track.points.some(p=>(p.x-x)**2+(p.z-z)**2<junctionClearanceSq)))continue;
+   if(trafficNear?.(x,z,config.closureTrafficClearance))continue;
    if(special){
     const before=points[i-2],after=points[i+2];
     const approach=Math.atan2(q.x-before.x,q.z-before.z),exit=Math.atan2(after.x-q.x,after.z-q.z);
     if(Math.cos(approach-exit)<.98||
-      [before,q,after].some(point=>bridgeAt(point.x,point.z)||onCreekDeck(point.x,point.z)||deepWater(point.x,point.z))||
-      trafficNear?.(x,z,config.closureTrafficClearance))continue;
+      [before,q,after].some(point=>bridgeAt(point.x,point.z)||onCreekDeck(point.x,point.z)||deepWater(point.x,point.z)))continue;
    }
    const kind=special??otherKinds[(this.sequence++ + Math.floor(Math.abs(q.x+q.z)/config.regionSize))%otherKinds.length];
    const notice:RoadNotice={kind,x,z,angle,region,...(special?{width:n.track.width}:{})};
-   if((kind==='closure'||kind==='tree')&&!clearShoulder(notice,fixed,n.track,i,1)){
+   if(kind!=='animals'&&kind!=='accident'&&!clearShoulder(notice,fixed,n.track,i,1)){
     // Rotate the entire layout so signs, cones and traffic share one bypass.
     notice.angle=angle<0?angle+Math.PI:angle-Math.PI;
     if(!clearShoulder(notice,fixed,n.track,i,-1))continue;

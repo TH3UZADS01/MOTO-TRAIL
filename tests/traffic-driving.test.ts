@@ -523,7 +523,7 @@ test('cars and trucks take turns through the actual work cones and return to the
  }
 });
 
-test('a fallen tree stops queues in both directions and traffic resumes after it expires',async()=>{
+test('wildlife stops queues in both directions and traffic resumes after it expires',async()=>{
  const {buildTrafficRoute,TrafficSimulation}=await import('../server/traffic-core.mjs');
  const route=buildTrafficRoute({lane:[[-2,0,0],[-2,0,300],[2,0,300],[2,0,0]],sections:[]});
  const room=new TrafficSimulation(route,4);
@@ -534,7 +534,7 @@ test('a fallen tree stops queues in both directions and traffic resumes after it
   {...seed,id:3,segment:2,offset:65,x:2,y:0,z:235,heading:Math.PI,speed:16},
   {...seed,id:4,segment:2,offset:42,x:2,y:0,z:258,heading:Math.PI,speed:16},
  ];
- const players=[{x:30,y:0,z:150}],closure={kind:'tree',x:0,z:150,angle:0,width:9.6};
+ const players=[{x:30,y:0,z:150}],closure={kind:'animals',x:0,z:150,angle:0,width:9.6};
  room.last=1000;
  let braking=false;
  for(let tick=1;tick<=350;tick++){
@@ -550,4 +550,95 @@ test('a fallen tree stops queues in both directions and traffic resumes after it
  for(let tick=351;tick<=470;tick++)room.step(players,1000+tick*100,undefined,[],[]);
  assert.ok(room.cars.every(car=>car.speed>0));
  assert.ok(room.cars[0].z>150&&room.cars[2].z<150);
+});
+
+async function blockedRoad(){
+ const {buildTrafficRoute,TrafficSimulation}=await import('../server/traffic-core.mjs');
+ const lane=[[-2,0,-300],[-2,0,1200],[2,0,1200],[2,0,-300]];
+ const room=new TrafficSimulation(buildTrafficRoute({lane,sections:[]}),2);
+ const seed=spawn(0).cars[0];
+ room.cars=[0,1].map(i=>({...seed,id:i+1,type:i?TRUCK_TYPE:0,segment:2*i,offset:i?965:365,
+  x:i?2:-2,y:0,z:i?235:65,heading:i*Math.PI,speed:16}));
+ room.last=1000;
+ return room;
+}
+
+test('unmarked roadblocks send both directions onto the usable shoulder one at a time',async()=>{
+ for(const kind of ['tree','log','rocks','slide','sand']){
+  const room=await blockedRoad();
+  const passed=new Set();
+  for(let i=1;i<=650;i++){
+   room.step([{x:30,y:0,z:150}],1000+i*100,undefined,[],[{kind,x:0,z:150,angle:0}]);
+   const [a,b]=room.cars;
+   assert.ok(Math.abs(a.z-150)>43||Math.abs(b.z-150)>43);
+   for(const car of room.cars)if(Math.abs(car.z-150)<6){
+    assert.ok(car.x*(kind==='tree'?-1:1)>5.7+trafficShape(car.type).w,kind);
+    passed.add(car.id);
+   }
+   if(a.z>195&&b.z<105){
+    assert.equal(a.x,-2);assert.equal(b.x,2);break;
+   }
+   assert.ok(i<650,kind);
+  }
+  assert.equal(passed.size,2);
+ }
+});
+
+test('a reversed ambulance scene lets the oncoming truck clear first',async()=>{
+ const room=await blockedRoad(),[car,truck]=room.cars;
+ const zone={kind:'accident',x:0,z:150,angle:Math.PI,width:8};
+ let passed=false;
+ for(let i=1;i<=450;i++){
+  room.step([{x:30,y:0,z:150}],1000+i*100,undefined,[],[zone]);
+  if(truck.z>102)assert.equal(car.x,-2);
+  if(Math.abs(truck.z-150)<43)assert.equal(truck.x,2);
+  if(Math.abs(car.z-150)<9){
+   assert.ok(truck.z<102&&car.x>1.5);
+   passed=true;
+  }
+  if(car.z>195)break;
+ }
+ assert.ok(passed&&car.z>195&&car.x===-2);
+});
+
+test('ambulance gives priority to opposing traffic and riders before borrowing their lane',async()=>{
+ const room=await blockedRoad(),[through,truck]=room.cars;
+ const zone={kind:'accident',x:0,z:150,angle:0,width:8};
+ const bike={vehicleId:'pop',x:-2,y:0,z:0,speed:10,heading:0};
+ let waited=false,passed=false;
+ for(let i=1;i<=550;i++){
+  bike.z=i;
+  const rider=i<198;
+  room.step([{x:30,y:0,z:150}],1000+i*100,undefined,rider?[bike]:[],[zone]);
+  assert.equal(through.x,-2);
+  if(through.z<197||rider){
+   assert.equal(truck.x,2);
+   if(truck.speed<.1)waited=true;
+  }
+  if(Math.abs(truck.z-150)<9){
+   assert.ok(through.z>198&&!rider);
+   assert.ok(truck.x< -1.5);passed=true;
+  }
+  if(truck.z<105){assert.equal(truck.x,2);break}
+  assert.ok(i<550);
+ }
+ assert.ok(waited&&passed);
+});
+
+test('a truck brakes for a rider entering the bypass after it starts the manoeuvre',async()=>{
+ const room=await blockedRoad(),truck=room.cars[1];
+ room.cars=[truck];room.limit=1;
+ const zone={kind:'accident',x:0,z:150,angle:0,width:8};
+ const bike={vehicleId:'pop',x:-2,y:0,z:146,speed:0,heading:0};
+ let stopped=false;
+ for(let i=1;i<=480;i++){
+  const occupied=truck.z<185&&i<230;
+  room.step([{x:30,y:0,z:150}],1000+i*100,undefined,occupied?[bike]:[],[zone]);
+  if(occupied){
+   assert.ok(truck.z>152);
+   if(truck.speed<.1)stopped=true;
+  }
+  if(truck.z<105)break;
+ }
+ assert.ok(stopped&&truck.z<105);
 });

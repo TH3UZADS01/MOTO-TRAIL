@@ -1,5 +1,5 @@
 import roadConfig from "../src/road-event-config.json" with { type: "json" };
-import {corridor,mergeEnd} from '../src/work-zone.mjs';
+import {bypassOffset,mergeEnd} from '../src/work-zone.mjs';
 
 import {HUMP_HALF_LENGTH,HUMP_PASS_SPEED,humpProfile} from "../src/speed-hump-profile.mjs";
 import {TRAFFIC_CAR,TRUCK_TYPE,TRUCK_PAINTS,trafficShape,isPatrol} from "./traffic-vehicles.mjs";
@@ -152,7 +152,7 @@ export function buildTrafficRoute({lane,sections,humps=[],towns=[],dirtRoads=[],
   const humpStops=humps.flatMap(hump=>laneCrossings(route,hump,hump.width/2));
   return {...route,humpStops,otherStation,townZones:townIntervals(route,towns),junctions:buildJunctions(route)};
 }
-function laneCrossings(route,crossing,halfWidth){
+function laneCrossings(route,crossing,halfWidth,openLane=false){
   const {lane,lengths,cells,key,path}=route;
   const fx=Math.sin(crossing.angle),fz=Math.cos(crossing.angle);
   const nearest=[undefined,undefined];
@@ -168,7 +168,7 @@ function laneCrossings(route,crossing,halfWidth){
       const t=-(x*fx+z*fz)/along;
       if(t<0||t>1)continue;
       const offset=(x+t*dx)*fz-(z+t*dz)*fx;
-      if(crossing.kind==='accident'&&offset<0)continue;
+      if(crossing.kind==='accident'&&(offset<0)!==openLane)continue;
       const lateral=Math.abs(offset);
       const direction=along<0?0:1;
       if(lateral<=halfWidth&&lateral<(nearest[direction]?.lateral??Infinity)){
@@ -201,16 +201,36 @@ function driverTemperament(id){
   const score=(Math.imul(id,73)>>>0)%100;
   return score<55?'polite':score<84?'indifferent':'inconsiderate';
 }
-function steerThroughWorks(car,zone){
+// The regular braking model follows the lane centre. During a diversion
+// also look down the actual bypass for riders entering after reservation.
+function bypassClearance(car,zone,bikes,shape){
+  const s=Math.sin(zone.angle),c=Math.cos(zone.angle);
+  const z=(car.x-zone.x)*s+(car.z-zone.z)*c;
+  const direction=Math.sign(Math.cos(car.heading-zone.angle));
+  const width=zone.width??9.6;
+  let space=Infinity;
+  for(const bike of bikes){
+    const dx=bike.x-zone.x,dz=bike.z-zone.z;
+    const forward=dx*s+dz*c,gap=(forward-z)*direction;
+    if(gap<=0||Math.abs(forward)>mergeEnd||gap>55)continue;
+    const x=dx*c-dz*s;
+    const path=bypassOffset(zone.kind,width,forward,-direction*width/4);
+    if(Math.abs(x-path)<shape.w+(bike.vehicleId==='saveiro'?1.2:.85))
+      space=Math.min(space,Math.max(0,gap-shape.l-4));
+  }
+  return space;
+}
+
+function steerAroundBlock(car,zone){
   const s=Math.sin(zone.angle),c=Math.cos(zone.angle);
   const dx=car.x-zone.x,dz=car.z-zone.z;
   const z=dx*s+dz*c;
   if(Math.abs(z)>=mergeEnd)return false;
   const x=dx*c-dz*s,width=zone.width??9.6;
-  const delta=corridor(width,z,x)-x;
+  const delta=bypassOffset(zone.kind,width,z,x)-x;
   const relative=car.heading-zone.angle;
   const slope=Math.tan(relative);
-  const derivative=corridor(width,z+.5,x+.5*slope)-corridor(width,z-.5,x-.5*slope);
+  const derivative=bypassOffset(zone.kind,width,z+.5,x+.5*slope)-bypassOffset(zone.kind,width,z-.5,x-.5*slope);
   car.x+=delta*c;
   car.z-=delta*s;
   car.heading+=Math.atan(derivative)-Math.atan(slope);
@@ -378,37 +398,66 @@ export class TrafficSimulation {
     return {speedLimit,braking,lead};
   }
   setClosure(closure){
-    if(this.closure===closure)return;
+    const old=this.closure;
+    if(old===closure||old&&closure&&old.kind===closure.kind&&old.x===closure.x&&old.z===closure.z&&
+       old.angle===closure.angle&&old.width===closure.width)return;
     this.closure=closure;
     this.crossingCar=undefined;
     this.closureStops=[];
+    this.openStops=[];
     if(!closure)return;
-    this.closureStops=laneCrossings(this.route,closure,((closure.width??9.6)+1)/2);
+    const halfWidth=((closure.width??9.6)+1)/2;
+    this.closureStops=laneCrossings(this.route,closure,halfWidth);
+    if(closure.kind==='accident')this.openStops=laneCrossings(this.route,closure,halfWidth,true);
   }
-  reserveCorridor(){
-    const gaps=new Map();
+  reserveCorridor(bikes){
+    const gaps=new Map(),opposing=new Map();
     const {starts,total}=this.route.path;
     for(const car of this.cars){
       const position=starts[car.segment]+car.offset;
-      for(const stop of this.closureStops){
-        const gap=(stop-position+total+total/2)%total-total/2;
-        if(Math.abs(gap)<Math.abs(gaps.get(car)??Infinity))gaps.set(car,gap);
-      }
+      const nearest=stops=>{
+        let distance=Infinity;
+        for(const stop of stops){
+          const gap=(stop-position+total+total/2)%total-total/2;
+          if(Math.abs(gap)<Math.abs(distance))distance=gap;
+        }
+        return distance;
+      };
+      const blocked=nearest(this.closureStops),open=nearest(this.openStops);
+      if(Math.abs(open)<Math.abs(blocked))opposing.set(car,open);
+      else if(Number.isFinite(blocked))gaps.set(car,blocked);
     }
     // Keep the single lane reserved until the rear clears the opposite merge.
-    if(gaps.get(this.crossingCar)>=-mergeEnd-5)return gaps;
-    this.crossingCar=undefined;
-    let nearest=65;
-    for(const [car,gap] of gaps){
-      if(gap>=0&&gap<nearest){nearest=gap;this.crossingCar=car}
+    if((gaps.get(this.crossingCar)??-Infinity)<-mergeEnd-5){
+      this.crossingCar=undefined;
+      let nearest=65;
+      for(const [car,gap] of gaps){
+        if(gap>=0&&gap<nearest){nearest=gap;this.crossingCar=car}
+      }
+      if(this.crossingCar&&this.closure.kind==='accident'){
+        // Through traffic has priority. Never make an approaching vehicle
+        // brake inside its stopping distance to let someone borrow its lane.
+        const busy=[...opposing].some(([car,gap])=>gap>=-mergeEnd-5&&
+          gap<mergeEnd+10+car.speed*1.5+car.speed**2/(2*car.braking));
+        const zone=this.closure,s=Math.sin(zone.angle),c=Math.cos(zone.angle);
+        const rider=bikes.some(b=>{
+          const dx=b.x-zone.x,dz=b.z-zone.z,x=dx*c-dz*s,z=dx*s+dz*c;
+          if(x>0||x<-(zone.width??9.6)/2-1)return false;
+          const approach=(b.speed??0)*Math.cos((b.heading??0)-zone.angle);
+          return Math.abs(z)<mergeEnd+5||z*approach<0&&Math.abs(z)<mergeEnd+Math.abs(approach)*12;
+        });
+        if(busy||rider)this.crossingCar=undefined;
+      }
     }
+    // Only hold new arrivals after the yielding driver has committed.
+    if(this.crossingCar)for(const [car,gap] of opposing)gaps.set(car,gap);
     return gaps;
   }
   step(players,now,soloHeading,bikes=players,closures=[]){
     const dt=this.last?Math.min(1,Math.max(0,(now-this.last)/1000)):0;
     this.last=now;
-    this.setClosure(closures.find(event=>['closure','tree','accident','animals'].includes(event.kind)));
-    const works=this.closure?.kind==='closure'?this.reserveCorridor():undefined;
+    this.setClosure(closures[0]);
+    const works=this.closure&&this.closure.kind!=='animals'?this.reserveCorridor(bikes):undefined;
     const following=this.following();
     const yields=junctionStops(this,bikes,dt);
     // Sense and reserve before moving anyone. The room is authoritative, and
@@ -472,6 +521,8 @@ export class TrafficSimulation {
       }
       target=Math.min(target,response.speedLimit);
       let stopSpace=yields.get(c.id)??Infinity;
+      const zone=c===this.crossingCar?this.closure:c.finishingZone;
+      if(zone)stopSpace=Math.min(stopSpace,bypassClearance(c,zone,bikes,shape));
       const position=this.route.path.starts[c.segment]+c.offset;
       let humpGap=Infinity;
       const clearHump=HUMP_HALF_LENGTH+Math.max(shape.frontAxle,shape.rearAxle);
@@ -492,8 +543,7 @@ export class TrafficSimulation {
           target=Math.min(target,Math.sqrt(6**2+2*c.braking*Math.max(0,gap-mergeEnd)));
       }else for(const stop of this.closureStops){
         const gap=(stop-position+this.route.path.total)%this.route.path.total;
-        const buffer=this.closure.kind==='accident'?11:8;
-        if(gap<180)stopSpace=Math.min(stopSpace,Math.max(0,gap-buffer-(shape.l-TRAFFIC_CAR.l)));
+        if(gap<180)stopSpace=Math.min(stopSpace,Math.max(0,gap-8-(shape.l-TRAFFIC_CAR.l)));
       }
       if(Number.isFinite(stopSpace)){
         const reaction=c.braking*1.45;
@@ -545,8 +595,7 @@ export class TrafficSimulation {
         c.heading+=Math.atan(c.pass?.slope??0);
       }
       // Finish the curve even if the cones despawn mid-crossing.
-      const zone=c===this.crossingCar?this.closure:c.finishingZone;
-      if(zone)c.finishingZone=steerThroughWorks(c,zone)?zone:undefined;
+      if(zone)c.finishingZone=steerAroundBlock(c,zone)?zone:undefined;
       if(travel>.001&&(!truck||wasPassing||zone)){
         const turn=c.heading-previousHeading;
         c.steer=Math.max(-.55,Math.min(.55,Math.atan((shape.frontAxle+shape.rearAxle)*Math.atan2(Math.sin(turn),Math.cos(turn))/travel)));

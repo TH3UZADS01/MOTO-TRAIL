@@ -842,7 +842,7 @@ export function createGameServer({
           )
         )
           return;
-        if(guarded&&room.traffic?.cars.some(car=>
+        if(room.traffic?.cars.some(car=>
           Math.hypot(car.x-e.x,car.z-e.z)<c.closureTrafficClearance))return;
         events.push({
           kind: e.kind,
