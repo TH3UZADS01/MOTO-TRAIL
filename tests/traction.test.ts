@@ -276,7 +276,10 @@ test('road samples, engine braking, sand climb and mixed contacts work on each b
    return r;
   }
   assert.ok(run('areia',.07,1).speed<run('terra',0,1).speed);
-  const coast=run('terra',0,0);assert.ok(coast.rearContact.slipRatio<0&&coast.engine.engineBrakeTorque>0);
+  const coast=run('terra',0,0);
+  const driven=spec.id==='saveiro'?coast.frontContact:coast.rearContact;
+  assert.ok(driven.slipRatio<0&&coast.engine.engineBrakeTorque>0,spec.id);
+  if(spec.id==='saveiro')assert.equal(coast.rearContact.slipRatio,0);
   for(const kind of ['asfalto','cascalho','lama'] as const)run(kind,0,1);
   const r=run('asfalto',0,1);
   r.heading=0;const middle=r.z;r.sandAt=(_x,z)=>z>middle;

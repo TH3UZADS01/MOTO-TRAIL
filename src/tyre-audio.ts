@@ -1,7 +1,7 @@
 import type {Ride} from './riding';
 import type {WheelContact} from './traction';
 
-export type TyreState=Pick<Ride,'speed'|'frontContact'|'rearContact'|'frontBrakeSlip'|'burnoutSpeed'|'drift'|'fallen'>;
+export type TyreState=Pick<Ride,'speed'|'frontContact'|'rearContact'|'frontBrakeSlip'|'burnoutSpeed'|'drift'|'fallen'>&{spec?:Pick<Ride['spec'],'id'>};
 const files={roll:'gravel.mp3',dirt:'braking-on-gravel.mp3',slide:'slide.wav'};
 type Track=keyof typeof files;
 const clamp=(x:number)=>Math.max(0,Math.min(1,x));
@@ -14,7 +14,8 @@ export function tyreMix(ride?:TyreState){
  for(const wheel of [ride.frontContact,ride.rearContact]){
   if(wheel.normalLoad<=0)continue;
   const rear=wheel===ride.rearContact;
-  const spin=rear?ride.burnoutSpeed:0;
+  const driven=ride.spec?.id==='saveiro'?!rear:rear;
+  const spin=driven?ride.burnoutSpeed:0;
   const lock=rear?(ride.drift.active?1:0):ride.frontBrakeSlip;
   const slip=Math.max(Math.abs(wheel.slipRatio),Math.abs(wheel.lateralSlip),lock);
   const skid=Math.max(clamp(spin/7),clamp((slip-.16)/.48)*clamp((speed-.6)/4));

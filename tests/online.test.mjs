@@ -653,7 +653,7 @@ test('extra-long gearing and isolated bad poses do not force a new session',asyn
  const {port}=await game.listen(0),a=await client(port),b=await client(port);
  t.after(async()=>{a.ws.terminate();b.ws.terminate();await game.close();rmSync(dir,{recursive:true,force:true})});
  a.send(hello('create','Ana'));const host=await a.wait(m=>m.type==='welcome');
- assert.equal(host.speedVersion,2);
+ assert.equal(host.speedVersion,3);
  b.send(hello('join','Beto',{code:host.code}));await b.wait(m=>m.type==='welcome');
  let sequence=0;
  for(const [vehicleId,kmh] of [['cg150',155],['xt660r',192],['ktm450',190]]){
@@ -661,6 +661,9 @@ test('extra-long gearing and isolated bad poses do not force a new session',asyn
   a.send({type:'state',state:frame});
   await b.wait(m=>m.type==='snapshot'&&m.players.some(p=>p.id===host.id&&p.state.sequence===frame.sequence&&p.state.speed===frame.speed));
  }
+ const reverse={...state(-310,sequence++),vehicleId:'saveiro',gear:-1,speed:-5};
+ a.send({type:'state',state:reverse});
+ await b.wait(m=>m.type==='snapshot'&&m.players.some(p=>p.id===host.id&&p.state.gear===-1&&p.state.speed===-5));
  a.send({type:'state',state:{...state(-310,sequence++),speed:999}});
  assert.equal((await a.wait(m=>m.type==='error')).fatal,false);
  a.send({type:'state',state:state(-309,sequence)});

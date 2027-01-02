@@ -4,7 +4,7 @@ import {finishes,validKit,validMirror} from '../src/custom-kit.mjs';
 import {bedCapacity,normalizeBed} from '../src/parking.mjs';
 import {blockedBay,fleets,parkingCommand,restoreParking,releaseGuestBikes,validRegistration} from './parking.mjs';
 import {RoomTraffic} from './traffic.mjs';
-import {roomSpeedLimit,speedVersion} from '../src/ride-limits.mjs';
+import {reverseLimit,roomSpeedLimit,speedVersion} from '../src/ride-limits.mjs';
 import {reservationMs, trackReturnPoint, parkedState, checkpoint} from './ride-reservation.mjs';
 import {roomMotocross} from './motocross.mjs';
 import {motocrossTimingVersion} from '../src/motocross-results.mjs';
@@ -173,7 +173,7 @@ export function validState(s) {
       (Number.isSafeInteger(s.revMatchSequence) && s.revMatchSequence >= 0)) &&
     (s.brake === undefined || finite(s.brake, 0, 1)) &&
     (s.gear === undefined ||
-      (Number.isSafeInteger(s.gear) && s.gear >= 0 && s.gear <= 6)) &&
+      (Number.isSafeInteger(s.gear) && s.gear >= (s.vehicleId==='saveiro'?-1:0) && s.gear <= 6)) &&
     (s.rpm === undefined || finite(s.rpm, 0, rpmLimit[s.vehicleId])) &&
     finite(s.x, -39970, 39970) &&
     finite(s.z, -39970, 39970) &&
@@ -183,7 +183,7 @@ export function validState(s) {
     finite(s.lean, -0.8, 0.8) &&
     finite(s.steer, -1, 1) &&
     (s.barAngle === undefined || finite(s.barAngle, -.7, .7)) &&
-    finite(s.speed,-1.3,roomSpeedLimit(s.vehicleId)) &&
+    finite(s.speed,-reverseLimit(s.vehicleId),roomSpeedLimit(s.vehicleId)) &&
     Number.isSafeInteger(s.sequence) &&
     s.sequence >= 0
   );
@@ -930,7 +930,7 @@ export function createGameServer({
       if(hit){
         const fresh=hit.carId!==lastCarId || now-lastContactAt>450;
         const fall=fresh && hit.fallen && state.vehicleId!=='saveiro';
-        const speed=Math.max(-1.3,Math.min(Math.max(0,state.speed),hit.vx*Math.sin(state.heading)+hit.vz*Math.cos(state.heading)));
+        const speed=Math.max(-reverseLimit(state.vehicleId),Math.min(Math.max(0,state.speed),hit.vx*Math.sin(state.heading)+hit.vz*Math.cos(state.heading)));
         const event={type:'trafficImpact',id:++room.contacts.sequence,playerId:member.id,
           carId:hit.carId,kind:hit.kind,intensity:hit.intensity,fallen:fall,
           x:hit.x,z:hit.z,nx:hit.nx,nz:hit.nz,vx:hit.vx,vz:hit.vz,speed};

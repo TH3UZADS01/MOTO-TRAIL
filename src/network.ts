@@ -1,6 +1,6 @@
 import type {Camp,CampOp,CampResult} from './camp.mjs';
 import {normalizeBed,type Fleet,type Request} from './parking.mjs';
-import {roomSpeedLimit,speedVersion} from './ride-limits.mjs';
+import {reverseLimit,roomSpeedLimit,speedVersion} from './ride-limits.mjs';
 import type {BikeStyle} from './bike-style';
 import type {HandLevers} from './rider-hand';
 import type {RoadNotice} from './road-events';
@@ -267,7 +267,7 @@ export class RideNetwork {
     clearTimeout(this.timer);if(m.world!==WORLD||!m.instance||m.reservationMs!==300000){this.fail('Versão diferente do servidor. Recarregue o jogo.');return}
     if(type==='resume'&&(this.session?.instance!==m.instance||this.session?.id!==m.id||this.session?.code!==m.code)){this.finishRecovery('closed');return}
     this.modernAppearance=m.appearanceVersion>=2;
-    this.wireVersion=m.speedVersion===speedVersion?speedVersion:1;
+    this.wireVersion=m.speedVersion===speedVersion?speedVersion:m.speedVersion===2?2:1;
     this.acknowledged=-1;this.retryIndex=0;this.lastSent=-Infinity;
     this.customMirrors=m.customMirrors===true;
     this.expeditionJacket=m.expeditionJacket===true;
@@ -432,7 +432,8 @@ export class RideNetwork {
   this.lastSent=now;
   const appearance=this.modernAppearance?state:legacyAppearance(state);
   const {braking,mechanical,...rest}=appearance;
-  rest.speed=Math.max(-1.3,Math.min(roomSpeedLimit(rest.vehicleId,this.wireVersion),rest.speed));
+  if(this.wireVersion<3&&rest.gear===-1)rest.gear=0;
+  rest.speed=Math.max(-reverseLimit(rest.vehicleId,this.wireVersion),Math.min(roomSpeedLimit(rest.vehicleId,this.wireVersion),rest.speed));
   if(rest.burnoutSpeed!==undefined)rest.burnoutSpeed=Math.min(rest.burnoutSpeed,50);
   // Trail suspension and slow counterweight can exceed the room's visual
   // limits. Clamp only the transmitted copy, never the local simulation.

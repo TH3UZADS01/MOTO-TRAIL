@@ -149,7 +149,11 @@ test('CBS adds capped rear braking without activating drift',()=>{
   };
   const frontOnly=make(false),combined=make(true);
   assert.ok(combined.speed<frontOnly.speed,`${spec.id} turn=${turn}`);
-  if(turn)assert.ok(Math.abs(combined.heading)>0&&Math.abs(combined.lean)>0);
+  if(turn){
+   assert.ok(Math.abs(combined.heading)>0);
+   if(spec.id==='saveiro')assert.equal(combined.lean,0);
+   else assert.ok(Math.abs(combined.lean)>0);
+  }
   assert.equal(combined.drift.active,false);
  }
  const partial=(cbs:boolean)=>{

@@ -1,3 +1,4 @@
+import {reverseLimit} from './ride-limits.mjs';
 import {courierTraffic} from './couriers.mjs';
 import {TrafficSimulation,buildTrafficRoute} from '../server/traffic-core.mjs';
 import {TrafficContacts} from '../server/traffic-contacts.mjs';
@@ -32,7 +33,7 @@ export class SoloTraffic {
     }
     const hit=this.contacts.detect(this.previous,state,this.lastContactClock,this.clock);
     if(hit){
-      const speed=Math.max(-1.3,Math.min(Math.max(0,state.speed),hit.vx*Math.sin(state.heading)+hit.vz*Math.cos(state.heading)));
+      const speed=Math.max(-reverseLimit(state.vehicleId),Math.min(Math.max(0,state.speed),hit.vx*Math.sin(state.heading)+hit.vz*Math.cos(state.heading)));
       ride.applyTrafficImpact({...hit,speed});
       Object.assign(state,{x:ride.x,z:ride.z,speed:ride.speed,fallen:ride.fallen});
     }

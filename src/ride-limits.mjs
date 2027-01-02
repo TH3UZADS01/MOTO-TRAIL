@@ -1,6 +1,9 @@
 // Wire limits in m/s, including extra-long final drives. Older servers
 // disconnect on the first sample above their original per-model limit.
-export const speedVersion=2;
+export const speedVersion=3;
+export function reverseLimit(id,version=speedVersion){
+ return id==='saveiro'&&version>=3?5:1.3;
+}
 export function roomSpeedLimit(id,version=speedVersion){
  switch(id){
   case 'gsx750':return 90;

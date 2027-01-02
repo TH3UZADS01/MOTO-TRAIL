@@ -204,7 +204,7 @@ export class RemoteRiders {
    p.bike.touring.occupy(petActive||this.occupiedSeats.has(id));
    p.bike.pet.setUnlocked(petActive);
    if(petActive)p.bike.pet.update(T.MathUtils.lerp(s.bodyLean??0,e.bodyLean??0,u), Number(e.braking??false), dt);
-   if(!e.fallen)p.bike.roll((p.connected?(e.frontWheelSpeed??e.speed):0)*dt,false,(p.connected?(burnout||(e.rearWheelSpeed??e.speed)):0)*dt);
+   if(!e.fallen)p.bike.roll((p.connected?(e.frontWheelSpeed??e.speed):0)*dt,false,(p.connected?(p.bike.pickup?(e.rearWheelSpeed??e.speed):burnout||(e.rearWheelSpeed??e.speed)):0)*dt);
    hideVehicle(p.bike,!!e.stored||!!e.inBed);
    const distance=listener?listener.distanceTo(e.crash?p.bike.body.position:p.bike.root.position):0;
    const head=p.bike.headlight?.light,tail=p.bike.brakeLight.glow;
@@ -226,7 +226,7 @@ export class RemoteRiders {
    }
    const riding=p.connected&&!e.fallen&&!e.walker;
    const soil=riding&&distance<85?contactSurface(e.x,e.z):'asfalto';
-   p.smoke.update(soil,riding?(burnout||e.speed):0,p.bike.wheels[0],e.heading,dt,riding&&(!!e.drifting||burnout>0),0,0,distance,true,wet);
+   p.smoke.update(soil,riding?(burnout||e.speed):0,p.bike.wheels[p.bike.pickup&&!e.drifting?1:0],e.heading,dt,riding&&(!!e.drifting||burnout>0),0,0,distance,true,wet);
    if(e.walker)p.label.position.set(e.walker.x,e.walker.y,e.walker.z);else p.label.position.copy(p.bike.root.position);p.label.position.y+=2.1;
   }
   for(const p of this.peers.values()){

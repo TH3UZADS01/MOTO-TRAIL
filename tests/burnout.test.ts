@@ -8,7 +8,7 @@ import {seatedCornerLean} from '../src/rider-posture';
 import {createBike,disposeBike} from '../src/vehicle-models';
 
 test('a stationary burnout spins the rear wheel and pivots around the inside boot',()=>{
- for(const spec of vehicles)for(const turn of [-1,0,1]){
+ for(const spec of vehicles.filter(v=>v.id!=='saveiro'))for(const turn of [-1,0,1]){
   const ride=new Ride();ride.spec=spec;
   const boot=()=>({
    x:ride.x+(turn||1)*.48*Math.cos(ride.heading)+.05*Math.sin(ride.heading),
@@ -37,7 +37,7 @@ test('a stationary burnout spins the rear wheel and pivots around the inside boo
 });
 
 test('quick turns counterbalance outwards with hands on the bars and the inside boot at the pivot',()=>{
- for(const spec of vehicles){
+ for(const spec of vehicles.filter(v=>v.id!=='saveiro')){
   const bike=createBike(spec.id),rig=bike.riderRig;
   try{
    for(const side of [-1,1]){
@@ -102,7 +102,8 @@ test('full throttle burnouts pulse the limiter without shifting or moving',()=>{
   const ride=new Ride();ride.spec=spec;
   let cuts=0,open=0;
   for(let i=0;i<120;i++){
-   ride.step(1/60,1,1,0,[],false,0,automatic);
+   const handbrake=spec.id==='saveiro';
+   ride.step(1/60,1,handbrake?0:1,0,[],false,0,automatic,false,0,handbrake);
    if(ride.engine.limiting)ride.engine.cutting?cuts++:open++;
   }
   assert.ok(cuts>5&&open>5,spec.id);

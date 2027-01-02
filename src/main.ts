@@ -1214,6 +1214,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     ride.resetBody();
     ride.contact();
     sound.vehicle = id;
+    updateTransmissionUi();
     camera.initialized = false;
     el("vehicle-current").textContent =
       "Veículo atual · " + ride.spec.name;
@@ -1250,7 +1251,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     syncCruiseIndicator();
   }
   function toggleCruise(manualHeld=false) {
-    if (!playing || !foot.riding || ride.fallen || ride.gear===0 ||
+    if (!playing || !foot.riding || ride.fallen || ride.gear<=0 ||
       !ride.engine.running || ride.fuel.get(ride.spec.id)<=0) {
       notify("Controle de cruzeiro indisponível");
       return;
@@ -1388,6 +1389,12 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   function updateTransmissionUi() {
     const manual = settings.transmission === "manual";
     el("touch-shifts").classList.toggle("hidden", !manual);
+    if(ride.spec.id==='saveiro'){
+      transmissionControls.textContent=manual
+        ? 'Com o carro parado, use PageDown ou ↓ para reduzir de 1ª para N e R. PageUp ou ↑ para voltar.'
+        : 'Segure Q, B no controle ou Ré na tela para dar ré. Solte para parar.';
+      return;
+    }
     transmissionControls.textContent = manual
       ? "Manual: PageUp/PageDown ou direcional ↑/↓ no controle. Parado em 1ª, reduza para N."
       : "Automático: ao empurrar para pegar no tranco, segure a embreagem para engatar a 2ª.";
@@ -2383,7 +2390,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       temp.spec=getVehicle(s.vehicleId);
       temp.x=s.x;temp.y=s.y;temp.z=s.z;temp.heading=s.heading;
       temp.engine.reset(temp.spec.idleRpm);temp.engine.ignition='running';temp.contact();
-      if(s.gear!==undefined&&s.gear>=0&&s.gear<=temp.spec.gears)temp.gear=s.gear;
+      if(s.gear!==undefined&&s.gear>=(temp.spec.id==='saveiro'?-1:0)&&s.gear<=temp.spec.gears)temp.gear=s.gear;
       if(event.fuel!==undefined)temp.fuel.limitTo(s.vehicleId,event.fuel);
       const stored=foot.stored;
       foot.stored=false;
@@ -3688,7 +3695,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
           foot.riding &&
           ride.fuel.get(ride.spec.id) > 0 &&
           (keys.has("KeyQ") || pad.push || touchInputs.push),
-        brake = push ? 0 : brakeRequest,
+        brake = push&&!bike.pickup ? 0 : brakeRequest,
         manualBodyInput =
           (keys.has("KeyI") || touchInputs.forward ? 1 : 0) -
             (keys.has("KeyK") || touchInputs.back ? 1 : 0) || pad.body,
@@ -3707,7 +3714,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       let bodyInput = postureControl.bodyInput;
       if (cruise.active) {
         cruise.observeManualThrottle(manualThrottle > 0);
-        if (brake > 0) deactivateCruise();
+        if (brake > 0 || push) deactivateCruise();
         if (
           !foot.riding ||
           ride.fallen ||
@@ -4137,7 +4144,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       bike.roll(
         ride.frontWheelSpeed * dt,
         false,
-        (ride.burnoutSpeed || ride.rearWheelSpeed) * dt,
+        (bike.pickup?ride.rearWheelSpeed:ride.burnoutSpeed || ride.rearWheelSpeed) * dt,
       );
     // Pose updates deploy the stand, so apply storage visibility last.
     if(bike.pickup)showBed(bike,network.active?network.parking.find(p=>p.owner===garageOwner())?.bed:soloBed);
@@ -4152,7 +4159,9 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         if(progress>=1){lifting=undefined;crashView.reset();ride.liftHere()}
       }
     }
-    const contact = ride.rearContact.surface;
+    const frontSpin=bike.pickup&&!ride.drift.active;
+    const tyre=frontSpin?ride.frontContact:ride.rearContact;
+    const contact = tyre.surface;
     const effects=ride.equipment.maintenance&&oilEffects(ride.spec.id,ride.equipment.maintenance);
     showOil(ride,effects,!foot.stored&&!ride.fallen,playing?dt:0);
     bike.touring.oilLight(!!effects&&ride.engine.running&&oilLamp(effects,ride.lean,ride.pitch,performance.now()/1000));
@@ -4162,19 +4171,19 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     sound.oilRoughness=effects?.rough??0;
     const rearWet=stream.update(ride,playing?dt:0,foot.riding&&!ride.fallen);
     tireParticles.update(
-      ride.rearContact.puddle>.22?'spray':contact,
+      tyre.puddle>.22?'spray':contact,
       ride.burnoutSpeed || ride.speed,
-      bike.wheels[0],
+      bike.wheels[frontSpin?1:0],
       ride.heading,
       dt,
       ride.drift.active || ride.burnoutSpeed > 0,
-      ride.rearContact.slipRatio,
+      tyre.slipRatio,
       ride.suspension.acceleration,
       Math.hypot(
         camera.camera.position.x - ride.x,
         camera.camera.position.z - ride.z,
       ),
-      playing && foot.riding && !ride.fallen && ride.rearWheelGrounded && !rearWet,
+      playing && foot.riding && !ride.fallen && (frontSpin?ride.frontWheelGrounded:ride.rearWheelGrounded) && !rearWet,
       weather.wet,
     );
     remoteRiders.render(now,dt,day.night,camera.camera.position,network.session?.id,bike,network.passengerOf,weather.wet);
@@ -4396,15 +4405,16 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     const pushMode=pushGears();
     el('touch-shifts').classList.toggle('hidden',!pushMode&&settings.transmission!=='manual');
     const pushLabel=pushMode?'Embreagem':'Ré';
-    if(reverseTouch.textContent!==pushLabel){
+    if(reverseTouch.textContent!==pushLabel||reverseTouch.dataset.vehicle!==ride.spec.id){
+      reverseTouch.dataset.vehicle=ride.spec.id;
       reverseTouch.textContent=pushLabel;
-      reverseTouch.setAttribute('aria-label',pushMode?'Segurar a embreagem':'Empurrar para trás');
+      reverseTouch.setAttribute('aria-label',pushMode?'Segurar a embreagem':bike.pickup?'Segurar para dar ré':'Empurrar para trás');
     }
     const gearText = pushMode&&foot.mode==='PUSHING'?('EMPURRANDO · '+(ride.gear||'N')+' · '+bumpSpeed(ride.spec.id)+' km/h p/ tranco'):!foot.riding
       ? network.passengerOf ? "GARUPA" : foot.mode === "PUSHING" ? "EMPURRANDO" : "A PÉ"
-      : ride.speed < -0.02
+      : !bike.pickup && ride.speed < -0.02
         ? "EMPURRANDO"
-        : `${ride.spec.gears === 1 ? "SEM CÂMBIO" : `${ride.gear || "N"} · ${settings.transmission === "automatic" ? "AUTO" : "MANUAL"}`} · ${Math.round(ride.engine.indicatedRpm / 100) * 100} RPM${ride.engine.limiting ? " · CORTE" : ""}${ride.engine.lugging ? " · ENGASGANDO" : ""}${ride.drift.active && ride.speed > 0.5 ? " · DERRAPADA" : ""}`;
+        : `${ride.spec.gears === 1 ? "SEM CÂMBIO" : `${ride.gear===-1?"R":ride.gear || "N"} · ${settings.transmission === "automatic" ? "AUTO" : "MANUAL"}`} · ${Math.round(ride.engine.indicatedRpm / 100) * 100} RPM${ride.engine.limiting ? " · CORTE" : ""}${ride.engine.lugging ? " · ENGASGANDO" : ""}${ride.drift.active && ride.speed > 0.5 ? " · DERRAPADA" : ""}`;
     const submerged=!ride.engine.running&&!ride.fallen&&(fordContact||foot.mode==='PUSHING')&&ride.intakeSubmerged;
     const status=submerged?'0 RPM · ENTRADA DE AR SUBMERSA':gearText;
     if (gearIndicator.textContent !== status) gearIndicator.textContent = status;
@@ -4565,7 +4575,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     const shafts=activeEffects?rideEffects.visibleShafts(camera.camera,sun,
       dayCycle.sunlight*shaftAmount(day.elevation,forestDensity,weather.clouds,weather.mist)):0;
     const blur=rideEffects.renderScene(renderer,scene,camera.camera,blurAmount,now,shafts,
-      motionEnabled&&!ride.fallen?bike:undefined,ride.burnoutSpeed||ride.rearWheelSpeed,ride.frontWheelSpeed);
+      motionEnabled&&!ride.fallen?bike:undefined,bike.pickup?ride.rearWheelSpeed:ride.burnoutSpeed||ride.rearWheelSpeed,ride.frontWheelSpeed);
     world.restoreView();
     const sceneEnd=performancePanel.enabled?performance.now():0;
     rideEffects.render(renderer,camera.camera,sun,foot.riding?bike.root.position:null,blur,shafts,settings.quality,ride.heading,ride.pitch);

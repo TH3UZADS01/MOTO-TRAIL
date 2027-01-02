@@ -54,7 +54,7 @@ export function saveiroInstruments(body:T.Group){
   if(power){
    ctx.fillStyle='#e2f5ff';ctx.textAlign='center';ctx.font='bold 94px Arial';ctx.fillText(String(v),120,93);
    ctx.font='bold 30px Arial';ctx.fillText('km/h',120,130);
-   ctx.font='bold 68px Arial';ctx.fillText(gear?String(gear):'N',120,205);
+   ctx.font='bold 68px Arial';ctx.fillText(gear===-1?'R':gear?String(gear):'N',120,205);
    if(high){ctx.fillStyle='#49baff';ctx.font='bold 27px Arial';ctx.fillText('D',40,191);for(let i=0;i<3;i++)ctx.fillRect(11,172+i*7,16,3)}
    for(let i=0;i<10;i++){
     ctx.fillStyle=i>=bars?'#253643':reserve?'#ffac32':'#deefff';

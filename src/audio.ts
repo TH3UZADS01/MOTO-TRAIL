@@ -1221,7 +1221,7 @@ export class Sound {
     const looseSlip =
       rearContact && rearContact.surface !== "asfalto" && rearContact.surface !== "paralelepipedo"
         ? Math.max(
-            Math.abs(rearContact.slipRatio),
+            Math.abs(spec.id==='saveiro'?frontContact?.slipRatio??0:rearContact.slipRatio),
             Math.abs(frontContact?.lateralSlip ?? 0),
           )
         : 0;

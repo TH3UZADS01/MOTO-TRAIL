@@ -161,3 +161,66 @@ test('Passageiro entra e sai pela direita mesmo com a moto longe ou na caçamba'
   }
  }finally{disposeBike(guest);disposeBike(truck)}
 });
+
+function flatSaveiro(){
+ const r=new Ride(()=>0);
+ r.spec=getVehicle('saveiro');r.heading=0;r.contact();r.sampleContact=()=>'asfalto';
+ return r;
+}
+
+test('Ré pelo atalho freia antes de engatar, manobra e para ao soltar',()=>{
+ const r=flatSaveiro();
+ r.speed=8;
+ r.step(1/60,0,0,0,[],true);
+ assert.ok(r.speed>0&&r.gear===1);
+ for(let i=0;i<120;i++)r.step(1/60,0,0,0,[],true);
+ assert.equal(r.gear,-1);
+ const z=r.z;
+ for(let i=0;i<180;i++)r.step(1/60,0,0,.2,[],true);
+ assert.ok(!r.pushing&&r.speed<-4&&r.speed>=-5);
+ assert.ok(r.z<z&&r.heading<0&&r.frontWheelSpeed<0&&r.rearWheelSpeed<0);
+ assert.ok(r.engine.rpm>r.spec.idleRpm);
+ for(let i=0;i<150;i++)r.step(1/60,0,0,0,[]);
+ assert.equal(r.speed,0);assert.equal(r.gear,1);
+ r.engine.stop();
+ for(let i=0;i<60;i++)r.step(1/60,0,0,0,[],true);
+ assert.equal(r.speed,0);
+});
+
+test('Câmbio manual da Saveiro permite N → R → N somente parada',()=>{
+ const r=flatSaveiro();r.gear=0;
+ const shift=(d:-1|1)=>r.engine.requestShift(d,r.speed,r.spec,r.topSpeed);
+ const tick=(gas:number,brake:number)=>r.step(1/60,gas,brake,0,[],false,0,false);
+ assert.ok(shift(-1));
+ for(let i=0;i<150;i++)tick(1,0);
+ assert.ok(r.speed<-2&&r.gear===-1);
+ assert.equal(shift(1),false);
+ for(let i=0;i<120;i++)tick(0,1);
+ assert.ok(shift(1));assert.equal(r.gear,0);
+});
+
+test('Saveiro traciona na frente e trava atrás com o freio de mão',()=>{
+ const r=flatSaveiro();
+ for(let i=0;i<90;i++)r.step(1/60,1,0,1,[],false,0,true,false,0,true);
+ assert.ok(r.frontWheelSpeed>1&&r.frontContact.slipRatio>.1);
+ assert.equal(r.rearWheelSpeed,0);assert.equal(r.rearContact.slipRatio,0);
+ assert.equal(r.heading,0);assert.equal(r.speed,0);
+ for(let i=0;i<60;i++)r.step(1/60,1,0,0,[]);
+ assert.ok(r.speed>0&&r.frontWheelSpeed>r.speed);
+ assert.equal(r.rearWheelSpeed,r.speed);
+});
+
+test('A Saveiro só ganha velocidade com as rodas dianteiras no chão',()=>{
+ for(const reverse of [false,true]){
+  const r=flatSaveiro();
+  Object.defineProperty(r,'frontWheelGrounded',{get:()=>false,configurable:true});
+  for(let i=0;i<60;i++)r.step(1/60,1,0,0,[],reverse);
+  assert.equal(r.speed,0);
+  assert.equal(r.rearWheelSpeed,0);
+  assert.ok(reverse?r.frontWheelSpeed<0:r.frontWheelSpeed>0);
+  Object.defineProperty(r,'frontWheelGrounded',{get:()=>true});
+  Object.defineProperty(r,'rearWheelGrounded',{get:()=>false});
+  for(let i=0;i<60;i++)r.step(1/60,1,0,0,[],reverse);
+  assert.ok(reverse?r.speed<0:r.speed>0);
+ }
+});

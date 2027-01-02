@@ -350,6 +350,7 @@ export class Powertrain {
   }
   getGearRatio(spec: VehicleSpec, gear = this.gear) {
     if (gear === 0) return 0;
+    if (gear === -1 && spec.id==='saveiro') return 3.18;
     return (
       spec.gearRatios[
         Math.max(0, Math.min(gear - 1, spec.gearRatios.length - 1))
@@ -510,6 +511,17 @@ export class Powertrain {
     _topSpeed: number,
   ) {
     if (spec.gears === 1 || this.shiftCooldown > 0) return false;
+    if(spec.id==='saveiro'&&(this.gear===-1||this.gear===0&&direction===-1)){
+      if(Math.abs(speed)>.001||this.gear===-1&&direction===-1)return false;
+      this.clearShiftPulse();
+      this.cancelBlip();
+      this.resetLeverRelease();
+      this.gear=direction===-1?-1:0;
+      this.clutch=0;
+      this.shiftCooldown=this.shiftDelay;
+      this.onGearShift?.();
+      return true;
+    }
     const next = clamp(this.gear + direction, 0, spec.gears);
     if(!this.running){
       if(next===this.gear||next===0&&Math.abs(speed)>.001)return false;
@@ -625,7 +637,8 @@ export class Powertrain {
     }
     const t = ENGINE_TUNING;
     dt = clamp(dt, 0, 0.1);
-    this.gear = clamp(this.gear, 1, spec.gears);
+    if(spec.id==='saveiro'&&this.gear===-1)automatic=false;
+    else this.gear = clamp(this.gear, 1, spec.gears);
     this.shiftCooldown = Math.max(0, this.shiftCooldown - dt);
     const speedKmh = Math.max(0, speed) * 3.6,
       gearMax = Math.min(topSpeed * 3.6, this.speedAtRedline(spec) * 3.6);
