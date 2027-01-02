@@ -26,7 +26,8 @@ type State=Pick<Career,'owned'|'carrier'|'completedFreights'|'finance'|'sleepHou
 export const unlocked=(s:State)=>!!s.carrier||s.owned.length>=3&&(s.completedFreights??0)>=30;
 export const lent=(s:Pick<State,'carrier'>,id:VehicleId)=>!!s.carrier?.crew.some(w=>w.bike===id);
 export const level=(c:Carrier,i:number)=>Math.min(5,candidates[i][1]+Math.floor(c.xp[i]/8));
-export const commission=(lv:number)=>30+lv*5;
+// The contract uses the candidate's starting level, including after rehiring.
+export const commission=(who:number)=>30+candidates[who][1]*5;
 export const total=(a:Account,who?:number)=>a.expenses.reduce((n,e)=>n+(who===undefined||e.who===who?e.amount:0),0);
 export const outstanding=(c:Carrier)=>c.closed&&!c.paid?total(c.closed):0;
 const zero=()=>candidates.map(()=>0);
@@ -74,7 +75,7 @@ export function dismiss(s:Career,who:number){
  c.crew=c.crew.filter(v=>v!==w);
 }
 export function quote(c:Carrier,who:number,j:Job,timing:1|2|3=3){
- const lv=level(c,who),percent=commission(lv),km=j.referenceKm!;
+ const lv=level(c,who),percent=commission(who),km=j.referenceKm!;
  const gross=Math.round(j.pay*100),fee=Math.round(gross*percent/100);
  // 90 km/h over the road distance, plus 17/14/11/8/5% at levels 1–5.
  // Keep the previous minimum for cloud profiles still validated by migration 039.
@@ -182,7 +183,7 @@ export function settle(s:Career){
  for(const w of c.crew){
   const t=w.trip,i=w.who;
   if(!t||remainingMs(t,ledger(s).time)>0)continue;
-  const lv=level(c,i),fee=Math.round(t.gross*commission(lv)/100),gross=t.gross+(t.event==='gorjeta'?Math.round(t.gross*.05):0);
+  const lv=level(c,i),fee=Math.round(t.gross*commission(i)/100),gross=t.gross+(t.event==='gorjeta'?Math.round(t.gross*.05):0);
   service(s,w,t,lv);
   c.book.sales[i]+=gross;c.book.fees[i]+=fee;c.book.count[i]++;c.xp[i]++;
   s.money+=(gross-fee)/100;

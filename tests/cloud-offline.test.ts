@@ -1039,6 +1039,30 @@ test('039 carrier validates dispatch and credits only one saved receipt',async t
  await change(settle);
  assert.equal(head.document.data.career.finance!.time,paused);
  assert.equal(head.document.data.career.money,before+315);
+ // Promote Caio in the test database and settle the next dispatch at 40%.
+ await pg.exec('reset role');
+ await pg.query("update public.moto_progress set document=jsonb_set(document,'{data,career,carrier,xp,1}','8') where owner_id=$1",[owner]);
+ await pg.exec(await readFile(new URL('../supabase/migrations/057_carrier_commission.sql',import.meta.url),'utf8'));
+ await pg.exec('set role authenticated');
+ head=(await a.read(owner))!;
+ const promotedTrip=async()=>{
+  await change(s=>{s.finance!.time+=dayMs});
+  await change(s=>delegate(s,1,job,.5));
+  await change(s=>{s.finance!.time=s.carrier!.crew[0].trip!.due});
+ };
+ await promotedTrip();
+ const adjust=(s:Career,cents:number)=>{
+  settle(s);
+  s.carrier!.book.fees[1]+=cents;
+  s.money-=cents/100;
+ };
+ await assert.rejects(change(s=>adjust(s,-1)),RejectedProgress);
+ await assert.rejects(change(s=>adjust(s,1)),RejectedProgress);
+ await change(settle);
+ assert.equal(head.document.data.career.money,before+420);
+ await promotedTrip();
+ await change(s=>adjust(s,875)); // Already queued by an older client at 45%.
+ assert.equal(head.document.data.career.money,before+516.25);
 });
 test('037 and 038 validate the Sunday fee, payouts across timing versions and a repeated or legacy write',async t=>{
  const seed=profileStore(storage(),null).read();

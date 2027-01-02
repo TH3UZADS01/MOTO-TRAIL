@@ -83,7 +83,7 @@ export function companyPage(root:HTMLElement,s:Career,api:CompanyApi,refresh:()=
  add('small','Até 3 fretes por pessoa ao dia. Escolha Delegar em um depósito. Sem salário fixo.');
  for(const {who,bike,trip} of c.crew){
   const card=add('article',''),lv=level(c,who),m=maintenanceFor(bike,s.garage[bike]);
-  add('b',candidates[who][0]+' · Nível '+lv+' · '+commission(lv)+'%',card);
+  add('b',candidates[who][0]+' · Nível '+lv+' · '+commission(who)+'%',card);
   const bar=add('progress','',card);bar.max=8;bar.value=lv===5?8:c.xp[who]%8;
   add('small',lv===5?'Nível máximo':bar.value+'/8 entregas para subir',card);
   if(trip?.event==='gorjeta')add('small','Gorjeta prevista · '+money(Math.round(trip.gross*.05)),card);
@@ -105,7 +105,7 @@ export function companyPage(root:HTMLElement,s:Career,api:CompanyApi,refresh:()=
  candidates.forEach(([name,,intro],i)=>{
   if(c.crew.some(w=>w.who===i))return;
   const row=add('article',''),lv=level(c,i);
-  add('b',name+' · Nível '+lv+' · '+commission(lv)+'%',row);
+  add('b',name+' · Nível '+lv+' · '+commission(i)+'%',row);
   add('small',intro,row);
   if(c.crew.length<2)choose(row,i);
  });

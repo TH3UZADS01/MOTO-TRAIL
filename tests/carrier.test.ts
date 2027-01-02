@@ -149,6 +149,20 @@ test('daily cap survives rehiring, new day resets and XP promotes',()=>{
   assert.throws(()=>delegate(s,0,freight()));
  }
  assert.equal(level(s.carrier!,0),2);
+ assert.equal(s.carrier!.book.fees[0],9*10535);
+});
+test('promotions keep the original commission on quotes and completed trips',()=>{
+ for(let who=0;who<5;who++){
+  const s=company(who),c=s.carrier!,job=freight(),initial=quote(c,who,job);
+  c.xp[who]=32;
+  const promoted=quote(c,who,job);
+  assert.equal(promoted.lv,5);
+  if(who<4)assert.ok(promoted.seconds<initial.seconds);
+  assert.equal(promoted.percent,35+5*who);
+  delegate(s,who,job,.5);done(s);
+  assert.equal(c.book.fees[who],initial.fee);
+  assert.equal(s.money,initial.net/100);
+ }
 });
 test('itemized bill survives dismissal, stops dispatch and settles once manually or automatically',()=>{
  for(const auto of [true,false]){
