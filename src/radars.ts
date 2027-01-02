@@ -1,5 +1,5 @@
 import type {Track} from './map-layout';
-import type {VehicleId} from './vehicles';
+import {competitionBike,type VehicleId} from './vehicles';
 import {bridgeAt,deepWater,nearestTravelRoute,onCreekDeck,pois,routes} from './terrain';
 import {speedHumps} from './speed-humps';
 import {inSaoBento} from './alem-da-rodovia';
@@ -48,6 +48,10 @@ export function placeRadars(sites=enforcementSites()){
  return sites.filter(r=>!inSaoBento(r)).filter((_,index)=>index%2===0);
 }
 export const activeRadar=(r:Radar,day:number)=>!r.mobile||day%2===r.shift;
+export function radarCapture(r:Radar,from:Point,to:Point&{y:number},bike:VehicleId){
+ if(competitionBike(bike))return;
+ return crossing(r,from,to);
+}
 export function crossing(r:Radar,from:Point,to:Point&{y:number}){
  if(Math.abs(to.x-r.x)>26||Math.abs(to.z-r.z)>26||Math.abs(to.y-r.y)>4)return;
  const a=(from.x-r.x)*r.dx+(from.z-r.z)*r.dz,b=(to.x-r.x)*r.dx+(to.z-r.z)*r.dz;

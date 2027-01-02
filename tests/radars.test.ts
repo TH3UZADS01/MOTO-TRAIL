@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {enforcementSites,placeRadars,activeRadar,crosses,crossing,approaching,isDriver,speedLimit} from '../src/radars';
+import {enforcementSites,placeRadars,activeRadar,crosses,crossing,radarCapture,approaching,isDriver,speedLimit} from '../src/radars';
 import {inSaoBento} from '../src/alem-da-rodovia';
 import {readFileSync} from 'node:fs';
 import {penalty,price,payFine,dueDay,type Ticket} from '../src/fines';
@@ -63,11 +63,18 @@ test('radars cover both directions, only on the road, without counting teleports
   for(const direction of [-1,1]){
    const a=at(-direction,1),b=at(direction,1);
    assert.ok(crosses(r,a,b),r.name);
+   assert.equal(radarCapture(r,a,b,'pop'),'road');
+   for(const bike of ['crf450r','yz450f','ktm450'] as const){
+    assert.ok(isDriver(true,false,false,bike));
+    assert.equal(radarCapture(r,a,b,bike),undefined);
+    const offset=direction*(r.track.width/2+2);
+    assert.equal(radarCapture(r,at(-direction,offset),at(direction,offset),bike),undefined);
+   }
    assert.ok(!crosses(r,b,at(direction*2)));
    assert.ok(!crosses(r,at(-direction,9),at(direction,9)));
    for(const side of [-1,1]){
     const outside=side*(r.track.width/2+2);
-    assert.equal(crossing(r,at(-direction,outside),at(direction,outside)),'outside');
+    assert.equal(radarCapture(r,at(-direction,outside),at(direction,outside),'pop'),'outside');
     assert.equal(crossing(r,at(-direction,side*30),at(direction,side*30)),undefined);
    }
    assert.ok(!crosses(r,at(-direction*15),b));

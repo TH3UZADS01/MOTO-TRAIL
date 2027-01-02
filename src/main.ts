@@ -9,7 +9,7 @@ import {timeOfDay} from './world-clock';
 import {schoolDoor} from './driving-school';
 import {schoolRide,schoolYellow,markSchoolBike,returnToSchool} from './school-bike';
 import {schoolView} from './school-view';
-import {enforcementSites,placeRadars,activeRadar,crossing,isDriver} from './radars';
+import {enforcementSites,placeRadars,activeRadar,radarCapture,isDriver} from './radars';
 import {radarView} from './radar-view';
 import {penalty,policeReasons,type Ticket} from './fines';
 import {saveRadarPhoto} from './radar-photos';
@@ -3004,7 +3004,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     const speed=Math.round(Math.abs(ride.speed)*3.6);
     if(!driving()||from.x===ride.x&&from.z===ride.z)return;
     for(const r of radars){
-      const lane=crossing(r,from,ride);
+      const lane=radarCapture(r,from,ride,ride.spec.id);
       if(!lane||!activeRadar(r,radarDay())||now-(lastCapture.get(r)??-Infinity)<5000)continue;
       const details:Omit<Ticket,'time'>={road:r.track.name,bike:settings.vehicle,limit:r.limit,speed,mobile:r.mobile};
       if(lane==='outside')details.violation='outside';
