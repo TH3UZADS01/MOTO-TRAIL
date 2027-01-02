@@ -21,6 +21,7 @@ import {campView} from './camp-view';
 import {advanceNeeds,chairRest,needs,tired} from './needs';
 import {createRider} from './rider';
 import type {HandLevers} from './rider-hand';
+import {CabinPassenger} from './cabin-passenger';
 import {showBed} from './pickup-bed';
 import {hideVehicle,ParkedBikes} from './parked-bikes';
 import {bedCapacity,move,inBay,lots,onProperty,type Fleet,type Request as ParkingRequest} from './parking.mjs';
@@ -2479,7 +2480,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   }
   bedButton.style.marginTop='9rem';
   function bedAction(){
-    if(!playing||foot.mode!=='WALKING'||ride.fallen||foot.stored||garageBusy||network.passengerOf||
+    if(!playing||leavingCabin()||foot.mode!=='WALKING'||ride.fallen||foot.stored||garageBusy||network.passengerOf||
        network.hasPassenger||personal||friendBike||lentHere||career.state.job||network.assistance)return;
     if(bike.pickup&&Math.hypot(foot.x-ride.x,foot.z-ride.z)<3.4)return 'own';
     const driver=nearbyDriver();
@@ -2525,6 +2526,8 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   let taxiPassenger:ReturnType<typeof createRider>|undefined;
   let taxiPassengerActive=false;
   const passengerPosition = new T.Vector3();
+  const cabinPassenger=new CabinPassenger();
+  const leavingCabin=()=>!!cabinPassenger.driver&&!network.passengerOf;
   function nearbyLoan(){
     if(!network.connected||foot.mode!=='WALKING'||personal||lentHere||ride.fallen||garageBusy||
        network.passengerOf||network.hasPassenger||network.assistance||career.state.job)return;
@@ -2553,6 +2556,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     return driverId;
   }
   function changeCarpool() {
+    if(leavingCabin())return;
     if(assistanceLocked()){cancelPhysicalAssistance();return}
     if (!playing || !network.connected) return;
     if (network.passengerOf) return network.carpool();
@@ -2578,6 +2582,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
   }
   let lifting: {crash:typeof ride.crash;elapsed:number;duration:number;upright:T.Quaternion}|undefined;
   function changeMount() {
+    if(leavingCabin())return;
     if(camp.seat())return notify('Levante da cadeira primeiro.');
     if(assistanceLocked()){cancelPhysicalAssistance();return}
     if(lentHere)return notify('Sua moto está com outro jogador.');
@@ -2663,6 +2668,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       .finally(()=>{assistanceSending=false});
   }
   function changePush() {
+    if(leavingCabin())return;
     if(camp.seat())return;
     if(assistanceLocked()){cancelPhysicalAssistance();return}
     if(personal)return;
@@ -3852,7 +3858,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
           const previousPhase=foot.phase;
           const help=sharedPush?.requester?remoteRiders.peers.get(sharedPush.peer)?.frames.at(-1)?.state:undefined;
           const hits=foot.mode==='WALKING'||foot.mode==='PUSHING'?(footHits??=nearbyObstacles(sharedPush?.requester?sharedPush.peer:undefined)):[];
-          if(!seated&&(!help||!foot.assistPush(1/60,help,help.walker?.side===1?-1:1,!stopped&&walkingForward>.15,hits)))foot.step(
+          if(!leavingCabin()&&!seated&&(!help||!foot.assistPush(1/60,help,help.walker?.side===1?-1:1,!stopped&&walkingForward>.15,hits)))foot.step(
             1 / 60,
             ride,
             stopped ? 0 : walkingForward*walkingPace,
@@ -4173,14 +4179,21 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     );
     remoteRiders.render(now,dt,day.night,camera.camera.position,network.session?.id,bike,network.passengerOf,weather.wet);
     refreshBikeCamera();
-    const passengerHost=network.passengerOf?remoteRiders.peers.get(network.passengerOf):undefined;
+    const driverId=network.passengerOf??cabinPassenger.driver;
+    const driverPeer=driverId?remoteRiders.peers.get(driverId):undefined;
+    const cabin=cabinPassenger.pose(dt,bike.riderRig,network.passengerOf,driverPeer?.connected?driverPeer.bike:undefined,
+      foot.mode==='WALKING'?foot:undefined,camera.firstPerson);
+    const passengerHost=network.passengerOf||cabin?driverPeer:undefined;
     if(passengerHost){
       const host=passengerHost.bike;
-      bike.riderRig.onPassenger(host.passengerSeat,camera.firstPerson,host.riderRig.torso.rotation.x);
-      host.passengerSeat.getWorldPosition(passengerPosition);
-      foot.x=passengerPosition.x;foot.y=host.root.position.y;foot.z=passengerPosition.z;
-      foot.heading=host.root.rotation.y;
-      camera.followWalker(foot.x,foot.y,foot.z,foot.heading,dt,bike.riderRig.head);
+      if(!cabin)bike.riderRig.onPassenger(host.passengerSeat,camera.firstPerson,host.riderRig.torso.rotation.x);
+      if(network.passengerOf){
+        host.passengerSeat.getWorldPosition(passengerPosition);
+        foot.x=passengerPosition.x;foot.y=host.root.position.y;foot.z=passengerPosition.z;
+        foot.heading=host.root.rotation.y;
+      }
+      bike.rider.getWorldPosition(passengerPosition);
+      camera.followWalker(passengerPosition.x,host.root.position.y,passengerPosition.z,host.root.rotation.y,dt,bike.riderRig.head);
     } else if (crashView.active) {
       const p = ride.crash!.rider!.position;
       camera.followWalker(
@@ -4466,7 +4479,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
           : fuel <= 0
             ? "Tanque vazio · desça com V e empurre com P"
             : exploration.known(next)?`${next.name}: ${(nearestDistance / 1000).toFixed(1)} km em linha reta`:"";
-      footButton.hidden =
+      footButton.hidden = leavingCabin() ||
         !playing || seated ||
         crashView.active ||
         !!network.passengerOf ||
@@ -4481,7 +4494,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       const truckTarget=bedAction();
       bedButton.hidden=!truckTarget;
       bedButton.textContent=truckTarget==='own'?'Caçamba · J':'Carona com minha moto · J';
-      pushButton.hidden = !!bike.pickup ||
+      pushButton.hidden = leavingCabin() || !!bike.pickup ||
         !playing || seated ||
         !!network.passengerOf ||
         !(
@@ -4491,7 +4504,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
       pushButton.textContent =
         foot.mode === "PUSHING" ? "Soltar moto · P" : "Empurrar moto · P";
       const loanOwner=nearbyLoan();
-      carpoolButton.hidden=!playing||(!loanOwner&&!network.passengerOf&&!nearbyDriver());
+      carpoolButton.hidden=!playing||leavingCabin()||(!loanOwner&&!network.passengerOf&&!nearbyDriver());
       carpoolButton.textContent=network.passengerOf?(network.inBed?'Descer com moto · F / A / ✕':'Descer da carona · F / A / ✕'):
         loanOwner?"Pilotar moto ligada · F / A / ✕":"Pegar carona · F / A / ✕";
       if(atWash){

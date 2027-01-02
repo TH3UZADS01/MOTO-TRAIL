@@ -123,8 +123,6 @@ export function createSaveiro(){
   const [x,y,z,heading,mix,side]=args;
   if(mix>=1)return walk(...args);
   const door=doors[side>0?0:1].hinge;
-  const open=T.MathUtils.smoothstep(mix,.04,.29)*(1-T.MathUtils.smoothstep(mix,.71,.96));
-  door.rotation.y=-side*1.06*open;
   riderRig.carEntry(mix,side,door,x,y,z,heading);
  };
  riderRig.update(0,0,0);

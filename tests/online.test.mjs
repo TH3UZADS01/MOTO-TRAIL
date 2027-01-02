@@ -471,7 +471,7 @@ test(pickup?'Saveiro carries one passenger and delivers their bike at the destin
   driverState(3,{z:14,petUnlocked:true});
   await guest.wait(m=>boarded(m)&&m.players.some(p=>p.id===d.id&&p.state.sequence===4));
   guest.send({type:'carpool',action:'leave'});
-  const departed=await observer.wait(m=>m.type==='snapshot'&&m.players.some(p=>p.id===g.id&&!p.state.passengerOf&&p.state.walker?.z===14));
+  const departed=await observer.wait(m=>m.type==='snapshot'&&m.players.some(p=>p.id===g.id&&!p.state.passengerOf&&p.state.walker?.z===(pickup?14-.38:14)));
   const passenger=departed.players.find(p=>p.id===g.id).state;
   assert.equal(passenger.x,pickup?-310:-307);
   if(pickup){
@@ -479,7 +479,7 @@ test(pickup?'Saveiro carries one passenger and delivers their bike at the destin
    assert.equal(passenger.inBed,false);
    assert.deepEqual(departed.players.find(p=>p.id===d.id).state.bed,[{id:'cub',color:'#123456'}]);
   }
-  assert.ok(Math.abs(passenger.walker.x-(-310+1.15))<.001);
+  assert.ok(Math.abs(passenger.walker.x-(-310+(pickup?-1.26:1.15)))<.001);
   guest.send({type:'carpool',action:'board',driverId:d.id});
   await guest.wait(m=>boarded(m)&&m.at>=departed.at);
   driver.ws.terminate();

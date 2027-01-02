@@ -110,3 +110,54 @@ test('Duas motos saem em qualquer ordem sem mover a Saveiro',()=>{
   assert.equal(p.list.length,0);
  }
 });
+
+test('Passageiro entra e sai pela direita mesmo com a moto longe ou na caçamba',async()=>{
+ const {CabinPassenger}=await import('../src/cabin-passenger');
+ const truck=createBike('saveiro'),guest=createBike('pop');
+ try{
+  truck.root.position.set(-276,8,78);
+  truck.root.rotation.y=1.37;
+  guest.root.position.set(800,14,-620);
+  guest.root.rotation.y=-.8;
+  const [left,right]=truck.pickup!.doors;
+  const outside=truck.root.localToWorld(new T.Vector3(-1.26,0,-.38));
+  const seat=truck.passengerSeat.getWorldPosition(new T.Vector3());
+  const position=()=>guest.rider.getWorldPosition(new T.Vector3());
+  for(const carrying of [false,true]){
+   const animation=new CabinPassenger();
+   const walker=carrying?truck.root.localToWorld(new T.Vector3(1.3,0,.1)):outside;
+   let opened=false;
+   for(let i=0;i<330;i++){
+    truck.riderRig.update(0,0,1/60);
+    guest.riderRig.update(0,0,1/60);
+    assert.ok(animation.pose(1/60,guest.riderRig,'host',truck,walker,carrying));
+    assert.equal(left.hinge.rotation.y,0);
+    if(right.hinge.rotation.y>.9)opened=true;
+    if(carrying&&i===45){
+     const p=truck.root.worldToLocal(position());
+     assert.ok(Math.abs(p.x)>1||Math.abs(p.z)>2.3);
+    }
+   }
+   assert.ok(opened);
+   assert.ok(position().distanceTo(seat)<.001);
+   assert.ok(Math.abs(right.hinge.rotation.y)<.001);
+   assert.equal(guest.riderRig.head.visible,!carrying);
+   let previous=position();
+   // Delivery moves the bike between rendered frames, before the next rider pose.
+   if(carrying)guest.root.position.copy(truck.root.position);
+   opened=false;
+   for(let i=0;i<135;i++){
+    truck.riderRig.update(0,0,1/60);
+    guest.riderRig.update(0,0,1/60);
+    if(!animation.pose(1/60,guest.riderRig,undefined,truck,outside))break;
+    if(right.hinge.rotation.y>.9)opened=true;
+    assert.ok(position().distanceTo(previous)<.07);
+    previous=position();
+   }
+   assert.ok(opened);
+   assert.equal(animation.driver,undefined);
+   assert.ok(previous.distanceTo(outside)<.01);
+   assert.ok(Math.abs(right.hinge.rotation.y)<.001);
+  }
+ }finally{disposeBike(guest);disposeBike(truck)}
+});

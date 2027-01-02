@@ -1,3 +1,4 @@
+import {CabinPassenger} from './cabin-passenger';
 import {showBed} from './pickup-bed';
 import {markSchoolBike} from './school-bike';
 import {getVehicle,vehicles,type VehicleId} from './vehicles';
@@ -35,7 +36,7 @@ function shareVertices(first:T.Group,copy:T.Group){
   }
  });
 }
-type Peer={schoolBike?:boolean;pose:import("./rider-posture").RiderPose;blipTime:number;blipSequence:number;smoke:TireParticles;bike:ReturnType<typeof createBike>;label:T.Sprite;frames:Frame[];name:string;connected:boolean;vehicleId:VehicleId;assistVersion?:number};
+type Peer={cabin:CabinPassenger;schoolBike?:boolean;pose:import("./rider-posture").RiderPose;blipTime:number;blipSequence:number;smoke:TireParticles;bike:ReturnType<typeof createBike>;label:T.Sprite;frames:Frame[];name:string;connected:boolean;vehicleId:VehicleId;assistVersion?:number};
 export class RemoteRiders {
  peers=new Map<string,Peer>();
  trace?:(event:string)=>void;
@@ -106,7 +107,7 @@ export class RemoteRiders {
   const bike=this.spare(vehicleId,schoolBike).pop()??this.build(vehicleId,schoolBike),label=this.label(p.name,this.labels.pop());
   bike.licensePlate.setPlate(p.state.registration??plate('Moto Trail',vehicleId));
   this.scene.add(bike.root,label);
-  const peer:Peer={schoolBike:p.state.schoolBike,pose:{stand:0,rise:0,sideLean:0,brace:0,absorption:0},
+  const peer:Peer={cabin:new CabinPassenger(),schoolBike:p.state.schoolBike,pose:{stand:0,rise:0,sideLean:0,brace:0,absorption:0},
    blipTime:0,blipSequence:p.state.revMatchSequence??0,smoke:new TireParticles(this.scene),bike,label,
    frames:[],name:p.name,connected:p.connected,vehicleId:p.state.vehicleId};
   this.peers.set(p.id,peer);
@@ -229,12 +230,13 @@ export class RemoteRiders {
    if(e.walker)p.label.position.set(e.walker.x,e.walker.y,e.walker.z);else p.label.position.copy(p.bike.root.position);p.label.position.y+=2.1;
   }
   for(const p of this.peers.values()){
-   const driver=p.frames.at(-1)?.state.passengerOf;
+   const latest=p.frames.at(-1)?.state,driver=latest?.passengerOf;
    const rig=p.bike.riderRig;
-   if(driver){
-    const host=driver===localId?localBike:this.peers.get(driver)?.bike;
-    if(!host)continue;
-    rig.onPassenger(host.passengerSeat,false,host.riderRig.torso.rotation.x);
+   const id=driver??p.cabin.driver;
+   const host=id?(id===localId?localBike:this.peers.get(id)?.bike):undefined;
+   const cabin=p.cabin.pose(dt,rig,driver,host,p.connected?latest?.walker:undefined);
+   if(cabin||driver&&host){
+    if(!cabin&&host)rig.onPassenger(host.passengerSeat,false,host.riderRig.torso.rotation.x);
     rig.head.getWorldPosition(p.label.position);p.label.position.y+=.35;
    }
    // Apply after onFoot/onPassenger, which both reset the head pose.

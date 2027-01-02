@@ -406,9 +406,14 @@ export function createGameServer({
     if(!passenger.passengerOf)return;
     passenger.passengerOf=undefined;
     if(!driver)return;
-    const {x,y,z,heading}=driver.state,side=passenger.state.walker?.side===-1?-1:1;
-    passenger.state.walker={x:x+side*1.15*Math.cos(heading),y,z:z-side*1.15*Math.sin(heading),
-      heading,blend:1,side,phase:0,stride:0,hold:0};
+    const {x,y,z,heading}=driver.state,cabin=driver.state.vehicleId==='saveiro';
+    const side=cabin||passenger.state.walker?.side===-1?-1:1;
+    function exitAt(anchor){
+      const lateral=cabin?-1.26:side*1.15,forward=cabin?-.38:0;
+      const sin=Math.sin(anchor.heading),cos=Math.cos(anchor.heading);
+      return {x:anchor.x+lateral*cos+forward*sin,y:anchor.y,z:anchor.z-lateral*sin+forward*cos,heading:anchor.heading};
+    }
+    passenger.state.walker={...exitAt(driver.state),blend:1,side,phase:0,stride:0,hold:0};
     if(passenger.inBed){
       delete passenger.inBed;
       driver.bed=normalizeBed(driver.bed?.filter(b=>!b.passenger));
@@ -417,8 +422,7 @@ export function createGameServer({
       return;
     }
     const anchor=driver.returnState ?? driver.state;
-    passenger.returnState={...(passenger.returnState ?? passenger.state),walker:{...passenger.state.walker,
-      x:anchor.x+side*1.15*Math.cos(anchor.heading),y:anchor.y,z:anchor.z-side*1.15*Math.sin(anchor.heading)}};
+    passenger.returnState={...(passenger.returnState ?? passenger.state),walker:{...passenger.state.walker,...exitAt(anchor)}};
   }
   function releaseCarpool(room,member){
     finishLoan(member);
