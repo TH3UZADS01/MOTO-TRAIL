@@ -2,7 +2,9 @@ import type {Maintenance} from './maintenance';
 import type {VehicleId} from './vehicles';
 
 export type Battery=Pick<Maintenance,'batteryCharge'|'batteryHealth'>;
-export function batteryRate(running:boolean,moving:boolean,lights:boolean,high:boolean){
+export function batteryRate(running:boolean,metresPerTick:number,lights:boolean,high:boolean){
+ // Match the server's odometer check even when a parked vehicle retains speed.
+ const moving=metresPerTick>.1/60;
  return running?(moving?2.5:.5):lights?(high?-3.5:-2):0;
 }
 export function applyBattery(b:Battery,change:number,km=0){

@@ -3909,7 +3909,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
         inspectTraffic(now);
         const metres = ride.distance - previousMetres;
         if(localBike&&!foot.stored){
-          const rate=batteryRate(ride.engine.running,Math.abs(ride.speed)>.1,headlightOn,highBeam);
+          const rate=batteryRate(ride.engine.running,metres,headlightOn,highBeam);
           if(!locked)adjustBattery(rate/3600,Math.max(0,metres)/1000);
         }
         if(usage?.running){

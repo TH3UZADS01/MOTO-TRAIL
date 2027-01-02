@@ -886,6 +886,41 @@ test('031: old backend is never sent a maintenance document, fork preserves a ne
  assert.throws(()=>reconcileRide(incoming,local,{kind:'checkpoint'},seed),RejectedProgress);
 });
 
+test('056: legacy idle charge spends real time and cannot fund other changes',async t=>{
+ const seed=profileStore(storage(),null).read();
+ seed.data.career.garage.pop={...factory(),km:0,maintenance:{...maintenanceFor('pop'),batteryCharge:60}};
+ seed.data.career.tanks={...seed.data.career.tanks,pop:2};
+ const {pg,a,owner}=await cloudFixture(t,seed,true,true);
+ await pg.exec('reset role; create role service_role');
+ for(const file of ['032_multiplayer_assistance','056_idle_battery'])
+  await pg.exec(await readFile(new URL('../supabase/migrations/'+file+'.sql',import.meta.url),'utf8'));
+ const doc=structuredClone(seed);
+ doc.revision++;
+ doc.updatedAt=new Date(Date.parse(seed.updatedAt)+10000).toISOString();
+ const battery=doc.data.career.garage.pop!.maintenance!;
+ battery.batteryCharge+=.2;
+ const commit=()=>a.commit(owner,1,doc,false,crypto.randomUUID(),{kind:'checkpoint'});
+ await pg.query('insert into moto_private.ride_time values($1,now(),10,0)',[owner]);
+ await pg.exec('set role authenticated');
+ doc.data.career.tanks!.pop=1.996;
+ await assert.rejects(commit(),RejectedProgress);
+ await pg.exec('reset role; update moto_private.ride_time set remaining=60,last_at=now(); set role authenticated');
+ doc.data.career.tanks!.pop=2;
+ await assert.rejects(commit(),RejectedProgress);
+ doc.data.career.tanks!.pop=1.996;
+ battery.batteryCharge=61;
+ await assert.rejects(commit(),RejectedProgress);
+ battery.batteryCharge=60.2;
+ battery.oilKm=1;
+ await assert.rejects(commit(),RejectedProgress);
+ battery.oilKm=0;
+ const saved=await commit();
+ assert.equal(saved?.document.data.career.garage.pop?.maintenance?.batteryCharge,60.2);
+ await pg.exec('reset role');
+ const time=await pg.query<{remaining:string}>('select remaining from moto_private.ride_time where owner_id=$1',[owner]);
+ assert.ok(Math.abs(Number(time.rows[0].remaining)-36)<3);
+});
+
 test('031: ride_time denies direct access even with accidental grants, but accepts RPC checkpoints',async t=>{
  const seed=profileStore(storage(),null).read();
  const {pg,owner,a}=await cloudFixture(t,seed,true,true);

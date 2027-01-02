@@ -20,11 +20,11 @@ function state(id:VehicleId='biz'):Career{
 const near=(a:number,b:number)=>assert.ok(Math.abs(a-b)<1e-7,a+' vs '+b);
 test('per-minute rates and distance aging cap charge at health',()=>{
  const b=battery(60);
- for(const [running,moving,on,high,change] of [
-  [false,false,false,false,0],[false,false,true,false,-2],[false,false,true,true,-3.5],
-  [true,true,true,true,2.5],[true,false,true,false,.5]] as const){
+ for(const [running,metres,on,high,change] of [
+  [false,0,false,false,0],[false,0,true,false,-2],[false,0,true,true,-3.5],
+  [true,1/60,true,true,2.5],[true,0,true,false,.5]] as const){
   const before=b.batteryCharge;
-  for(let i=0;i<3600;i++)applyBattery(b,batteryRate(running,moving,on,high)/3600);
+  for(let i=0;i<3600;i++)applyBattery(b,batteryRate(running,metres,on,high)/3600);
   near(b.batteryCharge-before,change);
  }
  applyBattery(b,100,500);assert.deepEqual(b,battery(99,99));
