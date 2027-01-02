@@ -86,6 +86,17 @@ export const SAHARA_AUDIO_TUNING = {
   idleFadeEnd: 0.18,
 };
 
+const SAVEIRO_AUDIO_TUNING = {
+  ...GENERIC_IDLE_AUDIO_TUNING,
+  accelerationGain: .9,
+  coastGain: .47,
+  coastIdleGain: .28,
+  idleGain: 1,
+  minRate: .32,
+  maxRate: 1.16,
+  filter: 8500,
+};
+
 export const AFRICA_AUDIO_TUNING = {
   ...GENERIC_IDLE_AUDIO_TUNING,
   accelerationGain: 0.68,
@@ -169,6 +180,8 @@ export const AUDIO_ASSETS = [
 
   { name: "xt-on", bank: "xt660r", load: true },
   { name: "xt-off", bank: "xt660r", load: false },
+  { name: "saveiro-on", bank: "saveiro", load: true },
+  { name: "saveiro-off", bank: "saveiro", load: false },
   { name: "tiger660-on", bank: "tiger660", load: true },
   { name: "tiger-on", bank: "tiger800", load: true },
   { name: "tiger660-off", bank: "tiger660", load: false },
@@ -197,6 +210,7 @@ type AudioBank =
   | "wind"
   | "cg150"
   | "xt660r"
+  | "saveiro"
   | "tiger660"
   | "tiger800"
   | "ktm450"
@@ -213,6 +227,7 @@ type IdleSoundName =
   | "cg150-idle"
   | "caloi-idle"
   | "xt-idle"
+  | "saveiro-idle"
   | "tiger660-idle"
   | "tiger-idle"
   | "ktm450-idle"
@@ -243,6 +258,7 @@ const IDLE_SOUND_BY_BANK: Partial<Record<AudioBank, IdleSoundName>> = {
   moped: "caloi-idle",
   cg150: "cg150-idle",
   xt660r: "xt-idle",
+  saveiro: "saveiro-idle",
   tiger660: "tiger660-idle",
   tiger800: "tiger-idle",
   ktm450: "ktm450-idle",
@@ -275,6 +291,7 @@ export function parkedEngineGain(distance: number) {
 export class Sound {
   private gearboxBuffer?:AudioBuffer;
   gearShift(){
+    if(this.vehicle==="saveiro")return;
     const ctx=this.ctx;
     if(ctx?.state!=='running'||!this.effectsOutput||!this.effects||!this.gearboxBuffer)return;
     const source=ctx.createBufferSource(),gain=ctx.createGain();
@@ -805,6 +822,7 @@ export class Sound {
       gain.gain.value = 0;
       filter.type = "lowpass";
       filter.frequency.value =
+        asset.bank === "saveiro" ? SAVEIRO_AUDIO_TUNING.filter :
         asset.bank === "r15" ? R15_AUDIO_TUNING.filter :
         asset.bank === "xj6" ? XJ6_AUDIO_TUNING.filter :
         asset.bank === "harley" || asset.bank === "tiger660" || asset.bank === "tiger800" || asset.bank === "africaTwin"
@@ -916,6 +934,7 @@ export class Sound {
       gain.gain.value = 0;
       filter.type = "lowpass";
       filter.frequency.value =
+        bank === "saveiro" ? SAVEIRO_AUDIO_TUNING.filter :
         bank === "r15" ? R15_AUDIO_TUNING.filter :
         bank === "xj6" ? XJ6_AUDIO_TUNING.filter :
         bank === "harley" || bank === "tiger660" || bank === "tiger800" || bank === "africaTwin"
@@ -1155,6 +1174,7 @@ export class Sound {
       (layer) => layer.idle && layer.idleSound === idleSound,
     );
     const vehicleTuning =
+      spec.audio === "saveiro" ? SAVEIRO_AUDIO_TUNING :
       spec.audio === "r15" ? R15_AUDIO_TUNING :
       spec.audio === "xj6" ? XJ6_AUDIO_TUNING :
       spec.audio === "harley" || spec.audio === "tiger660" || spec.audio === "tiger800" || spec.audio === "africaTwin"
@@ -1215,7 +1235,7 @@ export class Sound {
         // O WAV compartilhado so toca quando a moto atual o utiliza.
         if (layer.idleSound === idleSound && !paused) {
           gain = this.volume * tuning.idleGain * idleFactor;
-          rate = tuning.idlePlaybackRate * (spec.id==='saveiro'?spec.pitch:1);
+          rate = tuning.idlePlaybackRate;
           const cutoff = vehicleTuning?.filter ?? spec.filter;
           layer.filter.frequency.setTargetAtTime(cutoff, t, 0.25);
         }

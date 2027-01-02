@@ -67,7 +67,7 @@ export interface VehicleSpec {
     | "gsx750"
     | "twister"
     | "r1200gs"
-    | "xt660r" | "tiger660" | "tiger800" | "africaTwin";
+    | "xt660r" | "tiger660" | "tiger800" | "africaTwin" | "saveiro";
   pitch: number;
   filter: number;
   mass?: number;
@@ -581,10 +581,10 @@ vehicles.push({
     {rpm:8250,torqueNm:68},{rpm:11250,torqueNm:59.3},{rpm:12000,torqueNm:53}],
   centerOfMassHeight:.64,centerOfMassRearDistance:.71
 });
-// Gameplay tune for the single-cab pickup. Reuse the Pop bank at a lower pitch.
+// Gameplay tune for the single-cab pickup.
 vehicles.push({
   ...vehicles.find(v=>v.id==="pop")!,
-  id:"saveiro",name:"Volkswagen Saveiro Robust 1.6",note:"2022 · Cabine simples · 1 passageiro · 2 motos na caçamba",
+  id:"saveiro",audio:"saveiro",name:"Volkswagen Saveiro Robust 1.6",note:"2022 · Cabine simples · 1 passageiro · 2 motos na caçamba",
   mass:1050,wheelbase:2.752,wheelRadius:.298,maxSpeed:176/3.6,eyeHeight:1.21,
   gears:5,gearRatios:[3.455,1.944,1.286,.969,.805],finalDrive:4.95,
   gearMinSpeedKmh:[0,14,28,44,58],idleRpm:850,stallRpm:550,clutchEngagementRpm:1550,
@@ -593,7 +593,7 @@ vehicles.push({
     {rpm:5600,torqueNm:130},{rpm:6500,torqueNm:101}],
   centerOfMassHeight:.54,centerOfMassRearDistance:1.53,power:3.2,braking:1.1,
   accelerationScale:.76,stability:1.65,aerodynamicDrag:.00065,tuckDragReduction:0,
-  pitch:.76,filter:2000,wheelieAssist:0
+  pitch:1,filter:8500,wheelieAssist:0
 });
 export const getVehicle = (id: string) =>
   vehicles.find((v) => v.id === id) || vehicles.find((v) => v.id === "pop")!;

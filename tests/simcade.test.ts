@@ -20,12 +20,12 @@ test('park, cruise, steer, reverse and release across the fleet and speed range'
    const small=axis(.28,.14);
    for(let i=0;i<60;i++)tick(small);
    assert.ok(r.steer>0&&r.steer<=small);
-   if(kmh)assert.ok(r.heading>initial&&r.lean<0);
+   if(kmh)assert.ok(r.heading>initial&&(spec.id==='saveiro'?r.lean===0:r.lean<0));
    const start=r.heading;tick(1);assert.ok(r.steer<1);
    for(let i=0;i<29;i++)tick(1);
    if(kmh)assert.ok(r.heading-start>.015);
    for(let i=0;i<90;i++)tick(-1);
-   if(kmh)assert.ok(r.lean>0);
+   if(kmh)assert.ok(spec.id==='saveiro'?r.lean===0:r.lean>0);
    assert.ok(Math.abs(r.lean)<=leanLimit(spec)+1e-6,`${spec.id} lean ${r.lean} over ${leanLimit(spec)}`);
    assert.ok(leanLimit(spec)<=simcadeTuning.maxLean);
    for(let i=0;i<180;i++){tick(0);assert.ok(r.lean>=-1e-6)}

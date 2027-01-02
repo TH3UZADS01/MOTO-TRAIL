@@ -36,7 +36,9 @@ export class SimcadeHandling {
   const fast=speed*speed/(speed*speed+c.speedScale*c.speedScale);
   const response=(input===0?c.steeringReturn:c.steeringResponse)*(1-c.highSpeedReduction*fast);
   // Preserve analog amplitude; digital steps ease through the same physical steering state.
-  return current+(input-current)*(1-Math.exp(-dt*response*surfaceResponse/(this.inertia*(spec.stability??1))));
+  // Power steering responds independently of motorcycle roll inertia.
+  const resistance=spec.id==='saveiro'?1:this.inertia*(spec.stability??1);
+  return current+(input-current)*(1-Math.exp(-dt*response*surfaceResponse/resistance));
  }
 
  bank(dt:number,angle:number,lateralAcceleration:number,speed:number,steer:number,spec:VehicleSpec,bodyRelief=0,response=1,tuckedTurn=0){

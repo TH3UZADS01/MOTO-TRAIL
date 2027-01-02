@@ -71,7 +71,7 @@ export function createSaveiro(){
   const turn=T.MathUtils.clamp(angle,-.57,.57);
   const tangent=Math.tan(turn);
   for(let i=2;i<4;i++)hubs[i].rotation.y=Math.atan(tangent/(1-hubs[i].position.x*tangent/2.752));
-  rim.rotation.z=turn*1.85;
+  rim.rotation.z=-turn*1.85;
  }
  function roll(distance:number,locked:boolean,rear=distance){
   for(let i=0;i<4;i++)hubs[i].children[0].rotation.x+=(i>=2?distance:locked?0:rear)/.298;

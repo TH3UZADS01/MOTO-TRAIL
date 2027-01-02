@@ -96,6 +96,8 @@ export class Ride {
     return tankTuckWeight(this.bodyLean)*(1-this.posture.stand)*T.MathUtils.smoothstep(this.speed,15,32);
   }
   private get steeringDemand(){
+    // Keep full parking lock and reduce curvature smoothly at road speeds.
+    if(this.spec.id==='saveiro')return this.steer*Math.atan(Math.tan(.57)/(1+(this.speed/7.2)**2));
     const extraLock=this.trailBlend*.17+.25*this.tuckedTurn;
     return steeringAngle(this.speed,this.steer,this.wheelie,extraLock);
   }

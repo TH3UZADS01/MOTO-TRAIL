@@ -30,7 +30,7 @@ test('idle recordings after Firmino, bike changes, acceleration, stopping and re
   urls.add(url);return new Response(readFileSync('public'+url));
  });
  await sound['prepareIdleAudio']();
- assert.equal(urls.size,15);
+ assert.equal(urls.size,16);
  t.mock.method(globalThis,'fetch',async()=>{throw Error('Unexpected fetch during play')});
  await sound.startFirmino();
  assert.ok(sound.layers.some(l=>l.bank==='engine'));
@@ -51,9 +51,10 @@ test('idle recordings after Firmino, bike changes, acceleration, stopping and re
  assert.ok(urls.has('/audio/r15-idle.m4a'));
  assert.ok(urls.has('/audio/xt-idle.wav'));
  assert.ok(urls.has('/audio/tiger-idle.wav'));
+ assert.ok(urls.has('/audio/saveiro-idle.wav'));
  assert.ok(urls.has('/audio/tiger660-idle.wav'));
- assert.equal(urls.size,15);
- assert.equal(sound.layers.length,15);
+ assert.equal(urls.size,16);
+ assert.equal(sound.layers.length,16);
  sound.setRemotePlayers([{id:'peer',name:'Piloto',connected:true,state:{vehicleId:'pop',
   rpm:1400,x:0,y:0,z:1,speed:0,gear:1,heading:0,lean:0,pitch:0,steer:0,sequence:1}}]);
  sound.updateRemotes({x:0,y:0,z:0},[1,0,0],true,new Map());
@@ -77,6 +78,19 @@ test('idle retries a failed download without duplicate loops or a request per fr
  for(let i=0;i<60;i++)tick();
  assert.equal(calls,2);
 
- tick();assert.equal(calls,2);assert.equal(sound.layers.length,15);
+ tick();assert.equal(calls,2);assert.equal(sound.layers.length,16);
  assert.ok(sound.layers.find(l=>l.bank==='engine')!.gain.gain.value>0);
+});
+
+test('Saveiro skips the gearbox sample without muting motorcycle shifts',()=>{
+ const sound=setup();
+ let starts=0;
+ Object.assign(sound,{effects:1,gearboxBuffer:{}});
+ Object.assign(sound.ctx!,{state:'running',createBufferSource:()=>({
+  playbackRate:{value:1},connect(){},start(){starts++}
+ })});
+ sound.vehicle='saveiro';sound.gearShift();
+ assert.equal(starts,0);
+ sound.vehicle='pop';sound.gearShift();
+ assert.equal(starts,1);
 });

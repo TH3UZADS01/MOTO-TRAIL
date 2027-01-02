@@ -7,15 +7,16 @@ import {getVehicle} from '../src/vehicles';
 import {lots,move,type Fleet} from '../src/parking.mjs';
 import {showBed} from '../src/pickup-bed';
 import {applyBikePose} from '../src/bike-pose';
+import {Ride} from '../src/riding';
 
 test('Saveiro: rodas, volante, pegada externa, marcha e reflexos',()=>{
  const truck=createBike('saveiro'),pickup=truck.pickup!,rig=truck.riderRig;
  try{
   assert.equal(bikePrices.saveiro,30000);
-  assert.equal(getVehicle('saveiro').audio,getVehicle('pop').audio);
-  assert.ok(getVehicle('saveiro').pitch<getVehicle('pop').pitch);
+  assert.equal(getVehicle('saveiro').audio,'saveiro');
   const [rear,front]=truck.wheels;
   truck.setSteering(.4);truck.roll(.298,false);
+  assert.ok(pickup.rim.rotation.z<0);
   for(const axle of [rear,front])for(const hub of axle.children.slice(0,2)){
    assert.equal(hub.children[0].rotation.x,1);
    assert.equal(hub.rotation.y>0,axle===front);
@@ -30,6 +31,7 @@ test('Saveiro: rodas, volante, pegada externa, marcha e reflexos',()=>{
   update(1,2);assert.ok(atWheel(1)&&atWheel(-1));
   update(.24,3);assert.ok(atWheel(1)&&!atWheel(-1));
   truck.setSteering(-.32);update(.42,3);assert.ok(atWheel(1)&&atWheel(-1));
+  assert.ok(pickup.rim.rotation.z>0&&front.children[0].rotation.y<0);
   assert.equal(truck.passengerSeat.position.x,-.331);
   assert.equal(truck.reflectMirrors(new T.Texture()),true);
   for(const name of ['Retrovisor esquerdo','Retrovisor direito','Retrovisor interno']){
@@ -51,6 +53,21 @@ test('Saveiro: rodas, volante, pegada externa, marcha e reflexos',()=>{
   assert.equal(pickup.gate.rotation.x,-Math.PI/2);
   showBed(truck);assert.equal(pickup.gate.rotation.x,0);
  }finally{disposeBike(truck)}
+});
+
+test('Saveiro entra na curva e centraliza com a caçamba vazia ou carregada',()=>{
+ for(const cargo of [0,420])for(const side of [-1,1]){
+  const r=new Ride();r.spec=getVehicle('saveiro');r.cargoLoad=cargo;
+  const {x,z,heading}=r;
+  const tick=(turn:number)=>{
+   r.x=x;r.z=z;r.speed=10;r.step(1/60,0,0,turn,[]);
+  };
+  for(let i=0;i<60;i++)tick(side);
+  assert.ok((r.heading-heading)*side>.55);
+  assert.ok(r.handlebarAngle*side>0);
+  for(let i=0;i<18;i++)tick(0);
+  assert.ok(Math.abs(r.steer)<.2);
+ }
 });
 
 test('Caçamba transporta uma moto da garagem ou estacionada, sem duplicar',()=>{
