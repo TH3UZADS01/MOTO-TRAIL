@@ -3,7 +3,7 @@ import {tigerSportInstruments} from './tiger-sport-instruments';
 import * as T from 'three';
 import {getVehicle,type VehicleId} from './vehicles';
 
-type Update=(brightness:number,speed:number,rpm?:number,gear?:number,beamIndicator?:boolean,km?:number,reserve?:boolean,fuel?:number,hour?:number,day?:number)=>void;
+type Update=(brightness:number,speed:number,rpm?:number,gear?:number,beamIndicator?:boolean,km?:number,reserve?:boolean,fuel?:number,hour?:number,day?:number,headlightOn?:boolean)=>void;
 type Draw=(ctx:CanvasRenderingContext2D,kmh:number,rpm:number,gear:string,high:boolean,reserve:boolean)=>void;
 
 // Neutral chassis coordinates in mm, tilt from vertical, width and height.

@@ -4125,7 +4125,7 @@ export async function boot(progress:(value:number)=>void,audio?:AudioContext,fir
     bike.instruments(ignition.inserted&&!foot.stored&&activeBattery().batteryCharge>0?brightness:0,
       ride.speed,ride.engine.indicatedRpm,ride.gear,beamIndicator(ride.spec.id,headlightOn,highBeam),
       (career.state.garage[ride.spec.id]?.km??0)+(pendingWear.get(ride.spec.id)?.km??0),
-      ride.fuel.ratio(ride.spec.id)<RESERVE_RATIO,ride.fuel.ratio(ride.spec.id),day.hour,today(career.state));
+      ride.fuel.ratio(ride.spec.id)<RESERVE_RATIO,ride.fuel.ratio(ride.spec.id),day.hour,today(career.state),headlightOn);
     bike.brakeLight.update(playing && !refueling ? ride.brakeInput : 0, dt);
     if (!ride.fallen)
       applyBikePose(

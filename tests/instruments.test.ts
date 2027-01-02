@@ -4,6 +4,37 @@ import * as T from 'three';
 import {Ignition} from '../src/ignition';
 import {beamIndicator,bindInstruments,instrumentReading} from '../src/instruments';
 import {createBike,disposeBike} from '../src/vehicle-models';
+import {RESERVE_RATIO} from '../src/fuel';
+
+test('Tiger 660: reserva e farol baixo/alto são independentes mesmo com as mesmas barras',()=>{
+ const body=new T.Group(),glass=new T.Mesh();
+ glass.name='Body_Display';body.add(glass);
+ const update=bindInstruments('tiger660',body,new T.Group());
+ const lamps=new Map<number,string>();
+ let x=0;
+ const context={
+  fillStyle:'',arc(left:number){x=left},fill(){lamps.set(x,this.fillStyle)},
+  resetTransform(){},setTransform(){},fillRect(){},fillText(){},beginPath(){},stroke(){},
+  save(){},restore(){},translate(){},transform(){},moveTo(){},lineTo(){}
+ };
+ const previous=Object.getOwnPropertyDescriptor(globalThis,'document');
+ const path=Object.getOwnPropertyDescriptor(globalThis,'Path2D');
+ Object.defineProperty(globalThis,'document',{configurable:true,value:{createElement:()=>({getContext:()=>context})}});
+ Object.defineProperty(globalThis,'Path2D',{configurable:true,value:class {}});
+ try{
+  for(const fuel of [.21,.19,0,.2])for(const [on,high,color] of [
+   [false,false,'#101519'],[true,false,'#63ed79'],[true,true,'#378fff'],[false,true,'#101519']
+  ] as const){
+   update(1,10,3000,2,beamIndicator('tiger660',on,high),0,fuel<RESERVE_RATIO,fuel,12,0,on);
+   assert.equal(lamps.get(94),fuel<.2?'#ffaa16':'#101519');
+   assert.equal(lamps.get(546),color);
+  }
+ }finally{
+  if(previous)Object.defineProperty(globalThis,'document',previous);else Reflect.deleteProperty(globalThis,'document');
+  if(path)Object.defineProperty(globalThis,'Path2D',path);else Reflect.deleteProperty(globalThis,'Path2D');
+  glass.material.dispose();glass.geometry.dispose();
+ }
+});
 
 test('cluster follows HUD units, neutral, gear changes and rolling with engine off',()=>{
  assert.deepEqual(instrumentReading(0,1400,0),{kmh:0,rpm:1400,gear:'N'});

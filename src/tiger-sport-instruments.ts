@@ -8,12 +8,12 @@ export function tigerSportInstruments(body:T.Group){
  screen.material=material;
  screen.name='Instrument';
  let ctx:CanvasRenderingContext2D|undefined,last='';
- return (level:number,speed:number,rpm=0,gear=0,high=false,_km=0,reserve=false,fuel=1,hour=12,day=0)=>{
+ return (level:number,speed:number,rpm=0,gear=0,high=false,_km=0,reserve=false,fuel=1,hour=12,day=0,headlightOn=high)=>{
   if(!level||typeof document==='undefined'){material.color.setHex(0x05070a);return}
   material.color.setScalar(level);
   const kmh=Math.round(Math.abs(speed)*3.6),rev=Math.round(rpm/250);
   const bars=Math.ceil(T.MathUtils.clamp(fuel,0,1)*8),minutes=Math.floor(hour*60);
-  const key=[kmh,rev,gear,high,reserve,bars,minutes,day].join('/');
+  const key=[kmh,rev,gear,headlightOn,high,reserve,bars,minutes,day].join('/');
   if(key===last)return;
   if(!ctx){
    const canvas=document.createElement('canvas');
@@ -79,15 +79,22 @@ export function tigerSportInstruments(body:T.Group){
    c.shadowBlur=on?13:0;c.shadowColor=color;c.fill();c.shadowBlur=0;
    c.strokeStyle=on?white:'#273039';c.lineWidth=2;c.stroke();
    if(!on)return;
-   if(text==='FI'||text==='OIL'){
-    const symbol=text==='FI'?'M-11 -5H-6L-4 -9H5L7 -5H11V6H7L4 9H-4L-8 5H-11Z M-15 -4V5 M-4 -13H5 M0 -13V-9 M12 -2L16 -5V5L12 2':
-     'M-14 -5H3L5 -2L14 -6L5 6H-9Z M-8 -10H0 M-4 -10V-5 M13 2L11 7L14 8L15 6Z';
+   const symbol=symbols[text];
+   if(symbol){
     c.save();c.translate(x,y);c.strokeStyle='#160f08';c.lineWidth=2.4;c.stroke(new Path2D(symbol));c.restore();
    }else label(text,x,y,text.length>1?15:30,'#080b0e');
   }
-  lamp(94,282,'',false,white);lamp(106,334,'FI',!rpm,'#ffab19');
-  lamp(134,382,'OIL',!rpm,'#ff4741');lamp(546,282,'HI',high,'#378fff');
+  lamp(94,282,'FUEL',reserve,'#ffaa16');lamp(106,334,'FI',!rpm,'#ffab19');
+  lamp(134,382,'OIL',!rpm,'#ff4741');lamp(546,282,high?'HI':'LO',headlightOn,high?'#378fff':'#63ed79');
   lamp(534,334,'ABS',kmh<5,'#ffb214');lamp(506,382,'N',!gear,lime);
   material.map!.needsUpdate=true;
  };
 }
+
+const symbols:Record<string,string>={
+ FI:'M-11 -5H-6L-4 -9H5L7 -5H11V6H7L4 9H-4L-8 5H-11Z M-15 -4V5 M-4 -13H5 M0 -13V-9 M12 -2L16 -5V5L12 2',
+ OIL:'M-14 -5H3L5 -2L14 -6L5 6H-9Z M-8 -10H0 M-4 -10V-5 M13 2L11 7L14 8L15 6Z',
+ FUEL:'M-12 11H6 M-9 11V-11H3V11 M-9 -2H3 M3 1H6V6Q6 11 11 8V-5L6 -10 M8 -8V-4H11',
+ HI:'M1 -10Q-3 0 1 10C17 10 17 -10 1 -10Z M-4 -7H-14 M-5 0H-15 M-4 7H-14',
+ LO:'M1 -10Q-3 0 1 10C17 10 17 -10 1 -10Z M-4 -9L-14 -5 M-5 -2L-15 2 M-4 5L-14 9'
+};
