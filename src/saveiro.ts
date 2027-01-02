@@ -69,7 +69,7 @@ export function createSaveiro(){
  for(const i of [57,58,59])rim.attach(meshes[i]);
  for(const i of [42,43,44,45,46,47,48,49])gate.attach(meshes[i]);
  function setSteering(angle:number){
-  const turn=T.MathUtils.clamp(angle,-.57,.57);
+  const turn=T.MathUtils.clamp(angle,-.69,.69);
   const tangent=Math.tan(turn);
   for(let i=2;i<4;i++)hubs[i].rotation.y=Math.atan(tangent/(1-hubs[i].position.x*tangent/2.752));
   rim.rotation.z=-turn*1.85;
@@ -115,10 +115,32 @@ export function createSaveiro(){
   return {hinge,glass};
  });
  const riderRig=createRider(steering),rider=riderRig.root;body.add(rider);
+ // Fixed to the column, independent of the steering wheel's rotation.
+ const lock=new T.Mesh(new T.CylinderGeometry(.021,.021,.117,20),new T.MeshStandardMaterial({color:0x303236}));
+ lock.rotation.z=Math.PI/2;lock.position.set(.213,.817,.602);
+ const key=new T.Group();
+ key.name='Chave de ignição';
+ const blade=new T.Mesh(new T.BoxGeometry(.034,.006,.002),new T.MeshStandardMaterial({color:0xadb2b8,metalness:.5}));
+ blade.position.x=.021;
+ const fob=new T.Mesh(new T.BoxGeometry(.036,.031,.012),new T.MeshStandardMaterial({color:0x141519}));
+ key.add(blade,fob);body.add(lock,key);
+ let reach=0,remoteCrank=false;
+ const rightHand=riderRig.limbs.find(l=>l.side<0)!.hand;
+ function setCranking(active:boolean){remoteCrank=active}
  const walk=riderRig.onFoot;
  riderRig.update=(...args)=>{
   for(const {hinge} of doors)hinge.rotation.y=0;
-  riderRig.driveCar(rim,!!args[3],args[2],args[16]);
+  const ignition=args[19],dt=args[2];
+  const target=ignition?.keyReach??Number(remoteCrank);
+  reach+=T.MathUtils.clamp(target-reach,-dt*3.2,dt*5);
+  key.visible=ignition?.visible??(reach>0);
+  key.position.set(.13-(ignition?.lift??0),lock.position.y,lock.position.z);
+  key.rotation.x=.73*(ignition?.turn??1)+.52*(ignition?.press??T.MathUtils.smoothstep(reach,.75,1));
+  riderRig.driveCar(rim,!!args[3],dt,args[16],key,reach);
+  if(ignition?.lift){
+   key.position.copy(rightHand.position).add(rider.position);
+   key.position.x+=.025;
+  }
  };
  riderRig.onFoot=(...args)=>{
   const [x,y,z,heading,mix,side]=args;
@@ -127,5 +149,5 @@ export function createSaveiro(){
   riderRig.carEntry(mix,side,door,x,y,z,heading);
  };
  riderRig.update(0,0,0);
- return {root,body,steering,wheels,rider,riderRig,paintMaterials:[materials[4]],pickup:{setSteering,roll,reflect,gate,rim,doors,tyres}};
+ return {root,body,steering,wheels,rider,riderRig,paintMaterials:[materials[4]],pickup:{setSteering,setCranking,roll,reflect,gate,rim,doors,tyres}};
 }

@@ -783,10 +783,11 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
  // Cabin seats use the same articulated limbs as bikes. The wheel turns in a
  // tilted plane, so the grip points follow the actual rim, including depth.
  const wheelPlane=new T.Quaternion(),wheelTurn=new T.Quaternion(),shifter=new T.Vector3();
- let carGear:number|undefined,carShiftTime=1,shiftReach=0;
+ let carGear:number|undefined,carShiftTime=1,shiftReach=0,keyReach=0,keyTwist=0;
  function inCabin(firstPerson:boolean,wheel?:T.Group){
   hips.position.set(0,.055,0);hips.quaternion.identity();
-  torso.rotation.set(-.09,0,0);head.rotation.set(0,0,0);headRollPivot.rotation.z=0;
+  const lean=wheel?keyReach:0;
+  torso.rotation.set(-.09+.095*lean,-.08*lean,.045*lean);head.rotation.set(.11*lean,-.09*lean,0);headRollPivot.rotation.z=0;
   head.visible=neck.visible=!firstPerson;
   placeChest();placeHead();
   if(wheel)wheelPlane.copy(wheel.quaternion);
@@ -797,7 +798,15 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
     l.hand.position.set(.17*l.side,.028,-.009).applyQuaternion(wheelPlane).add(wheel.position).sub(root.position);
     l.hand.quaternion.copy(wheelPlane).multiply(wheelTurn.setFromAxisAngle(gripAxis,-.32))
      .multiply(wheelTurn.setFromAxisAngle(rimAxis,-l.side*Math.PI/2));
-    if(l.side<0&&shiftReach>0){
+    if(l.side<0&&keyReach>0){
+     const arc=Math.sin(Math.PI*keyReach);
+     l.hand.position.lerp(keyTarget,keyReach);
+     // Sweep around the outside of the rim before reaching behind it.
+     l.hand.position.x-=.115*arc;
+     l.hand.position.z-=.061*arc;
+     keyRotation.setFromEuler(keyAngles.set(keyTwist-1.55,.55,1.12,'XYZ'));
+     l.hand.quaternion.slerp(keyRotation,keyReach);
+    }else if(l.side<0&&shiftReach>0){
      shifter.set(-.012,.625,.463+.018*Math.sin(carShiftTime*10)).sub(root.position);
      l.hand.position.lerp(shifter,shiftReach);
      l.hand.position.z-=.105*Math.sin(Math.PI*shiftReach);
@@ -810,12 +819,18 @@ export function createRider(steering:T.Group,eyeHeight=1.48,handleY=1.02,_jacket
   }
  }
  const rimAxis=new T.Vector3(0,0,1);
- function driveCar(wheel:T.Group,firstPerson:boolean,dt:number,gear?:number){
-  if(gear!==undefined&&carGear!==undefined&&gear!==carGear&&carShiftTime>.38)carShiftTime=0;
+ function driveCar(wheel:T.Group,firstPerson:boolean,dt:number,gear?:number,key?:T.Group,reach=0){
+  root.position.set(.331,.51,.062);root.quaternion.identity();
+  keyReach=key?reach:0;
+  if(key&&keyReach>0){
+   keyTarget.copy(key.position).sub(root.position);
+   keyTarget.x-=.025;
+   keyTwist=key.rotation.x;
+   carShiftTime=1;
+  }else if(gear!==undefined&&carGear!==undefined&&gear!==carGear&&carShiftTime>.38)carShiftTime=0;
   carGear=gear;
   carShiftTime+=dt;
   shiftReach=T.MathUtils.smoothstep(carShiftTime,0,.22)*(1-T.MathUtils.smoothstep(carShiftTime,.32,.58));
-  root.position.set(.331,.51,.062);root.quaternion.identity();
   inCabin(firstPerson,wheel);
   neckPivot.set(.331,1.205,.065);
  }

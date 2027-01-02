@@ -23,6 +23,9 @@ export class Ignition {
  turn=0;
  lift=0;
  press=0;
+ // The driver starts reaching during the hold threshold, before cranking.
+ get keyReach(){return Math.max(this.reach,this.press,this.down&&this.inserted&&!this.moving&&!this.blocked&&!this.engineOn?smooth(this.elapsed/.25):0)}
+ private engineOn=false;
  get moving(){return this.motion>0}
  get visible(){return this.inserted||this.moving&&this.reach>.2}
 
@@ -34,6 +37,7 @@ export class Ignition {
  }
 
  update(dt:number,held:boolean,running:boolean){
+  this.engineOn=running;
   let changed=false,missing=false;
   if(running&&!this.moving)this.inserted=true;
   const continuing=this.down;

@@ -98,12 +98,12 @@ export class Ride {
   }
   private get steeringDemand(){
     // Keep full parking lock and reduce curvature smoothly at road speeds.
-    if(this.spec.id==='saveiro')return this.steer*Math.atan(Math.tan(.57)/(1+(this.speed/7.2)**2));
+    if(this.spec.id==='saveiro')return this.steer*Math.atan(Math.tan(.69)/(1+(this.speed/7.65)**2));
     const extraLock=this.trailBlend*.17+.25*this.tuckedTurn;
     return steeringAngle(this.speed,this.steer,this.wheelie,extraLock);
   }
   get handlebarAngle(){
-   if(this.spec.id==='saveiro')return clamp(this.steeringDemand,-.57,.57);
+   if(this.spec.id==='saveiro')return this.steeringDemand;
     // Drift already rotates the chassis relative to the path. Aim the front wheel
     // back along that path without feeding the correction into yaw a second time.
     const slip=this.drift.slip;
@@ -492,8 +492,11 @@ export class Ride {
           const frontSideForce=totalMass*frontShare*sideAcceleration;
           const rearSideForce=totalMass*(1-frontShare)*sideAcceleration;
           const axleForce=accelerationApplied*totalMass;
+            // At launch the driven axle can otherwise clip the entire torque increase.
+            const launchGrip=driveAcceleration>0&&brake===0&&!locked&&paved
+              ?(fwd?.35:.23)*(1-this.wetness)*(1-T.MathUtils.smoothstep(Math.abs(this.speed),0,12)):0;
             const gripLimits=(contact:WheelContact,load:number)=>{
-              const longitudinalLimit=BRAKING_TUNING.gripReserve*load*contact.longitudinalGrip;
+              const longitudinalLimit=BRAKING_TUNING.gripReserve*load*contact.longitudinalGrip*(contact===drivenContact?1+launchGrip:1);
               const lateralLimit=BRAKING_TUNING.gripReserve*load*contact.lateralGrip;
               return {longitudinalLimit,lateralLimit};
             };

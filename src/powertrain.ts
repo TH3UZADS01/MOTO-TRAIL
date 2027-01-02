@@ -15,7 +15,7 @@ export const ENGINE_TUNING = {
   rpmResponse: 20, // Free or slipping engine reaches 90% of a throttle step in 115 ms.
   rpmFallResponse: 2.5, // Motor livre perde 90% do excesso de giro em cerca de 0,92 s.
   clutchSlipRpm: 700,
-  clutchTakeUpSeconds: 0.20,
+  clutchTakeUpSeconds: 0.17,
   clutchReleaseSpeed: 3, // m/s
   clutchPullSpeed: 4, // m/s, start squeezing before the bike stops
   clutchPullSeconds: 0.25,
@@ -239,7 +239,7 @@ export class Powertrain {
     }
     // Move to the bite point under throttle, then let road speed finish engagement.
     this.launchLever = this.manualLaunch ? 0 :
-      (1 - smoothstep(pace / clutchReleaseSpeed)) * (1 - 0.72 * this.takeUp);
+      (1 - smoothstep(pace / clutchReleaseSpeed)) * (1 - 0.86 * this.takeUp);
   }
   oilRoughness=0;
   private get shiftDelay(){return ENGINE_TUNING.shiftDelay+this.oilRoughness*ENGINE_TUNING.shiftBlend}
@@ -416,7 +416,7 @@ export class Powertrain {
   ) {
     const overrun=Math.max(0,this.wheelRpmFromSpeed(speed,spec,gear)-this.gearLimitRpm(spec,gear));
     // Fade the low-speed torque boost before cruising or reaching the limiter.
-    const lowSpeed=1-smoothstep(Math.abs(speed)/9);
+    const lowSpeed=1-smoothstep(Math.abs(speed)/13);
     const lowRpm=1-smoothstep(this.wheelRpmFromSpeed(Math.abs(speed),spec,gear)/spec.peakPowerRpm);
     const delivered =
       clamp(throttle, 0, 1) *
@@ -425,7 +425,7 @@ export class Powertrain {
       this.driveFactor*clamp(1-overrun/80,0,1);
     return (
       this.torqueAtRpm(this.torqueRpm, spec) *
-      this.torqueScale * (1+.24*lowSpeed*lowRpm) *
+      this.torqueScale * (1+.68*lowSpeed*lowRpm) *
       this.getTotalRatio(spec, gear) *
       delivered
     );

@@ -8,6 +8,37 @@ import {lots,move,type Fleet} from '../src/parking.mjs';
 import {showBed} from '../src/pickup-bed';
 import {applyBikePose} from '../src/bike-pose';
 import {Ride} from '../src/riding';
+import {Ignition} from '../src/ignition';
+
+test('Saveiro: a mão direita gira a chave e volta ao volante, inclusive após cancelar',()=>{
+ const truck=createBike('saveiro'),rig=truck.riderRig,ignition=new Ignition();
+ const key=truck.body.getObjectByName('Chave de ignição')!;
+ const hand=(side:number)=>rig.limbs.find(l=>l.side===side)!.hand.getWorldPosition(new T.Vector3());
+ const tick=(frames:number,held:boolean,running=false)=>{
+  for(let i=0;i<frames;i++){
+   ignition.update(1/60,held,running);
+   rig.update(0,0,1/60,true,0,0,false,0,0,false,undefined,0,false,0,0,0,0,0,undefined,ignition);
+  }
+ };
+ try{
+  tick(1,false);
+  const left=hand(1),right=hand(-1);
+  tick(3,true);tick(48,false);
+  assert.ok(key.visible&&ignition.inserted);
+  assert.ok(hand(-1).distanceTo(key.getWorldPosition(new T.Vector3()))<.04);
+  tick(50,false);
+  const on=key.rotation.x;
+  for(const running of [false,true]){
+   tick(25,true);
+   assert.ok(key.rotation.x>on+.4);
+   assert.ok(hand(-1).distanceTo(key.getWorldPosition(new T.Vector3()))<.04);
+   assert.ok(hand(1).distanceTo(left)<.002);
+   tick(25,false,running);
+   assert.ok(hand(-1).distanceTo(right)<.002);
+   assert.equal(key.rotation.x,on);
+  }
+ }finally{disposeBike(truck)}
+});
 
 test('Saveiro: rodas, volante, pegada externa, marcha e reflexos',()=>{
  const truck=createBike('saveiro'),pickup=truck.pickup!,rig=truck.riderRig;
@@ -65,6 +96,10 @@ test('Saveiro entra na curva e centraliza com a caçamba vazia ou carregada',()=
   for(let i=0;i<60;i++)tick(side);
   assert.ok((r.heading-heading)*side>.55);
   assert.ok(r.handlebarAngle*side>0);
+  const start=r.heading;
+  for(let i=0;i<60;i++)tick(side);
+  const radius=10/Math.abs(r.heading-start);
+  assert.ok(radius>8&&radius<11,String(radius));
   for(let i=0;i<18;i++)tick(0);
   assert.ok(Math.abs(r.steer)<.2);
  }
